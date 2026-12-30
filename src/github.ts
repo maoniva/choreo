@@ -7,17 +7,22 @@ import type { IssueInfo, PrInfo } from "./model.ts";
 const run = promisify(execFile);
 const BATCH = 40;
 const FRESH_MS = 45_000;
+const CLOSED_MS = 60 * 60_000; // What is closed is seldom reopened. What is merged never is.
+
+const dataIn = (output: unknown): Record<string, any> | null => {
+  try { return JSON.parse(String(output)).data ?? null; } catch { return null; }
+};
 
 export const openGitHub = () => {
   const issues = new Map<string, IssueInfo>();
   const prs = new Map<string, PrInfo>();
-  const readAt = new Map<string, number>();
+  const dueAt = new Map<string, number>();
   const wanted = new Set<string>();
   let busy = false;
   let problem: string | null = null;
 
-  const want = (key: string, settled: boolean) => {
-    if (!settled && Date.now() - (readAt.get(key) ?? 0) > FRESH_MS) wanted.add(key);
+  const want = (key: string) => {
+    if (Date.now() > (dueAt.get(key) ?? 0)) wanted.add(key);
   };
 
   const field = (key: string, index: number) => {
@@ -44,19 +49,24 @@ export const openGitHub = () => {
     if (busy || wanted.size === 0) return;
     busy = true;
     const keys = [...wanted].slice(0, BATCH);
-    for (const key of keys) { wanted.delete(key); readAt.set(key, Date.now()); }
+    for (const key of keys) { wanted.delete(key); dueAt.set(key, Date.now() + FRESH_MS); }
     try {
       const query = `query { ${keys.map(field).join("\n")} }`;
-      // gh exits 1 when one of the numbers is missing, and still prints the rest.
+      // gh exits 1 when one of the numbers is missing or may not be read, and still prints the rest, with null for what is not there.
       const { stdout } = await run(process.env.GH_CLI ?? "gh", ["api", "graphql", "-f", `query=${query}`], { timeout: 20_000, maxBuffer: 1 << 24 })
-        .catch((error) => { if (error.stdout?.startsWith("{")) return error; throw error; });
-      const data = JSON.parse(stdout).data ?? {};
+        .catch((error) => { if (dataIn(error.stdout)) return error; throw error; });
+      const data = dataIn(stdout);
+      if (!data) throw new Error("gh gave no data");
       keys.forEach((key, index) => {
         const { issue, pullRequest } = data[`q${index}`] ?? {};
-        if (issue) issues.set(key, { title: issue.title, closed: issue.state === "CLOSED" });
+        if (issue) {
+          issues.set(key, { title: issue.title, closed: issue.state === "CLOSED" });
+          if (issue.state === "CLOSED") dueAt.set(key, Date.now() + CLOSED_MS);
+        }
         if (pullRequest) {
-          const nodes = pullRequest.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
-          prs.set(key, { state: pullRequest.state, ...counts(nodes) });
+          const nodes = pullRequest.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? [];
+          prs.set(key, { state: pullRequest.state, ...counts(nodes.filter((node: unknown) => node !== null)) });
+          if (pullRequest.state !== "OPEN") dueAt.set(key, pullRequest.state === "MERGED" ? Infinity : Date.now() + CLOSED_MS);
         }
       });
       problem = null;
@@ -75,12 +85,12 @@ export const openGitHub = () => {
       const [, project, number] = /^(Notebook|Choreo)\/(\d+)$/.exec(name) ?? [];
       if (!project) return undefined;
       const key = `maoniva/${project.toLowerCase()}/issue/${number}`;
-      want(key, issues.get(key)?.closed === true);
+      want(key);
       return issues.get(key);
     },
     pr: (url: string) => {
       const key = url.replace("https://github.com/", "");
-      want(key, prs.has(key) && prs.get(key)!.state !== "OPEN");
+      want(key);
       return prs.get(key);
     },
   };

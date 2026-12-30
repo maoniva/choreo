@@ -111,6 +111,29 @@ test("a chain lists the specs it has yet to start", () => {
   assert.deepEqual(build(sources([chain, { ...spec, parent_run_id: "c" }]), NOW).specs.map((each) => [each.label, each.status]), [["#9", "running"], ["#10", "next"]]);
 });
 
+const ASKED = { run: "c", wait: "question/start/1", text: "Which first?", choices: [], recommendation: "", why: "", askedAt: at(1) };
+const askingChain = (specs: object[], more: Partial<Sources> = {}, runs: RunRow[] = []) => sources([run("c", "implement-specs", { specs, notify: "thread-1" }), ...runs],
+  { c: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] }, { question: () => ASKED, ...more });
+const NINE_TEN = [{ spec: 9, branch: "spec-x" }, { spec: 10, branch: "spec-y" }];
+
+test("a chain's question before its first spec is on the spec that comes next, and heard by the chain's thread", () => {
+  const from = askingChain(NINE_TEN);
+  assert.deepEqual(build(from, NOW).specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
+  assert.deepEqual(build(from, NOW, "notebook-9").specs.map((each) => [each.label, each.questions.length]), [["#9", 1]]);
+});
+
+test("a chain's question before its first spec shows also where that spec had a run before", () => {
+  const before = { ...spec, status: "completed", ended_at: at(3), input_json: JSON.stringify({ spec: 9, branch: "spec-x" }) };
+  const { specs, past } = build(askingChain(NINE_TEN, {}, [before]), NOW);
+  assert.deepEqual(specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
+  assert.equal(past.length, 0);
+});
+
+test("a chain's question between specs stays on the spec it ran last", () => {
+  const ran = { ...spec, parent_run_id: "c", status: "completed", ended_at: at(3) };
+  assert.deepEqual(build(askingChain(NINE_TEN, {}, [ran]), NOW).specs.map((each) => [each.label, each.questions.length]), [["#9", 1], ["#10", 0]]);
+});
+
 test("Ecos's own gate is the checks stage", () => {
   assert.equal(stageOfStep(false, "gate/checks/1")!.stage, "checks");
   assert.equal(stageOfStep(false, "gate/fix/1")!.stage, "fixing");

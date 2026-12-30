@@ -109,7 +109,9 @@ export const openT3 = (folder: string) => {
       item: (id: string) => { const row = itemQuery.get(thread, id); return row ? JSON.parse(String(row.payload_json)) as Item : null; },
     };
   };
-  const endedSteps = new Map<string, StepRow[]>(); // An ended run's steps never change.
+  // The steps of ended runs. Each is for one end, since a run can be live again, and only once none of the steps is still
+  // running, since the last ones can end after their run.
+  const endedSteps = new Map<string, { endedAt: string | null; steps: StepRow[] }>();
 
   return {
     environmentId,
@@ -119,16 +121,22 @@ export const openT3 = (folder: string) => {
     runs: () => runsQuery.all() as unknown as RunRow[],
     snapshot: () => {
       const runs = runsQuery.all() as unknown as RunRow[];
-      const live = new Set(runs.filter(isLive).map((run) => run.run_id));
+      const ended = new Map(runs.filter((run) => !isLive(run)).map((run) => [run.run_id, run.ended_at]));
+      for (const id of endedSteps.keys()) if (!ended.has(id)) endedSteps.delete(id);
       const asking = new Set(askingQuery.all().map((row) => String(row.thread_id)));
       const steps = new Map<string, StepRow[]>();
       const threads = new Map<string, ThreadRow | undefined>();
       return {
         runs,
         stepsOf: (id: string) => {
-          const cache = live.has(id) ? steps : endedSteps;
-          let found = cache.get(id);
-          if (!found) cache.set(id, (found = stepsQuery.all(id) as unknown as StepRow[]));
+          const kept = endedSteps.get(id);
+          let found = steps.get(id) ?? (kept && kept.endedAt === ended.get(id) ? kept.steps : undefined);
+          if (!found) {
+            found = stepsQuery.all(id) as unknown as StepRow[];
+            const endedAt = ended.get(id);
+            if (endedAt !== undefined && !found.some((step) => step.status === "running")) endedSteps.set(id, { endedAt, steps: found });
+          }
+          steps.set(id, found);
           return found;
         },
         thread: (id: string) => {

@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { groupRuns, isLive, projectOf, type RunRow } from "./model.ts";
+import { chainAt, groupRuns, isLive, projectOf, type RunRow } from "./model.ts";
 import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
@@ -75,8 +75,14 @@ const place = async (input: PostInput) => {
   }
   let run = runs.find((each) => each.run_id === id);
   if (!run) throw new InputError(`T3 Code has no workflow run ${id}`);
-  // A chain asks about the spec it ran last.
-  if (/(^|-)implement-specs$/.test(run.workflow)) run = runs.filter((each) => each.parent_run_id === id).at(-1) ?? run;
+  // A chain asks about the spec it ran last or, before its first, the one that comes next.
+  if (/(^|-)implement-specs$/.test(run.workflow)) {
+    const { last, next } = chainAt(run, runs);
+    const project = projectOf(run).name.toLowerCase();
+    if (project !== input.project) throw new InputError(`run ${id} belongs to ${project}, not ${input.project}`);
+    if (!last) { input.spec ??= next ?? null; return; }
+    run = last;
+  }
   const group = groups.find((each) => [...each.specRuns, ...each.ticketRuns, ...each.others].includes(run));
   if (group && group.project.name.toLowerCase() !== input.project) throw new InputError(`run ${id} belongs to ${group.project.name.toLowerCase()}, not ${input.project}`);
   if (group) input.spec ??= group.id;
