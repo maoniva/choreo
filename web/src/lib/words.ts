@@ -20,8 +20,8 @@ export const ticketsIn = (spec: Pick<Spec, "tickets">, { as, stages }: StageGrou
   if (as === "queued") return tickets.toSorted((a, b) => stages.indexOf(a.stage) - stages.indexOf(b.stage))
   return as === "landed" ? tickets.toReversed().sort((a, b) => lastEnd(b).localeCompare(lastEnd(a))) : tickets
 }
-// The stage itself, with what its note adds: "Fixing round 1's findings", "Blocked · Waits for #12".
-export const stageText = ({ stage, note }: Pick<Ticket, "stage" | "note">) => (note.toLowerCase().includes(stage) ? note : [STAGES[stage], note].filter(Boolean).join(" · "))
+// The stage itself, with what its note adds: "Fixes 1", "Blocked · Waits for #12".
+export const stageText = ({ stage, note }: Pick<Ticket, "stage" | "note">) => (note.toLowerCase().includes(stage) || note.startsWith("Fixes ") ? note : [STAGES[stage], note].filter(Boolean).join(" · "))
 
 export const age = (since: string, now: number) => {
   const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000))

@@ -97,11 +97,11 @@ export const stageOfStep = (merging: boolean, name: string): At | null => {
     return { stage: "merging", note: "Merging", round: 0 };
   }
   const review = /^review(?:-\w+)?\/(\d+)/.exec(step);
-  if (review) return { stage: "review", note: `Review round ${review[1]}`, round: Number(review[1]) };
+  if (review) return { stage: "review", note: `Review ${review[1]}`, round: Number(review[1]) };
   const failed = /^(?:checks-fix|gate\/fix)\/(\d+)/.exec(step);
   if (failed) return { stage: "fixing", note: "Fixing failed checks", round: 0 };
   const fix = /^fix\/(\d+)/.exec(step);
-  if (fix) return { stage: "fixing", note: `Fixing round ${fix[1]}'s findings`, round: Number(fix[1]) };
+  if (fix) return { stage: "fixing", note: `Fixes ${fix[1]}`, round: Number(fix[1]) };
   if (/^(built-beyond-base|base-in|push|open-pr|pr-checks|gate)(\/|$)/.test(step)) return { stage: "checks", note: "Running checks", round: 0 };
   if (/^split\//.test(step)) return { stage: "building", note: "Splitting into smaller tickets", round: 0 };
   if (/^(implement|follow-up|cloud-session|started)(\/|$)/.test(step)) return { stage: "building", note: "Building", round: 0 };

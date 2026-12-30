@@ -131,9 +131,9 @@ test("a ticket's stage changes say what brought them about", () => {
   const merge = run("m", "merge-ticket", { ticket: 1, base: "spec-x" }, { parent_run_id: "s", status: "completed", started_at: at(30), ended_at: at(33) });
   const events = happened([spec, built, merge], steps, results, "1");
   assert.deepEqual(told(events), [
-    ["#1", "Building", []], ["#1", "Review round 1", ["Left: The Mac's part"]],
-    ["#1", "Fixing round 1's findings", ["Blocking: A bug", "Suggestion: A name"]],
-    ["#1", "Review round 2", ["Fixed: Mended", "Not changed: As the ticket says"]],
+    ["#1", "Building", []], ["#1", "Review 1", ["Left: The Mac's part"]],
+    ["#1", "Fixes 1", ["Blocking: A bug", "Suggestion: A name"]],
+    ["#1", "Review 2", ["Fixed: Mended", "Not changed: As the ticket says"]],
     ["#1", "Review passed, running checks", []], ["#1", "Fixing failed checks", ["Failed: end-to-end, drive"]], ["#1", "Running checks", []],
     ["#1", "Merging", []], ["#1", "Landed", []],
   ]);
@@ -143,7 +143,7 @@ test("a ticket's stage changes say what brought them about", () => {
 
 test("a running stage is marked, and a stopped ticket says why", () => {
   const live = happened([spec, ticketRun()], { t: [agent("implement", 1), agent("review-fable/1", 5, { status: "running", ended_at: null })] }, {}, "1");
-  assert.deepEqual(live.map((each) => [each.title, each.now]), [["Building", false], ["Review round 1", true]]);
+  assert.deepEqual(live.map((each) => [each.title, each.now]), [["Building", false], ["Review 1", true]]);
   const stopped = happened([spec, ticketRun({ status: "stopped", detail: "three rounds failed", ended_at: at(9) })], { t: [agent("implement", 1)] }, {}, "1").at(-1)!;
   assert.deepEqual([stopped.kind, stopped.title, stopped.notes[0]!.text], ["stopped", "Stopped", "three rounds failed"]);
 });
@@ -167,7 +167,7 @@ test("a spec is off track until its coordinator finds all well", () => {
 test("only the newest of the activity comes, with how much there is", () => {
   const from = { ...sources([spec, ticketRun()], { t: [agent("implement", 1), agent("review-fable/1", 5)] }), result: () => null, asked: () => "" };
   const page = activity(from, "notebook-9", null, 1);
-  assert.deepEqual([page.total, page.events.map((each) => each.title)], [3, ["Review round 1"]]);
+  assert.deepEqual([page.total, page.events.map((each) => each.title)], [3, ["Review 1"]]);
   assert.deepEqual(activity(from, "notebook-404", null, 1), { total: 0, events: [] });
 });
 

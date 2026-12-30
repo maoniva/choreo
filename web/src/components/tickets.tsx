@@ -58,18 +58,17 @@ export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
   )
 }
 
-const CARD = "rounded-lg border-border bg-card"
-// Fills the room it is given, from edge to edge. Each column scrolls by itself, and an empty one is left out.
+// Fills the room it is given with the sections of the list side by side. Each scrolls by itself, and an empty one is left out.
 function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tickets: Ticket[] }[] }) {
   return (
-    <div className="flex min-h-0 flex-1 divide-x">
+    <div className="flex min-h-0 flex-1 gap-3 px-4 pt-3">
       {groups.filter(({ tickets }) => tickets.length > 0).map(({ group, tickets }) => (
-        <section key={group.name} data-stage={group.as} aria-label={group.name} className="flex min-w-0 flex-1 flex-col bg-muted/50">
-          <h2 className="flex h-9 shrink-0 items-center gap-2 bg-(--stage)/12 px-4 text-sm font-medium text-(--stage)">
+        <section key={group.name} data-stage={group.as} aria-label={group.name} className="flex min-w-0 flex-1 flex-col">
+          <h2 className="flex h-9 shrink-0 items-center gap-2 rounded-md bg-(--stage)/12 px-3 text-sm font-medium text-(--stage)">
             <StageIcon stage={group.as} className="size-4" />{group.name}<span className="font-normal text-muted-foreground tabular-nums">{tickets.length}</span>
           </h2>
-          <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="flex min-h-0 flex-col gap-2 flex-1 overflow-y-auto overscroll-contain p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
-            {tickets.map((ticket) => (group.as === "landed" ? <LandedRow key={ticket.id} spec={spec} ticket={ticket} card /> : <TicketRow key={ticket.id} spec={spec} ticket={ticket} card />))}
+          <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+0.5rem)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
+            {tickets.map((ticket) => (group.as === "landed" ? <LandedRow key={ticket.id} spec={spec} ticket={ticket} column /> : <ColumnRow key={ticket.id} spec={spec} ticket={ticket} />))}
           </div>
         </section>
       ))}
@@ -77,41 +76,55 @@ function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tick
   )
 }
 
-const LandedRow = ({ spec, ticket, card = false }: { spec: Spec; ticket: Ticket; card?: boolean }) => (
-  <Row size="xs" className={cn(card && [CARD, "flex-nowrap px-2.5"])} render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
+const LandedRow = ({ spec, ticket, column = false }: { spec: Spec; ticket: Ticket; column?: boolean }) => (
+  <Row size="xs" className={cn(column && "flex-nowrap px-3")} render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
     <ItemContent className="min-w-0"><ItemTitle className="line-clamp-2 font-normal wrap-anywhere"><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</ItemTitle></ItemContent>
-    {ticket.cloud && <CloudMark />}
+    {ticket.cloud && <CloudMark className={cn(column && "size-3.5 shrink-0")} />}
   </Row>
 )
 
-export const CloudMark = () => <CloudIcon role="img" aria-label="Built in the cloud" className="size-4 text-muted-foreground" />
+// On the board. Its agents and its pull request are in its pane.
+const ColumnRow = ({ spec, ticket }: { spec: Spec; ticket: Ticket }) => (
+  <Row size="xs" className="px-3" render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
+    <ItemContent className="min-w-0">
+      <ItemTitle className="line-clamp-none font-normal wrap-anywhere"><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</ItemTitle>
+      <div className="flex items-start gap-2"><Standing ticket={ticket} className="min-w-0 flex-1" />{ticket.cloud && <CloudMark className="mt-px size-3.5 shrink-0" />}</div>
+    </ItemContent>
+  </Row>
+)
+
+export const CloudMark = ({ className }: { className?: string }) => <CloudIcon role="img" aria-label="Built in the cloud" className={cn("size-4 text-muted-foreground", className)} />
+
+// What a ticket is at, and since when.
+function Standing({ ticket, className }: { ticket: Ticket; className?: string }) {
+  const checks = ticket.stage === "checks" || ticket.stage === "merging" ? checksText(ticket.pr) : ""
+  const said = [stageText(ticket), checks, ticket.failedChecks > 0 && `checks failed ${times(ticket.failedChecks)}`, ticket.asks && "waits for an answer"].filter(Boolean).join(" · ")
+  return <ItemDescription data-stage={ticket.stage} className={cn("line-clamp-3", ticket.stopped && "text-destructive", className)}><StageIcon stage={ticket.stage} className={cn("mr-1.5 inline size-3.5 align-[-0.125em]", !ticket.stopped && "text-(--stage)")} />{said}{ticket.since && <> · <span className="whitespace-nowrap"><Age since={ticket.since} /></span></>}</ItemDescription>
+}
 
 // A press anywhere opens the ticket's pane, but on its pull request, or on an icon, which opens an agent's thread.
-function TicketRow({ spec, ticket, card = false }: { spec: Spec; ticket: Ticket; card?: boolean }) {
+function TicketRow({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
   const agentUrl = useAgentUrl()
   const running = ticket.agents.filter((agent) => agent.running)
   const latest = running.length > 0 ? running : ticket.agents.slice(0, 1)
-  const checks = ticket.stage === "checks" || ticket.stage === "merging" ? checksText(ticket.pr) : ""
-  const said = [stageText(ticket), checks, ticket.failedChecks > 0 && `checks failed ${times(ticket.failedChecks)}`, ticket.asks && "waits for an answer"].filter(Boolean).join(" · ")
   const agents = latest.map((agent) => {
     const role = agent.role.replace(/, round \d+$/, "")
-    return <ButtonLink key={agent.threadId ?? agent.url} size={card ? "icon-xs" : "icon"} className="relative" aria-label={`${role} of ${ticket.label}`} title={role} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}</ButtonLink>
+    return <ButtonLink key={agent.threadId ?? agent.url} size="icon" className="relative" aria-label={`${role} of ${ticket.label}`} title={role} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}</ButtonLink>
   })
   return (
-    <Row className={cn("items-start", card ? [CARD, "gap-2 px-3", ticket.stage === "blocked" && "opacity-70"] : "flex-nowrap")}>
-      <ItemContent className={cn("min-w-0", card && "basis-full")}>
+    <Row className="flex-nowrap items-start">
+      <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none block leading-6 wrap-anywhere">
           <Badge variant="outline" className="mr-1.5 align-middle">{ticket.label}</Badge>
           <a data-whole className="align-middle after:absolute after:inset-0" href={hrefTo(spec.key, "tickets", ticket.id)}>{ticket.title}</a>
         </ItemTitle>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <ItemDescription data-stage={ticket.stage} className={cn("line-clamp-3", card && "basis-full", ticket.stopped && "text-destructive")}><StageIcon stage={ticket.stage} className={cn("mr-1.5 inline size-3.5 align-[-0.125em]", !ticket.stopped && "text-(--stage)")} />{said}{ticket.since && " · "}{ticket.since && <Age since={ticket.since} />}</ItemDescription>
+          <Standing ticket={ticket} />
           {ticket.cloud && !latest.some((agent) => agent.cloud) && <CloudMark />}
           {ticket.pr && <ButtonLink size="xs" className="relative" href={hrefTo(spec.key, "tickets", ticket.id, true)}><GitPullRequestIcon />{ticket.pr.label}</ButtonLink>}
-          {card && agents}
         </div>
       </ItemContent>
-      {!card && agents.length > 0 && <ItemActions>{agents}</ItemActions>}
+      {agents.length > 0 && <ItemActions>{agents}</ItemActions>}
     </Row>
   )
 }

@@ -21,8 +21,8 @@ const drawn = (page: ReturnType<typeof read>) => page.rows.toReversed().map((row
 test("an agent leaves the run's line where it starts, comes back where it ends, and its lane is used again", () => {
   assert.deepEqual(drawn(read([agent("implement", 1, 5), agent("review-fable/1", 5, 9), agent("review-opus/1", 5, 8), agent("fix/1", 9, null, "implement")])), [
     ["Run started", 0, [], []], ["Building", 0, [], []], ["Implementer", 1, [], [1]],
-    ["Review round 1", 0, [], []], ["Reviewer (Fable), round 1", 1, [], []], ["Reviewer (Opus), round 1", 2, [], [1, 2]],
-    ["Fixing round 1's findings", 0, [], []], ["Fixer", 1, [], []],
+    ["Review 1", 0, [], []], ["Reviewer (Fable), round 1", 1, [], []], ["Reviewer (Opus), round 1", 2, [], [1, 2]],
+    ["Fixes 1", 0, [], []], ["Fixer", 1, [], []],
   ]);
 });
 
@@ -44,5 +44,5 @@ test("every stage is in one group, blocked tickets come last, and a cell names t
   assert.deepEqual(STAGE_GROUPS.flatMap((group) => group.stages).sort(), ["blocked", "building", "checks", "fixing", "landed", "merging", "queued", "review"]);
   const tickets = [{ id: "1", stage: "blocked", agents: [] }, { id: "2", stage: "queued", agents: [] }] as any;
   assert.deepEqual(ticketsIn({ tickets }, STAGE_GROUPS[0]!).map((each) => each.id), ["2", "1"]);
-  assert.deepEqual([stageText({ stage: "blocked", note: "Waits for #1" }), stageText({ stage: "review", note: "Review round 2" }), stageText({ stage: "checks", note: "Running checks" })], ["Blocked · Waits for #1", "Review round 2", "Running checks"]);
+  assert.deepEqual([stageText({ stage: "blocked", note: "Waits for #1" }), stageText({ stage: "review", note: "Review 2" }), stageText({ stage: "fixing", note: "Fixes 2" }), stageText({ stage: "checks", note: "Running checks" })], ["Blocked · Waits for #1", "Review 2", "Fixes 2", "Running checks"]);
 });
