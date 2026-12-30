@@ -180,7 +180,9 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     try { return work(); } finally { rmSync(lock, { recursive: true, force: true }); }
   };
   const sameQuestion = (a: PostInput, b: Post) =>
-    a.kind === "question" && a.title === b.title && a.recommendation === b.recommendation && JSON.stringify(a.options) === JSON.stringify(b.options);
+    a.kind === "question" && a.title === b.title && a.recommendation === b.recommendation && JSON.stringify(a.options) === JSON.stringify(b.options)
+    // The same words for another wait are another question: that run still stands still.
+    && JSON.stringify(a.waits) === JSON.stringify(b.waits);
 
   // Reads a folder again only where a file changed.
   const reader = <A>(of: string) => {
@@ -218,6 +220,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         return inTurn(() => {
           const path = fileOf(input.key, input.kind);
           const before = readPost(path);
+          if (before && before.project !== input.project) wrong(`the key ${input.key} is taken by a post of ${before.project}; choose another`);
           const post: Post = { ...input, artifacts: kept, postedAt: now.toISOString(), answer: before && sameQuestion(input, before) ? before.answer : null };
           write(path, post);
           for (const artifact of before?.artifacts ?? []) rmSync(mediaPath(artifact), { force: true });
@@ -246,11 +249,12 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       return found && existsSync(mediaPath(found)) ? { ...found, path: mediaPath(found) } : null;
     },
     replies: () => readReplies().sort((a, b) => (a.at < b.at ? 1 : -1)),
-    reply: (to: Pick<Reply, "to" | "project" | "spec" | "text">, now = new Date()): Reply => {
-      const reply: Reply = { ...to, id: randomBytes(16).toString("hex"), delivery: "sending", at: now.toISOString(), thread: null, problem: "" };
+    reply: (to: Pick<Reply, "to" | "project" | "spec" | "text">, id = randomBytes(16).toString("hex"), now = new Date()): Reply => {
+      const reply: Reply = { ...to, id, delivery: "sending", at: now.toISOString(), thread: null, problem: "" };
       write(join(replies, `${reply.id}.json`), reply);
       return reply;
     },
+    hasReply: (id: string) => existsSync(join(replies, `${id}.json`)),
     // As `answer`, for a reply.
     changeReply: (id: string, change: (reply: Reply) => Reply | null): Reply | null => inTurn(() => {
       const path = join(replies, `${id}.json`);

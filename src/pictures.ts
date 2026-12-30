@@ -1,7 +1,7 @@
 // The pictures that a thread shows, served by an id as an artifact is. Only what the server itself found in a thread gets one, and
 // only when its content is a picture's, so no path comes from the page.
 import { createHash } from "node:crypto";
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { typeOf } from "./artifact.ts";
 import type { Artifact } from "./store.ts";
@@ -9,7 +9,7 @@ import type { Artifact } from "./store.ts";
 const MOST = 5000;
 const HEAD = 65_536;
 const known = new Map<string, Artifact & { path: string }>();
-export const pictureById = (id: string) => known.get(id) ?? null;
+export const pictureById = (id: string) => { const found = known.get(id); return found && existsSync(found.path) ? found : null; };
 
 const headOf = (path: string) => {
   const file = openSync(path, "r");
@@ -23,7 +23,9 @@ export const pictureAt = (source: string, folder: string | null): string | null 
     const named = decodeURIComponent(source.startsWith("file://") ? new URL(source).pathname : source);
     const path = isAbsolute(named) ? named : folder ? join(folder, named) : null;
     if (!path) return null;
-    const { mtimeMs, size } = statSync(path);
+    const about = statSync(path);
+    if (!about.isFile()) return null; // Opening a pipe would wait for its other end, and the whole server with it.
+    const { mtimeMs, size } = about;
     // Another picture put in its place gets another id, since a browser keeps one for good.
     const id = createHash("sha256").update(`${path}\n${mtimeMs}\n${size}`).digest("hex").slice(0, 32);
     if (known.has(id)) return id;

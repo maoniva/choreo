@@ -140,7 +140,7 @@ export async function send(path: "answer" | "answer-posts" | "reply", body: obje
     const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
     if (response.ok) return null
     return ((await response.json().catch(() => ({}))) as { error?: string }).error ?? "It did not go through."
-  } catch { return "Choreo is out of reach. Nothing was sent." }
+  } catch { return "Choreo is out of reach, so this may not have been sent." }
 }
 
 let now = Date.now()

@@ -74,16 +74,25 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
   const tall = replyTo !== null || text.includes("\n") || text.length >= wrapsAt
   useLayoutEffect(() => { if (text === "") setWrapsAt(Infinity); else if (!tall && input.current && input.current.scrollHeight > 50) setWrapsAt(text.length) }, [text, tall, input])
   const heard = replyTo !== null || spec.coordinator !== null
+  // What may or may not have arrived goes again under the same name, so it arrives once.
+  const unsure = useRef<{ id: string; same: string } | null>(null)
+  const latest = useRef(text)
+  latest.current = text
   const submit = async () => {
     const said = text.trim()
     if (!said || !heard) return
     const to = replyTo
-    const going = send("reply", to ? { to: to.key, text: said } : { project: spec.project.toLowerCase(), spec: spec.id, text: said })
+    const about = to ? { to: to.key, text: said } : { project: spec.project.toLowerCase(), spec: spec.id, text: said }
+    const same = JSON.stringify(about)
+    const id = unsure.current?.same === same ? unsure.current.id : crypto.randomUUID().replaceAll("-", "")
+    const going = send("reply", { ...about, id })
     setText(""); setReplyTo(null); setError(null)
     // It shows as being sent as soon as Choreo has it, which is well before the orchestrator does.
     setTimeout(() => void refresh().then(onSent), 150)
     const wrong = await going
-    if (wrong) { setText(said); setReplyTo(to); setError(wrong) }
+    unsure.current = wrong ? { id, same } : null
+    // Not over what was typed meanwhile.
+    if (wrong) { if (latest.current === "") { setText(said); setReplyTo(to) } setError(wrong) }
     await refresh()
   }
   return (
