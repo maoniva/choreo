@@ -114,7 +114,7 @@ const specList = (current) => {
   };
   const live = group("Running", "running") + group("Stopped", "stopped") + group("Up next", "next");
   const pastOpen = $("specs").querySelector("details.past")?.open || app.data.past.some((spec) => spec.key === current);
-  return `<h1>Workflows</h1>${live || '<p class="empty">No workflow is running in T3 Code.</p>'}
+  return `<h1>Choreo</h1>${live || '<p class="empty">No workflow is running in T3 Code.</p>'}
     <details class="past"${pastOpen ? " open" : ""}><summary class="group">Past runs (${app.data.past.length})</summary>${app.data.past.map((spec) => specItem(spec, current)).join("")}</details>
     <div class="setting">Open T3 Code threads in<div class="switch">
       <button data-opens="app" aria-pressed="${opensIn === "app"}">The app</button><button data-opens="browser" aria-pressed="${opensIn === "browser"}">The browser</button></div></div>
@@ -193,10 +193,10 @@ const render = () => {
   const at = route();
   const spec = chosen();
   document.body.classList.toggle("reading", Boolean(at.spec));
-  document.title = spec ? `${spec.label} ${spec.title}` : "Workflow board";
+  document.title = spec ? `${spec.label} ${spec.title}` : "Choreo";
   put($("specs"), specList(spec?.key));
   const offline = app.error ? `<p class="offline alert">${esc(app.error)}</p>` : "";
-  put($("main"), `<a class="back" href="#/">${ICONS.back}Workflows</a>${offline}${spec ? specPage(spec) : `<p class="empty">${at.spec ? "Loading this run…" : "Pick a past run on the left, or start a workflow in T3 Code."}</p>`}`);
+  put($("main"), `<a class="back" href="#/">${ICONS.back}Choreo</a>${offline}${spec ? specPage(spec) : `<p class="empty">${at.spec ? "Loading this run…" : "Pick a past run on the left, or start a workflow in T3 Code."}</p>`}`);
   const ticket = spec?.tickets.find((each) => each.id === at.ticket);
   const sheet = $("sheet");
   if (ticket) { put(sheet, ticketSheet(spec, ticket)); if (!sheet.open) { sheet.showModal(); sheet.focus(); } }

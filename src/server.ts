@@ -71,4 +71,4 @@ createServer((request, response) => {
     console.error(error);
     send(500, "application/json", JSON.stringify({ error: String((error as Error).message) }));
   }
-}).listen(PORT, "127.0.0.1", () => console.log(`Workflow board on http://127.0.0.1:${PORT}`));
+}).listen(PORT, "127.0.0.1", () => console.log(`Choreo on http://127.0.0.1:${PORT}`));

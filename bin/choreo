@@ -1,0 +1,5 @@
+#!/bin/sh
+# A fixed Node first: workflows run this with whatever PATH they have.
+node=/home/avinoam/.nvm/versions/node/v24.21.0/bin/node
+[ -x "$node" ] || node=node
+exec "$node" --disable-warning=ExperimentalWarning "$HOME/code/choreo/src/cli.ts" "$@"

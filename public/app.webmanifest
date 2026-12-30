@@ -1,2 +1,2 @@
-{ "name": "Workflow board", "short_name": "Workflows", "start_url": "/", "display": "standalone",
+{ "name": "Choreo", "short_name": "Choreo", "start_url": "/", "display": "standalone",
   "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }

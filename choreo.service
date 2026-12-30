@@ -1,8 +1,8 @@
 [Unit]
-Description=Workflow board: T3 Code's running workflows
+Description=Choreo: T3 Code's running workflows
 
 [Service]
-WorkingDirectory=%h/code/workflow-board
+WorkingDirectory=%h/code/choreo
 Environment=PATH=/home/avinoam/.nvm/versions/node/v24.21.0/bin:/usr/bin:/usr/bin:/bin
 ExecStart=/home/avinoam/.nvm/versions/node/v24.21.0/bin/node src/server.ts
 Restart=always

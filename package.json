@@ -1,5 +1,5 @@
 {
-  "name": "workflow-board",
+  "name": "choreo",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },

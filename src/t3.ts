@@ -23,6 +23,7 @@ export const openT3 = (folder: string) => {
 
   return {
     environmentId,
+    runs: () => runsQuery.all() as unknown as RunRow[],
     snapshot: () => {
       const runs = runsQuery.all() as unknown as RunRow[];
       const live = new Set(runs.filter(isLive).map((run) => run.run_id));
