@@ -1,0 +1,9 @@
+name: choreo
+
+init:
+  script: tools/packages.sh
+
+tasks:
+  precheck: tools/precheck.sh
+  check: npm run check
+  browser: npm run test:browser

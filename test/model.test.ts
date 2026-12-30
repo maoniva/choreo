@@ -95,6 +95,12 @@ test("Ecos specs link to Linear, and runs without a real ticket are left out", (
   assert.equal(specs[0]!.tickets[0]!.url, "https://linear.app/avhenig-ecos/issue/AVH-47");
 });
 
+test("Choreo's own spec of a number is not Notebook's", () => {
+  const { specs } = build(sources([run("c", "choreo-implement-spec", { spec: 9, branch: "b" }), spec], { c: [graph(1, [one])], s: [graph(1, [one])] }), NOW);
+  assert.deepEqual(specs.map((each) => each.key).sort(), ["choreo-9", "notebook-9"]);
+  assert.equal(specs.find((each) => each.key === "choreo-9")!.tickets[0]!.url, "https://github.com/maoniva/choreo/issues/1");
+});
+
 test("the coordinator is the thread that follows the spec", () => {
   const from = sources([spec], {}, { heardBy: (thread) => (thread === "thread-1" ? "thread-2" : thread) });
   assert.equal(build(from, NOW).specs[0]!.coordinator!.threadId, "thread-2");

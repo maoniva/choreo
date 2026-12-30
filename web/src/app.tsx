@@ -6,6 +6,7 @@ import { useSidebarWidth } from "@/components/sidebar-resizer"
 import { SpecPage } from "@/components/spec-page"
 import { Status, TryAgain } from "@/components/status"
 import { ThreadPane } from "@/components/thread"
+import { Badge } from "@/components/ui/badge"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
@@ -36,13 +37,14 @@ function Shell() {
   const [small, setSmall] = useState(false)
   const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (project === null || spec.project === project))?.key ?? null
   const { spec, missing, failure } = useSpec(key)
-  useEffect(() => { document.title = spec ? `${spec.label} ${spec.title}` : "Choreo" }, [spec])
+  useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : "Choreo"}` }, [spec, state.preview])
   return (
     <SidebarProvider style={sidebar.style} className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none">
       <AppSidebar current={key} />
       <SidebarInset className="min-w-0 pr-[env(safe-area-inset-right)]">
         <header data-tauri-drag-region="deep" className="sticky top-0 z-20 flex h-(--header) shrink-0 items-center gap-2 border-b bg-background px-4 select-none pt-[env(safe-area-inset-top)]">
           <ToList />
+          {state.preview && <Badge variant="destructive" title="A second Choreo, with work that is not finished. What you send from it does reach the agents.">Preview</Badge>}
           <Separator orientation="vertical" className="mr-2 max-md:hidden data-vertical:h-4 data-vertical:self-center" />
           {spec ? (
             <>

@@ -1,13 +1,15 @@
 name: check
 on:
   push:
-    branches: [main]
+    branches: [main, "spec-*"]
   pull_request:
 permissions:
   contents: read
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
+# The four jobs are the checks that main and the specs' branches ask for. A failure in "Set up the machine" is the machine's and
+# not the change's: the workflow that merges tickets starts such a job again.
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -20,8 +22,24 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - name: Set up the machine
+        run: tools/packages.sh
       - run: npm run check
+  # The page itself, in the engines of Chrome and of the Mac and iPhone apps, over stand-in data.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up the machine
+        run: tools/packages.sh && npx playwright install --with-deps chromium webkit
+      - run: npm run test:browser
   # Where the Mac and iPhone apps let links go. Building the apps takes Apple's SDKs, so that is not done here.
   app:
     runs-on: ubuntu-latest
@@ -31,3 +49,16 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+  # No names of machines, keys or install links, in the files or in what the new commits add.
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node tools/check-public.ts --base origin/main

@@ -72,9 +72,9 @@ export const openGitHub = () => {
     settle: async () => { while (wanted.size > 0 && problem === null) { await refresh(); await new Promise((done) => setTimeout(done, 20)); } },
     problem: () => problem,
     issue: (name: string) => {
-      const number = /^Notebook\/(\d+)$/.exec(name)?.[1];
-      if (!number) return undefined;
-      const key = `maoniva/notebook/issue/${number}`;
+      const [, project, number] = /^(Notebook|Choreo)\/(\d+)$/.exec(name) ?? [];
+      if (!project) return undefined;
+      const key = `maoniva/${project.toLowerCase()}/issue/${number}`;
       want(key, issues.get(key)?.closed === true);
       return issues.get(key);
     },
