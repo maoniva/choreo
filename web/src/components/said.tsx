@@ -18,7 +18,7 @@ import { useSwipeAside } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
 import { clock, dayOf } from "@/lib/words"
 
-const PLACE = "scroll-mt-[calc(var(--top)+4.5rem+var(--pinned,0px))]"
+const PLACE = "scroll-mt-[calc(var(--header)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
 
 // What was said, as in any messaging app: an agent's on the left and the owner's on the right, close together where one goes

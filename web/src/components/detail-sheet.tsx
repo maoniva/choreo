@@ -14,7 +14,7 @@ export function DetailSheet({ open, onClose, title, about, children }: { open: b
         <SheetTitle className="leading-snug wrap-anywhere">{title}</SheetTitle>
         {about && <SheetDescription className="flex flex-wrap items-center gap-x-1.5">{about}</SheetDescription>}
       </SheetHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pb-[calc(var(--keyboard,0px)+1rem)] pb-[calc(max(env(safe-area-inset-bottom),var(--keyboard,0px))+1rem)] select-text">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+1rem)] select-text">{children}</div>
     </>
   )
   if (!mobile) return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="gap-0 data-[side=right]:sm:max-w-lg">{inside}</SheetContent></Sheet>

@@ -1,5 +1,4 @@
-import { ActivityIcon, ArrowDownToLineIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon, MessagesSquareIcon, SettingsIcon } from "lucide-react"
-import { useRef } from "react"
+import { ActivityIcon, ArrowDownToLineIcon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon, MessagesSquareIcon, SettingsIcon } from "lucide-react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
 import { SidebarResizer } from "@/components/sidebar-resizer"
@@ -9,23 +8,20 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
-  SidebarMenuButton, SidebarMenuItem, SidebarTrigger, useSidebar,
+  SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar"
 import { appLink } from "@/lib/app"
 import { useLive, type Spec } from "@/lib/live"
 import { conversation, waitsForAnswer } from "@/lib/posts"
 import { useProject } from "@/lib/project"
 import { hrefTo } from "@/lib/route"
-import { useSwipeToList } from "@/lib/swipe"
 import { useUnread } from "@/lib/unread"
 import { landedIn, stateOf } from "@/lib/words"
 
 export function AppSidebar({ current }: { current: string | null }) {
   const { state } = useLive()
   const { project } = useProject()
-  const { isMobile, openMobile, setOpenMobile } = useSidebar()
-  const page = useRef<HTMLElement>(null)
-  useSwipeToList(page, isMobile, () => setOpenMobile(true))
+  const { setOpenMobile } = useSidebar()
   const isShown = (spec: Spec) => project === null || spec.project === project
   const past = state.past.filter(isShown)
   const toApp = appLink(state)
@@ -40,16 +36,16 @@ export function AppSidebar({ current }: { current: string | null }) {
       </SidebarGroup>
     )
   }
-  const inside = (
-    <>
+  return (
+    <Sidebar>
       <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><ProjectSwitcher /></SidebarHeader>
       <SidebarContent onClick={closeAfterLink}>
         <SidebarGroup>
           <SidebarMenu>
-            <SidebarMenuItem><SidebarMenuButton className="max-md:h-11 max-md:text-base" isActive={current === "feed"} render={<a href="#/feed" />}><ActivityIcon />Feed</SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton isActive={current === "feed"} render={<a href="#/feed" />}><ActivityIcon />Feed</SidebarMenuButton></SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton className="max-md:h-11 max-md:text-base" isActive={current === "messages"} render={<a href="#/messages" />}><MessagesSquareIcon />Messages</SidebarMenuButton>
-              {questions > 0 && <SidebarMenuBadge className="max-md:top-3" aria-label={`${questions} open questions`}>{questions}</SidebarMenuBadge>}
+              <SidebarMenuButton isActive={current === "messages"} render={<a href="#/messages" />}><MessagesSquareIcon />Messages</SidebarMenuButton>
+              {questions > 0 && <SidebarMenuBadge aria-label={`${questions} open questions`}>{questions}</SidebarMenuBadge>}
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
@@ -68,17 +64,9 @@ export function AppSidebar({ current }: { current: string | null }) {
         )}
         <div className="flex items-center gap-1"><Button variant="ghost" size="icon" aria-label="Settings"><SettingsIcon /></Button>{toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}</div>
       </SidebarFooter>
-    </>
+      <SidebarResizer />
+    </Sidebar>
   )
-  if (isMobile) return <nav ref={page} data-slot="list-page" data-open={openMobile || undefined} aria-label="Runs"><Sidebar collapsible="none" className="w-full">{inside}</Sidebar></nav>
-  return <Sidebar>{inside}<SidebarResizer /></Sidebar>
-}
-
-// Hides the sidebar or shows it, and on a phone goes back to the page that it is there.
-export function ToList() {
-  const { isMobile, setOpenMobile } = useSidebar()
-  if (!isMobile) return <SidebarTrigger className="-ml-1" />
-  return <Button variant="ghost" size="icon" className="-ml-3" aria-label="All runs" onClick={() => setOpenMobile(true)}><ChevronLeftIcon className="size-6" /></Button>
 }
 
 function ProjectSwitcher() {

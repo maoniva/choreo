@@ -1,15 +1,6 @@
-use std::ptr::NonNull;
-
-use block2::RcBlock;
-use objc2::{
-    MainThreadMarker, class, ffi::class_replaceMethod, msg_send, rc::Retained, runtime::{AnyObject, Bool, Imp, Sel}, sel,
-};
-use objc2_foundation::{NSDictionary, NSNotification, NSNotificationCenter, NSNumber, NSRect, NSString, NSURL, NSValue};
-use objc2_ui_kit::{
-    UIApplication, UIKeyboardAnimationDurationUserInfoKey, UIKeyboardDidChangeFrameNotification, UIKeyboardDidShowNotification,
-    UIKeyboardFrameEndUserInfoKey, UIKeyboardWillChangeFrameNotification, UIKeyboardWillHideNotification, UIKeyboardWillShowNotification,
-    UIView, UIViewController,
-};
+use objc2::{MainThreadMarker, class, msg_send, rc::Retained, runtime::AnyObject};
+use objc2_foundation::{NSDictionary, NSString, NSURL};
+use objc2_ui_kit::{UIApplication, UIScrollView, UIViewController};
 use tauri::{AppHandle, Manager, Url, WebviewWindow, WebviewWindowBuilder, Wry};
 
 #[link(name = "SafariServices", kind = "framework")]
@@ -17,63 +8,17 @@ unsafe extern "C" {}
 
 pub fn shape<'a>(builder: WebviewWindowBuilder<'a, Wry, AppHandle>) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
     builder
-        .initialization_script("window.choreoApp.keyboard = true")
-        // Without the bar of arrows and a check mark that a web view puts on the keyboard.
-        .with_input_accessory_view_builder(|_| None)
 }
 
-/// The page looks after what a web view does roughly: it bounces and goes back by itself, and moves for the keyboard.
+/// What Safari gives the page and a web view does not by itself: the back gesture, which closes the page's sheets, and
+/// the bounce at either end.
 pub fn prepare(window: &WebviewWindow) -> tauri::Result<()> {
-    let page = window.clone();
-    window.with_webview(move |webview| unsafe {
-        let view = &*(webview.inner() as *const UIView);
-        to_top_on_a_tap_of_the_clock(view);
-        tell_of_the_keyboard(view, page);
+    window.with_webview(|webview| unsafe {
+        let view = webview.inner() as *mut AnyObject;
+        let _: () = msg_send![view, setAllowsBackForwardNavigationGestures: true];
+        let scroll: Retained<UIScrollView> = msg_send![view, scrollView];
+        scroll.setBounces(true);
     })
-}
-
-/// Takes the keyboard from the web view, which would shrink and scroll the page for it, and tells the page of it instead.
-unsafe fn tell_of_the_keyboard(view: &UIView, page: WebviewWindow) {
-    let center = NSNotificationCenter::defaultCenter();
-    unsafe {
-        let its_own = [
-            UIKeyboardWillShowNotification, UIKeyboardDidShowNotification, UIKeyboardWillHideNotification,
-            UIKeyboardWillChangeFrameNotification, UIKeyboardDidChangeFrameNotification,
-        ];
-        for name in its_own {
-            center.removeObserver_name_object(view, Some(name), None);
-        }
-        let shown: Retained<UIView> = Retained::retain(std::ptr::from_ref(view).cast_mut()).expect("a view");
-        let heard = RcBlock::new(move |notification: NonNull<NSNotification>| {
-            let Some(info) = notification.as_ref().userInfo() else { return };
-            let end: Option<Retained<NSValue>> = msg_send![&info, objectForKey: UIKeyboardFrameEndUserInfoKey];
-            let lasts: Option<Retained<NSNumber>> = msg_send![&info, objectForKey: UIKeyboardAnimationDurationUserInfoKey];
-            let Some(end) = end else { return };
-            let end: NSRect = msg_send![&end, CGRectValue];
-            let end = shown.convertRect_fromView(end, None);
-            let height = (shown.bounds().size.height - end.origin.y).max(0.0);
-            let ms = lasts.map_or(0.0, |lasts| lasts.doubleValue() * 1000.0);
-            let _ = page.eval(format!("dispatchEvent(new CustomEvent('keyboard', {{ detail: {{ height: {height}, ms: {ms} }} }}))"));
-        });
-        // The window lasts as long as the app does, and so does this.
-        std::mem::forget(center.addObserverForName_object_queue_usingBlock(Some(UIKeyboardWillChangeFrameNotification), None, None, &heard));
-    }
-}
-
-/// iOS asks only the web view's own scroller to go to its top, and in this page another one scrolls.
-unsafe fn to_top_on_a_tap_of_the_clock(view: &UIView) {
-    unsafe extern "C-unwind" fn asked(view: &AnyObject, _: Sel, _: *mut AnyObject) -> Bool {
-        let script = NSString::from_str("dispatchEvent(new Event('totop'))");
-        let _: () = unsafe { msg_send![view, evaluateJavaScript: &*script, completionHandler: std::ptr::null_mut::<AnyObject>()] };
-        Bool::NO
-    }
-    type Asked = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> Bool;
-    unsafe {
-        let asked = std::mem::transmute::<Asked, Imp>(asked);
-        // The class is Tauri's own, a subclass of WKWebView, so no other web view changes.
-        let class = std::ptr::from_ref(view.class()).cast_mut();
-        class_replaceMethod(class, sel!(scrollViewShouldScrollToTop:), asked, c"B@:@".as_ptr());
-    }
 }
 
 fn ns_url(url: &Url) -> Option<Retained<NSURL>> {

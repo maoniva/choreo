@@ -2,8 +2,7 @@ import { useEffect, useRef } from "react"
 import type { State } from "@/lib/live"
 
 // The Mac or iPhone app this page shows in (src-tauri), which says so before the page loads. In a browser there is none.
-// With `keyboard`, it tells the page of the keyboard and does nothing about it itself. Older builds do not.
-declare global { interface Window { choreoApp?: { platform: "macos" | "ios"; build: number; keyboard?: true } } }
+declare global { interface Window { choreoApp?: { platform: "macos" | "ios"; build: number } } }
 export const app = window.choreoApp ?? null
 
 const JUST_NOW_MS = 5000

@@ -5,7 +5,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Item, ItemGroup } from "@/components/ui/item"
 import { cn } from "@/lib/utils"
 import type { Stage } from "@/lib/live"
-import { scroller } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import type { StageGroup } from "@/lib/words"
 
@@ -20,11 +19,11 @@ export function Section({ title, count, stage, folded = false, children }: {
   // Folded while it floats, the page goes back to where the section starts, or it would show what comes far below.
   const toStart = () => {
     const floats = band.current!.getBoundingClientRect().top - band.current!.parentElement!.getBoundingClientRect().top
-    if (floats > 0) scroller().scrollBy({ top: -floats, behavior: "instant" })
+    if (floats > 0) window.scrollBy({ top: -floats, behavior: "instant" })
   }
   return (
     <Collapsible defaultOpen={start} onOpenChange={(open) => { if (!open) toStart(); setStored(open ? "open" : "folded") }} data-stage={stage} className="group/section">
-      <div ref={band} className="group-data-stage/section:sticky group-data-stage/section:top-[calc(var(--top)+2.5rem+1px)] group-data-stage/section:z-5 group-data-stage/section:bg-background sm:group-data-stage/section:-mt-2 sm:group-data-stage/section:pt-2">
+      <div ref={band} className="group-data-stage/section:sticky group-data-stage/section:top-[calc(var(--header)+2.5rem+1px)] group-data-stage/section:z-5 group-data-stage/section:bg-background sm:group-data-stage/section:-mt-2 sm:group-data-stage/section:pt-2">
         <CollapsibleTrigger className="flex h-9 w-full items-center gap-2 bg-muted px-4 text-sm font-medium outline-none select-none active:brightness-95 dark:active:brightness-125 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset group-data-stage/section:bg-(--stage)/12 group-data-stage/section:text-(--stage) sm:rounded-md">
           {stage && <StageIcon stage={stage} className="size-4" />}
           {title}
