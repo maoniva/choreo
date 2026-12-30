@@ -22,23 +22,22 @@ const PAGE = 60
 // Where a row's dot is, on the first line of its text, and how far a line takes to reach another lane.
 const DOT = 20
 const BEND = 18
-// How far apart lines are, which is less where there are many, so that all of them fit in the room.
-const STEP = 9
-const ROOM = { phone: 48, desktop: 90 }
-const RADIUS = 3.5
+// How far apart lines are, and how many there is room for beside each other. More than that are cut between their dots.
+const STEP = 13
+const LANES = { phone: 4, desktop: 6 }
+const RADIUS = 4
 
 // The run as a line, and a line for each ticket that leaves it and comes back, with a dot for each thing that happened.
 export function Timeline({ spec }: { spec: Spec }) {
   const [limit, setLimit] = useState(PAGE)
   const now = useNow()
   const mobile = useIsMobile()
-  const { value, fresh, failure } = useTimeline(spec.key, limit)
+  const { value, fresh, failure } = useTimeline(spec.key, limit, mobile ? LANES.phone : LANES.desktop)
   const [opened, setOpened] = useOpened<{ event: Opened; turn: null } | { event: null; turn: Turn }>()
   if (!value) return failure?.lasting ? <div className="p-4 text-sm"><Failed of={failure} /></div> : <div className="flex flex-col gap-3 px-4" aria-label="Loading">{[0, 1, 2, 3].map((each) => <Skeleton key={each} className="h-12" />)}</div>
   const { rows, total } = value
   if (rows.length === 0) return <Empty><EmptyHeader><EmptyTitle>Nothing yet</EmptyTitle><EmptyDescription>Each agent and each step of the work shows here.</EmptyDescription></EmptyHeader></Empty>
-  const step = Math.min(STEP, (mobile ? ROOM.phone : ROOM.desktop) / Math.max(1, ...rows.flatMap(lanesOf).map(({ lane }) => lane)))
-  const x = (lane: number) => 7 + lane * step
+  const x = (lane: number) => 7 + lane * STEP
   const widthOf = (lanes: Lane[]) => x(Math.max(0, ...lanes.map(({ lane }) => lane))) + 7
   // What stands between two rows, or before the first or after the last: only the lines go on through it.
   const between = (lanes: Lane[], shown: ReactNode, className = "") => (
@@ -78,10 +77,12 @@ export function Timeline({ spec }: { spec: Spec }) {
 const TIME = "w-19 shrink-0 pr-1.5"
 const lanesOf = ({ passing, ending, on }: TimelineRow) => [...passing, ...ending, ...(on ? [on] : [])]
 // The lanes that go out of a row at its top, and those that come into it from below.
-const goingUp = ({ passing, ending, on }: TimelineRow) => [...passing, ...(on && !ending.some(({ lane }) => lane === on.lane) ? [on] : [])]
-const comingUp = ({ passing, ending, on }: TimelineRow) => [...passing, ...ending.filter(({ lane }) => lane !== on?.lane), ...(on?.before ? [on.before] : [])]
+const goingUp = ({ passing, ending, on }: TimelineRow) => [...passing, ...(on && !on.cut.above && !ending.some(({ lane }) => lane === on.lane) ? [on] : [])]
+const comingUp = ({ passing, ending, on }: TimelineRow) => [...passing, ...ending.filter(({ lane }) => lane !== on?.lane), ...(on?.before && !on.cut.below ? [on.before] : [])]
 
 type Drawn = { width: number; x: (lane: number) => number }
+// A few dots, for a line that goes on further away.
+const CUT = "0 5"
 const TRUNK = "stroke-muted-foreground/50"
 const line = "stroke-(--stage,var(--muted-foreground))"
 
@@ -104,7 +105,7 @@ function Graph({ row: { passing, ending, on, turn }, width, x }: Drawn & { row: 
     <Drawing width={width}>
       <line x1={x(0)} x2={x(0)} y1="0" y2="100%" className={TRUNK} />
       {passing.map(({ lane, stage }) => <line key={lane} data-stage={stage} x1={x(lane)} x2={x(lane)} y1="0" y2="100%" className={line} />)}
-      {on?.before && <line data-stage={on.before.stage} x1={at} x2={at} y1={DOT} y2="100%" className={line} />}
+      {on?.before && <line data-stage={on.before.stage} x1={at} x2={at} y1={DOT} y2={on.cut.below ? DOT + BEND : "100%"} strokeDasharray={on.cut.below ? CUT : undefined} className={line} />}
       {ending.map(({ lane, stage }) => (
         <g key={lane} data-stage={stage} className={line}>
           <path d={bend(x(lane), DOT, x(0), 0)} />
@@ -114,7 +115,7 @@ function Graph({ row: { passing, ending, on, turn }, width, x }: Drawn & { row: 
       {on && (
         <g data-stage={on.stage} className={line}>
           {!on.before && <path d={bend(x(0), DOT + BEND, at, DOT)} />}
-          {!ending.some(({ lane }) => lane === on.lane) && <line x1={at} x2={at} y1="0" y2={DOT} />}
+          {!ending.some(({ lane }) => lane === on.lane) && <line x1={at} x2={at} y1={DOT} y2={on.cut.above ? 2 : 0} strokeDasharray={on.cut.above ? CUT : undefined} />}
           <circle cx={at} cy={DOT} r={RADIUS} className="fill-background" />
         </g>
       )}

@@ -113,7 +113,7 @@ export function useSpec(key: string | null): { spec: Spec | null; missing: boole
 export const useActivity = ({ spec, ticket, project }: { spec: string | null; ticket: string | null; project: string | null }, limit: number) =>
   usePolled<ActivityPage>(`/api/activity?${new URLSearchParams({ ...(spec ? { spec } : project ? { project } : {}), limit: String(limit), ...(ticket ? { ticket } : {}) })}`)
 
-export const useTimeline = (spec: string, limit: number) => usePolled<TimelinePage>(`/api/timeline?${new URLSearchParams({ spec, limit: String(limit) })}`)
+export const useTimeline = (spec: string, limit: number, lanes: number) => usePolled<TimelinePage>(`/api/timeline?${new URLSearchParams({ spec, limit: String(limit), lanes: String(lanes) })}`)
 
 export function useDetails({ spec, ticket, view }: { spec: string; ticket: string | null; view: "issue" | "pull" }) {
   const { value, fresh, failure } = usePolled<Details>(`/api/details?${new URLSearchParams({ spec, view, ...(ticket ? { ticket } : {}) })}`)

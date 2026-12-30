@@ -19,6 +19,7 @@ import { timeline } from "./timeline.ts";
 const PORT = Number(process.env.PORT ?? 4747);
 const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
 const SNAPSHOT_MS = 2000;
+const LANES = 4; // How many tickets the timeline draws beside each other, unless asked for another number.
 
 let t3 = openT3(T3_FOLDER);
 let opened = statSync(`${T3_FOLDER}/statev2.sqlite`).ino;
@@ -63,7 +64,8 @@ const limitIn = (query: URLSearchParams) => Math.min(ACTIVITY_LIMIT, Math.max(1,
 const timelineOf = (query: URLSearchParams) => {
   const spec = query.get("spec") ?? "";
   const limit = limitIn(query);
-  return cached(JSON.stringify(["timeline", spec, limit]), () => timeline(t3.snapshot(), spec, limit));
+  const lanes = Math.max(1, Math.trunc(Number(query.get("lanes"))) || LANES);
+  return cached(JSON.stringify(["timeline", spec, limit, lanes]), () => timeline(t3.snapshot(), spec, limit, lanes));
 };
 const activityOf = (query: URLSearchParams) => {
   const spec = query.get("spec");

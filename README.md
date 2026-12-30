@@ -40,6 +40,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   brought it about (review findings, what a fix answered, which checks failed).
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
 - `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab.
+- `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
   A spec's page scrolls as a whole, so that Safari shrinks its bar, and nothing

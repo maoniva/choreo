@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RunRow, StepRow } from "../src/model.ts";
+import { layOut } from "../src/lanes.ts";
 import { timeline } from "../src/timeline.ts";
 import { STAGE_GROUPS, stageText, ticketsIn } from "../web/src/lib/words.ts";
 
@@ -65,6 +66,28 @@ test("tickets at the same time have a line each, a line that landed frees its la
     ["#1 merge", 1, "building", [1]], ["#1 build", 1, null, []], ["#1 merge", 1, "building", [1]], ["#3 merge", 2, "building", [2]],
   ]);
   assert.equal(page.width, 2);
+});
+
+test("where too many tickets go on at once, the quietest are cut between their dots, and what is close together stays connected", () => {
+  const lines = [{ dots: [0, 9], end: 9 }, { dots: [1, 8], end: 8 }, { dots: [2, 3, 4], end: 4 }, { dots: [5, 7], end: null }, { dots: [6], end: 6 }];
+  const pieces = (most: number) => layOut(lines, 10, most).map(({ line, lane, from, to }) => [lines.indexOf(line), lane, from, to]);
+  assert.deepEqual(pieces(Infinity), [[0, 1, 0, 9], [1, 2, 1, 8], [2, 3, 2, 4], [3, 3, 5, 9], [4, 4, 6, 6]]);
+  assert.deepEqual(pieces(2), [[0, 1, 0, 0], [1, 1, 1, 1], [2, 1, 2, 4], [3, 1, 5, 9], [4, 2, 6, 6], [1, 2, 8, 8], [0, 2, 9, 9]]);
+});
+
+test("a cut line says so on both sides, keeps its stage, and still lands", () => {
+  const all: RunRow[] = [runs[0]!];
+  const steps: Record<string, StepRow[]> = {};
+  for (const [id, from, to] of [[1, 1, 30], [2, 2, 8], [3, 3, 9]] as const) {
+    all.push(run(`b${id}`, "implement-ticket", { ticket: id, base: "spec-x" }, { parent_run_id: "s", started_at: at(from), ended_at: at(to), status: "completed" }));
+    steps[`b${id}`] = [agent("implement", from, from + 1, `b${id}`)];
+    all.push(run(`m${id}`, "merge-ticket", { ticket: id, base: "spec-x" }, { parent_run_id: "s", started_at: at(to), ended_at: at(to + 1), status: "completed" }));
+    steps[`m${id}`] = [{ ...agent("merge-pr", to, to + 1), kind: "step", thread_id: null }];
+  }
+  const page = timeline({ runs: all, stepsOf: (id) => steps[id] ?? [], thread: () => undefined, result: () => null, asked: () => "" }, "notebook-9", 100, 2);
+  const first = page.rows.toReversed().filter((row) => (row.turn ?? row.event)!.ticket?.label === "#1").map(({ on, ending }) => [on!.before?.stage ?? null, on!.cut, lanes(ending)]);
+  assert.deepEqual(first, [[null, { above: true, below: false }, []], ["building", { above: false, below: true }, [1]]]);
+  assert.ok(page.rows.every(({ passing, ending, on }) => new Set([...passing, ...ending, ...(on ? [on] : [])].map(({ lane }) => lane)).size <= 2));
 });
 
 test("a cloud session shows as the turns it took, and works on between the steps that wait for it", () => {
