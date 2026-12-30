@@ -24,14 +24,13 @@ const CLASSES: WorkspaceClassNames = {
   tabPanels: "min-h-0 flex-1",
   tabContent: "h-full",
   tabList: "flex min-w-0 flex-1 gap-7 overflow-x-auto [scrollbar-width:none]",
-  tab: "relative flex shrink-0 cursor-default items-center gap-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-selected:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 aria-selected:after:bg-foreground group-[.tinted]/header:aria-selected:after:bg-blue-600",
+  tab: "relative flex shrink-0 cursor-default items-center gap-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-selected:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 aria-selected:after:bg-foreground group-[.active]/header:aria-selected:text-blue-600 group-[.active]/header:aria-selected:after:bg-blue-600 dark:group-[.active]/header:aria-selected:text-blue-400 dark:group-[.active]/header:aria-selected:after:bg-blue-400",
   toolbar: "flex shrink-0 items-center",
   dragPreview: "rounded-md border bg-popover px-3 py-1.5 text-sm font-medium text-popover-foreground shadow-md",
   dropIndicator: "rounded-md border-2 border-blue-600/60 bg-blue-600/15 transition-[inset] duration-150 motion-reduce:transition-none",
 }
 
-const HEADER = "group/header flex h-8 shrink-0 items-stretch border-b pr-2 pl-4 transition-colors select-none"
-const TINTED = "tinted bg-blue-600/10 dark:bg-blue-500/20"
+const HEADER = "group/header flex h-8 shrink-0 items-stretch border-b pr-2 pl-4 select-none"
 
 const Divider = (orientation: Orientation) => (
   <Separator className={cn("bg-border outline-none transition-colors hover:bg-ring focus-visible:bg-ring data-[separator=active]:bg-ring", orientation === "horizontal" ? "w-px" : "h-px")} />
@@ -95,7 +94,7 @@ export function Dock({ spec, route }: { spec: Spec; route: Route }) {
     own.addEventListener("pointerdown", enters, true)
     return () => { own.removeEventListener("mousedown", holds); own.removeEventListener("focusin", enters); own.removeEventListener("pointerdown", enters, true) }
   }, [])
-  const classes = useMemo((): WorkspaceClassNames => ({ ...CLASSES, header: ({ id }, { isRoot }) => cn(HEADER, id === active && !isRoot && TINTED) }), [active])
+  const classes = useMemo((): WorkspaceClassNames => ({ ...CLASSES, header: ({ id }, { isRoot }) => cn(HEADER, id === active && !isRoot && "active") }), [active])
   useEffect(() => {
     const now = dock.current!.getModel()
     const next = withShown(now, route.tab)
