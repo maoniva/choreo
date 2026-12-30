@@ -43,7 +43,8 @@ export function Status() {
   )
 }
 
-// The name of a step or an agent, which a light passes over while it runs.
+// The name of a step or an agent, which a light passes over while it runs. It fades the text in the dark as well, where
+// brighter would not show on white.
 export const Title = ({ running, children }: { running: boolean; children: ReactNode }) => (
-  running ? <span><span className="shimmer">{children}</span><span className="sr-only"> (running)</span></span> : <>{children}</>
+  running ? <span><span className="shimmer shimmer-color-foreground/25">{children}</span><span className="sr-only"> (running)</span></span> : <>{children}</>
 )
