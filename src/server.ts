@@ -22,7 +22,7 @@ let t3 = openT3(T3_FOLDER);
 let opened = statSync(`${T3_FOLDER}/statev2.sqlite`).ino;
 const github = openGitHub();
 const store = openStore();
-const details = openDetails();
+const details = openDetails(store.folder);
 // The page as `npm run build` leaves it.
 const PAGE = process.env.PAGE_FOLDER ?? new URL("../dist", import.meta.url).pathname;
 const TYPES: Record<string, string> = {
@@ -123,7 +123,7 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     if (url.pathname === "/api/activity") return send(200, "application/json", activityOf(url.searchParams));
     if (url.pathname === "/api/details") {
       const found = await detailsOf(url.searchParams).catch((error: Error) => { console.error(error.message.split("\n")[0]); return undefined; });
-      return send(found ? 200 : found === null ? 404 : 502, "application/json", JSON.stringify(found ?? { error: found === null ? "There is no such thing here." : "GitHub could not be read." }));
+      return send(found ? 200 : found === null ? 404 : 502, "application/json", JSON.stringify(found ?? { error: found === null ? "There is no such thing here." : "Its description could not be read." }));
     }
     const media = /^\/media\/([0-9a-f]{32})$/.exec(url.pathname);
     if (media) {

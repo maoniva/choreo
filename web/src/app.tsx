@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { LiveProvider, useLive, useSpec, type Failure } from "@/lib/live"
 import { useRoute } from "@/lib/route"
-import { stateOf } from "@/lib/words"
+import { progressOf } from "@/lib/words"
 
 export function App() {
   return (
@@ -42,7 +42,7 @@ function Shell() {
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
           {spec && !route.everything ? (
             <>
-              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{spec.project} {spec.label}{small ? <span className="font-medium text-foreground"> {spec.title}</span> : ` · ${stateOf(spec)}`}</p>
+              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${spec.project} ${spec.label} · ${progressOf(spec)}`}</p>
               <Status />
               {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadUrl(spec.coordinator.threadId)}><MessageSquareIcon className="size-5" /></ButtonLink>}
             </>

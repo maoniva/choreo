@@ -1,5 +1,7 @@
-// The description of an issue and all of a pull request, read through `gh` once someone opens them.
+// The description of an issue and all of a pull request, read through `gh`, or with a key from Linear, once someone opens them.
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -7,7 +9,7 @@ const FRESH_MS = 45_000;
 
 export type Check = { name: string; state: "passed" | "failed" | "pending" };
 export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
-// `body` is null where Choreo cannot read it, as in Linear.
+// `body` is null where Choreo cannot read it, as in a Linear workspace without a key.
 export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
 
 const checkOf = (node: any): Check => {
@@ -20,10 +22,27 @@ const checkOf = (node: any): Check => {
 const ISSUE_FIELDS = "title,body,state,createdAt";
 const PULL_FIELDS = `${ISSUE_FIELDS},isDraft,additions,deletions,changedFiles,headRefName,baseRefName,statusCheckRollup`;
 
-export const openDetails = () => {
+const LINEAR_QUERY = "query($id: String!) { issue(id: $id) { title description createdAt state { name } } }";
+// Each workspace has a key of its own, in a file named as the workspace is in its addresses. Null without one. No message here may hold the key.
+const readLinear = async (url: string, id: string, keyFile: string): Promise<Details | null> => {
+  let key: string;
+  try { key = readFileSync(keyFile, "utf8").trim(); } catch { return null; }
+  const response = await fetch(process.env.LINEAR_API ?? "https://api.linear.app/graphql", {
+    method: "POST", headers: { "content-type": "application/json", authorization: key },
+    body: JSON.stringify({ query: LINEAR_QUERY, variables: { id } }), signal: AbortSignal.timeout(20_000),
+  });
+  const said = (await response.json().catch(() => null))?.data?.issue;
+  if (!said) throw new Error(`Linear could not be read (${response.status})`);
+  return { url, title: String(said.title), state: String(said.state?.name ?? ""), body: String(said.description ?? ""), at: String(said.createdAt), pull: null };
+};
+
+export const openDetails = (folder: string) => {
   const known = new Map<string, { at: number; details: Promise<Details> }>();
   const read = async (url: string): Promise<Details> => {
     const [, repository, kind, number] = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)$/.exec(url) ?? [];
+    const ticket = /^https:\/\/linear\.app\/([\w-]+)\/issue\/([A-Z]+-\d+)$/.exec(url);
+    const linear = ticket ? await readLinear(url, ticket[2]!, join(folder, "linear-keys", ticket[1]!)) : null;
+    if (linear) return linear;
     if (!repository) return { url, title: "", state: "", body: null, at: "", pull: null };
     const pull = kind === "pull";
     const { stdout } = await run(process.env.GH_CLI ?? "gh", [pull ? "pr" : "issue", "view", number!, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], { timeout: 20_000, maxBuffer: 1 << 24 });

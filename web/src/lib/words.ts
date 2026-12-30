@@ -25,6 +25,11 @@ export const times = (count: number) => (count === 1 ? "once" : `${count} times`
 export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
 export const stateOf = (spec: Spec) => (spec.status === "past" ? spec.ended : spec.status === "stopped" ? "Stopped" : spec.phase || "Running")
 export const landedIn = (spec: Spec) => spec.tickets.filter((ticket) => ticket.stage === "landed").length
+// How many tickets landed, and what the run is at unless that is building them.
+export const progressOf = (spec: Spec) => {
+  const landed = landedIn(spec), all = spec.tickets.length
+  return [(spec.status !== "running" || landed === all) && stateOf(spec), all > 0 && `${landed}/${all}`].filter(Boolean).join(" · ")
+}
 export const checksText = (pr: Ticket["pr"]) => {
   const { passed = 0, failed = 0, pending = 0 } = pr?.info ?? {}
   return [passed && `${passed} passed`, failed && `${failed} failed`, pending && `${pending} running`].filter(Boolean).join(", ")

@@ -33,7 +33,9 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   `~/.t3/workflows/implement.ts` and `ecos-implement.ts`; a new step name belongs in `stageOfStep`. An unknown one
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
-- `src/details.ts` reads an issue's description and a pull request, once a pane shows them.
+- `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key
+  for each workspace, in `~/.local/share/choreo/linear-keys/<workspace>`, mode 600, where `<workspace>` is as in
+  `linear.app/<workspace>/issue/…`. A new key needs no restart.
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,

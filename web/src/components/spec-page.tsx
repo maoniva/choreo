@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useRef } from "react"
 import { ActivityFeed } from "@/components/activity-feed"
 import { ArtifactsTab } from "@/components/artifacts-tab"
 import { Conversation } from "@/components/conversation"
@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLive, type Spec } from "@/lib/live"
 import { conversation, waitsForAnswer } from "@/lib/posts"
 import { hrefTo, replaceWith, SPEC, type Route, type Tab } from "@/lib/route"
+import { useFoldsAway } from "@/lib/screen"
+import { cn } from "@/lib/utils"
 import { useUnread } from "@/lib/unread"
 
 const tab = "h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]"
@@ -21,7 +23,6 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
   const said = conversation(state, spec)
   const unread = useUnread(spec.key, said)
   const open = said.filter(waitsForAnswer).length
-  const top = (of: Tab) => { if (of === route.tab) window.scrollTo({ top: 0, behavior: "smooth" }) }
   // The back gesture closes a ticket, so closing it otherwise goes back too.
   const before = useRef(route)
   const canGoBack = useRef(false)
@@ -35,35 +36,35 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
     seen.observe(summary.current!)
     return () => seen.disconnect()
   }, [setSmall])
-  // Another tab starts at its top, with the small version kept if that is what was shown. The chat starts at its foot.
-  useLayoutEffect(() => { if (route.tab !== "messages") window.scrollTo(0, Math.min(window.scrollY, summary.current?.offsetHeight ?? 0)) }, [route.tab])
+  const { fills, press } = useFoldsAway(summary, tabs, route.tab)
+  const panel = fills ? "min-h-[calc(100lvh-var(--header)-2.5rem-1px)]" : ""
   const ticket = spec.tickets.find((each) => each.id === route.ticket) ?? null
   const subject = ticket || (route.ticket === SPEC && spec.url) ? { ticket, event: null, view: route.pull ? "pull" as const : "issue" as const } : null
   return (
     <Tabs value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className="flex-1 gap-0">
-      <div ref={summary} className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-2 px-4 pt-3">
+      <div ref={summary} className="relative z-10 shrink-0 bg-background"><div className="mx-auto flex max-w-4xl flex-col gap-2 px-4 pt-3">
         <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, route.tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
         {spec.tickets.length > 0 && <StageBar spec={spec} />}
         <div className="flex gap-3 text-xs text-muted-foreground">
           <p className="flex flex-1 flex-wrap gap-x-3">{spec.url && <span>{spec.label}</span>}<StageCounts spec={spec} /></p>
           <Age since={spec.startedAt} />
         </div>
-      </div>
+      </div></div>
       <div ref={tabs} className="sticky top-(--header) z-10 shrink-0 border-b bg-background">
         {small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}
         <div className="mx-auto max-w-4xl px-4">
           <TabsList variant="line" className="w-full justify-between gap-0 p-0 group-data-horizontal/tabs:h-10 sm:justify-start sm:gap-7">
-            <TabsTrigger className={tab} value="tickets" onClick={() => top("tickets")}>Tickets</TabsTrigger>
-            <TabsTrigger className={tab} value="messages" onClick={() => top("messages")}>Messages{open + unread > 0 && <Badge variant={open > 0 ? "default" : "secondary"} className="px-1.5" aria-label={open > 0 ? `${open} open questions` : `${unread} new`}>{open || unread}</Badge>}</TabsTrigger>
-            <TabsTrigger className={tab} value="activity" onClick={() => top("activity")}>Activity</TabsTrigger>
-            <TabsTrigger className={tab} value="artifacts" onClick={() => top("artifacts")}>Artifacts</TabsTrigger>
+            <TabsTrigger className={tab} value="tickets" onClick={() => press("tickets")}>Tickets</TabsTrigger>
+            <TabsTrigger className={tab} value="messages" onClick={() => press("messages")}>Messages{open + unread > 0 && <Badge variant={open > 0 ? "default" : "secondary"} className="px-1.5" aria-label={open > 0 ? `${open} open questions` : `${unread} new`}>{open || unread}</Badge>}</TabsTrigger>
+            <TabsTrigger className={tab} value="activity" onClick={() => press("activity")}>Activity</TabsTrigger>
+            <TabsTrigger className={tab} value="artifacts" onClick={() => press("artifacts")}>Artifacts</TabsTrigger>
           </TabsList>
         </div>
       </div>
-      <TabsContent value="tickets" className="flex-none"><div className={wide}><Tickets spec={spec} /></div></TabsContent>
-      <TabsContent value="artifacts" className="flex-none"><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
-      <TabsContent value="messages" className="flex flex-col"><Conversation spec={spec} /></TabsContent>
-      <TabsContent value="activity" className="flex-none"><div className="mx-auto max-w-3xl pt-3 pb-10"><ActivityFeed spec={spec} /></div></TabsContent>
+      <TabsContent data-panel="tickets" value="tickets" className={cn("flex-none", panel)}><div className={wide}><Tickets spec={spec} /></div></TabsContent>
+      <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
+      <TabsContent data-panel="messages" value="messages" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
+      <TabsContent data-panel="activity" value="activity" className={cn("flex-none", panel)}><div className="mx-auto max-w-3xl pt-3 pb-10"><ActivityFeed spec={spec} /></div></TabsContent>
       <Pane spec={spec} subject={subject} onClose={closeTicket} />
     </Tabs>
   )
