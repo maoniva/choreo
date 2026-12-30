@@ -63,22 +63,23 @@ export function EventPane({ opened }: { opened: Opened | null }) {
   return <Pane spec={spec} subject={opened && subject} waiting={opened && !spec ? { title: `${event.ticket ? `${event.ticket.label} ` : ""}${event.title}`, failure } : null} onClose={() => history.back()} />
 }
 
-export function EventRow({ event, inTicket, of, onOpen }: { event: Activity; inTicket: boolean; of: string | null; onOpen: ((view: View) => void) | null }) {
+// `beside` the timeline, which shows the time itself.
+export function EventRow({ event, inTicket, of, onOpen, beside = false }: { event: Activity; inTicket: boolean; of: string | null; beside?: boolean; onOpen: ((view: View) => void) | null }) {
   const alarms = event.kind === "stopped" || event.kind === "warning"
   const Icon = KIND_ICONS[event.kind]
   const name = `${!inTicket && event.ticket ? `${event.ticket.label} ` : ""}${event.title}`
   return (
-    <Item size="sm" className={cn("relative items-start", inTicket ? "px-0" : "rounded-none px-4", onOpen && "hover:bg-muted/50 has-[>button:active]:bg-muted")}>
+    <Item size="sm" className={cn("relative items-start", inTicket ? "px-0" : "rounded-none px-4", beside && "flex-nowrap pl-2", onOpen && "hover:bg-muted/50 has-[>button:active]:bg-muted")}>
       {onOpen && <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
       <ItemMedia variant="icon" className={cn("pt-0.5 text-muted-foreground", alarms && "text-destructive")}>{event.stage && event.kind === "stage" ? <StageIcon stage={event.stage} /> : <Icon aria-hidden />}</ItemMedia>
-      <ItemContent className="min-w-0">
+      <ItemContent className={cn("min-w-0", beside && "flex-initial")}>
         <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}>{name}{event.now && <Badge variant="secondary" className="ml-1.5 align-bottom">Now</Badge>}</ItemTitle>
         {of && <p className="truncate text-xs text-muted-foreground">{of}</p>}
         {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{inShort(event.notes)}</ItemDescription>}
       </ItemContent>
       <ItemActions className="self-start">
         {event.link && !inTicket && onOpen && <Button variant="outline" size="xs" className="relative" onClick={() => onOpen("pull")}>{event.link.label}</Button>}
-        <time className="text-xs text-muted-foreground tabular-nums" dateTime={event.at}>{clock(event.at)}</time>
+        {!beside && <time className="text-xs text-muted-foreground tabular-nums" dateTime={event.at}>{clock(event.at)}</time>}
       </ItemActions>
     </Item>
   )

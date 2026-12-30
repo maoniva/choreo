@@ -73,7 +73,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
       <TabsContent data-panel="tickets" value="tickets" className={cn(still ? "min-h-0" : "flex-none", panel)}><div className={cn(wide, board && "max-w-none", still && "h-full pb-0 sm:gap-0 sm:px-0 sm:pt-0")}><Tickets spec={spec} board={board} /></div></TabsContent>
       <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
       <TabsContent data-panel="messages" value="messages" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
-      <TabsContent data-panel="timeline" value="timeline" className={cn("flex-none", panel)}><div className="mx-auto max-w-3xl pt-3 pb-10"><Timeline spec={spec} /></div></TabsContent>
+      <TabsContent data-panel="timeline" value="timeline" className={cn("flex flex-col", panel)}><Timeline spec={spec} /></TabsContent>
       <Pane spec={spec} subject={subject} onClose={closeTicket} />
     </Tabs>
   )

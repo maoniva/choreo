@@ -1,5 +1,5 @@
 import { BotIcon, CloudIcon } from "lucide-react"
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { EventPane, EventRow, Notes, useOpened, type Opened } from "@/components/activity-feed"
 import { DetailSheet } from "@/components/detail-sheet"
 import { ButtonLink, useAgentUrl } from "@/components/links"
@@ -7,13 +7,13 @@ import { Failed } from "@/components/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
-import { Marker, MarkerContent } from "@/components/ui/marker"
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow, useTimeline, type Lane, type Spec, type TimelineRow, type Turn } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
+import { cn } from "@/lib/utils"
 import { age, clock, dayOf, inShort } from "@/lib/words"
 
 const PAGE = 60
@@ -21,7 +21,7 @@ const PAGE = 60
 const DOT = 20
 const BEND = 18
 const STEP = 14
-const ROOM = { phone: 96, desktop: 210 }
+const ROOM = { phone: 84, desktop: 210 }
 
 // The run as a line with a dot for each thing that happened, and a line for each agent that leaves it and comes back.
 export function Timeline({ spec }: { spec: Spec }) {
@@ -33,12 +33,15 @@ export function Timeline({ spec }: { spec: Spec }) {
   if (!value) return failure?.lasting ? <div className="p-4 text-sm"><Failed of={failure} /></div> : <div className="flex flex-col gap-3 px-4" aria-label="Loading">{[0, 1, 2, 3].map((each) => <Skeleton key={each} className="h-12" />)}</div>
   const { rows, total } = value
   if (rows.length === 0) return <Empty><EmptyHeader><EmptyTitle>Nothing yet</EmptyTitle><EmptyDescription>Each agent and each step of the work shows here.</EmptyDescription></EmptyHeader></Empty>
-  const lanes = Math.max(0, ...rows.flatMap((row) => [...row.passing, ...row.ending, ...(row.starting ? [row.starting] : [])]).map(({ lane }) => lane))
-  const step = Math.min(STEP, (mobile ? ROOM.phone : ROOM.desktop) / Math.max(1, lanes))
-  const x = (lane: number) => 8 + lane * step
-  const width = x(lanes) + 8
+  const step = Math.min(STEP, (mobile ? ROOM.phone : ROOM.desktop) / Math.max(1, ...rows.flatMap(lanesOf).map(({ lane }) => lane)))
+  const x = (lane: number) => 7 + lane * step
+  const widthOf = (lanes: Lane[]) => x(Math.max(0, ...lanes.map(({ lane }) => lane))) + 7
+  // What stands between two rows, or before the first or after the last: only the lines go on through it.
+  const between = (lanes: Lane[], shown: ReactNode, className = "") => (
+    <div className={cn("flex", className)}><div className={TIME} /><Lines width={widthOf(lanes)} x={x} lanes={lanes} />{shown}</div>
+  )
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-1 flex-col">
       <EventPane opened={opened?.event ?? null} />
       <TurnPane spec={spec} turn={opened?.turn ?? null} />
       <div role="list">
@@ -48,49 +51,52 @@ export function Timeline({ spec }: { spec: Spec }) {
           const name = row.turn ? `${row.turn.ticket ? `${row.turn.ticket.label} ` : ""}${row.turn.agent.role}` : ""
           return (
             <div key={row.id} role="listitem">
-              {(!above || dayOf(above.at, now) !== day) && (
-                <div className="relative" style={{ paddingLeft: width }}>
-                  {above && <Lines width={width} x={x} lanes={[...above.passing, ...above.ending].filter(({ lane }) => lane !== above.starting?.lane)} />}
-                  <Marker variant="separator" className="py-2 pr-4"><MarkerContent>{day}</MarkerContent></Marker>
+              {(!above || dayOf(above.at, now) !== day) && between(goingUp(row), <p className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">{day}</p>)}
+              <div className="flex">
+                <time className={cn(TIME, "pt-2.5 text-right text-xs leading-5 whitespace-nowrap text-muted-foreground tabular-nums")} dateTime={row.at}>{clock(row.at)}</time>
+                <Graph row={row} width={widthOf(lanesOf(row))} x={x} />
+                <div className="min-w-0 flex-1">
+                  {row.turn
+                    ? <TurnRow turn={row.turn} name={name} onOpen={() => setOpened({ event: null, turn: row.turn })} />
+                    : <EventRow event={row.event} inTicket={false} of={null} beside onOpen={(view) => setOpened({ event: { event: row.event, view }, turn: null })} />}
                 </div>
-              )}
-              <div className="relative" style={{ paddingLeft: width }}>
-                <Graph row={row} width={width} x={x} isFirst={!above && spec.status !== "running"} isLast={index === rows.length - 1 && rows.length === total} />
-                {row.turn
-                  ? <TurnRow turn={row.turn} name={name} onOpen={() => setOpened({ event: null, turn: row.turn })} />
-                  : <EventRow event={row.event} inTicket={false} of={null} onOpen={(view) => setOpened({ event: { event: row.event, view }, turn: null })} />}
               </div>
             </div>
           )
         })}
       </div>
-      {total > rows.length && <Button variant="outline" className="self-center" disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({total - rows.length})</Button>}
+      {between(comingUp(rows.at(-1)!), total > rows.length && <Button variant="outline" className="mx-2 mt-2 mb-10" disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({total - rows.length})</Button>, "min-h-10 flex-1")}
     </div>
   )
 }
 
+const TIME = "w-19 shrink-0 pr-1.5"
+const lanesOf = ({ passing, ending, starting }: TimelineRow) => [...passing, ...ending, ...(starting ? [starting] : [])]
+// The lanes that go out of a row at its top, and those that come into it from below.
+const goingUp = ({ passing, ending, starting }: TimelineRow) => [...passing, ...(starting && !ending.some(({ lane }) => lane === starting.lane) ? [starting] : [])]
+const comingUp = ({ passing, ending, starting }: TimelineRow) => [...passing, ...ending.filter(({ lane }) => lane !== starting?.lane)]
+
 type Drawn = { width: number; x: (lane: number) => number }
-const svg = "pointer-events-none absolute inset-y-0 left-0 h-full"
 const TRUNK = "stroke-muted-foreground/50"
 const line = "stroke-(--stage,var(--muted-foreground))"
 
-// Nothing but the lines that go on, for between two rows.
+// As high as what it is beside, whose height it leaves alone.
+const Drawing = ({ width, children }: { width: number; children: ReactNode }) => (
+  <div className="relative shrink-0" style={{ width }}><svg aria-hidden width={width} className="pointer-events-none absolute inset-0 h-full" fill="none" strokeWidth={2} strokeLinecap="round">{children}</svg></div>
+)
 const Lines = ({ width, x, lanes }: Drawn & { lanes: Lane[] }) => (
-  <svg aria-hidden width={width} className={svg} fill="none" strokeWidth={2}>
+  <Drawing width={width}>
     <line x1={x(0)} x2={x(0)} y1="0" y2="100%" className={TRUNK} />
     {lanes.map(({ lane, stage }) => <line key={lane} data-stage={stage} x1={x(lane)} x2={x(lane)} y1="0" y2="100%" className={line} />)}
-  </svg>
+  </Drawing>
 )
 
 // Newest first, so time goes up: a line comes in from the row below and goes out to the one above.
-function Graph({ row: { passing, ending, starting }, width, x, isFirst, isLast }: Drawn & { row: TimelineRow; isFirst: boolean; isLast: boolean }) {
+function Graph({ row: { passing, ending, starting }, width, x }: Drawn & { row: TimelineRow }) {
   const bend = (from: number, y1: number, to: number, y2: number) => `M${from} ${y1}C${from} ${(y1 + y2) / 2} ${to} ${(y1 + y2) / 2} ${to} ${y2}`
-  // The run's own dot, or the place an agent leaves it.
-  const foot = starting ? DOT + BEND : DOT
   return (
-    <svg aria-hidden width={width} className={svg} fill="none" strokeWidth={2} strokeLinecap="round">
-      {!(isFirst && !starting && ending.length === 0) && <line x1={x(0)} x2={x(0)} y1="0" y2={foot} className={TRUNK} />}
-      {!isLast && <line x1={x(0)} x2={x(0)} y1={foot} y2="100%" className={TRUNK} />}
+    <Drawing width={width}>
+      <line x1={x(0)} x2={x(0)} y1="0" y2="100%" className={TRUNK} />
       {passing.map(({ lane, stage }) => <line key={lane} data-stage={stage} x1={x(lane)} x2={x(lane)} y1="0" y2="100%" className={line} />)}
       {ending.map(({ lane, stage }) => (
         <g key={lane} data-stage={stage} className={line}>
@@ -106,7 +112,7 @@ function Graph({ row: { passing, ending, starting }, width, x, isFirst, isLast }
         </g>
       )}
       {!starting && <circle cx={x(0)} cy={DOT} r={4} className="fill-foreground stroke-background" />}
-    </svg>
+    </Drawing>
   )
 }
 
@@ -121,14 +127,13 @@ function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () 
   const now = useNow()
   const { agent, notes } = turn
   return (
-    <Item size="sm" data-stage={turn.stage} className="relative items-start rounded-none px-4 hover:bg-muted/50 has-[>button:active]:bg-muted">
+    <Item size="sm" data-stage={turn.stage} className="relative items-start rounded-none pr-4 pl-2 hover:bg-muted/50 has-[>button:active]:bg-muted">
       <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{agent.cloud ? <CloudIcon aria-hidden /> : <BotIcon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none font-normal">{name}{agent.running && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
         <ItemDescription className="text-xs">{[lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}</ItemDescription>
       </ItemContent>
-      <ItemActions className="self-start"><time className="text-xs text-muted-foreground tabular-nums" dateTime={agent.startedAt}>{clock(agent.startedAt)}</time></ItemActions>
     </Item>
   )
 }
