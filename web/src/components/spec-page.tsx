@@ -50,7 +50,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
   return (
     <Tabs ref={page} value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className={cn("gap-0", still ? "h-[calc(100svh-var(--header))] flex-none" : "flex-1", pinned && "[--pinned:6rem]")}>
       <div className={pinned ? "sticky top-(--header) z-10 shrink-0" : "contents"}>
-      <div ref={summary} className="relative z-10 shrink-0 bg-background"><div className={cn("mx-auto flex flex-col gap-2 px-4 pt-3", !board && "max-w-4xl")}>
+      <div ref={summary} className="relative z-10 shrink-0 bg-background"><div className="flex flex-col gap-2 px-4 pt-3">
         <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, route.tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
         {spec.tickets.length > 0 && <StageBar spec={spec} />}
         <div className="flex gap-3 text-xs text-muted-foreground">
@@ -60,7 +60,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
       </div></div>
       <div ref={tabs} className="sticky top-(--header) z-10 shrink-0 border-b bg-background">
         {small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}
-        <div className={cn("mx-auto px-4", !board && "max-w-4xl")}>
+        <div className="px-4">
           <TabsList variant="line" className="w-full justify-between gap-0 p-0 group-data-horizontal/tabs:h-10 sm:justify-start sm:gap-7">
             <TabsTrigger className={tab} value="tickets" onClick={() => press("tickets")}>Tickets</TabsTrigger>
             <TabsTrigger className={tab} value="messages" onClick={() => press("messages")}>Messages{open + unread > 0 && <Badge variant={open > 0 ? "default" : "secondary"} className="px-1.5" aria-label={open > 0 ? `${open} open questions` : `${unread} new`}>{open || unread}</Badge>}</TabsTrigger>
@@ -70,7 +70,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
         </div>
       </div>
       </div>
-      <TabsContent data-panel="tickets" value="tickets" className={cn(still ? "min-h-0" : "flex-none", panel)}><div className={cn(wide, board && "max-w-none", still && "h-full pb-0 sm:gap-0 sm:px-0 sm:pt-0")}><Tickets spec={spec} board={board} /></div></TabsContent>
+      <TabsContent data-panel="tickets" value="tickets" className={cn(still ? "min-h-0" : "flex-none", panel)}><div className={cn(wide, "max-w-none", still && "h-full pb-0 sm:gap-0 sm:px-0 sm:pt-0")}><Tickets spec={spec} board={board} /></div></TabsContent>
       <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
       <TabsContent data-panel="messages" value="messages" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
       <TabsContent data-panel="timeline" value="timeline" className={cn("flex flex-col", panel)}><Timeline spec={spec} /></TabsContent>

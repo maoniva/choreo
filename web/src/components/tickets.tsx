@@ -64,7 +64,7 @@ function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tick
     <div className="flex min-h-0 flex-1 gap-3 px-4 pt-3">
       {groups.filter(({ tickets }) => tickets.length > 0).map(({ group, tickets }) => (
         <section key={group.name} data-stage={group.as} aria-label={group.name} className="flex min-w-0 flex-1 flex-col">
-          <h2 className="flex h-9 shrink-0 items-center gap-2 rounded-md bg-(--stage)/12 px-3 text-sm font-medium text-(--stage)">
+          <h2 className="flex h-9 shrink-0 items-center gap-2 rounded-md bg-(--stage)/12 px-4 text-sm font-medium text-(--stage)">
             <StageIcon stage={group.as} className="size-4" />{group.name}<span className="font-normal text-muted-foreground tabular-nums">{tickets.length}</span>
           </h2>
           <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+0.5rem)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
@@ -76,12 +76,12 @@ function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tick
   )
 }
 
-// How long it took goes beside the title, or under it in a narrow column. On a phone the time is at the bottom, with the cloud above it.
+// How long it took goes beside the title, or under it in a narrow column. On a phone the cloud is at the top and the time at the bottom.
 const LandedRow = ({ spec, ticket, column = false }: { spec: Spec; ticket: Ticket; column?: boolean }) => (
-  <Row size="xs" className={cn("gap-y-0", column && "px-3")} render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
+  <Row size="xs" className="gap-y-0" render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
     <ItemContent className={cn("min-w-0 grow-999", column ? "basis-60" : "basis-40")}><ItemTitle className="line-clamp-2 font-normal wrap-anywhere"><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</ItemTitle></ItemContent>
     {(ticket.took || ticket.cloud) && (
-      <div className={cn("flex grow items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums", !column && "max-sm:flex-col-reverse max-sm:items-end max-sm:justify-start max-sm:gap-0.5 max-sm:self-stretch max-sm:pb-0.5")}>
+      <div className={cn("flex grow items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums", !column && "max-sm:flex-col-reverse max-sm:items-end max-sm:gap-0.5 max-sm:self-stretch max-sm:py-0.5")}>
         <span title="From its start to its landing">{ticket.took && lasting(ticket.took)}</span>{ticket.cloud ? <CloudMark className="size-3.5" /> : <span className="size-3.5 max-sm:hidden" />}
       </div>
     )}
@@ -90,7 +90,7 @@ const LandedRow = ({ spec, ticket, column = false }: { spec: Spec; ticket: Ticke
 
 // On the board. Its agents and its pull request are in its pane.
 const ColumnRow = ({ spec, ticket }: { spec: Spec; ticket: Ticket }) => (
-  <Row size="xs" className="px-3" render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
+  <Row size="xs" render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
     <ItemContent className="min-w-0">
       <ItemTitle className="line-clamp-none font-normal wrap-anywhere"><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</ItemTitle>
       <div className="flex items-start gap-2"><Standing ticket={ticket} className="min-w-0 flex-1" />{ticket.cloud && <CloudMark className="mt-px size-3.5 shrink-0" />}</div>
