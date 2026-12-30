@@ -1,5 +1,5 @@
 import { CopyIcon, ReplyIcon } from "lucide-react"
-import { useRef, type ReactNode, type SyntheticEvent } from "react"
+import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react"
 import { Artifacts } from "@/components/artifacts"
 import { DeliveryLine } from "@/components/delivery"
 import { OutLink } from "@/components/links"
@@ -13,7 +13,6 @@ import { Message, MessageContent, MessageFooter, MessageHeader } from "@/compone
 import { send, useNow, type Post, type Spec } from "@/lib/live"
 import { inSets, placed, specKeyOf, type Asked, type Said } from "@/lib/posts"
 import { hrefTo } from "@/lib/route"
-import { useSwipeAside } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
 import { clock, dayOf } from "@/lib/words"
 
@@ -21,27 +20,44 @@ const PLACE = "scroll-mt-[calc(var(--top)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
 
 // What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, close together where one goes
-// on, and a time only after a pause. The time of each shows on hover, in its menu, or when all of it is pulled to the left.
+// on, and a time below the last one before a pause and the agent's last. A press on any other shows its time, and another hides it.
 // `className` gives the margins at its sides, and `--gutter` says how wide they are.
 export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply?: OnReply; className?: string; children?: ReactNode }) {
   const now = useNow()
-  const list = useRef<HTMLDivElement>(null)
-  useSwipeAside(list)
   return (
-    <div data-pictures className="@container flex flex-1 touch-pan-y flex-col overflow-x-clip">
-      <div ref={list} role="log" aria-label="Messages" className={cn("group/log flex w-full flex-1 flex-col transition-[translate] duration-200 ease-out data-pulled:transition-none", className)}>
-        {placed(inSets(said)).map(({ said, pause, starts, name }, index) => (
+    <div data-pictures className="@container flex flex-1 flex-col overflow-x-clip">
+      <div role="log" aria-label="Messages" className={cn("flex w-full flex-1 flex-col", className)}>
+        {placed(inSets(said)).map(({ said, day, timed, starts, name }, index) => (
           <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-6" : said.kind === "reply" ? "mt-1" : "mt-4"))}>
-            {pause && <Marker className={cn("justify-center pb-3 text-xs", index > 0 && "pt-2")}><MarkerContent><span className="font-medium">{dayOf(said.at, now)}</span> {clock(said.at)}</MarkerContent></Marker>}
+            {day && <Marker className={cn("justify-center pb-3 text-xs font-medium", index > 0 && "pt-2")}><MarkerContent>{dayOf(said.at, now)}</MarkerContent></Marker>}
             {/* Each question of a set can still be gone to. */}
             {said.kind === "set" && said.posts.map((post) => <i key={post.key} data-said={`${post.kind} ${post.key}`} className={cn(PLACE, "absolute top-0")} />)}
-            <SaidRow said={said} spec={spec} starts={starts} name={name} onReply={onReply} />
-            <time aria-hidden dateTime={said.at} className="absolute bottom-2 left-full ml-5 text-xs whitespace-nowrap text-muted-foreground tabular-nums opacity-0 transition-opacity group-data-pulled/log:opacity-100">{clock(said.at)}</time>
+            <WithTime at={said.at} shows={timed} align={said.kind === "reply" ? "end" : "start"}><SaidRow said={said} spec={spec} starts={starts} name={name} onReply={onReply} /></WithTime>
           </div>
         ))}
         {children}
       </div>
     </div>
+  )
+}
+
+// What does something of its own when pressed.
+const PRESSED = "a, button, label, input, textarea, video, form, [data-popup-open]"
+
+function WithTime({ at, shows, align, children }: { at: string; shows: boolean; align: "start" | "end"; children: ReactNode }) {
+  const [asked, setAsked] = useState(false)
+  const press = (event: MouseEvent) => {
+    if ((event.target as Element).closest(PRESSED) || getSelection()?.isCollapsed === false) return
+    setAsked(!asked)
+  }
+  return (
+    <>
+      <div onClick={shows ? undefined : press}>{children}</div>
+      {/* Closed, it is still there for a screen reader. */}
+      <div className={cn("grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none", shows || asked ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0")}>
+        <time dateTime={at} className={cn("overflow-hidden text-xs text-muted-foreground tabular-nums", align === "end" && "pr-1 text-right")}><span className="block pt-1">{clock(at)}</span></time>
+      </div>
+    </>
   )
 }
 
@@ -125,7 +141,7 @@ function WithMenu({ at, text, align = "start", onReply, className, children }: {
       </ContextMenu>
       <div className={cn("absolute inset-y-0 flex items-center gap-1 px-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums opacity-0 transition-opacity group-hover/said:opacity-100 focus-within:opacity-100 pointer-coarse:sr-only", align === "end" ? "right-full" : "left-full")}>
         {onReply && <Button variant="ghost" size="icon-xs" aria-label="Reply" onClick={onReply}><ReplyIcon /></Button>}
-        <time dateTime={at}>{clock(at)}</time>
+        <time aria-hidden dateTime={at}>{clock(at)}</time>
       </div>
     </div>
   )

@@ -5,16 +5,20 @@ import { inSets, placed, type Said } from "../web/src/lib/posts.ts";
 const at = (minute: number) => new Date(2026, 5, 1, 9, minute).toISOString();
 const post = (minute: number, from: string, ticket: string | null = null) => ({ kind: "post", id: `p${minute}`, at: at(minute), post: { kind: "message", from, ticket, project: "notebook", spec: "9" } }) as Said;
 const reply = (minute: number) => ({ kind: "reply", id: `r${minute}`, at: at(minute) }) as Said;
-const shape = (all: Said[]) => placed(all).map(({ pause, starts, name }) => [pause, starts, name]);
+const shape = (all: Said[]) => placed(all).map(({ day, timed, starts, name }) => [day, timed, starts, name]);
 
-test("what one says in a row stands together, and a time shows first, after an hour and on a new day", () => {
+test("what one says in a row stands together, a time shows last and before an hour of nothing, and a day where it starts", () => {
   assert.deepEqual(shape([post(0, ""), post(1, ""), reply(2), reply(3), post(4, ""), post(64, ""), post(15 * 60, "")]), [
-    [true, true, null], [false, false, null], [false, true, null], [false, false, null], [false, true, null], [true, true, null], [true, true, null],
+    [true, false, true, null], [false, false, false, null], [false, false, true, null], [false, false, false, null], [false, true, true, null], [false, true, true, null], [true, true, true, null],
   ]);
 });
 
+test("the last thing an agent said keeps its time after the owner has answered it", () => {
+  assert.deepEqual(placed([post(0, ""), post(1, ""), reply(2), reply(3)]).map(({ timed }) => timed), [false, true, false, true]);
+});
+
 test("a writer is named once, and the orchestrator is not", () => {
-  assert.deepEqual(shape([post(0, "Orchestrator"), post(1, "Grilling"), post(2, "Grilling"), reply(3), post(4, "Grilling"), post(5, "Grilling", "7"), post(6, "Orchestrator")]).map(([, starts, name]) => [starts, name]), [
+  assert.deepEqual(shape([post(0, "Orchestrator"), post(1, "Grilling"), post(2, "Grilling"), reply(3), post(4, "Grilling"), post(5, "Grilling", "7"), post(6, "Orchestrator")]).map(([, , starts, name]) => [starts, name]), [
     [true, null], [true, "Grilling"], [false, null], [true, null], [true, null], [true, null], [true, null],
   ]);
 });

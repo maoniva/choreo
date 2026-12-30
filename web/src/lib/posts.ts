@@ -33,9 +33,9 @@ export const conversation = (state: State, spec: Spec): Said[] => {
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
 }
 
-// How each thing said stands to the one before it. After a pause its time shows, and where someone else starts, or the same
-// one on something else, there is room between them. `name` is a writer's, where it is not the orchestrator or the last one.
-export type Placed = { said: Asked; pause: boolean; starts: boolean; name: string | null }
+// How each thing said stands to those around it. Where a `day` starts its date shows, and where it
+// is `timed` its time: the last thing before a pause or of all, and the last of an agent's. Where someone else `starts`, or the same one on something else, there is room between them. `name` is a writer's, where it is not the orchestrator or the last one.
+export type Placed = { said: Asked; day: boolean; timed: boolean; starts: boolean; name: string | null }
 const PAUSE_MS = 60 * 60_000
 const SET = 3
 export const inSets = (all: Said[]): Asked[] => {
@@ -50,16 +50,20 @@ export const inSets = (all: Said[]): Asked[] => {
   return rows
 }
 export const placed = (all: Asked[]): Placed[] => {
-  let last = ""
+  let writer = ""
+  const newestOfAgents = all.findLastIndex((said) => said.kind !== "reply")
+  const isNewDay = (said: Asked, before: Asked | undefined) => !before || new Date(said.at).toDateString() !== new Date(before.at).toDateString()
+  const isAfterPause = (said: Asked, before: Asked | undefined) => !before || isNewDay(said, before) || Date.parse(said.at) - Date.parse(before.at) >= PAUSE_MS
   return all.map((said, index) => {
     const before = all[index - 1]
-    const pause = !before || Date.parse(said.at) - Date.parse(before.at) >= PAUSE_MS || new Date(said.at).toDateString() !== new Date(before.at).toDateString()
+    const after = all[index + 1]
+    const pause = isAfterPause(said, before)
     const subject = (of: Asked) => (of.kind === "post" && of.post.kind !== "question" ? [of.post.from, keyOf(of.post), of.post.ticket].join(" ") : of.kind === "reply" ? "owner" : of.id)
-    const starts = pause || subject(said) !== subject(before)
+    const starts = !before || pause || subject(said) !== subject(before)
     const from = said.kind === "post" && said.post.kind !== "question" && !/^orchestrator$/i.test(said.post.from) ? said.post.from : ""
-    const name = from !== "" && (pause || from !== last) ? from : null
-    if (said.kind === "post") last = from
-    return { said, pause, starts, name }
+    const name = from !== "" && (pause || from !== writer) ? from : null
+    if (said.kind === "post") writer = from
+    return { said, day: isNewDay(said, before), timed: !after || isAfterPause(after, said) || index === newestOfAgents, starts, name }
   })
 }
 export const waitsForAnswer = (said: Said) => said.kind === "question" || (said.kind === "post" && isOpen(said.post))
