@@ -45,8 +45,10 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
-  A spec's page scrolls as a whole, so that Safari shrinks its bar, and nothing
-  of ours follows the keyboard: Safari moves the message box itself.
+  In a browser a spec's page scrolls as a whole, so that Safari shrinks its bar, and nothing
+  of ours follows the keyboard: Safari moves the message box itself. In the iPhone app a part of the page scrolls below
+  the header and `lib/keyboard.ts` follows the keyboard (`docs/app.md`); `scroller()` in `lib/screen.ts` is whichever scrolls.
+  On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
 The database is T3 Code's own and undocumented, so an update can change it.

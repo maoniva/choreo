@@ -11,7 +11,7 @@ import { sendsWith } from "@/lib/keys"
 import { send, useLive, type Post, type Spec } from "@/lib/live"
 import { conversation, hasArtifacts, waitsForAnswer, type Said } from "@/lib/posts"
 import { cn } from "@/lib/utils"
-import { useStaysAtFoot } from "@/lib/screen"
+import { glide, scroller, useStaysAtFoot } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import { useSeen } from "@/lib/unread"
 import { plural } from "@/lib/words"
@@ -19,11 +19,19 @@ import { plural } from "@/lib/words"
 const FILTERS = { all: { name: "All", takes: () => true }, questions: { name: "Questions", takes: (said: Said) => said.kind === "question" || (said.kind === "post" && said.post.kind === "question") }, artifacts: { name: "Artifacts", takes: hasArtifacts } }
 type Filter = keyof typeof FILTERS
 
+const goTo = (id: string) => {
+  const said = document.querySelector(`[data-said="${CSS.escape(id)}"]`)
+  const page = scroller()
+  // Where the page starts on the screen: below the header, if only a part of it scrolls.
+  const start = page === document.documentElement ? 0 : page.getBoundingClientRect().top
+  if (said) glide(page.scrollTop + said.getBoundingClientRect().top - start - parseFloat(getComputedStyle(said).scrollMarginTop))
+}
+
 // What agents and the owner said on a spec, as a chat. Without a spec: on all of them.
 export function Conversation({ spec, project = null }: { spec: Spec | null; project?: string | null }) {
   const { state } = useLive()
   const [filter, setFilter] = useState<Filter>("all")
-  const { page, atFoot, toFoot } = useStaysAtFoot()
+  const { page, box, atFoot, toFoot } = useStaysAtFoot()
   const [replyTo, setReplyTo] = useState<Post | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const all = useMemo(() => conversation(state, spec, project), [state, spec, project])
@@ -49,13 +57,15 @@ export function Conversation({ spec, project = null }: { spec: Spec | null; proj
         </SaidList>
       )}
       {/* What was said goes on behind the box, down to the foot of the screen. */}
-      <div className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+      <div data-slot="chat-room">
+      <div ref={box} data-slot="chat-foot" className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto pb-[max(env(safe-area-inset-bottom),0.75rem)]">
         {!atFoot && open.length > 0 && (
           <div className="pointer-events-none! absolute inset-x-0 bottom-full flex justify-center pb-2 *:pointer-events-auto *:shadow-sm">
-            <Button variant="outline" size="sm" className="dark:bg-secondary" onClick={() => document.querySelector(`[data-said="${CSS.escape(open[0]!.id)}"]`)?.scrollIntoView({ behavior: "smooth" })}>{plural(open.length, "open question")}</Button>
+            <Button variant="outline" size="sm" className="dark:bg-secondary" onClick={() => goTo(open[0]!.id)}>{plural(open.length, "open question")}</Button>
           </div>
         )}
         {(spec || replyTo) && <Composer input={composer} spec={spec} replyTo={replyTo} setReplyTo={setReplyTo} onSent={toFoot} />}
+      </div>
       </div>
     </div>
   )
