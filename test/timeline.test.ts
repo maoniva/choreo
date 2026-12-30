@@ -20,9 +20,27 @@ const drawn = (page: ReturnType<typeof read>) => page.rows.toReversed().map((row
 
 test("an agent leaves the run's line where it starts, comes back where it ends, and its lane is used again", () => {
   assert.deepEqual(drawn(read([agent("implement", 1, 5), agent("review-fable/1", 5, 9), agent("review-opus/1", 5, 8), agent("fix/1", 9, null, "implement")])), [
-    ["Run started", 0, [], []], ["Building", 0, [], []], ["Implementer", 1, [], [1]],
-    ["Review 1", 0, [], []], ["Reviewer (Fable), round 1", 1, [], []], ["Reviewer (Opus), round 1", 2, [], [1, 2]],
-    ["Fixes 1", 0, [], []], ["Fixer", 1, [], []],
+    ["Run started", 0, [], []], ["Implementer", 1, [], [1]],
+    ["Reviewer (Fable), round 1", 1, [], []], ["Reviewer (Opus), round 1", 2, [], [1, 2]],
+    ["Fixer, round 1", 1, [], []],
+  ]);
+});
+
+test("a stage that starts with an agent is told once, by the agent, with the checks that had failed", () => {
+  const check = { ...agent("pr-checks/1", 5, 6), kind: "step", thread_id: null };
+  const page = read([agent("implement", 1, 5), check, agent("checks-fix/1", 6, 8)], { "pr-checks/1": "### test (https://x)" });
+  assert.deepEqual(page.rows.toReversed().map((row) => [row.turn?.agent.role ?? row.event!.title, (row.turn ?? row.event)!.notes]), [
+    ["Run started", []], ["Implementer", []], ["Running checks", []], ["Fixer, failed checks", [{ label: "Failed", text: "test" }]],
+  ]);
+});
+
+test("a cloud session shows as the turns it took, and works on between the steps that wait for it", () => {
+  const cloud = (name: string, from: number, to: number, result: string | null = null) => ({ ...agent(name, from, to), kind: "step", thread_id: null, result_json: result });
+  const page = read([
+    cloud("cloud-session", 1, 1, '"cse_abc"'), cloud("implement/cloud/send", 1, 2), cloud("implement/cloud/wait/1", 3, 5), agent("review-fable/1", 6, 8), cloud("fix/1/cloud/send", 8, 9),
+  ], { "implement/cloud/wait/1": { left: "Nothing" } });
+  assert.deepEqual(page.rows.toReversed().map(({ turn, event }) => (turn ? [turn.agent.role, turn.agent.startedAt, turn.agent.endedAt, turn.agent.running, turn.notes.length] : event!.title)), [
+    "Run started", ["Implementer", at(1), at(5), false, 1], ["Reviewer (Fable), round 1", at(6), at(8), false, 0], ["Fixer, round 1", at(8), null, true, 0],
   ]);
 });
 

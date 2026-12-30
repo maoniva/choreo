@@ -1,7 +1,7 @@
 // A spec's run as a graph, newest first: what happened to it on one line, and each agent on a line of its own
-// that leaves that one where it starts and comes back to it where it ends.
+// that leaves that one where it starts and comes back to it where it ends. What an agent's own line says is not said twice.
 import { answerNotes, agentResult, findingNotes, groupActivity, note, type From, type Note, type SpecActivity } from "./activity.ts";
-import { agentsOf, groupRuns, isLive, kindOf, parse, roleOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
+import { cloudUrl, groupRuns, isLive, kindOf, parse, roleOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
 
 // Lane 0 is the run's own line, so agents have those from 1 up.
 export type Lane = { lane: number; stage: Stage | null };
@@ -29,11 +29,31 @@ const stageOfAgent = (run: RunRow, name: string): Stage | null =>
   /^(final-review|follow-up-review)/.test(name) ? "review" : /^(final-fix|follow-up-fix|ios-fix)/.test(name) ? "fixing"
     : /-(ticket)$/.test(run.workflow) ? (stageOfStep(kindOf(run) === "merge-ticket", name)?.stage ?? null) : null;
 
+// A ticket's cloud session as the turns it took: it builds, and then fixes what each review found.
+const cloudTurnsOf = (run: RunRow, steps: StepRow[]) => {
+  const start = steps.find((step) => step.name === "cloud-session");
+  const session = parse(start?.result_json);
+  if (!start || typeof session !== "string") return [];
+  const turnOf = (step: StepRow) => /^(.+?)\/cloud\//.exec(step.name)?.[1]!.replace(AGAIN, "");
+  const names = [...new Set(steps.flatMap((step) => turnOf(step) ?? []))];
+  // It works on between the steps that wait for it, so its turn lasts until a step of something else.
+  const last = steps.findLast((step) => step.kind !== "queue");
+  return names.map((name, index) => {
+    const own = steps.filter((step) => turnOf(step) === name);
+    const running = isLive(run) && run.status !== "paused" && last !== undefined && turnOf(last) === name;
+    const said = own.findLast((step) => step.name.includes("/cloud/wait/")) ?? own.at(-1)!;
+    return { name, url: cloudUrl(session), running, startedAt: index === 0 ? start.started_at : own[0]!.started_at, endedAt: running ? null : (said.ended_at ?? run.ended_at ?? said.started_at) };
+  });
+};
+
 const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
   const live = isLive(run);
   const steps = from.stepsOf(run.run_id);
   const id = String(parse(run.input_json)?.ticket ?? "");
   const ticket = group.ticketRuns.includes(run) ? { id, label: group.project.label(id) } : null;
+  const attempts = group.ticketRuns.filter((each) => kindOf(each) === "implement-ticket" && String(parse(each.input_json)?.ticket) === id);
+  const attempt = attempts.indexOf(run) + 1;
+  const role = (name: string) => (attempt > 1 && name === "implement" ? `${roleOf(name)}, attempt ${attempt}` : roleOf(name));
   const turns = new Map<string, Began>();
   for (const step of steps) {
     if (step.kind !== "agent" || step.thread_id === null) continue;
@@ -46,7 +66,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
     if (known) { known.agent.running = running; known.agent.endedAt = endedAt; continue; }
     turns.set(key, {
       id: `agent ${key}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
-      agent: { role: roleOf(name), cloud: false, running, threadId: step.thread_id, url: null, model: null, startedAt: step.started_at, endedAt, lastActivity: null, asking: false },
+      agent: { role: role(name), cloud: false, running, threadId: step.thread_id, url: null, model: null, startedAt: step.started_at, endedAt, lastActivity: null, asking: false },
     });
   }
   for (const turn of turns.values()) {
@@ -54,20 +74,29 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
     turn.agent.model = thread?.model ?? null;
     if (turn.agent.running) turn.agent.asking = thread?.asking ?? false;
   }
-  // A cloud session is one agent for as long as its ticket is built.
-  const cloud = agentsOf([run], { ...from, question: () => null, heardBy: (thread) => thread, issue: () => undefined, pr: () => undefined }).filter((each) => each.cloud);
-  return [...turns.values(), ...cloud.map((agent): Began => ({
-    id: `agent ${run.run_id} ${agent.url}`, ticket, stage: "building", notes: () => reported(run, steps, "implement", from), agent,
+  return [...turns.values(), ...cloudTurnsOf(run, steps).map(({ name, ...agent }): Began => ({
+    id: `agent ${run.run_id} ${name} ${agent.url}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
+    agent: { ...agent, role: role(name), cloud: true, threadId: null, model: null, lastActivity: null, asking: false },
   }))];
 };
 
 export const timeline = (from: Reads, spec: string, limit: number): TimelinePage => {
   const group = groupRuns(from.runs).find((each) => each.key === spec);
   if (!group) return { total: 0, width: 0, rows: [] };
+  const turns = [...group.specRuns, ...group.ticketRuns, ...group.others].flatMap((run) => turnsOf(run, group, from).map((turn) => ({ run: run.run_id, turn })));
+  // A stage that starts with an agent is that agent's line, which then also says which checks had failed.
+  const agentsAt = Map.groupBy(turns, ({ run, turn }) => `${run} ${turn.agent.startedAt}`);
+  const events = groupActivity(from, group, null).filter((event) => {
+    const agents = ["stage", "run"].includes(event.kind) ? agentsAt.get(`${event.id.split(" ")[0]} ${event.at}`) : undefined;
+    const failed = event.notes.filter(({ label }) => label === "Failed");
+    if (failed.length > 0) for (const { turn } of agents ?? []) { const { notes } = turn; turn.notes = () => [...failed, ...notes()]; }
+    return agents === undefined;
+    // The findings and answers that led to the checks are on the lines of who gave them.
+  }).map((event) => (event.stage === "checks" ? { ...event, notes: [] } : event));
   const all = [
     // At the same moment, what happened comes before the agents it started.
-    ...groupActivity(from, group, null).map((event) => ({ id: event.id, at: event.at, event, turn: null })),
-    ...[...group.specRuns, ...group.ticketRuns, ...group.others].flatMap((run) => turnsOf(run, group, from)).map((turn) => ({ id: turn.id, at: turn.agent.startedAt, event: null, turn })),
+    ...events.map((event) => ({ id: event.id, at: event.at, event, turn: null })),
+    ...turns.map(({ turn }) => ({ id: turn.id, at: turn.agent.startedAt, event: null, turn })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
   // From the oldest on, so that an agent keeps its lane however much of this is shown.

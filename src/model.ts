@@ -149,9 +149,13 @@ export const roleOf = (name: string) => {
   if (/^merge-fix/.test(name)) return "Merge fixer";
   if (/^ios-check/.test(name)) return "iOS check";
   if (/^implement/.test(name)) return "Implementer";
-  if (/^(fix|checks-fix|gate\/fix)\//.test(name)) return "Fixer";
+  const fix = /^fix\/(\d+)/.exec(name);
+  if (fix) return `Fixer, round ${fix[1]}`;
+  if (/^(checks-fix|gate\/fix)\//.test(name)) return "Fixer, failed checks";
   return name;
 };
+
+export const cloudUrl = (session: string) => `https://claude.ai/code/${session.replace(/^cse_/, "session_")}`;
 
 export const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
   const agents = new Map<string, Agent>();
@@ -165,8 +169,7 @@ export const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
         const turns = steps.filter((each) => /\/cloud\/wait\//.test(each.name));
         const waiting = live && turns.some((each) => each.status === "running");
         agents.set(session, {
-          role: "Implementer", cloud: true, running: waiting, threadId: null,
-          url: `https://claude.ai/code/${session.replace(/^cse_/, "session_")}`, model: null,
+          role: "Implementer", cloud: true, running: waiting, threadId: null, url: cloudUrl(session), model: null,
           startedAt: step.started_at, endedAt: waiting ? null : (turns.at(-1)?.ended_at ?? step.ended_at),
           lastActivity: null, asking: false,
         });
