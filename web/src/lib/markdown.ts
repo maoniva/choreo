@@ -30,10 +30,9 @@ const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
 const depthOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, "    ").length;
 
-// With `links` false, as on a replaced build, a link shows as its words.
-export const markdown = (source: string, { links = true } = {}) => {
+export const markdown = (source: string) => {
   const lines = String(source ?? "").replace(/\r\n?/g, "\n").replace(/^<!--[^]*?-->$/gm, "").split("\n");
-  const say = (text: string) => inline(text, links);
+  const say = (text: string) => inline(text, true);
   let at = 0;
 
   const list = (): string => {

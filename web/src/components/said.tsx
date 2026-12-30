@@ -1,11 +1,10 @@
-import { CopyIcon, DownloadIcon, ReplyIcon } from "lucide-react"
+import { CopyIcon, ReplyIcon } from "lucide-react"
 import { useRef, type ReactNode, type SyntheticEvent } from "react"
 import { Artifacts } from "@/components/artifacts"
 import { DeliveryLine } from "@/components/delivery"
-import { ButtonLink, OutLink } from "@/components/links"
+import { OutLink } from "@/components/links"
 import { Prose } from "@/components/prose"
 import { PostedQuestion, QuestionSet, RunQuestion } from "@/components/question"
-import { Badge } from "@/components/ui/badge"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuLabel, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -83,18 +82,18 @@ function PostRow({ post, showSpec, starts, name, onReply }: { post: Post; showSp
   return (
     <Message>
       <MessageContent className="gap-1">
-        {(about.length > 0 || post.replaced) && <MessageHeader className="flex-wrap gap-x-1.5">{about}{post.replaced && <Badge variant="outline">Replaced by a newer build</Badge>}</MessageHeader>}
+        {about.length > 0 && <MessageHeader className="flex-wrap gap-x-1.5">{about}</MessageHeader>}
         {(post.kind === "message" || post.title) && (
           <WithMenu at={post.postedAt} text={[post.title, post.text].filter(Boolean).join("\n\n")} onReply={onReply && post.kind === "message" ? () => onReply(post) : undefined} className="max-w-[92%] sm:max-w-[80%]">
-            <Bubble variant="muted" className="max-w-full"><BubbleContent className={cn("squircle", post.replaced && "text-muted-foreground")}>
+            <Bubble variant="muted" className="max-w-full"><BubbleContent className="squircle">
               <p className="font-medium">{post.title}</p>
-              {post.text && <Prose className="mt-1" text={post.text} links={!post.replaced} />}
+              {post.text && <Prose className="mt-1" text={post.text} />}
             </BubbleContent></Bubble>
           </WithMenu>
         )}
         {post.links.map((each, index) => (
           <Bubble key={index} variant="muted" className="max-w-[92%] sm:max-w-[80%]"><BubbleContent className="squircle">
-            {each.url ? <OutLink className="font-medium underline underline-offset-4 wrap-anywhere" href={each.url}>{each.label}</OutLink> : <span className="text-muted-foreground">{each.label}</span>}
+            <OutLink className="font-medium underline underline-offset-4 wrap-anywhere" href={each.url}>{each.label}</OutLink>
           </BubbleContent></Bubble>
         ))}
         <Artifacts of={post.artifacts} />
@@ -130,18 +129,6 @@ function WithMenu({ at, text, align = "start", onReply, className, children }: {
         {onReply && <Button variant="ghost" size="icon-xs" aria-label="Reply" onClick={onReply}><ReplyIcon /></Button>}
         <time dateTime={at}>{clock(at)}</time>
       </div>
-    </div>
-  )
-}
-
-export function PostLinks({ post }: { post: Post }) {
-  if (post.links.length === 0) return null
-  const build = post.replaces !== null
-  return (
-    <div className="flex flex-wrap gap-2">
-      {post.links.map((each, index) => each.url
-        ? <ButtonLink key={index} href={each.url} size="default" variant={build ? "default" : "outline"}>{build && <DownloadIcon />}{each.label}</ButtonLink>
-        : <Button key={index} variant="outline" disabled>{each.label}</Button>)}
     </div>
   )
 }

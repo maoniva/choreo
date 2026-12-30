@@ -25,8 +25,7 @@ export type Waits = { run: string; wait: string };
 export type Post = {
   key: string; project: string; spec: string | null; ticket: string | null; run: string | null;
   kind: "message" | "question" | "attachment"; title: string; text: string; from: string;
-  // The name of what this post is the newest of, such as "notebook-build": the links of older ones are dead.
-  replaces: string | null; options: Option[]; recommendation: string; why: string;
+  options: Option[]; recommendation: string; why: string;
   // The blocking question of a run that this one puts to the owner.
   waits: Waits | null;
   links: Link[]; artifacts: Artifact[]; postedAt: string; answer: Answer | null;
@@ -39,6 +38,7 @@ export const MAX_REASON = 4000;
 
 const PROJECTS: Record<string, string> = { notebook: "notebook", ecos: "ecos", ecosconnect: "ecos" };
 const KINDS = ["message", "question"] as const;
+// `replaces` meant something once. Agents that began before may still give it, and are not refused for it.
 const FIELDS = ["key", "project", "spec", "ticket", "run", "kind", "title", "text", "from", "replaces",
   "options", "recommendation", "why", "waits", "links", "artifacts"];
 const MAX_ARTIFACTS = 12;
@@ -76,7 +76,7 @@ export const checkPost = (value: unknown): PostInput => {
   const project = Object.hasOwn(PROJECTS, named) ? PROJECTS[named]! : wrong('"project" must be "notebook" or "ecos"');
   const kind = KINDS.find((each) => each === input.kind) ?? wrong(`"kind" must be ${KINDS.map((each) => `"${each}"`).join(", ")}`);
   if (kind === "question") {
-    const extra = ["text", "links", "artifacts", "replaces"].find((name) => input[name] !== undefined && input[name] !== null);
+    const extra = ["text", "links", "artifacts"].find((name) => input[name] !== undefined && input[name] !== null);
     if (extra !== undefined) wrong(`a question takes no "${extra}"; send a message beside it`);
   }
   const id = (name: "spec" | "ticket") => (input[name] === undefined || input[name] === null ? null : issueId(project, text(input[name], name, 40, true), name));
@@ -113,16 +113,15 @@ export const checkPost = (value: unknown): PostInput => {
   return {
     key, project, kind, spec: id("spec"), ticket: id("ticket"), run: text(input.run, "run", 100, false) || null,
     title: text(input.title, "title", kind === "question" ? 1000 : 300, true), text: text(input.text, "text", 20_000, false), from: text(input.from, "from", 120, false),
-    replaces: text(input.replaces, "replaces", 100, false) || null,
     options, recommendation, why: text(input.why, "why", 4000, kind === "question"), waits, links, artifacts,
   };
 };
 
-// Files on a ticket or a spec, which are no message.
+// Files and links on a ticket or a spec, which are no message.
 export const checkAttachment = (value: unknown): PostInput => {
-  const input = object(value, "the attachment", ["key", "project", "spec", "ticket", "run", "from", "title", "artifacts"]);
-  if (!Array.isArray(input.artifacts) || input.artifacts.length === 0) wrong('"artifacts" needs at least one file');
-  if (["spec", "ticket", "run"].every((name) => input[name] === undefined || input[name] === null)) wrong('say what the files are for: a "spec", a "ticket" or a "run"');
+  const input = object(value, "the attachment", ["key", "project", "spec", "ticket", "run", "from", "title", "links", "artifacts"]);
+  if (![input.artifacts, input.links].some((each) => Array.isArray(each) && each.length > 0)) wrong('it needs at least one file in "artifacts" or one of "links"');
+  if (["spec", "ticket", "run"].every((name) => input[name] === undefined || input[name] === null)) wrong('say what they are for: a "spec", a "ticket" or a "run"');
   const { title, ...rest } = input;
   return { ...checkPost({ ...rest, kind: "message", title: "files" }), kind: "attachment", title: text(title, "title", 300, false) };
 };

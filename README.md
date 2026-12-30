@@ -11,7 +11,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 `choreo --help` lists the JSON fields of `post` and `attach`.
 
 - `choreo post` posts a message or a question. A question is not waited for, unless its `waits` names a run that is.
-- `choreo attach` puts files on a ticket or a spec, apart from the messages.
+- `choreo attach` puts files or links on a ticket or a spec, apart from the messages.
 - `choreo questions [<spec>]` lists what is open, and `choreo answer <key> --choice <label>` stores an answer the owner
   gave in chat, which it sends to nobody.
 - `choreo follow <spec> --thread <thread>` makes a thread the one that hears from the spec's live run. The workflows

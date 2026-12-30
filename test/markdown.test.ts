@@ -20,10 +20,6 @@ test("no html or script of the writer's gets through", () => {
     assert.doesNotMatch(markdown(text), /<(img|script|b)\b|href="(?!https:\/\/a\.test)|"\s*onclick/i, text);
 });
 
-test("a replaced build's links show as words", () => {
-  assert.equal(markdown("[Install](https://x.test) or https://y.test", { links: false }), "<p>Install or https://y.test</p>");
-});
-
 test("plain and odd text neither hangs nor gets lost", () => {
   assert.equal(markdown("2 * 3 * 4 and snake_case_name"), "<p>2 * 3 * 4 and snake_case_name</p>");
   const start = performance.now();

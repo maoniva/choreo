@@ -5,7 +5,7 @@ import { groupRuns, isLive, type RunRow } from "./model.ts";
 import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
-choreo attach                            Put files on a ticket or a spec: one JSON object on stdin.
+choreo attach                            Put files or links on a ticket or a spec: one JSON object on stdin.
 choreo questions [<spec>]                List the questions the owner has not answered.
 choreo answer <key> --choice <label> [--reason <text>]
                                          Store the answer the owner gave in chat. Sends nothing.
@@ -17,13 +17,9 @@ The JSON of post, for a message. Fields marked ? can be left out; an unknown fie
   kind        "message"
   title       One line
   text?       Markdown, shown without raw HTML
-  links?      [{"label", "url"}]
+  links?      [{"label", "url"}]. Only the owner can open Choreo, so a secret install link may go here.
   artifacts?  [{"path", "caption"?}], absolute paths; at most 12 files of 50 MB. They are copied at once.
               HTML must hold all it needs, since it cannot load anything.
-  replaces?   A name such as "notebook-build". The project's newest post with it is the build to try, first
-              under the spec's artifacts; the older ones are marked as replaced and their links stop working.
-              Post every build for the owner so, as soon as it is ready, with its install link in "links".
-              Only the owner can open Choreo, so a secret install link belongs here, not only in your thread.
   spec?, ticket?, run?, from?
               Strings: spec and ticket numbers, a workflow run's id, and who writes. A run or a ticket
               alone finds its spec.
@@ -42,10 +38,10 @@ Three or more questions posted in a row with the same from and run show as one c
 one message, so post those of an interview together.
 That thread signals the run of a "waits".
 
-The JSON of attach: files on a ticket or a spec, which are no message.
+The JSON of attach: files or links on a ticket or a spec, which are no message.
   key, project, spec?, ticket?, run?, from?    As above; one of spec, ticket and run is needed
   title?      One line
-  artifacts   As above, at least one`;
+  links?, artifacts?    As above; at least one link or file`;
 const MAX_INPUT = 1024 * 1024;
 const NO_LIVE_RUN = 3;
 
@@ -95,9 +91,10 @@ const post = async () => {
 const attach = async () => {
   const input = checkAttachment(await stdin());
   await place(input);
-  if (input.spec === null) throw new InputError('no spec was found for these files; name it in "spec"');
+  if (input.spec === null) throw new InputError('no spec was found for this; name it in "spec"');
   const made = openStore().post(input);
-  console.log(`Attached${filesOf(made).replace(", with", "")}${placeOf(made)}.`);
+  const count = made.artifacts.length + made.links.length;
+  console.log(`Attached ${count} artifact${count === 1 ? "" : "s"}${placeOf(made)}.`);
 };
 const placeOf = (made: Post) => `${made.spec ? ` on spec ${made.spec}` : ""}${made.ticket ? `, ticket ${made.ticket}` : ""}`;
 const filesOf = (made: Post) => (made.artifacts.length ? `, with ${made.artifacts.length} artifact${made.artifacts.length === 1 ? "" : "s"}` : "");

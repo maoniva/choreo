@@ -61,7 +61,7 @@ test("with only a run, the spec and ticket come from its parents", () => {
 
 test("the help names every field of a post and an attachment", () => {
   const { out } = choreo(["--help"]);
-  for (const field of ["key", "project", "spec", "ticket", "run", "from", "kind", "title", "text", "links", "artifacts", "replaces", "options", "recommendation", "why", "waits", "label", "url", "path", "caption", "description", "wait"])
+  for (const field of ["key", "project", "spec", "ticket", "run", "from", "kind", "title", "text", "links", "artifacts", "options", "recommendation", "why", "waits", "label", "url", "path", "caption", "description", "wait"])
     assert.match(out, new RegExp(`\\b${field}\\b`));
 });
 
@@ -72,10 +72,17 @@ test("attach keeps files apart from the messages, also under the same key", () =
   assert.deepEqual(posts().map((each) => [each.kind, each.spec, each.ticket]).sort(), [["attachment", "940", "1200"], ["message", null, null]]);
 });
 
-test("attach needs files and something to put them on", () => {
+test("attach takes a link by itself, and what agents still say of replacing is let through", () => {
+  const done = choreo(["attach"], JSON.stringify({ key: "l", project: "notebook", spec: "940", links: [{ label: "Install on iPhone", url: "https://x.test/a" }] }));
+  assert.deepEqual([done.code, done.out], [0, "Attached 1 artifact on spec 940."]);
+  assert.equal(post({ ...message, replaces: "notebook-build" }).code, 0);
+  assert.deepEqual(posts().map((each) => [each.links.length, "replaces" in each]).sort(), [[0, false], [1, false]]);
+});
+
+test("attach needs files or links and something to put them on", () => {
   const attach = (value: object) => choreo(["attach"], JSON.stringify({ key: "k", project: "notebook", ...value }));
   const artifacts = [{ path: picture("a.png") }];
-  assert.match(attach({ spec: "940" }).error, /at least one file/);
+  assert.match(attach({ spec: "940" }).error, /at least one file .*"links"/);
   assert.match(attach({ artifacts }).error, /a "spec", a "ticket" or a "run"/);
   assert.match(attach({ artifacts, ticket: "77" }).error, /no spec was found/);
   assert.match(attach({ artifacts, spec: "940", kind: "message" }).error, /unknown field "kind"/);
@@ -99,7 +106,7 @@ test("wrong input exits 1 with a plain reason and keeps nothing", () => {
     [{ ...message, options: [] }, /a message takes no "options"/], [{ ...message, artifacts: [{ path: "a.png" }] }, /not an absolute path/],
     [{ ...message, artifacts: [{ path: file }, { path: "/nowhere/a.png" }] }, /there is no file/], [{ ...message, artifacts: [{ path: root }] }, /there is no file/],
     [{ ...message, artifacts: Array(13).fill({ path: file }) }, /more than 12/],
-    ...["text", "links", "artifacts", "replaces"].map((name): [unknown, RegExp] => [{ ...question, [name]: name === "text" ? "" : [] }, /takes no .*send a message beside it/]),
+    ...["text", "links", "artifacts"].map((name): [unknown, RegExp] => [{ ...question, [name]: name === "text" ? "" : [] }, /takes no .*send a message beside it/]),
     [{ ...question, recommendation: "Left" }, /label of one of the options/], [{ ...question, why: undefined }, /"why" is missing/],
     [{ ...question, options: [{ label: "Above" }] }, /at least two/], [{ ...question, title: "x".repeat(1001) }, /longer than 1000/],
     [{ ...question, options: [...question.options, { label: "Something else" }] }, /the page adds it/],
@@ -119,7 +126,7 @@ test("an artifact over 50 MB is refused", () => {
 });
 
 test("a secret link is never printed", () => {
-  const good = post({ ...message, replaces: "notebook-build", links: [{ label: "iPhone", url: "https://x.test/SECRET" }] });
+  const good = post({ ...message, links: [{ label: "iPhone", url: "https://x.test/SECRET" }] });
   const broken = choreo(["post"], '{"links":[{"url":"https://x.test/SECRET"}');
   const bad = post({ ...message, links: [{ label: "x", url: "SECRET not a url" }] });
   assert.deepEqual([good.code, broken.code, bad.code], [0, 1, 1]);

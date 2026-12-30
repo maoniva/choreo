@@ -105,15 +105,6 @@ test("an answer must be one of the options, and in words where the option asks f
   assert.equal(existsSync(calls), false);
 });
 
-test("of posts that replace each other, only the newest has links", async () => {
-  const build = (key: string, project: string) => checkPost({ key, project, kind: "message", replaces: "build", title: key, links: [{ label: "l", url: `https://x.test/${key}` }] });
-  store.post(build("one", "notebook"), new Date("2026-12-30T01:00:00Z"));
-  store.post(build("ecos", "ecos"), new Date("2026-12-30T02:00:00Z"));
-  store.post(build("two", "notebook"), new Date("2026-12-30T03:00:00Z"));
-  await later();
-  assert.deepEqual((await state()).posts.map((post: any) => [post.title, post.replaced, post.links[0].url]), [["two", false, "https://x.test/two"], ["ecos", false, "https://x.test/ecos"], ["one", true, undefined]]);
-});
-
 const serveFile = async (name: string, content: Buffer | string) => {
   writeFileSync(join(root, name), content);
   const { id } = store.post(checkPost({ key: name, project: "notebook", kind: "message", title: name, artifacts: [{ path: join(root, name) }] })).artifacts[0]!;

@@ -2,9 +2,7 @@ import { DownloadIcon, FileTextIcon, FilmIcon, LinkIcon, PackageIcon } from "luc
 import type { ReactNode } from "react"
 import { Picture } from "@/components/artifacts"
 import { Age, OutLink } from "@/components/links"
-import { Prose } from "@/components/prose"
-import { PostLinks } from "@/components/said"
-import { Row, Rows, Section } from "@/components/section"
+import { Row, Rows } from "@/components/section"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { useLive, type Artifact, type Post, type Spec } from "@/lib/live"
@@ -15,49 +13,25 @@ const FILE_ICONS = { video: FilmIcon, download: DownloadIcon } as Record<string,
 // A pull request is how the work got in, not something made for the owner. The spec's own is in its pane.
 const isPull = (url: string) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)
 
-// What a spec made that can be opened: its builds, and the links and files agents posted.
+// What agents posted that can be opened, whether a link, a photo, a video or another file, newest first.
 export function ArtifactsTab({ spec }: { spec: Spec }) {
   const { state } = useLive()
-  const posts = postsOf(state, spec)
-  const builds = posts.filter((post) => post.replaces !== null)
-  const files = posts.flatMap((post) => post.artifacts.map((file) => ({ post, file })))
-  const linked = posts.filter((post) => post.replaces === null).flatMap((post) => post.links.flatMap(({ label, url }) => (url && !isPull(url) ? [{ post, label, url }] : [])))
-  if (builds.length + files.length + linked.length === 0) return (
-    <Empty><EmptyHeader><EmptyMedia variant="icon"><PackageIcon /></EmptyMedia><EmptyTitle>No artifacts yet</EmptyTitle><EmptyDescription>Builds, links and files show here as agents post them.</EmptyDescription></EmptyHeader></Empty>
+  const rows = postsOf(state, spec).flatMap((post) => [
+    ...post.links.filter(({ url }) => !isPull(url)).map(({ label, url }, index) => <LinkRow key={`${post.kind} ${post.key} ${index}`} href={url} title={label}>{post.title && `${post.title} · `}<From post={post} /></LinkRow>),
+    ...post.artifacts.map((file) => <File key={file.id} post={post} file={file} />),
+  ])
+  if (rows.length === 0) return (
+    <Empty><EmptyHeader><EmptyMedia variant="icon"><PackageIcon /></EmptyMedia><EmptyTitle>No artifacts yet</EmptyTitle><EmptyDescription>Links, photos, videos and other files show here as agents post them.</EmptyDescription></EmptyHeader></Empty>
   )
-  return (
-    <>
-      {builds.length > 0 && <Section title="Builds" count={builds.length}><Rows>{builds.map((post) => <Build key={post.key} post={post} />)}</Rows></Section>}
-      {linked.length > 0 && (
-        <Section title="Links" count={linked.length}>
-          <Rows>
-            {linked.map(({ post, label, url }, index) => <LinkRow key={index} href={url} icon={<LinkIcon />} title={label}>{post.title && `${post.title} · `}<From post={post} /></LinkRow>)}
-          </Rows>
-        </Section>
-      )}
-      {files.length > 0 && <Section title="Files" count={files.length}><Rows>{files.map(({ post, file }) => <File key={file.id} post={post} file={file} />)}</Rows></Section>}
-    </>
-  )
+  return <Rows>{rows}</Rows>
 }
 
 const From = ({ post }: { post: Post }) => <>{post.ticket && `${/^\d+$/.test(post.ticket) ? "#" : ""}${post.ticket} · `}<Age since={post.postedAt} past /></>
 
-function Build({ post }: { post: Post }) {
-  return (
-    <Row>
-      <ItemContent className="min-w-40">
-        <ItemTitle className={post.replaced ? "line-clamp-3 text-muted-foreground" : "line-clamp-3"}>{post.title}</ItemTitle>
-        <ItemDescription>{post.replaced ? "Replaced by a newer build" : "Newest"} · <Age since={post.postedAt} past /></ItemDescription>
-      </ItemContent>
-      {!post.replaced && <PostLinks post={post} />}
-      {!post.replaced && post.text && <Prose className="basis-full" text={post.text} />}
-    </Row>
-  )
-}
-function LinkRow({ href, icon, title, children }: { href: string; icon: ReactNode; title: string; children: ReactNode }) {
+function LinkRow({ href, title, children }: { href: string; title: string; children: ReactNode }) {
   return (
     <Row render={<OutLink href={href} />}>
-      <ItemMedia variant="icon">{icon}</ItemMedia>
+      <ItemMedia className="size-10 rounded-sm bg-muted" variant="icon"><LinkIcon /></ItemMedia>
       <ItemContent><ItemTitle>{title}</ItemTitle><ItemDescription>{children}</ItemDescription></ItemContent>
     </Row>
   )
