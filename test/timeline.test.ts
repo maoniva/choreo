@@ -16,12 +16,12 @@ const runs = [run("s", "implement-spec", { spec: 9, branch: "spec-x" }), run("t"
 const read = (steps: StepRow[], results: Record<string, unknown> = {}, limit = 100) =>
   timeline({ runs, stepsOf: (id) => (id === "t" ? steps : []), thread: () => undefined, result: (_, name) => results[name] ?? null, asked: () => "" }, "notebook-9", limit);
 const lanes = (of: { lane: number }[]) => of.map(({ lane }) => lane).sort();
-const drawn = (page: ReturnType<typeof read>) => page.rows.toReversed().map((row) => [row.turn?.agent.role ?? row.event!.title, row.starting?.lane ?? 0, lanes(row.passing), lanes(row.ending)]);
+const drawn = (page: ReturnType<typeof read>) => page.rows.toReversed().map((row) => [row.turn?.agent.role ?? row.event!.title, row.on?.lane ?? 0, lanes(row.passing), lanes(row.ending)]);
 
-test("an agent leaves the run's line where it starts, comes back where it ends, and its lane is used again", () => {
+test("a ticket has one line, from its first agent on, for as long as it is worked on", () => {
   assert.deepEqual(drawn(read([agent("implement", 1, 5), agent("review-fable/1", 5, 9), agent("review-opus/1", 5, 8), agent("fix/1", 9, null, "implement")])), [
-    ["Run started", 0, [], []], ["Build", 1, [], [1]],
-    ["Review 1", 1, [], []], ["Review 1", 2, [], [1, 2]],
+    ["Run started", 0, [], []], ["Build", 1, [], []],
+    ["Review 1", 1, [], []], ["Review 1", 1, [], []],
     ["Fix 1", 1, [], []],
   ]);
 });
@@ -41,10 +41,30 @@ test("a ticket's checks, merge and landing are one line, which goes on while fai
   const merge = run("m", "merge-ticket", { ticket: 1, base: "spec-x" }, { parent_run_id: "s", started_at: at(12), ended_at: at(13), status: "completed" });
   const read = (all: RunRow[]) => timeline({ runs: all, stepsOf: (id) => (id === "t" ? building : id === "m" ? [plain("merge-pr", 12, 13)] : []), thread: () => undefined, result: (_, name) => (name === "pr-checks/1" ? "### lint (https://x)" : null), asked: () => "" }, "notebook-9", 100);
   const page = read([runs[0]!, built, merge]);
-  assert.deepEqual(drawn(page), [["Run started", 0, [], []], ["Build", 1, [], [1]], ["Merge", 1, [], []], ["Fix failed checks", 2, [], [1, 2]]]);
+  assert.deepEqual(drawn(page), [["Run started", 0, [], []], ["Build", 1, [], []], ["Merge", 1, [], []], ["Fix failed checks", 1, [], [1]]]);
   assert.deepEqual(page.rows.flatMap((row) => row.merge ?? []), [{ endedAt: at(13), outcome: "landed", checks: { startedAt: at(5), endedAt: at(12), passed: true, failed: ["lint"] } }]);
   const running = read(runs).rows.find((row) => row.merge)!;
   assert.deepEqual([running.event!.now, running.merge!.endedAt, running.merge!.checks!.endedAt], [true, null, null]);
+});
+
+test("tickets at the same time have a line each, a line that landed frees its lane, and one that lands in parts starts again", () => {
+  const all: RunRow[] = [runs[0]!];
+  const steps: Record<string, StepRow[]> = {};
+  const ticket = (id: number, from: number, to: number, partial = false) => {
+    const [build, merge] = [`b${id}-${from}`, `m${id}-${from}`];
+    all.push(run(build, "implement-ticket", { ticket: id, base: "spec-x" }, { parent_run_id: "s", started_at: at(from), ended_at: at(to - 1), status: "completed" }),
+      run(merge, "merge-ticket", { ticket: id, base: "spec-x", partial }, { parent_run_id: "s", started_at: at(to - 1), ended_at: at(to), status: "completed" }));
+    steps[build] = [agent("implement", from, to - 1, build)];
+    steps[merge] = [{ ...agent("merge-pr", to - 1, to), kind: "step", thread_id: null }];
+  };
+  ticket(1, 1, 10, true); ticket(2, 2, 5); ticket(3, 6, 20); ticket(1, 12, 15);
+  const page = timeline({ runs: all, stepsOf: (id) => steps[id] ?? [], thread: () => undefined, result: () => null, asked: () => "" }, "notebook-9", 100);
+  const shown = page.rows.toReversed().filter((row) => row.on).map((row) => [`${(row.turn ?? row.event)!.ticket!.label} ${row.turn ? "build" : "merge"}`, row.on!.lane, row.on!.before?.stage ?? null, lanes(row.ending)]);
+  assert.deepEqual(shown, [
+    ["#1 build", 1, null, []], ["#2 build", 2, null, []], ["#2 merge", 2, "building", [2]], ["#3 build", 2, null, []],
+    ["#1 merge", 1, "building", [1]], ["#1 build", 1, null, []], ["#1 merge", 1, "building", [1]], ["#3 merge", 2, "building", [2]],
+  ]);
+  assert.equal(page.width, 2);
 });
 
 test("a cloud session shows as the turns it took, and works on between the steps that wait for it", () => {

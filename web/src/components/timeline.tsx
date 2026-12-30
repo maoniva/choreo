@@ -22,10 +22,12 @@ const PAGE = 60
 // Where a row's dot is, on the first line of its text, and how far a line takes to reach another lane.
 const DOT = 20
 const BEND = 18
-const STEP = 14
-const ROOM = { phone: 84, desktop: 210 }
+// How far apart lines are, which is less where there are many, so that all of them fit in the room.
+const STEP = 9
+const ROOM = { phone: 48, desktop: 90 }
+const RADIUS = 3.5
 
-// The run as a line with a dot for each thing that happened, and a line for each agent that leaves it and comes back.
+// The run as a line, and a line for each ticket that leaves it and comes back, with a dot for each thing that happened.
 export function Timeline({ spec }: { spec: Spec }) {
   const [limit, setLimit] = useState(PAGE)
   const now = useNow()
@@ -74,10 +76,10 @@ export function Timeline({ spec }: { spec: Spec }) {
 }
 
 const TIME = "w-19 shrink-0 pr-1.5"
-const lanesOf = ({ passing, ending, starting }: TimelineRow) => [...passing, ...ending, ...(starting ? [starting] : [])]
+const lanesOf = ({ passing, ending, on }: TimelineRow) => [...passing, ...ending, ...(on ? [on] : [])]
 // The lanes that go out of a row at its top, and those that come into it from below.
-const goingUp = ({ passing, ending, starting }: TimelineRow) => [...passing, ...(starting && !ending.some(({ lane }) => lane === starting.lane) ? [starting] : [])]
-const comingUp = ({ passing, ending, starting }: TimelineRow) => [...passing, ...ending.filter(({ lane }) => lane !== starting?.lane)]
+const goingUp = ({ passing, ending, on }: TimelineRow) => [...passing, ...(on && !ending.some(({ lane }) => lane === on.lane) ? [on] : [])]
+const comingUp = ({ passing, ending, on }: TimelineRow) => [...passing, ...ending.filter(({ lane }) => lane !== on?.lane), ...(on?.before ? [on.before] : [])]
 
 type Drawn = { width: number; x: (lane: number) => number }
 const TRUNK = "stroke-muted-foreground/50"
@@ -95,26 +97,28 @@ const Lines = ({ width, x, lanes }: Drawn & { lanes: Lane[] }) => (
 )
 
 // Newest first, so time goes up: a line comes in from the row below and goes out to the one above.
-function Graph({ row: { passing, ending, starting }, width, x }: Drawn & { row: TimelineRow }) {
+function Graph({ row: { passing, ending, on, turn }, width, x }: Drawn & { row: TimelineRow }) {
   const bend = (from: number, y1: number, to: number, y2: number) => `M${from} ${y1}C${from} ${(y1 + y2) / 2} ${to} ${(y1 + y2) / 2} ${to} ${y2}`
+  const at = x(on?.lane ?? 0)
   return (
     <Drawing width={width}>
       <line x1={x(0)} x2={x(0)} y1="0" y2="100%" className={TRUNK} />
       {passing.map(({ lane, stage }) => <line key={lane} data-stage={stage} x1={x(lane)} x2={x(lane)} y1="0" y2="100%" className={line} />)}
+      {on?.before && <line data-stage={on.before.stage} x1={at} x2={at} y1={DOT} y2="100%" className={line} />}
       {ending.map(({ lane, stage }) => (
         <g key={lane} data-stage={stage} className={line}>
           <path d={bend(x(lane), DOT, x(0), 0)} />
-          {lane !== starting?.lane && <line x1={x(lane)} x2={x(lane)} y1={DOT} y2="100%" />}
+          {lane !== on?.lane && <line x1={x(lane)} x2={x(lane)} y1={DOT} y2="100%" />}
         </g>
       ))}
-      {starting && (
-        <g data-stage={starting.stage} className={line}>
-          <path d={bend(x(0), DOT + BEND, x(starting.lane), DOT)} />
-          {!ending.some(({ lane }) => lane === starting.lane) && <line x1={x(starting.lane)} x2={x(starting.lane)} y1="0" y2={DOT} />}
-          <circle cx={x(starting.lane)} cy={DOT} r={4} className="fill-background" />
+      {on && (
+        <g data-stage={on.stage} className={line}>
+          {!on.before && <path d={bend(x(0), DOT + BEND, at, DOT)} />}
+          {!ending.some(({ lane }) => lane === on.lane) && <line x1={at} x2={at} y1="0" y2={DOT} />}
+          <circle cx={at} cy={DOT} r={RADIUS} className="fill-background" />
         </g>
       )}
-      {!starting && <circle cx={x(0)} cy={DOT} r={4} className="fill-foreground stroke-background" />}
+      {!on && <circle cx={x(0)} cy={DOT} r={RADIUS} className={turn ? "fill-background stroke-muted-foreground" : "fill-foreground stroke-background"} />}
     </Drawing>
   )
 }
