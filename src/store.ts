@@ -36,7 +36,8 @@ export const MAX_REASON = 4000;
 
 // --- Checking a post ----------------------------------------------------------------------------
 
-const PROJECTS: Record<string, string> = { notebook: "notebook", ecos: "ecos", ecosconnect: "ecos" };
+const PROJECTS: Record<string, string> = { notebook: "notebook", choreo: "choreo", ecos: "ecos", ecosconnect: "ecos" };
+export const isProject = (name: unknown) => typeof name === "string" && Object.values(PROJECTS).includes(name);
 const KINDS = ["message", "question"] as const;
 // `replaces` meant something once. Agents that began before may still give it, and are not refused for it.
 const FIELDS = ["key", "project", "spec", "ticket", "run", "kind", "title", "text", "from", "replaces",
@@ -73,7 +74,7 @@ export const checkPost = (value: unknown): PostInput => {
   const input = object(value, "the post", FIELDS);
   const key = text(input.key, "key", 300, true);
   const named = text(input.project, "project", 40, true).toLowerCase();
-  const project = Object.hasOwn(PROJECTS, named) ? PROJECTS[named]! : wrong('"project" must be "notebook" or "ecos"');
+  const project = Object.hasOwn(PROJECTS, named) ? PROJECTS[named]! : wrong('"project" must be "notebook", "choreo" or "ecos"');
   const kind = KINDS.find((each) => each === input.kind) ?? wrong(`"kind" must be ${KINDS.map((each) => `"${each}"`).join(", ")}`);
   if (kind === "question") {
     const extra = ["text", "links", "artifacts"].find((name) => input[name] !== undefined && input[name] !== null);

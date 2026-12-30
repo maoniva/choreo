@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, test } from "node:test";
 import { typeOf } from "../src/artifact.ts";
 import { emptyT3 } from "./fixture.ts";
@@ -179,6 +180,17 @@ test("follow says when nothing is live, and refuses a thread T3 does not have", 
   const ended = choreo(["follow", "939", "--thread", "second"]);
   assert.deepEqual([ended.code, /no live run/.test(ended.error)], [3, true]);
   assert.deepEqual([choreo(["follow", "940", "--thread", "nope"]).code, existsSync(join(folder, "threads.json"))], [1, false]);
+});
+
+test("follow asks which project is meant where two have a live spec of that number", () => {
+  const db = new DatabaseSync(join(root, "t3/statev2.sqlite"));
+  const run = db.prepare("insert into workflow_runs values (?, ?, ?, 'waiting', null, ?, null, null, null, '2026-12-30T10:00:00Z', null)");
+  run.run("n12", "implement-spec", "Spec #12", '{"spec":12,"notify":"first"}'); run.run("c12", "choreo-implement-spec", "Spec #12", '{"spec":12,"notify":"first"}');
+  db.close();
+  const either = choreo(["follow", "12", "--thread", "second"]);
+  assert.equal(either.code, 1);
+  assert.match(either.error, /notebook\/12 or choreo\/12/);
+  assert.match(choreo(["follow", "choreo/12", "--thread", "second"]).out, /Run: c12 /);
 });
 
 test("follows at the same moment all land", async () => {

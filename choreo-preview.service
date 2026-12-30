@@ -1,0 +1,11 @@
+[Unit]
+Description=Choreo, a preview of a spec being built
+
+[Service]
+WorkingDirectory=%h/.local/share/choreo-live/preview
+Environment=PATH=%h/.nvm/versions/node/v24.21.0/bin:/usr/bin:/bin
+Environment=PORT=4748 CHOREO_PREVIEW=1 CHOREO_FOLDER=%h/.local/share/choreo-preview
+ExecStart=%h/.nvm/versions/node/v24.21.0/bin/node src/server.ts
+Restart=always
+RestartSec=5
+

@@ -63,20 +63,21 @@ export const parse = (text: string | null | undefined): any => {
   try { return JSON.parse(text); } catch { return null; }
 };
 const minute = (time: string) => `${time.slice(0, 16)}:00.000Z`;
-export const kindOf = (run: RunRow) => run.workflow.replace(/^ecos-/, "");
+export const kindOf = (run: RunRow) => run.workflow.replace(/^(ecos|choreo)-/, "");
 const byStart = (a: { started_at: string }, b: { started_at: string }) =>
   a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0;
 
 export type Project = { name: string; label: (id: string) => string; url: (id: string) => string; valid: (id: string) => boolean };
-const NOTEBOOK: Project = {
-  name: "Notebook", label: (id) => `#${id}`, url: (id) => `https://github.com/maoniva/notebook/issues/${id}`,
-  valid: (id) => /^\d+$/.test(id),
-};
+const onGitHub = (name: string, repository: string): Project => ({
+  name, label: (id) => `#${id}`, url: (id) => `https://github.com/${repository}/issues/${id}`, valid: (id) => /^\d+$/.test(id),
+});
+const NOTEBOOK = onGitHub("Notebook", "maoniva/notebook");
+const CHOREO = onGitHub("Choreo", "maoniva/choreo");
 const ECOS: Project = {
   name: "Ecos", label: (id) => id, url: (id) => `https://linear.app/avhenig-ecos/issue/${id}`,
   valid: (id) => /^[A-Z]+-\d+$/.test(id),
 };
-const projectOf = (run: RunRow) => (run.workflow.startsWith("ecos-") ? ECOS : NOTEBOOK);
+export const projectOf = (run: RunRow) => (run.workflow.startsWith("ecos-") ? ECOS : run.workflow.startsWith("choreo-") ? CHOREO : NOTEBOOK);
 
 const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/;
 export const pullRequestIn = (text: string | null | undefined) => {

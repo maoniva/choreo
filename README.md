@@ -59,13 +59,34 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 
 The database is T3 Code's own and undocumented, so an update can change it.
 
-`npm test` runs the tests, on a stand-in for T3's database and command. Never test on a real question.
-`npm start` serves http://127.0.0.1:4747 (`PORT`, `T3_FOLDER`,
-`CHOREO_FOLDER`, `T3_CLI` and `GH_CLI` change the defaults). It runs as the user service `choreo`, and Tailscale serves it to the tailnet:
+## Working on it
 
-    systemctl --user link ~/code/choreo/choreo.service
-    systemctl --user enable --now choreo
-    tailscale serve --bg --https=4747 4747
+- `npm run check` checks types, builds and runs the tests (`npm test`), on a stand-in for T3's database and command. Never test on a real question.
+- `npm run test:browser` runs the page in WebKit and Chromium, on a phone's and a wide screen, over the same stand-in (`test/browser`).
+  Once before: `npx playwright install chromium webkit`.
+- `node tools/check-public.ts` looks for what must not be in a public repository, in the files and in the commits since `origin/main`.
+  It never says what it found, only where. Names that only the owner's machine knows are in `~/.config/choreo/private-names`.
+- `tools/precheck.sh` runs all but the browsers, at once. Run it before a push.
+- `npm start` serves http://127.0.0.1:4747 (`PORT`, `T3_FOLDER`, `CHOREO_FOLDER`, `T3_CLI` and `GH_CLI` change the defaults).
+- `npm run dev` shows the page as you change it, over the running service.
 
-`npm run dev` shows the page as you change it, over the running service. After a change to `web/`: `npm run build`.
-`npm run check` checks types, builds and tests, and GitHub runs it for `main` and every pull request. After a change to `src/`: `systemctl --user restart choreo`. Its log: `journalctl --user -u choreo`.
+GitHub runs `check`, `browser`, `app` and `public` on each pull request, and `main` and `spec-*` take nothing without them.
+
+## Where it runs
+
+`tools/deploy.sh live` puts the newest `main` in the place of the running Choreo, which is the user service `choreo` on port 4747, served to
+the tailnet by Tailscale. It makes a checkout of its own in `~/.local/share/choreo-live/releases`, builds it, points `current` at it,
+restarts the service and asks for the page, and goes back to the one before if it gets no answer. It also gives T3 Code the workflow
+(`workflows/choreo-implement.ts`, copied to `~/.t3/workflows`), and builds and shares the Mac and iPhone apps when their code changed.
+
+`tools/deploy.sh preview <commit>` does the same for a second one on port 4748, marked "Preview", from `main` or a spec's branch. It
+shows the real runs and has a copy of Choreo's folder (`~/.local/share/choreo-preview`). What is sent from it does reach the agents.
+
+The logs: `journalctl --user -u choreo`, and `-u choreo-preview`.
+
+## Its own workflow
+
+`choreo-implement-spec` builds a spec of this repository: its tickets in Claude cloud sessions, two reviewers on each, a merge into the
+spec's branch once the checks pass, and the preview after each. The finished spec goes into `main` as one pull request, after the owner agrees,
+and is then put live. `tools/cloud-setup.sh` gets a cloud machine ready. A ticket with the label `build-locally` is built on this machine.
+What starts a cloud session is in `~/.config/choreo-cloud/fire.json`: `{"url", "token"}` of the scheduled task's API trigger, mode 600.

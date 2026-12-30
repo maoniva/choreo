@@ -8,12 +8,14 @@
   "scripts": {
     "start": "node src/server.ts",
     "test": "node --test test/*.test.ts",
+    "test:browser": "npm run --silent build && playwright test",
     "dev": "vite",
     "build": "vite build",
     "types": "tsc -p tsconfig.json",
     "check": "npm run types && npm run build && npm test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

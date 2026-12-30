@@ -1,0 +1,89 @@
+import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import type { Page } from "@playwright/test";
+import { addItem, checkPost, expect, test } from "./stand-in.ts";
+
+const SPEC = "#/notebook-940";
+const isPhone = (page: Page) => page.viewportSize()!.width < 768;
+const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
+const ask = { key: "q1", project: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
+  options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "A finger covers what is below" };
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+test("the sidebar leads to a run, and each of its tabs shows something", async ({ page, choreo }) => {
+  await page.goto(`${choreo.url}/`);
+  if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
+  await page.getByRole("link", { name: /940/ }).first().click();
+  await expect(page).toHaveURL(/#\/notebook-940/);
+  await expect(page.getByRole("textbox", { name: "Message to the orchestrator" })).toBeVisible();
+  await tab(page, "Tickets").click();
+  await expect(page.getByText("The iPhone's menus once more").first()).toBeVisible();
+  await tab(page, "Timeline").click();
+  await expect(page.getByText("Run started").first()).toBeVisible();
+  await tab(page, "Artifacts").click();
+  await expect(tab(page, "Artifacts")).toHaveAttribute("aria-selected", "true");
+});
+
+test("nothing is wider than the screen", async ({ page, choreo }) => {
+  choreo.store.post(checkPost({ key: "long", project: "notebook", spec: "940", kind: "message", title: "A".repeat(300), text: `\`${"b".repeat(400)}\`` }));
+  for (const each of ["", "/tickets", "/timeline", "/artifacts"]) {
+    await page.goto(`${choreo.url}/${SPEC}${each}`);
+    await expect(page.getByRole("tab").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), each).toBeLessThanOrEqual(0);
+  }
+});
+
+test("a message goes to the orchestrator and stays in the chat", async ({ page, choreo }) => {
+  await page.goto(`${choreo.url}/${SPEC}`);
+  const box = page.getByRole("textbox", { name: "Message to the orchestrator" });
+  await box.fill("How long still?");
+  await box.locator("xpath=ancestor::form").getByRole("button").last().click();
+  await expect(box).toHaveValue("");
+  await expect(page.getByRole("log").getByText("How long still?")).toBeVisible();
+  await expect.poll(choreo.sent).toContain("They say: How long still?");
+});
+
+test("a question is answered with one of its options", async ({ page, choreo }) => {
+  choreo.store.post(checkPost(ask));
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await page.getByRole("radio", { name: /Below/ }).click();
+  await page.getByRole("button", { name: "Send answer" }).click();
+  await expect.poll(choreo.sent).toContain("The owner chose: Below");
+  expect(choreo.store.find("q1")!.answer!.choice).toBe("Below");
+});
+
+test("a ticket opens with its description, and going back closes it", async ({ page, choreo }) => {
+  await page.goto(`${choreo.url}/${SPEC}/tickets`);
+  await page.getByRole("link", { name: /The iPhone's menus once more/ }).first().click();
+  await expect(page).toHaveURL(/tickets\/1200/);
+  await expect(page.getByText("Do this first")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Do this first")).toBeHidden();
+});
+
+test("an agent's thread is read in the page", async ({ page, choreo }) => {
+  addItem(choreo.db, "agent-1", 1, { type: "assistant_message", text: "The menu now opens **above** the word" });
+  addItem(choreo.db, "agent-1", 2, { type: "command_execution", input: "ls", output: "a long list", exitCode: 0 });
+  await page.goto(`${choreo.url}/${SPEC}?thread=agent-1`);
+  await expect(page.getByText("The menu now opens above the word")).toBeVisible();
+  await expect(page.getByLabel("Open in T3 Code").first()).toBeVisible();
+});
+
+test("a posted picture is shown", async ({ page, choreo }) => {
+  const file = join(choreo.root, "menu.png");
+  writeFileSync(file, PIXEL);
+  choreo.store.post(checkPost({ key: "pic", project: "notebook", spec: "940", kind: "message", title: "The new menu", artifacts: [{ path: file }] }));
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByText("The new menu")).toBeVisible();
+  await expect.poll(() => page.locator("img[src^='/media/']").first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+});
+
+test("it is dark where the system is", async ({ page, choreo }) => {
+  const background = async (colorScheme: "light" | "dark") => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`${choreo.url}/${SPEC}`);
+    await expect(page.getByRole("tab").first()).toBeVisible();
+    return page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  };
+  expect(await background("light")).not.toBe(await background("dark"));
+});
