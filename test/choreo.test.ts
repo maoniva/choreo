@@ -23,7 +23,7 @@ const post = (value: unknown) => choreo(["post"], JSON.stringify(value));
 const posts = () => readdirSync(join(folder, "posts")).map((name) => JSON.parse(readFileSync(join(folder, "posts", name), "utf8")));
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(20)]);
 const picture = (name: string, content: Buffer | string = PNG) => { const path = join(root, name); writeFileSync(path, content); return path; };
-const message = { key: "k", project: "notebook", kind: "message", title: "T" };
+const message = { key: "k", project: "notebook", spec: "940", kind: "message", title: "T" };
 const question = { key: "q", project: "notebook", spec: "940", ticket: "1200", run: "ticket", from: "implementer", kind: "question", title: "Above or below?",
   options: [{ label: "Above", description: "As iOS does" }, { label: "Below" }], recommendation: "Above", why: "Fingers" };
 
@@ -70,7 +70,7 @@ test("attach keeps files apart from the messages, also under the same key", () =
   post(message);
   const done = choreo(["attach"], JSON.stringify({ key: "k", project: "notebook", ticket: "1200", artifacts: [{ path: picture("a.png"), caption: "C" }] }));
   assert.deepEqual([done.code, done.out], [0, "Attached 1 artifact on spec 940, ticket 1200."]);
-  assert.deepEqual(posts().map((each) => [each.kind, each.spec, each.ticket]).sort(), [["attachment", "940", "1200"], ["message", null, null]]);
+  assert.deepEqual(posts().map((each) => [each.kind, each.spec, each.ticket]).sort(), [["attachment", "940", "1200"], ["message", "940", null]]);
 });
 
 test("attach takes a link by itself, and what agents still say of replacing is let through", () => {
@@ -161,6 +161,20 @@ test("the same question posted again keeps its answer, and a changed one asks an
   post({ ...question, why: "Reworded" });
   assert.equal(posts()[0].answer.choice, "Below");
   post({ ...question, recommendation: "Below" });
+  assert.equal(posts()[0].answer, null);
+});
+
+test("a post that no page would show is refused, and so is a key of another project", () => {
+  const { spec, ...nowhere } = message;
+  assert.match(post(nowhere).error, /no spec was found/);
+  assert.equal(post(message).code, 0);
+  assert.match(post({ ...message, project: "ecos", spec: "AVH-1" }).error, /taken by a post of notebook/);
+});
+
+test("the same question for another wait keeps no answer", () => {
+  post({ ...question, waits: { run: "r1", wait: "w" } });
+  assert.equal(choreo(["answer", question.key, "--choice", "Below"]).code, 0);
+  post({ ...question, waits: { run: "r2", wait: "w" } });
   assert.equal(posts()[0].answer, null);
 });
 

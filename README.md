@@ -25,6 +25,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/answer.ts` is all that the page writes to T3 Code: answers and replies with `t3 thread send`, and with
   `t3 workflow signal` the answer to a run's own question. It takes only same-origin JSON. It holds a message back while
   the thread waits on a question of its own, since T3 Code would take the message as the answer.
+- `src/guard.ts` decides who is answered: the owner, as Tailscale names them, under this machine's own name, and programs on this machine.
+  A tagged device is nobody's, so it is refused.
 - `src/steer.ts` then moves the message into the turn the agent is in, as "Send now" does, with a token of two minutes over the
   socket of T3's own page. T3 has the message by then: if this fails, the log says so and the agent reads it in its next turn.
 - `src/feed.ts` decides what shows. A run's own question shows only when its orchestrator has not posted it within 15

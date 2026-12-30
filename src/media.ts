@@ -1,4 +1,5 @@
 import { createReadStream, statSync } from "node:fs";
+import { pipeline } from "node:stream";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Artifact } from "./store.ts";
 
@@ -25,7 +26,8 @@ export const sendFile = (request: IncomingMessage, response: ServerResponse, pat
   }
   response.writeHead(headers["content-range"] ? 206 : 200, { ...headers, "content-length": size === 0 ? 0 : end - start + 1 });
   if (request.method === "HEAD" || size === 0) return void response.end();
-  createReadStream(path, { start, end }).on("error", () => response.destroy()).pipe(response);
+  // Closes the file too when the browser stops reading, as Safari does while a video is scrubbed.
+  pipeline(createReadStream(path, { start, end }), response, () => {});
 };
 
 export const sendMedia = (request: IncomingMessage, response: ServerResponse, { path, type, shown, name }: Artifact & { path: string }) => sendFile(request, response, path, {

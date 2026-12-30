@@ -10,6 +10,7 @@ import { answer, answerPosts, replyFromPage, sameOrigin } from "./answer.ts";
 import { openDetails } from "./details.ts";
 import { feed, withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
+import { openGuard } from "./guard.ts";
 import { build } from "./model.ts";
 import { sendMedia } from "./media.ts";
 import { attachmentAt, pictureAt, pictureById } from "./pictures.ts";
@@ -121,8 +122,7 @@ const readBody = async (request: IncomingMessage) => {
   return Buffer.concat(chunks).toString("utf8");
 };
 
-// Only names this machine is served under, so another website cannot read the board through a browser.
-const HOST = /^(localhost|127\.0\.0\.1|[\w-]+\.[\w-]+\.ts\.net)(:\d+)?$/;
+const allowed = openGuard();
 
 // Without this, a spec whose issue is closed would show as stopped until GitHub is first read.
 // The page is served meanwhile, and what it asks for waits, so a restart looks like a slow answer and not a failure.
@@ -147,7 +147,7 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     response.writeHead(status, { ...headers, "content-encoding": "gzip" }).end(gzipSync(body));
   };
   try {
-    if (!HOST.test(request.headers.host ?? "")) return send(403, "text/plain", "Unknown host");
+    if (!await allowed(request.headers)) return send(403, "text/plain", "Only the owner can open Choreo.");
     const url = new URL(request.url ?? "/", "http://board");
     if (url.pathname.startsWith("/api/")) await ready;
     if (request.method === "POST" && ["/api/answer", "/api/answer-posts", "/api/reply"].includes(url.pathname)) {
@@ -156,9 +156,9 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
       const going = body === null ? { status: 413, error: "The answer is too long." }
         : url.pathname === "/api/answer" ? answer(body, t3.question)
         : (url.pathname === "/api/reply" ? replyFromPage : answerPosts)(body, store, () => t3.snapshot());
-      cache.clear(); // What was written shows as being sent at once, while it is on its way.
       const done = await going;
-      cache.clear();
+      cache.clear(); // It shows as being sent while it is on its way, and the page asks again.
+      if ("delivery" in done) void done.delivery?.catch((error) => console.error(error)).finally(() => cache.clear());
       return send(done.status, "application/json", JSON.stringify(done.error ? { error: done.error } : {}));
     }
     if (request.method !== "GET" && request.method !== "HEAD") return send(405, "text/plain", "Not allowed");
@@ -185,7 +185,8 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     send(200, TYPES[page.split(".").at(-1)!]!, readFileSync(`${PAGE}/${page}`), page.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache");
   } catch (error) {
     console.error(error);
-    send(500, "application/json", JSON.stringify({ error: String((error as Error).message) }));
+    if (response.headersSent) return void response.destroy();
+    send(500, "application/json", '{"error":"Something went wrong in Choreo. Its log says what."}');
   }
 };
 

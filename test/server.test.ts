@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -40,10 +40,13 @@ before(async () => {
   const gh = join(root, "fake-gh");
   writeFileSync(gh, `#!/bin/sh\ncase "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; *) exit 1;; esac\n`);
   chmodSync(gh, 0o755);
+  const tailscale = join(root, "fake-tailscale");
+  writeFileSync(tailscale, `#!/bin/sh\necho '{"Self":{"DNSName":"machine.tail.ts.net.","UserID":1},"User":{"1":{"LoginName":"owner@example.com"}}}'\n`);
+  chmodSync(tailscale, 0o755);
   mkdirSync(join(root, "page/assets"), { recursive: true });
   writeFileSync(join(root, "page/index.html"), "<!doctype html>page"); writeFileSync(join(root, "page/assets/index-Ab_1.js"), "1"); writeFileSync(join(root, "page/secret.json"), "{}");
   server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../src/server.ts")], {
-    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: String(PORT), T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: gh, PAGE_FOLDER: join(root, "page") }, stdio: "ignore" });
+    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: String(PORT), T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: gh, TAILSCALE_CLI: tailscale, PAGE_FOLDER: join(root, "page") }, stdio: "ignore" });
   for (let tries = 0; tries < 100; tries += 1) { try { await ask("GET", "/"); return; } catch { await new Promise((done) => setTimeout(done, 50)); } }
   throw new Error("the server did not start");
 });
@@ -172,7 +175,13 @@ test("a description comes only for what the board shows", async () => {
 const posted = (key: string, more: object = {}) => store.post(checkPost({ key, project: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
   options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", ...more }));
 const sentOn = (key: string) => { const { answer } = store.find(key)!; return answer?.by === "page" ? answer.delivery : null; };
-const reply = (value: object, headers: Record<string, string> = own) => ask("POST", "/api/answer-posts", headers, JSON.stringify({ answers: Array.isArray(value) ? value : [value] }));
+// The server answers before T3 Code has it.
+const delivered = async <A>(sent: Promise<A>) => {
+  const done = await sent;
+  for (let tries = 0; tries < 100 && [...store.replies(), ...store.posts().map((each) => each.answer)].some((each) => each && "delivery" in each && each.delivery === "sending"); tries += 1) await new Promise((next) => setTimeout(next, 20));
+  return done;
+};
+const reply = (value: object, headers: Record<string, string> = own) => delivered(ask("POST", "/api/answer-posts", headers, JSON.stringify({ answers: Array.isArray(value) ? value : [value] })));
 
 test("the default is sent too", async () => {
   posted("p1");
@@ -266,7 +275,7 @@ In their words: Beside it
 
 // --- What the owner writes back
 
-const write = (value: object, headers: Record<string, string> = own) => ask("POST", "/api/reply", headers, JSON.stringify(value));
+const write = (value: object, headers: Record<string, string> = own) => delivered(ask("POST", "/api/reply", headers, JSON.stringify(value)));
 const written = (text: string) => store.replies().find((each) => each.text === text)!;
 
 test("a reply goes to the orchestrator with what it is about", async () => {
@@ -302,6 +311,41 @@ test("a reply needs words, a message or a spec, and Choreo's own page", async ()
   assert.equal((await write({ again: "../threads" })).status, 409);
   assert.equal((await write({ to: "m1", text: "x" }, { ...own, origin: "https://evil.test" })).status, 403);
   assert.deepEqual([store.replies().length, existsSync(calls)], [before, false]);
+});
+
+test("a reply that the page sends twice under one id arrives once", async () => {
+  const id = "ab".repeat(16);
+  for (let time = 0; time < 2; time += 1) assert.equal((await write({ id, to: "m1", text: "Only once" })).status, 200);
+  assert.equal(readFileSync(calls, "utf8").match(/They say: Only once/g)!.length, 1);
+  assert.equal(store.replies().filter((each) => each.text === "Only once").length, 1);
+  assert.equal((await write({ id: "../x", to: "m1", text: "x" })).status, 400);
+});
+
+test("the owner is answered on the tailnet's name, and nobody else is", async () => {
+  const tailnet = { host: "machine.tail.ts.net:4747", "tailscale-user-login": "owner@example.com" };
+  assert.equal((await ask("GET", "/api/state", tailnet)).status, 200);
+  for (const headers of [{ host: tailnet.host }, { ...tailnet, "tailscale-user-login": "other@example.com" }, { ...tailnet, host: "other.tail.ts.net" }, { ...tailnet, host: HOST }, { host: HOST, "x-forwarded-for": "100.0.0.1" }])
+    for (const path of ["/", "/api/state", "/app/ios"]) assert.equal((await ask("GET", path, headers as any)).status, 403);
+});
+
+test("what a thread names as a picture, but is a pipe, does not hold the server up", async () => {
+  const pipe = join(root, "pipe.png");
+  assert.equal(spawnSync("mkfifo", [pipe]).status, 0);
+  addItem(db, "agent-1", 3, { type: "assistant_message", text: `![it](${pipe})` });
+  await later();
+  assert.equal((await ask("GET", "/api/thread?thread=agent-1")).status, 200);
+});
+
+test("a file that the browser stops reading is closed", { skip: process.platform !== "linux" }, async () => {
+  const path = await serveFile("long.bin", Buffer.alloc(20_000_000));
+  const files = () => readdirSync(`/proc/${server.pid}/fd`).length;
+  const before = files();
+  await Promise.all(Array.from({ length: 10 }, () => new Promise<void>((done) => {
+    const sent = request({ host: "127.0.0.1", port: PORT, path, headers: { host: HOST } }, (response) => { response.once("data", () => { sent.destroy(); done(); }); });
+    sent.on("error", () => {}).end();
+  })));
+  for (let tries = 0; tries < 50 && files() > before; tries += 1) await new Promise((next) => setTimeout(next, 20));
+  assert.ok(files() <= before);
 });
 
 test("a question answered elsewhere can no longer be answered", async () => {

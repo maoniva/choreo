@@ -23,7 +23,7 @@ The JSON of post, for a message. Fields marked ? can be left out; an unknown fie
               HTML must hold all it needs, since it cannot load anything.
   spec?, ticket?, run?, from?
               Strings: spec and ticket numbers, a workflow run's id, and who writes. A run or a ticket
-              alone finds its spec.
+              alone finds its spec. One of the three is needed.
 
 The JSON of post, for a question. Put anything else in a message beside it, with the same run and from.
   key, project, spec?, ticket?, run?, from?    As above
@@ -79,13 +79,14 @@ const place = async (input: PostInput) => {
   if (/(^|-)implement-specs$/.test(run.workflow)) run = runs.filter((each) => each.parent_run_id === id).at(-1) ?? run;
   const group = groups.find((each) => [...each.specRuns, ...each.ticketRuns, ...each.others].includes(run));
   if (group && group.project.name.toLowerCase() !== input.project) throw new InputError(`run ${id} belongs to ${group.project.name.toLowerCase()}, not ${input.project}`);
-  if (group && !group.id.startsWith("on:")) input.spec ??= group.id;
+  if (group) input.spec ??= group.id;
   if (group?.ticketRuns.includes(run)) input.ticket ??= String(inputOf(run).ticket);
 };
 
 const post = async () => {
   const input = checkPost(await stdin());
   await place(input);
+  if (input.spec === null) throw new InputError('no spec was found for this, and a post without one is shown nowhere; name it in "spec"');
   const made = openStore().post(input);
   console.log(`Posted ${made.kind} "${made.title}"${placeOf(made)}${filesOf(made)}.`);
 };

@@ -22,10 +22,16 @@ export const sameOrigin = (headers: IncomingHttpHeaders): boolean => {
   return (site === undefined || site === "same-origin") && /^application\/json\s*(;|$)/i.test(headers["content-type"] ?? "");
 };
 
-const saidBy = (error: unknown) =>
-  String((error as { stderr?: string }).stderr || (error as Error).message).trim().split("\n").at(-1)!.slice(0, 300);
+// Not the error's own message, which for a command is all of its arguments, and so what was to be sent.
+export const saidBy = (error: unknown): string => {
+  const { stderr, killed, code, cmd, message } = error as { stderr?: string; killed?: boolean; code?: unknown; cmd?: string; message?: string };
+  if (stderr?.trim()) return stderr.trim().split("\n").at(-1)!.slice(0, 300);
+  if (killed) return "T3 Code did not answer in time";
+  return cmd === undefined ? String(message).split("\n")[0]!.slice(0, 300) : `T3 Code's command failed (${code})`;
+};
 
-type Outcome = { status: number; error?: string };
+// `delivery` ends once T3 Code has the message or has refused it, which can take a minute. The page is answered before that.
+type Outcome = { status: number; error?: string; delivery?: Promise<void> };
 export const answer = async (body: string, question: (run: string, wait: string) => Question | null): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The answer is not JSON." }; }
@@ -132,7 +138,7 @@ const canGoAgain = ({ delivery, at }: Delivery) => delivery === "failed" || (del
 export const replyFromPage = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The reply is not JSON." }; }
-  const { to = null, project, spec, text, again } = input ?? {};
+  const { to = null, project, spec, text, again, id } = input ?? {};
   let reply: Reply | null;
   if (typeof again === "string") {
     reply = store.changeReply(again, (now) => (canGoAgain(now) ? { ...now, ...startAgain() } : null));
@@ -140,13 +146,15 @@ export const replyFromPage = async (body: string, store: Store, t3: () => T3): P
   } else {
     if (typeof text !== "string" || text.trim() === "") return { status: 400, error: "Write something first." };
     if (text.length > MAX_REASON) return { status: 400, error: `Keep the text under ${MAX_REASON} characters.` };
+    if (id !== undefined && (typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id))) return { status: 400, error: "The reply's id is not one." };
+    // The page asks again with the same id when it did not hear whether the reply arrived.
+    if (id !== undefined && store.hasReply(id)) return { status: 200 };
     const post = typeof to === "string" ? store.find(to) : null;
     if (to !== null && post?.kind !== "message") return { status: 409, error: "This message is no longer there." };
-    if (!post && (!isProject(project) || typeof spec !== "string" || !/^([A-Z]+-)?\d+$/.test(spec))) return { status: 400, error: "The reply needs a message or a spec." };
-    reply = store.reply({ to, project: post?.project ?? project, spec: post ? post.spec : spec, text: text.trim() });
+    if (!post && (!isProject(project) || typeof spec !== "string" || !/^(([A-Z]+-)?\d+|on:[\w./-]{1,200})$/.test(spec))) return { status: 400, error: "The reply needs a message or a spec." };
+    reply = store.reply({ to, project: post?.project ?? project, spec: post ? post.spec : spec, text: text.trim() }, id);
   }
-  await deliverReply(store, reply, t3);
-  return { status: 200 };
+  return { status: 200, delivery: deliverReply(store, reply, t3) };
 };
 
 const MAX_ANSWERS = 100;
@@ -180,6 +188,6 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
   if (taken.length === 0) return refused;
   // Those of one run on one spec have the same reader.
   const together = Map.groupBy(taken, ({ project, spec, run }) => JSON.stringify([project, spec, run]));
-  for (const posts of together.values()) await deliverAnswers(store, posts, t3);
-  return { status: 200 };
+  const deliver = async () => { for (const posts of together.values()) await deliverAnswers(store, posts, t3); };
+  return { status: 200, delivery: deliver() };
 };
