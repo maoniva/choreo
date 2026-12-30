@@ -35,7 +35,7 @@ before(async () => {
   db = askingT3(join(root, "t3"));
   const t3 = join(root, "fake-t3");
   // Writes down each argument on its own line, so a split or run by a shell would show.
-  writeFileSync(t3, `#!/bin/sh\nfor each in "$@"; do printf '%s\\n' "$each" >> ${calls}; done\n`);
+  writeFileSync(t3, `#!/bin/sh\nfor each in "$@"; do printf '%s\\n' "$each" >> ${calls}; done\necho '{"delivery":"started","runId":"r"}'\n`);
   chmodSync(t3, 0o755);
   const gh = join(root, "fake-gh");
   writeFileSync(gh, `#!/bin/sh\ncase "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; *) exit 1;; esac\n`);
@@ -196,6 +196,7 @@ test("another choice goes to the thread that follows the run", async () => {
   assert.deepEqual([pageAnswer("p2").delivery, pageAnswer("p2").thread], ["sent", "second"]);
   assert.equal(readFileSync(calls, "utf8"), `thread
 send
+--json
 second
 The owner answered a question in Choreo.
 Question: Above or below?
@@ -255,6 +256,7 @@ test("several answers go as one message, without those answered elsewhere, and n
   assert.deepEqual([sentOn("s1"), store.find("s2")!.answer!.choice, sentOn("s3")], ["sent", "Below", "sent"]);
   assert.equal(readFileSync(calls, "utf8"), `thread
 send
+--json
 first
 The owner answered 2 questions in Choreo.
 
@@ -280,7 +282,7 @@ test("a reply goes to the orchestrator with what it is about", async () => {
   store.post(checkPost({ key: "m1", project: "notebook", spec: "940", kind: "message", title: "Both menus" }));
   assert.equal((await write({ to: "m1", text: " Make it $(x) larger " })).status, 200);
   const told = readFileSync(calls, "utf8");
-  assert.ok(told.startsWith("thread\nsend\nfirst\nThe owner wrote to you in Choreo.\nOn the message: Both menus (notebook, spec 940, key m1)\nThey say: Make it $(x) larger\n\nThey read your answer in Choreo"), told);
+  assert.ok(told.startsWith("thread\nsend\n--json\nfirst\nThe owner wrote to you in Choreo.\nOn the message: Both menus (notebook, spec 940, key m1)\nThey say: Make it $(x) larger\n\nThey read your answer in Choreo"), told);
   // What it is told to post is a post that Choreo takes.
   const answer = checkPost(JSON.parse(/\{.*\}/.exec(told)![0]));
   assert.deepEqual([answer.kind, answer.project, answer.spec], ["message", "notebook", "940"]);

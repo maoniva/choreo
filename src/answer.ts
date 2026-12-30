@@ -5,10 +5,13 @@ import { homedir } from "node:os";
 import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
 import { groupRuns } from "./model.ts";
+import { sendNow, type Turns } from "./steer.ts";
 import { checkChoice, heardBy, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
 
 const T3_CLI = process.env.T3_CLI ?? `${homedir()}/.local/bin/t3`;
+const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
 const run = promisify(execFile);
+const runT3 = async (args: string[]) => (await run(T3_CLI, args, { timeout: 60_000 })).stdout;
 const sending = new Set<string>();
 
 // Another website can make a browser send a request here, but not with this page's origin and a JSON body.
@@ -49,7 +52,7 @@ export const answer = async (body: string, question: (run: string, wait: string)
 // --- What the owner answers and writes to the orchestrator thread ----------------------------------
 
 type About = Pick<Post, "project" | "spec" | "run">;
-type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined };
+type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
 
 // The notify thread of the post's run, or of its spec's last run.
 export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) => string): string | null => {
@@ -98,12 +101,16 @@ const tell = async (store: Store, about: About, message: string, t3: () => T3): 
   let thread: string | null = null;
   let problem = "";
   try {
-    const { runs, thread: read } = t3();
+    const { runs, thread: read, turns } = t3();
     thread = hearerOf(about, runs, heardBy(store));
     if (thread === null) problem = "no thread hears from this run";
     // T3 would take the message as the answer to that thread's own question.
     else if (read(thread)?.asking) problem = "its thread is waiting for an answer to a question of its own; answer that first";
-    else await run(T3_CLI, ["thread", "send", thread, message], { timeout: 60_000 });
+    else {
+      const sent = await runT3(["thread", "send", "--json", thread, message]);
+      // It is delivered by now. What fails from here on only makes the agent read it later.
+      sendNow(thread, sent, { run: runT3, turns, folder: T3_FOLDER }).catch((error) => console.error(`A message waits for the next turn: ${saidBy(error)}`));
+    }
   } catch (error) { problem = saidBy(error); }
   return { thread, problem, delivery: problem ? "failed" : "sent" };
 };

@@ -17,6 +17,7 @@ export const openT3 = (folder: string) => {
     ${RESULT} as result_json from workflow_steps where run_id = ? order by started_at, rowid`);
   const threadQuery = db.prepare(`select title, updated_at, json_extract(payload_json, '$.modelSelection.model') as model
     from orchestration_v2_projection_threads where thread_id = ?`);
+  const turnsQuery = db.prepare("select run_id, status from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')");
   const askingQuery = db.prepare("select distinct thread_id from orchestration_v2_projection_runtime_requests where status = 'pending'");
   const questionQuery = db.prepare(`select w.request_json, w.opened_at from workflow_waits w join workflow_steps s on s.run_id = w.run_id and s.name = w.name
     where w.run_id = ? and w.name = ? and w.signalled_at is null and s.kind = 'ask' and s.status = 'running'`);
@@ -102,6 +103,12 @@ export const openT3 = (folder: string) => {
             });
           }
           return threads.get(id);
+        },
+        // As it is now, not at the time of the snapshot.
+        turns: (thread: string) => {
+          const rows = turnsQuery.all(thread);
+          const of = (status: string) => rows.filter((row) => row.status === status).map((row) => String(row.run_id));
+          return { running: of("running").at(-1) ?? null, queued: of("queued") };
         },
         question,
         result,
