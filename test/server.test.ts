@@ -55,6 +55,22 @@ const later = () => new Promise((done) => setTimeout(done, 2050));
 const askedAgo = (minutes: number) => db.prepare("update workflow_waits set opened_at = ?").run(new Date(Date.now() - minutes * 60_000).toISOString());
 const rawQuestions = async () => (await state()).specs[0].tickets.find((each: any) => each.id === "1200").questions.length;
 
+test("while GitHub is first read the page is served, and what it asks for waits", async () => {
+  const gh = join(root, "slow-gh");
+  writeFileSync(gh, `#!/bin/sh\nsleep 1\necho '{"data":{"q0":{"issue":{"title":"Read at last","state":"OPEN"}}}}'\n`);
+  chmodSync(gh, 0o755);
+  const slow = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../src/server.ts")], {
+    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, GH_CLI: gh, PAGE_FOLDER: join(root, "page") }, stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    const said = await new Promise<string>((done) => slow.stdout!.once("data", (chunk) => done(String(chunk))));
+    const at = said.trim().split(" ").at(-1)!;
+    const asked = fetch(`${at}/api/state`).then((answer) => answer.text());
+    const first = await Promise.race([asked.then(() => "state"), fetch(at).then(() => "page")]);
+    assert.equal(first, "page");
+    assert.match(await asked, /Read at last/);
+  } finally { slow.kill(); }
+});
+
 test("a run's own question shows once the orchestrator has let it lie for 15 minutes", async () => {
   askedAgo(14); await later();
   assert.equal(await rawQuestions(), 0);

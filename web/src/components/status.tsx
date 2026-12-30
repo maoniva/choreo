@@ -1,0 +1,44 @@
+import { RotateCwIcon, TriangleAlertIcon } from "lucide-react"
+import { useState } from "react"
+import { DetailSheet } from "@/components/detail-sheet"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { useBehind, useLive, type Failure } from "@/lib/live"
+import { clock } from "@/lib/words"
+
+export function TryAgain({ of }: { of: Failure[] }) {
+  const [busy, setBusy] = useState(false)
+  return <Button variant="outline" size="sm" disabled={busy} onClick={async () => { setBusy(true); await Promise.all(of.map((each) => each.retry())); setBusy(false) }}>{busy ? <Spinner /> : <RotateCwIcon />}Try again</Button>
+}
+
+// In the place of what could not be loaded.
+export const Failed = ({ of }: { of: Failure }) => (
+  <div role="alert" className="flex items-center gap-3">
+    <TriangleAlertIcon className="size-4 shrink-0 text-destructive" />
+    <p className="min-w-0 flex-1 text-muted-foreground wrap-anywhere">{of.message}</p>
+    <TryAgain of={[of]} />
+  </div>
+)
+
+// Whether what is on the page is up to date. It keeps its place in the header, so nothing moves when it shows.
+export function Status() {
+  const { state } = useLive()
+  const [open, setOpen] = useState(false)
+  const behind = useBehind()
+  const failures = behind.filter((each) => each !== "slow")
+  const lasting = failures.filter((each) => each.lasting)
+  const messages = [...new Set([...lasting.map((each) => `${each.message} This page shows what was there at ${clock(each.since)}.`), ...(state.problem ? [`${state.problem}. Titles and checks may be old.`] : [])])]
+  return (
+    <div className="flex size-8 shrink-0 items-center justify-center">
+      {messages.length > 0 ? <Button variant="ghost" size="icon" aria-label="Not up to date" onClick={() => setOpen(true)}><TriangleAlertIcon className="size-5 text-destructive" /></Button>
+        : behind.length > 0 && <Spinner className="text-muted-foreground" />}
+      <DetailSheet open={open} onClose={() => setOpen(false)} title={messages.length > 0 ? "Not up to date" : "Up to date again"}>
+        <div className="flex flex-col items-start gap-4 p-4 pt-0">
+          {messages.map((message) => <p key={message} className="wrap-anywhere">{message}</p>)}
+          {messages.length > 0 && <p className="text-muted-foreground">Choreo keeps trying by itself.</p>}
+          {lasting.length > 0 && <TryAgain of={lasting} />}
+        </div>
+      </DetailSheet>
+    </div>
+  )
+}

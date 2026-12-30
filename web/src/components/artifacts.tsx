@@ -1,6 +1,20 @@
-import { DownloadIcon, FileTextIcon } from "lucide-react"
+import { DownloadIcon, FileTextIcon, ImageOffIcon } from "lucide-react"
+import { useState } from "react"
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@/components/ui/attachment"
+import { Spinner } from "@/components/ui/spinner"
 import type { Artifact } from "@/lib/live"
+import { cn } from "@/lib/utils"
+
+// Its frame is `relative`, and holds the mark of a picture still on its way or one that cannot be shown.
+export function Picture({ src, alt }: { src: string; alt: string }) {
+  const [is, setIs] = useState<"loading" | "shown" | "failed">("loading")
+  return (
+    <>
+      <img src={src} alt={alt} loading="lazy" className={cn(is !== "shown" && "opacity-0")} onLoad={() => setIs("shown")} onError={() => setIs("failed")} />
+      {is !== "shown" && <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">{is === "loading" ? <Spinner /> : <ImageOffIcon role="img" aria-label="Could not be loaded" className="size-4" />}</span>}
+    </>
+  )
+}
 
 export function Artifacts({ of }: { of: Artifact[] }) {
   const pictures = of.filter((each) => each.shown === "image")
@@ -13,7 +27,7 @@ export function Artifacts({ of }: { of: Artifact[] }) {
         <AttachmentGroup className="w-full">
           {pictures.map((each) => (
             <Attachment key={each.id} orientation="vertical" className="w-40 has-data-[slot=attachment-content]:w-40">
-              <AttachmentMedia variant="image"><img src={src(each)} alt={each.caption || each.name} loading="lazy" /></AttachmentMedia>
+              <AttachmentMedia variant="image"><Picture src={src(each)} alt={each.caption || each.name} /></AttachmentMedia>
               <AttachmentContent><AttachmentTitle className="whitespace-normal">{each.caption || each.name}</AttachmentTitle></AttachmentContent>
               <AttachmentTrigger render={<a href={src(each)} target="_blank" rel="noopener" aria-label={`Open ${each.caption || each.name}`} />} />
             </Attachment>

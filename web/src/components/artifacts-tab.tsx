@@ -1,5 +1,6 @@
 import { DownloadIcon, FileTextIcon, FilmIcon, GitPullRequestIcon, LinkIcon, PackageIcon } from "lucide-react"
 import type { ReactNode } from "react"
+import { Picture } from "@/components/artifacts"
 import { Age, OutLink } from "@/components/links"
 import { Prose } from "@/components/prose"
 import { PostLinks } from "@/components/said"
@@ -66,7 +67,7 @@ function File({ post, file }: { post: Post; file: Artifact }) {
   const src = `/media/${file.id}`
   return (
     <Row render={<a href={src} {...(file.shown === "download" ? { download: file.name } : { target: "_blank", rel: "noopener" })} />}>
-      {file.shown === "image" ? <ItemMedia variant="image"><img src={src} alt="" loading="lazy" /></ItemMedia> : <ItemMedia className="size-10 rounded-sm bg-muted" variant="icon"><Icon /></ItemMedia>}
+      {file.shown === "image" ? <ItemMedia variant="image" className="relative bg-muted"><Picture src={src} alt="" /></ItemMedia> : <ItemMedia className="size-10 rounded-sm bg-muted" variant="icon"><Icon /></ItemMedia>}
       <ItemContent className="min-w-0"><ItemTitle className="line-clamp-2 wrap-anywhere">{file.caption || file.name}</ItemTitle><ItemDescription className="wrap-anywhere">{file.caption && `${file.name} · `}<From post={post} /></ItemDescription></ItemContent>
     </Row>
   )

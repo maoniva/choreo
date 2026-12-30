@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { activity } from "./activity.ts";
@@ -81,11 +82,14 @@ const readBody = async (request: IncomingMessage) => {
 const HOST = /^(localhost|127\.0\.0\.1|[\w-]+\.[\w-]+\.ts\.net)(:\d+)?$/;
 
 // Without this, a spec whose issue is closed would show as stopped until GitHub is first read.
-for (let pass = 0; pass < 2; pass += 1) {
-  state();
-  await Promise.race([github.settle(), new Promise((done) => setTimeout(done, 15_000))]);
-  cache.clear();
-}
+// The page is served meanwhile, and what it asks for waits, so a restart looks like a slow answer and not a failure.
+const readFirst = async () => {
+  for (let pass = 0; pass < 2; pass += 1) {
+    state();
+    await Promise.race([github.settle(), new Promise((done) => setTimeout(done, 10_000))]);
+    cache.clear();
+  }
+};
 
 const serve = async (request: IncomingMessage, response: ServerResponse) => {
   const send = (status: number, type: string, body: string | Buffer, lasts = "no-cache") => {
@@ -102,6 +106,7 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
   try {
     if (!HOST.test(request.headers.host ?? "")) return send(403, "text/plain", "Unknown host");
     const url = new URL(request.url ?? "/", "http://board");
+    if (url.pathname.startsWith("/api/")) await ready;
     if (request.method === "POST" && ["/api/answer", "/api/answer-post", "/api/reply"].includes(url.pathname)) {
       if (!sameOrigin(request.headers)) return send(403, "application/json", '{"error":"Answers are taken only from Choreo\'s own page."}');
       const body = await readBody(request);
@@ -135,4 +140,5 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
   }
 };
 
-createServer((request, response) => void serve(request, response)).listen(PORT, "127.0.0.1", () => console.log(`Choreo on http://127.0.0.1:${PORT}`));
+const ready = readFirst().catch((error) => console.error(error));
+createServer((request, response) => void serve(request, response)).listen(PORT, "127.0.0.1", function (this: Server) { console.log(`Choreo on http://127.0.0.1:${(this.address() as AddressInfo).port}`); });

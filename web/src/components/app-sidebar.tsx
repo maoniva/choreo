@@ -1,7 +1,7 @@
 import { ChevronRightIcon, CircleHelpIcon, MessagesSquareIcon } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
+  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
   SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar"
 import { StageBar } from "@/components/stage-bar"
@@ -50,7 +50,6 @@ export function AppSidebar({ current }: { current: string | null }) {
           </SidebarGroup>
         </Collapsible>
       </SidebarContent>
-      {state.problem && <SidebarFooter className="pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"><p className="px-2 text-xs text-muted-foreground">{state.problem}. Titles and checks may be old.</p></SidebarFooter>}
     </Sidebar>
   )
 }

@@ -2,6 +2,7 @@ import { CircleCheckIcon, CircleDashedIcon, CircleXIcon, ExternalLinkIcon } from
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react"
 import { Age, ButtonLink } from "@/components/links"
 import { Prose } from "@/components/prose"
+import { Failed } from "@/components/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -16,8 +17,8 @@ export const Outside = ({ url }: { url: string }) => <ButtonLink variant="ghost"
 
 // What a ticket, a spec or a pull request says of itself, read once it is on screen.
 export function Description({ of, url }: { of: Shown; url: string }) {
-  const { value, error } = useDetails(of)
-  if (!value) return error ? <p className="text-destructive">{error}</p> : <div className="flex flex-col gap-2" aria-label="Loading">{["w-full", "w-11/12", "w-2/3"].map((width) => <Skeleton key={width} className={cn("h-4", width)} />)}</div>
+  const { value, failure } = useDetails(of)
+  if (!value) return failure?.lasting ? <Failed of={failure} /> : <div className="flex flex-col gap-2" aria-label="Loading">{["w-full", "w-11/12", "w-2/3"].map((width) => <Skeleton key={width} className={cn("h-4", width)} />)}</div>
   if (value.body === null) return <p className="text-muted-foreground">Choreo cannot read descriptions in {siteOf(url)}.</p>
   return value.body.trim() === "" ? <p className="text-muted-foreground">It has no description.</p> : <Folded text={value.body} />
 }

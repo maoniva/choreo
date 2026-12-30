@@ -2,6 +2,7 @@ import { CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon } from "l
 import { useEffect, useState } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Pane, type Subject, type View } from "@/components/pane"
+import { Failed } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -9,6 +10,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { useActivity, useNow, type Activity, type Spec, type Ticket } from "@/lib/live"
 import { clock, dayOf, inShort } from "@/lib/words"
 import { cn } from "@/lib/utils"
@@ -20,9 +22,9 @@ const KIND_ICONS = { stopped: OctagonAlertIcon, question: CircleHelpIcon, run: P
 export function ActivityFeed({ spec, ticket = null }: { spec: Spec; ticket?: Ticket | null }) {
   const [limit, setLimit] = useState(ticket ? 500 : PAGE)
   const now = useNow()
-  const { value, error } = useActivity(spec.key, ticket?.id ?? null, limit)
+  const { value, fresh, failure } = useActivity(spec.key, ticket?.id ?? null, limit)
   const [opened, setOpened] = useOpened<Subject>()
-  if (!value) return error ? <p className="p-4 text-sm text-destructive">{error}</p> : <div className="flex flex-col gap-3" aria-label="Loading">{[0, 1, 2, 3].map((each) => <Skeleton key={each} className="h-12" />)}</div>
+  if (!value) return failure?.lasting ? <div className={cn("text-sm", !ticket && "p-4")}><Failed of={failure} /></div> : <div className={cn("flex flex-col gap-3", !ticket && "px-4")} aria-label="Loading">{[0, 1, 2, 3].map((each) => <Skeleton key={each} className="h-12" />)}</div>
   if (value.events.length === 0) return <Empty><EmptyHeader><EmptyTitle>Nothing yet</EmptyTitle><EmptyDescription>Each step of the work shows here.</EmptyDescription></EmptyHeader></Empty>
   const about = (event: Activity) => (event.ticket ? (spec.tickets.find((each) => each.id === event.ticket!.id) ?? null) : null)
   const open = (event: Activity, view: View) => setOpened({ ticket: about(event), event, view })
@@ -42,7 +44,7 @@ export function ActivityFeed({ spec, ticket = null }: { spec: Spec; ticket?: Tic
           )
         })}
       </ItemGroup>
-      {value.total > value.events.length && <Button variant="outline" className="self-center" onClick={() => setLimit(limit + PAGE)}>Show older ({value.total - value.events.length})</Button>}
+      {value.total > value.events.length && <Button variant="outline" className="self-center" disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({value.total - value.events.length})</Button>}
     </div>
   )
 }

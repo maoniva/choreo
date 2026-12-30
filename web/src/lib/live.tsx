@@ -14,41 +14,81 @@ export type { State }
 const REFRESH_MS = 4000
 const CLOCK_MS = 15_000
 
+// A restart or a phone waking up fails a read or two, which the next ones put right.
+const GRACE_MS = 10_000
+const SLOW_MS = 1000
+const TIMEOUT_MS = 30_000
+
+export type Failure = { path: string; message: string; since: string; lasting: boolean; retry: () => Promise<void> }
+class Refused extends Error {}
+const refusal = async (response: Response) => new Refused(((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? `Choreo is not answering (${response.status}).`)
+
+// What the page shows but cannot bring up to date right now, for the mark in its header.
+let behind: ReadonlyMap<string, Failure | "slow"> = new Map()
+const listeners = new Set<() => void>()
+const mark = (path: string, as: Failure | "slow" | null) => {
+  if ((behind.get(path) ?? null) === as) return
+  const next = new Map(behind)
+  if (as) next.set(path, as); else next.delete(path)
+  behind = next
+  listeners.forEach((changed) => changed())
+}
+const subscribeToBehind = (changed: () => void) => { listeners.add(changed); return () => { listeners.delete(changed) } }
+export const useBehind = () => [...useSyncExternalStore(subscribeToBehind, () => behind).values()]
+
 // Reads a path now and every few seconds while the page is seen. What it gives changes only when the answer did.
 function usePolled<A>(path: string | null) {
   const [read, setRead] = useState<{ path: string; text: string; value: A } | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const [slow, setSlow] = useState(false)
   const newest = useRef(0)
+  const reading = useRef(false)
   const refresh = useCallback(async () => {
     if (path === null) return
     const turn = (newest.current += 1)
+    const isNewest = () => turn === newest.current
+    reading.current = true
+    const patience = setTimeout(() => { if (isNewest()) setSlow(true) }, SLOW_MS)
     try {
-      const response = await fetch(path)
-      if (!response.ok) throw new Error(`Choreo could not read T3 Code (${response.status}).`)
+      const response = await fetch(path, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+      if (!response.ok) throw await refusal(response)
       const text = await response.text()
-      if (turn !== newest.current) return // One that began later knows more.
-      setRead((known) => (known?.path === path && known.text === text ? known : { path, text, value: JSON.parse(text) as A }))
-      setError(null)
+      const value = JSON.parse(text) as A
+      if (!isNewest()) return // One that began later knows more.
+      setRead((known) => (known?.path === path && known.text === text ? known : { path, text, value }))
+      setFailure(null)
     } catch (problem) {
-      if (turn === newest.current) setError(problem instanceof TypeError ? "Choreo is out of reach. Trying again…" : (problem as Error).message)
+      if (!isNewest()) return
+      const message = problem instanceof Refused ? problem.message : "Choreo is out of reach."
+      setFailure((known) => {
+        const since = known?.path === path ? known.since : new Date().toISOString()
+        return { path, message, since, lasting: Date.now() - Date.parse(since) >= GRACE_MS, retry: refresh }
+      })
+    } finally {
+      clearTimeout(patience)
+      if (isNewest()) { reading.current = false; setSlow(false) }
     }
   }, [path])
   useEffect(() => {
     const look = () => { if (!document.hidden) void refresh() }
     look()
-    const timer = setInterval(look, REFRESH_MS)
+    const timer = setInterval(() => { if (!reading.current) look() }, REFRESH_MS)
     document.addEventListener("visibilitychange", look)
     return () => { newest.current += 1; clearInterval(timer); document.removeEventListener("visibilitychange", look) }
   }, [refresh])
-  return { value: read?.value ?? null, fresh: read?.path === path, error, refresh }
+  const failed = failure?.path === path ? failure : null
+  const shown = read !== null
+  useEffect(() => { if (path !== null) mark(path, shown ? (failed ?? (slow ? "slow" : null)) : null) }, [path, shown, failed, slow])
+  useEffect(() => () => { if (path !== null) mark(path, null) }, [path])
+  return { value: read?.value ?? null, fresh: read?.path === path, failure: failed, refresh }
 }
 
-type Live = { state: State; error: string | null; refresh: () => Promise<void> }
+type Live = { state: State; refresh: () => Promise<void> }
 const LiveContext = createContext<Live | null>(null)
-export function LiveProvider({ children, waiting }: { children: ReactNode; waiting: (error: string | null) => ReactNode }) {
-  const { value: state, error, refresh } = usePolled<State>("/api/state")
-  const live = useMemo(() => state && { state, error, refresh }, [state, error, refresh])
-  return live ? <LiveContext value={live}>{children}</LiveContext> : waiting(error)
+export function LiveProvider({ children, waiting }: { children: ReactNode; waiting: (failure: Failure | null) => ReactNode }) {
+  const { value: state, failure, refresh } = usePolled<State>("/api/state")
+  const live = useMemo(() => state && { state, refresh }, [state, refresh])
+  return live ? <LiveContext value={live}>{children}</LiveContext> : waiting(failure)
 }
 export function useLive() {
   const live = use(LiveContext)
@@ -57,20 +97,22 @@ export function useLive() {
 }
 
 // A spec by its key. The state holds past ones without their tickets, so those are read on their own.
-export function useSpec(key: string | null): { spec: Spec | null; missing: boolean } {
+export function useSpec(key: string | null): { spec: Spec | null; missing: boolean; failure: Failure | null } {
   const { state } = useLive()
   const known = state.specs.find((spec) => spec.key === key) ?? null
-  const { value, fresh } = usePolled<State>(key === null || known ? null : `/api/state?spec=${encodeURIComponent(key)}`)
-  if (known) return { spec: known, missing: false }
+  const { value, fresh, failure } = usePolled<State>(key === null || known ? null : `/api/state?spec=${encodeURIComponent(key)}`)
+  if (known) return { spec: known, missing: false, failure: null }
   const past = fresh ? ([...(value?.specs ?? []), ...(value?.past ?? [])][0] ?? null) : null
-  return { spec: past, missing: fresh && value !== null && past === null }
+  return { spec: past, missing: fresh && value !== null && past === null, failure }
 }
 
 export const useActivity = (spec: string, ticket: string | null, limit: number) =>
   usePolled<ActivityPage>(`/api/activity?${new URLSearchParams({ spec, limit: String(limit), ...(ticket ? { ticket } : {}) })}`)
 
-export const useDetails = ({ spec, ticket, view }: { spec: string; ticket: string | null; view: "issue" | "pull" }) =>
-  usePolled<Details>(`/api/details?${new URLSearchParams({ spec, view, ...(ticket ? { ticket } : {}) })}`)
+export function useDetails({ spec, ticket, view }: { spec: string; ticket: string | null; view: "issue" | "pull" }) {
+  const { value, fresh, failure } = usePolled<Details>(`/api/details?${new URLSearchParams({ spec, view, ...(ticket ? { ticket } : {}) })}`)
+  return { value: fresh ? value : null, failure }
+}
 
 // Null once it went through, and otherwise what went wrong, in words for the page.
 export async function send(path: "answer" | "answer-post" | "reply", body: object): Promise<string | null> {
