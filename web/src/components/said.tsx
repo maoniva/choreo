@@ -2,7 +2,7 @@ import { CopyIcon, DownloadIcon, ReplyIcon } from "lucide-react"
 import { useRef, type ReactNode, type SyntheticEvent } from "react"
 import { Artifacts } from "@/components/artifacts"
 import { DeliveryLine } from "@/components/delivery"
-import { ButtonLink } from "@/components/links"
+import { ButtonLink, OutLink } from "@/components/links"
 import { Prose } from "@/components/prose"
 import { PostedQuestion, QuestionSet, RunQuestion } from "@/components/question"
 import { Badge } from "@/components/ui/badge"
@@ -92,7 +92,11 @@ function PostRow({ post, showSpec, starts, name, onReply }: { post: Post; showSp
             </BubbleContent></Bubble>
           </WithMenu>
         )}
-        <PostLinks post={post} />
+        {post.links.map((each, index) => (
+          <Bubble key={index} variant="muted" className="max-w-[92%] sm:max-w-[80%]"><BubbleContent className="squircle">
+            {each.url ? <OutLink className="font-medium underline underline-offset-4 wrap-anywhere" href={each.url}>{each.label}</OutLink> : <span className="text-muted-foreground">{each.label}</span>}
+          </BubbleContent></Bubble>
+        ))}
         <Artifacts of={post.artifacts} />
       </MessageContent>
     </Message>
