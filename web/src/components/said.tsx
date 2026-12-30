@@ -66,7 +66,7 @@ function SaidRow({ said, spec, starts, name, onReply }: { said: Asked; spec: Spe
       <Message align="end">
         <MessageContent className="gap-1">
           <WithMenu align="end" at={said.at} text={reply.text} className="max-w-[92%] sm:max-w-[80%]">
-            <Bubble align="end" className="max-w-full"><BubbleContent className="squircle text-[15px]">
+            <Bubble align="end" className="max-w-full"><BubbleContent className="squircle">
               {to && <span className="mb-1 block border-l-2 border-primary-foreground/40 pl-2 text-xs opacity-80">{to.title}</span>}
               <span className="whitespace-pre-line">{reply.text}</span>
             </BubbleContent></Bubble>
@@ -97,15 +97,15 @@ function PostRow({ post, starts, name, onReply }: { post: Post; starts: boolean;
         {about.length > 0 && <MessageHeader className="flex-wrap gap-x-1.5 px-0">{about}</MessageHeader>}
         {(post.kind === "message" || post.title) && (
           <WithMenu at={post.postedAt} text={[post.title, post.text].filter(Boolean).join("\n\n")} onReply={onReply && post.kind === "message" ? () => onReply(post) : undefined} className="max-w-full sm:max-w-[80%]">
-            <Bubble variant="ghost"><BubbleContent className="border-0 text-[15px]">
-              <p className="font-medium">{post.title}</p>
+            <Bubble variant="ghost"><BubbleContent className="border-0">
+              <p className={cn(post.text && "font-semibold")}>{post.title}</p>
               {post.text && <Prose className="mt-1" text={post.text} />}
             </BubbleContent></Bubble>
           </WithMenu>
         )}
         {post.links.map((each, index) => (
-          <Bubble key={index} variant="ghost" className="sm:max-w-[80%]"><BubbleContent className="border-0 text-[15px]">
-            <OutLink className="font-medium underline underline-offset-4 wrap-anywhere" href={each.url}>{each.label}</OutLink>
+          <Bubble key={index} variant="ghost" className="sm:max-w-[80%]"><BubbleContent className="border-0">
+            <OutLink className="text-link hover:underline wrap-anywhere" href={each.url}>{each.label}</OutLink>
           </BubbleContent></Bubble>
         ))}
         <Artifacts of={post.artifacts} />

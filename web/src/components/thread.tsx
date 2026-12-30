@@ -84,7 +84,7 @@ function Thread({ thread }: { thread: string }) {
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={box} className="min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain">
-          <div ref={inner} data-pictures onClick={viewPressed} onClickCapture={holds} className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+          <div ref={inner} data-pictures onClick={viewPressed} onClickCapture={holds} className="reading px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
             {value ? <Rows thread={thread} rows={value.rows} /> : failure?.lasting ? <Failed of={failure} /> : <Lines />}
             {value?.asking && <Alert className="mt-5"><AlertTitle>It waits for an answer</AlertTitle><AlertDescription className="flex flex-col items-start gap-2">It can only be given in T3 Code.<ButtonLink href={threadUrl(thread)}>Open in T3 Code</ButtonLink></AlertDescription></Alert>}
           </div>
@@ -170,7 +170,7 @@ function Told({ row }: { row: Of<"message"> }) {
   return (
     <Bubble align="end" variant="muted" className="max-w-[92%] sm:max-w-[85%]">
       {row.by === "agent" && <span className="self-end px-1 text-xs text-muted-foreground">From another agent</span>}
-      <BubbleContent className="squircle text-[15px]">
+      <BubbleContent className="squircle">
         <div className={cn(isLong && !whole && "max-h-48 overflow-hidden mask-b-from-60%")}><Prose text={row.text} pictures={row.pictures} /></div>
         {isLong && <Button variant="link" size="sm" className="h-auto p-0 pt-1" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show more"}</Button>}
         <Attached row={row} />
@@ -180,7 +180,7 @@ function Told({ row }: { row: Of<"message"> }) {
   )
 }
 const Says = ({ row }: { row: Of<"message"> }) => (
-  <div className="text-[15px] leading-relaxed">
+  <div className="text-sm leading-relaxed">
     <Prose text={row.text} pictures={row.pictures} />
     <Attached row={row} />
     {row.last && <time dateTime={row.at} className="mt-1 block text-xs text-muted-foreground tabular-nums">{clock(row.at)}</time>}
