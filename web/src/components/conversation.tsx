@@ -43,7 +43,7 @@ export function Conversation({ spec }: { spec: Spec }) {
         <Empty><EmptyHeader><EmptyMedia variant="icon"><MessagesSquareIcon /></EmptyMedia><EmptyTitle>No messages yet</EmptyTitle>
           <EmptyDescription>What agents post shows here as it comes in.</EmptyDescription></EmptyHeader></Empty>
       ) : (
-        <SaidList said={said} spec={spec} onReply={reply} className="mx-auto max-w-3xl px-4 pt-4 pb-6 [--gutter:max(1rem,calc(50cqw-23rem))]">
+        <SaidList said={said} spec={spec} onReply={reply} className="mx-auto max-w-3xl px-4 pt-4 pb-8 [--gutter:max(1rem,calc(50cqw-23rem))]">
           {/* They hold now, so they come after all that was said. */}
           {alerts.map(({ id, show }) => <div key={id} className="not-first:mt-6">{show}</div>)}
         </SaidList>

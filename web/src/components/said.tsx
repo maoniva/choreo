@@ -19,7 +19,7 @@ import { clock, dayOf } from "@/lib/words"
 const PLACE = "scroll-mt-[calc(var(--top)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
 
-// What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, close together where one goes
+// What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, closer together where one goes
 // on, and a time below the last one before a pause and the agent's last. A press on any other shows its time, until it or another is pressed.
 // `className` gives the margins at its sides, and `--gutter` says how wide they are.
 export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply?: OnReply; className?: string; children?: ReactNode }) {
@@ -29,7 +29,7 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
     <div data-pictures className="@container flex flex-1 flex-col overflow-x-clip">
       <div role="log" aria-label="Messages" className={cn("flex w-full flex-1 flex-col", className)}>
         {placed(inSets(said)).map(({ said, day, timed, starts, name }, index) => (
-          <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-6" : said.kind === "reply" ? "mt-1" : "mt-4"))}>
+          <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-7" : said.kind === "reply" ? "mt-5" : "mt-6"))}>
             {day && <Marker className={cn("justify-center pb-3 text-xs font-medium", index > 0 && "pt-2")}><MarkerContent>{dayOf(said.at, now)}</MarkerContent></Marker>}
             {/* Each question of a set can still be gone to. */}
             {said.kind === "set" && said.posts.map((post) => <i key={post.key} data-said={`${post.kind} ${post.key}`} className={cn(PLACE, "absolute top-0")} />)}
@@ -53,10 +53,8 @@ function WithTime({ at, shows, onPress, align, children }: { at: string; shows: 
   return (
     <>
       <div onClick={onPress && press}>{children}</div>
-      {/* Closed, it is still there for a screen reader. */}
-      <div className={cn("grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none", shows ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0")}>
-        <time dateTime={at} className={cn("overflow-hidden text-xs text-muted-foreground tabular-nums", align === "end" && "pr-1 text-right")}><span className="block pt-1">{clock(at)}</span></time>
-      </div>
+      {/* In the room before the next one, so that nothing moves for it. Hidden, it is still there for a screen reader. */}
+      <time dateTime={at} className={cn("pointer-events-none absolute top-full pt-0.5 text-xs text-muted-foreground tabular-nums transition-opacity duration-200", align === "end" ? "right-1" : "left-0", !shows && "opacity-0")}>{clock(at)}</time>
     </>
   )
 }
