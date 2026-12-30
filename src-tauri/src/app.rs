@@ -10,6 +10,9 @@ use crate::macos as system;
 
 const WINDOW: &str = "main";
 
+// On a phone, a development build shows an error in place of the app.
+const _: () = assert!(!tauri::is_dev(), "Tauri needs its feature `custom-protocol`");
+
 /// Choreo's address on the tailnet, which tools/app builds in.
 pub fn server() -> Url {
     env!("CHOREO_SERVER").parse().expect("CHOREO_SERVER is an address")

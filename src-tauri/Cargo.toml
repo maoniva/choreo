@@ -20,8 +20,9 @@ tauri-build = "2.8"
 [dependencies]
 url = "2.5"
 
+# Without `custom-protocol`, which Tauri's own command adds, a build looks for a development server.
 [target.'cfg(target_vendor = "apple")'.dependencies]
-tauri = { version = "2.13", default-features = false, features = ["wry", "compression", "dynamic-acl"] }
+tauri = { version = "2.13", default-features = false, features = ["wry", "compression", "dynamic-acl", "custom-protocol"] }
 serde_json = "1"
 objc2 = "0.6"
 objc2-foundation = "0.3"
