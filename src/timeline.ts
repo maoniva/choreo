@@ -1,7 +1,8 @@
 // A spec's run as a graph, newest first: what happened to it on one line, and each agent on a line of its own
 // that leaves that one where it starts and comes back to it where it ends. What an agent's own line says is not said twice.
 import { answerNotes, agentResult, findingNotes, groupActivity, note, type From, type Note, type SpecActivity } from "./activity.ts";
-import { cloudUrl, groupRuns, isLive, kindOf, parse, roleOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
+import { mergesOf, type Merge } from "./merges.ts";
+import { cloudUrl, groupRuns, isLive, kindOf, modelOf, parse, roleOf, roundOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
 
 // Lane 0 is the run's own line, so agents have those from 1 up.
 export type Lane = { lane: number; stage: Stage | null };
@@ -12,7 +13,8 @@ export type TimelineRow = {
   passing: Lane[]; // From the row below to the row above.
   ending: Lane[]; // From the row below, or from this row's own dot, back to the run's line.
   starting: Lane | null;
-} & ({ event: SpecActivity; turn: null } | { event: null; turn: Turn });
+  // A merge is a line of its own too, from its checks to its landing.
+} & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
 export type TimelinePage = { total: number; width: number; rows: TimelineRow[] };
 
 type Reads = From & Pick<Sources, "thread">;
@@ -66,17 +68,17 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
     if (known) { known.agent.running = running; known.agent.endedAt = endedAt; continue; }
     turns.set(key, {
       id: `agent ${key}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
-      agent: { role: role(name), cloud: false, running, threadId: step.thread_id, url: null, model: null, startedAt: step.started_at, endedAt, lastActivity: null, asking: false },
+      agent: { role: role(name), round: roundOf(name), cloud: false, running, threadId: step.thread_id, url: null, model: modelOf(name, null), startedAt: step.started_at, endedAt, lastActivity: null, asking: false },
     });
   }
   for (const turn of turns.values()) {
     const thread = from.thread(turn.agent.threadId!);
-    turn.agent.model = thread?.model ?? null;
+    turn.agent.model = thread?.model ?? turn.agent.model;
     if (turn.agent.running) turn.agent.asking = thread?.asking ?? false;
   }
   return [...turns.values(), ...cloudTurnsOf(run, steps).map(({ name, ...agent }): Began => ({
     id: `agent ${run.run_id} ${name} ${agent.url}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
-    agent: { ...agent, role: role(name), cloud: true, threadId: null, model: null, lastActivity: null, asking: false },
+    agent: { ...agent, role: role(name), round: roundOf(name), cloud: true, threadId: null, model: null, lastActivity: null, asking: false },
   }))];
 };
 
@@ -86,17 +88,22 @@ export const timeline = (from: Reads, spec: string, limit: number): TimelinePage
   const turns = [...group.specRuns, ...group.ticketRuns, ...group.others].flatMap((run) => turnsOf(run, group, from).map((turn) => ({ run: run.run_id, turn })));
   // A stage that starts with an agent is that agent's line, which then also says which checks had failed.
   const agentsAt = Map.groupBy(turns, ({ run, turn }) => `${run} ${turn.agent.startedAt}`);
-  const events = groupActivity(from, group, null).filter((event) => {
+  const happened = groupActivity(from, group, null);
+  const ofTickets = [...Map.groupBy(happened.filter(({ ticket }) => ticket !== null), ({ ticket }) => ticket!.id).values()]
+    .map((events) => mergesOf(events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))));
+  const told = new Set(ofTickets.flatMap(({ told }) => told));
+  const events = happened.filter((event) => {
+    if (told.has(event)) return false;
     const agents = ["stage", "run"].includes(event.kind) ? agentsAt.get(`${event.id.split(" ")[0]} ${event.at}`) : undefined;
     const failed = event.notes.filter(({ label }) => label === "Failed");
     if (failed.length > 0) for (const { turn } of agents ?? []) { const { notes } = turn; turn.notes = () => [...failed, ...notes()]; }
     return agents === undefined;
-    // The findings and answers that led to the checks are on the lines of who gave them.
-  }).map((event) => (event.stage === "checks" ? { ...event, notes: [] } : event));
+  });
   const all = [
     // At the same moment, what happened comes before the agents it started.
-    ...events.map((event) => ({ id: event.id, at: event.at, event, turn: null })),
-    ...turns.map(({ turn }) => ({ id: turn.id, at: turn.agent.startedAt, event: null, turn })),
+    ...events.map((event) => ({ id: event.id, at: event.at, event, merge: null, turn: null })),
+    ...ofTickets.flatMap(({ merges }) => merges).map(({ merge, ...event }) => ({ id: event.id, at: event.at, event, merge, turn: null })),
+    ...turns.map(({ turn }) => ({ id: turn.id, at: turn.agent.startedAt, event: null, merge: null, turn })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
   // From the oldest on, so that an agent keeps its lane however much of this is shown.
@@ -105,11 +112,12 @@ export const timeline = (from: Reads, spec: string, limit: number): TimelinePage
   const lanes = all.map((row, index) => {
     const before = open;
     let starting: (typeof open)[number] | null = null;
-    if (row.turn) {
+    const line = row.turn ? { stage: row.turn.stage, endedAt: row.turn.agent.endedAt } : row.merge ? { stage: row.event.stage, endedAt: row.merge.endedAt } : null;
+    if (line) {
       let lane = 1;
       while (before.some((each) => each.lane === lane)) lane += 1;
       width = Math.max(width, lane);
-      starting = { lane, stage: row.turn.stage, endedAt: row.turn.agent.endedAt };
+      starting = { lane, ...line };
     }
     const next = all[index + 1];
     const ends = (each: (typeof open)[number]) => each.endedAt !== null && (!next || Date.parse(each.endedAt) <= Date.parse(next.at));
@@ -119,5 +127,5 @@ export const timeline = (from: Reads, spec: string, limit: number): TimelinePage
     return { passing: before.filter((each) => !ends(each)).map(plain), ending: here.filter(ends).map(plain), starting: starting && plain(starting) };
   });
   const rows = all.map((row, index) => ({ ...row, ...lanes[index]! })).reverse().slice(0, limit);
-  return { total: all.length, width, rows: rows.map((row): TimelineRow => (row.turn ? { ...row, event: null, turn: { ...row.turn, notes: row.turn.notes() } } : row)) };
+  return { total: all.length, width, rows: rows.map((row): TimelineRow => (row.turn ? { ...row, turn: { ...row.turn, notes: row.turn.notes() } } : row)) };
 };

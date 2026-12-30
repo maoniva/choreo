@@ -1,9 +1,11 @@
 import { BotIcon, CloudIcon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
-import { EventPane, EventRow, Notes, useOpened, type Opened } from "@/components/activity-feed"
+import { EventPane, EventRow, Findings, hasFindings, Notes, useOpened, type Opened } from "@/components/activity-feed"
 import { DetailSheet } from "@/components/detail-sheet"
 import { ButtonLink, useAgentUrl } from "@/components/links"
 import { Failed } from "@/components/status"
+import { Round } from "@/components/tickets"
+import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -11,10 +13,10 @@ import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/comp
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useNow, useTimeline, type Lane, type Spec, type TimelineRow, type Turn } from "@/lib/live"
+import { useNow, useTimeline, type Activity, type Lane, type Merge, type Spec, type TimelineRow, type Turn } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
 import { cn } from "@/lib/utils"
-import { age, clock, dayOf, inShort } from "@/lib/words"
+import { checksText, clock, dayOf, inShort, lasting, mergeText, modelName } from "@/lib/words"
 
 const PAGE = 60
 // Where a row's dot is, on the first line of its text, and how far a line takes to reach another lane.
@@ -58,6 +60,7 @@ export function Timeline({ spec }: { spec: Spec }) {
                 <div className="min-w-0 flex-1">
                   {row.turn
                     ? <TurnRow turn={row.turn} name={name} onOpen={() => setOpened({ event: null, turn: row.turn })} />
+                    : row.merge ? <MergeRow spec={spec} event={row.event} merge={row.merge} onOpen={() => setOpened({ event: { event: row.event, view: row.event.link ? "pull" : "issue" }, turn: null })} />
                     : <EventRow event={row.event} inTicket={false} of={null} beside onOpen={(view) => setOpened({ event: { event: row.event, view }, turn: null })} />}
                 </div>
               </div>
@@ -117,22 +120,37 @@ function Graph({ row: { passing, ending, starting }, width, x }: Drawn & { row: 
 }
 
 const lasted = ({ agent }: Turn, now: number) => {
-  const took = age(agent.startedAt, agent.endedAt ? Date.parse(agent.endedAt) : now)
-  const time = took === "now" ? "under a minute" : took
-  return agent.running ? `running for ${time}` : `took ${time}`
+  return lasting({ from: agent.startedAt, to: agent.endedAt ?? new Date(now).toISOString() })
 }
-const modelOf = ({ agent }: Turn) => (agent.cloud ? "Claude cloud session" : agent.model)
+const modelOf = ({ agent }: Turn) => (agent.cloud ? "Claude cloud session" : modelName(agent.model))
 
 function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () => void }) {
   const now = useNow()
   const { agent, notes } = turn
   return (
     <Item size="sm" data-stage={turn.stage} className="relative items-start rounded-none pr-4 pl-2 hover:bg-muted/50 has-[>button:active]:bg-muted">
-      <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
+      <button type="button" aria-label={agent.round === null ? name : `${name}, round ${agent.round}`} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{agent.cloud ? <CloudIcon aria-hidden /> : <BotIcon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none font-normal">{name}{agent.running && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
-        <ItemDescription className="text-xs">{[lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}</ItemDescription>
+        <ItemTitle className="line-clamp-none font-normal">{name}<Round of={agent} />{agent.running && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
+        <ItemDescription className="text-xs">{[!agent.cloud && modelOf(turn), lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</ItemDescription>
+      </ItemContent>
+    </Item>
+  )
+}
+
+// From its checks to its landing.
+function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity; merge: Merge; onOpen: () => void }) {
+  const now = useNow()
+  const name = `${event.ticket!.label} ${event.title}`
+  const checks = checksText(spec.tickets.find((each) => each.id === event.ticket!.id)?.pr ?? null)
+  return (
+    <Item size="sm" data-stage={event.stage} className="relative flex-nowrap items-start rounded-none pr-4 pl-2 hover:bg-muted/50 has-[>button:active]:bg-muted">
+      <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
+      <ItemMedia variant="icon" className="pt-0.5 text-(--stage)"><StageIcon stage="merging" /></ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="line-clamp-none font-normal">{name}{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}{event.now && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
+        <ItemDescription className="text-xs wrap-anywhere">{[lasting({ from: event.at, to: merge.endedAt ?? new Date(now).toISOString() }), mergeText(merge, checks)].filter(Boolean).join(" · ")}</ItemDescription>
       </ItemContent>
     </Item>
   )
@@ -149,7 +167,7 @@ function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
   const { agent, ticket, notes } = shown
   const title = ticket && spec.tickets.find((each) => each.id === ticket.id)?.title
   return (
-    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<>{ticket && <span className="text-muted-foreground">{ticket.label} </span>}{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
+    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<>{ticket && <span className="text-muted-foreground">{ticket.label} </span>}{agent.role}<Round of={agent} /></>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
       <div className="flex flex-col gap-5 p-4 pt-0 text-sm">
         <div className="flex flex-wrap gap-2">
           <ButtonLink href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>

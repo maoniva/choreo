@@ -32,7 +32,7 @@ export const STAGES = ["blocked", "queued", "building", "review", "fixing", "che
 export type Stage = (typeof STAGES)[number];
 
 export type Agent = {
-  role: string; cloud: boolean; running: boolean; threadId: string | null; url: string | null;
+  role: string; round: number | null; cloud: boolean; running: boolean; threadId: string | null; url: string | null;
   model: string | null; startedAt: string; endedAt: string | null; lastActivity: string | null; asking: boolean;
 };
 export type Ticket = {
@@ -140,21 +140,23 @@ export const slicesOf = (run: RunRow, stepsOf: Sources["stepsOf"], result: (run:
 export const roleOf = (name: string) => {
   const coordinate = /^coordinate\/(\d+)/.exec(name);
   if (coordinate) return `Coordinator, turn ${coordinate[1]}`;
-  const review = /^review-(\w+)\/(\d+)/.exec(name);
-  if (review) return `Reviewer (${review[1]![0]!.toUpperCase()}${review[1]!.slice(1)}), round ${review[2]}`;
+  if (/^review-\w+\/\d/.test(name)) return "Review";
   const final = /^final-review\/(\w+)/.exec(name);
   if (final) return `Final review: ${final[1]}`;
   if (/^(final-fix|final\/fix)/.test(name)) return "Final fixes";
   if (/^ship/.test(name)) return "Opens the pull request";
-  if (/^merge-fix/.test(name)) return "Merge fixer";
+  if (/^merge-fix/.test(name)) return "Merge fix";
   if (/^ios-check/.test(name)) return "iOS check";
   if (/^implement/.test(name)) return "Implementer";
-  const fix = /^fix\/(\d+)/.exec(name);
-  if (fix) return `Fixer, round ${fix[1]}`;
-  if (/^(checks-fix|gate\/fix)\//.test(name)) return "Fixer, failed checks";
+  if (/^fix\/\d/.test(name)) return "Fix";
+  if (/^(checks-fix|gate\/fix)\//.test(name)) return "Fix failed checks";
   return name;
 };
 
+// Of a review, or of the fixes that follow it.
+export const roundOf = (name: string) => { const found = /^(?:review-\w+|fix)\/(\d+)/.exec(name); return found && Number(found[1]); };
+// A review names its model, for a thread that is no longer there to ask.
+export const modelOf = (name: string, model: string | null | undefined) => model ?? /^review-(\w+)\//.exec(name)?.[1] ?? null;
 export const cloudUrl = (session: string) => `https://claude.ai/code/${session.replace(/^cse_/, "session_")}`;
 
 export const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
@@ -169,7 +171,7 @@ export const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
         const turns = steps.filter((each) => /\/cloud\/wait\//.test(each.name));
         const waiting = live && turns.some((each) => each.status === "running");
         agents.set(session, {
-          role: "Implementer", cloud: true, running: waiting, threadId: null, url: cloudUrl(session), model: null,
+          role: "Implementer", round: null, cloud: true, running: waiting, threadId: null, url: cloudUrl(session), model: null,
           startedAt: step.started_at, endedAt: waiting ? null : (turns.at(-1)?.ended_at ?? step.ended_at),
           lastActivity: null, asking: false,
         });
@@ -184,8 +186,8 @@ export const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
       }
       const thread = from.thread(step.thread_id);
       agents.set(step.thread_id, {
-        role: roleOf(step.name), cloud: false, running, threadId: step.thread_id, url: null,
-        model: thread?.model ?? null, startedAt: step.started_at, endedAt: running ? null : step.ended_at,
+        role: roleOf(step.name), round: roundOf(step.name), cloud: false, running, threadId: step.thread_id, url: null,
+        model: modelOf(step.name, thread?.model), startedAt: step.started_at, endedAt: running ? null : step.ended_at,
         lastActivity: null, asking: false,
       });
     }

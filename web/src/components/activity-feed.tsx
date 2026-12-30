@@ -1,4 +1,4 @@
-import { CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon } from "lucide-react"
+import { BanIcon, CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Pane, type View } from "@/components/pane"
@@ -12,7 +12,7 @@ import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useActivity, useLive, useNow, useSpec, type Activity, type Spec, type Ticket } from "@/lib/live"
-import { clock, dayOf, inShort } from "@/lib/words"
+import { clock, dayOf, findingsIn, inShort, plural } from "@/lib/words"
 import { cn } from "@/lib/utils"
 
 const PAGE = 60
@@ -75,13 +75,28 @@ export function EventRow({ event, inTicket, of, onOpen, beside = false }: { even
       <ItemContent className={cn("min-w-0", beside && "flex-initial")}>
         <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}>{name}{event.now && <Badge variant="secondary" className="ml-1.5 align-bottom">Now</Badge>}</ItemTitle>
         {of && <p className="truncate text-xs text-muted-foreground">{of}</p>}
-        {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{inShort(event.notes)}</ItemDescription>}
+        {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{hasFindings(event.notes) ? <Findings of={event.notes} /> : inShort(event.notes)}</ItemDescription>}
       </ItemContent>
       <ItemActions className="self-start">
         {event.link && !inTicket && onOpen && <Button variant="outline" size="xs" className="relative" onClick={() => onOpen("pull")}>{event.link.label}</Button>}
         {!beside && <time className="text-xs text-muted-foreground tabular-nums" dateTime={event.at}>{clock(event.at)}</time>}
       </ItemActions>
     </Item>
+  )
+}
+
+export const hasFindings = (notes: Activity["notes"]) => { const { blocking, suggestions } = findingsIn(notes); return blocking + suggestions > 0 }
+// How many findings of each kind a review has.
+export function Findings({ of }: { of: Activity["notes"] }) {
+  const { blocking, suggestions } = findingsIn(of)
+  const count = (some: number, name: string, Icon: typeof BanIcon, colour: string) => some > 0 && (
+    <span role="img" aria-label={name} title={name} className="inline-flex items-center gap-1 tabular-nums"><Icon aria-hidden className={cn("size-3", colour)} />{some}</span>
+  )
+  return (
+    <span className="inline-flex gap-2 align-bottom">
+      {count(blocking, `${blocking} blocking`, BanIcon, "text-destructive")}
+      {count(suggestions, plural(suggestions, "suggestion"), TriangleAlertIcon, "text-amber-600 dark:text-amber-400")}
+    </span>
   )
 }
 

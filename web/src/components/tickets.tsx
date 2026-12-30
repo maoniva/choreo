@@ -8,7 +8,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { useLive, type Agent, type Spec, type Ticket } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
 import { cn } from "@/lib/utils"
-import { checksText, lasting, STAGE_GROUPS, stageText, ticketsIn, times, type StageGroup } from "@/lib/words"
+import { checksText, lasting, modelName, STAGE_GROUPS, stageText, ticketsIn, times, type StageGroup } from "@/lib/words"
 
 // As a board where its columns fit, and otherwise as a list of the same groups.
 export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
@@ -98,6 +98,10 @@ const ColumnRow = ({ spec, ticket }: { spec: Spec; ticket: Ticket }) => (
   </Row>
 )
 
+// The round of a review or of its fixes, in the colour of the stage it stands in.
+export const Round = ({ of }: { of: Agent }) => of.round !== null && (
+  <span role="img" aria-label={`Round ${of.round}`} title={`Round ${of.round}`} className="ml-1.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-(--stage,var(--muted-foreground))/15 px-1 align-[0.0625rem] text-[0.6875rem] leading-none font-medium text-(--stage,var(--foreground)) tabular-nums">{of.round}</span>
+)
 export const CloudMark = ({ className }: { className?: string }) => <CloudIcon role="img" aria-label="Built in the cloud" className={cn("size-4 text-muted-foreground", className)} />
 
 // What a ticket is at, and since when.
@@ -113,8 +117,7 @@ function TicketRow({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
   const running = ticket.agents.filter((agent) => agent.running)
   const latest = running.length > 0 ? running : ticket.agents.slice(0, 1)
   const agents = latest.map((agent) => {
-    const role = agent.role.replace(/, round \d+$/, "")
-    return <ButtonLink key={agent.threadId ?? agent.url} size="icon" className="relative" aria-label={`${role} of ${ticket.label}`} title={role} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}</ButtonLink>
+    return <ButtonLink key={agent.threadId ?? agent.url} size="icon" className="relative" aria-label={`${agent.role} of ${ticket.label}`} title={agent.role} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}</ButtonLink>
   })
   return (
     <Row className="flex-nowrap items-start">
@@ -142,8 +145,8 @@ export function Agents({ of }: { of: Agent[] }) {
         <Item key={`${agent.threadId ?? agent.url}`} size="xs" render={<OutLink href={agentUrl(agent)} />}>
           <ItemMedia variant="icon">{agent.cloud ? <CloudIcon /> : <BotIcon />}</ItemMedia>
           <ItemContent>
-            <ItemTitle>{agent.role}{agent.running && <Badge variant="secondary">Running</Badge>}</ItemTitle>
-            <ItemDescription>{agent.cloud ? "Claude cloud session" : (agent.model ?? "T3 Code thread")} · started <Age since={agent.startedAt} past />{agent.asking && " · waiting for an answer"}</ItemDescription>
+            <ItemTitle><span>{agent.role}<Round of={agent} /></span>{agent.running && <Badge variant="secondary">Running</Badge>}</ItemTitle>
+            <ItemDescription>{agent.cloud ? "Claude cloud session" : (modelName(agent.model) ?? "T3 Code thread")} · started <Age since={agent.startedAt} past />{agent.asking && " · waiting for an answer"}</ItemDescription>
           </ItemContent>
         </Item>
       ))}

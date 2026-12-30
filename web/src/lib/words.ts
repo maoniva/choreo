@@ -1,4 +1,4 @@
-import type { Agent, Spec, Stage, Ticket } from "./live"
+import type { Agent, Merge, Spec, Stage, Ticket } from "./live"
 
 export const STAGES: Record<Stage, string> = {
   blocked: "Blocked", queued: "Queued", building: "Building", review: "Review", fixing: "Fixing", checks: "Checks", merging: "Merging", landed: "Landed",
@@ -54,10 +54,24 @@ export const checksText = (pr: Ticket["pr"]) => {
   return [passed && `${passed} passed`, failed && `${failed} failed`, pending && `${pending} running`].filter(Boolean).join(", ")
 }
 
-// Notes of many kinds as how many there are of each, such as "1 blocking, 4 suggestions". Any others as their text.
-const COUNTED: Record<string, (count: number) => string> = {
-  Blocking: (count) => `${count} blocking`, Suggestion: (count) => plural(count, "suggestion"), Fixed: (count) => `${count} fixed`, "Not changed": (count) => `${count} not changed`,
+// How a merge went, with what its checks said. `now` is what they say while they run.
+export const mergeText = ({ checks, outcome, endedAt }: Merge, now: string) => {
+  const names = [...new Set(checks?.failed.filter(Boolean))].join(", ")
+  const failed = checks && checks.failed.length > 0 && `failed ${times(checks.failed.length)}${names && ` (${names})`}`
+  const said = checks && (checks.passed ? `checks ${failed ? `${failed}, then passed` : "passed"}` : failed ? `checks ${failed}` : endedAt ? "checks not finished" : `checks: ${now || "running"}`)
+  const ended = { landed: "landed", part: "a part of it landed", stopped: "stopped", waiting: "waits to merge", nothing: "nothing to merge" }
+  return [said, outcome && ended[outcome]].filter(Boolean).join(" · ")
 }
+// "claude-opus-5-6" as "Opus 5.6".
+export const modelName = (model: string | null) =>
+  model && model.replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/^[a-z]/, (first) => first.toUpperCase())
+
+// Notes of many kinds as how many there are of each, such as "4 fixed, 1 not changed". Any others as their text. A review's
+// findings are counted with icons instead.
+const COUNTED: Record<string, (count: number) => string> = {
+  Fixed: (count) => `${count} fixed`, "Not changed": (count) => `${count} not changed`,
+}
+export const findingsIn = (notes: { label: string }[]) => ({ blocking: notes.filter(({ label }) => label === "Blocking").length, suggestions: notes.filter(({ label }) => label === "Suggestion").length })
 export const inShort = (notes: { label: string; text: string }[], onlyCounts = false) => {
   const counts = Object.entries(COUNTED).flatMap(([label, say]) => { const count = notes.filter((note) => note.label === label).length; return count > 0 ? [say(count)] : [] })
   if (counts.length > 0 || onlyCounts) return counts.join(", ")
