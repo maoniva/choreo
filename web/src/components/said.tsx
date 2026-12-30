@@ -20,10 +20,11 @@ const PLACE = "scroll-mt-[calc(var(--top)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
 
 // What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, close together where one goes
-// on, and a time below the last one before a pause and the agent's last. A press on any other shows its time, and another hides it.
+// on, and a time below the last one before a pause and the agent's last. A press on any other shows its time, until it or another is pressed.
 // `className` gives the margins at its sides, and `--gutter` says how wide they are.
 export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply?: OnReply; className?: string; children?: ReactNode }) {
   const now = useNow()
+  const [pressed, setPressed] = useState<string | null>(null)
   return (
     <div data-pictures className="@container flex flex-1 flex-col overflow-x-clip">
       <div role="log" aria-label="Messages" className={cn("flex w-full flex-1 flex-col", className)}>
@@ -32,7 +33,7 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
             {day && <Marker className={cn("justify-center pb-3 text-xs font-medium", index > 0 && "pt-2")}><MarkerContent>{dayOf(said.at, now)}</MarkerContent></Marker>}
             {/* Each question of a set can still be gone to. */}
             {said.kind === "set" && said.posts.map((post) => <i key={post.key} data-said={`${post.kind} ${post.key}`} className={cn(PLACE, "absolute top-0")} />)}
-            <WithTime at={said.at} shows={timed} align={said.kind === "reply" ? "end" : "start"}><SaidRow said={said} spec={spec} starts={starts} name={name} onReply={onReply} /></WithTime>
+            <WithTime at={said.at} shows={timed || pressed === said.id} onPress={timed ? undefined : () => setPressed(pressed === said.id ? null : said.id)} align={said.kind === "reply" ? "end" : "start"}><SaidRow said={said} spec={spec} starts={starts} name={name} onReply={onReply} /></WithTime>
           </div>
         ))}
         {children}
@@ -44,17 +45,16 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
 // What does something of its own when pressed.
 const PRESSED = "a, button, label, input, textarea, video, form, [data-popup-open]"
 
-function WithTime({ at, shows, align, children }: { at: string; shows: boolean; align: "start" | "end"; children: ReactNode }) {
-  const [asked, setAsked] = useState(false)
+function WithTime({ at, shows, onPress, align, children }: { at: string; shows: boolean; onPress?: () => void; align: "start" | "end"; children: ReactNode }) {
   const press = (event: MouseEvent) => {
     if ((event.target as Element).closest(PRESSED) || getSelection()?.isCollapsed === false) return
-    setAsked(!asked)
+    onPress?.()
   }
   return (
     <>
-      <div onClick={shows ? undefined : press}>{children}</div>
+      <div onClick={onPress && press}>{children}</div>
       {/* Closed, it is still there for a screen reader. */}
-      <div className={cn("grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none", shows || asked ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0")}>
+      <div className={cn("grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none", shows ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0")}>
         <time dateTime={at} className={cn("overflow-hidden text-xs text-muted-foreground tabular-nums", align === "end" && "pr-1 text-right")}><span className="block pt-1">{clock(at)}</span></time>
       </div>
     </>
