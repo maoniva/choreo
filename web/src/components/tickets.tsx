@@ -76,12 +76,12 @@ function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tick
   )
 }
 
-// How long it took goes beside the title, or under it in a narrow column. On a phone the cloud goes below the time.
+// How long it took goes beside the title, or under it in a narrow column. On a phone the time is at the bottom, with the cloud above it.
 const LandedRow = ({ spec, ticket, column = false }: { spec: Spec; ticket: Ticket; column?: boolean }) => (
   <Row size="xs" className={cn("gap-y-0", column && "px-3")} render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
     <ItemContent className={cn("min-w-0 grow-999", column ? "basis-60" : "basis-40")}><ItemTitle className="line-clamp-2 font-normal wrap-anywhere"><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</ItemTitle></ItemContent>
     {(ticket.took || ticket.cloud) && (
-      <div className={cn("flex grow items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums", !column && "max-sm:flex-col max-sm:items-end max-sm:justify-center max-sm:gap-0.5")}>
+      <div className={cn("flex grow items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums", !column && "max-sm:flex-col-reverse max-sm:items-end max-sm:justify-start max-sm:gap-0.5 max-sm:self-stretch max-sm:pb-0.5")}>
         <span title="From its start to its landing">{ticket.took && lasting(ticket.took)}</span>{ticket.cloud ? <CloudMark className="size-3.5" /> : <span className="size-3.5 max-sm:hidden" />}
       </div>
     )}
