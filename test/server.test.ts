@@ -279,7 +279,11 @@ const written = (text: string) => store.replies().find((each) => each.text === t
 test("a reply goes to the orchestrator with what it is about", async () => {
   store.post(checkPost({ key: "m1", project: "notebook", spec: "940", kind: "message", title: "Both menus" }));
   assert.equal((await write({ to: "m1", text: " Make it $(x) larger " })).status, 200);
-  assert.equal(readFileSync(calls, "utf8"), "thread\nsend\nfirst\nThe owner wrote to you in Choreo.\nOn the message: Both menus (notebook, spec 940, key m1)\nThey say: Make it $(x) larger\n");
+  const told = readFileSync(calls, "utf8");
+  assert.ok(told.startsWith("thread\nsend\nfirst\nThe owner wrote to you in Choreo.\nOn the message: Both menus (notebook, spec 940, key m1)\nThey say: Make it $(x) larger\n\nThey read your answer in Choreo"), told);
+  // What it is told to post is a post that Choreo takes.
+  const answer = checkPost(JSON.parse(/\{.*\}/.exec(told)![0]));
+  assert.deepEqual([answer.kind, answer.project, answer.spec], ["message", "notebook", "940"]);
   rmSync(calls);
   assert.equal((await write({ project: "notebook", spec: "940", text: "How long still?" })).status, 200);
   assert.match(readFileSync(calls, "utf8"), /first\nThe owner wrote to you in Choreo.\nOn: notebook, spec 940\nThey say: How long still\?/);

@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLive, type Spec } from "@/lib/live"
 import { conversation, waitsForAnswer } from "@/lib/posts"
 import { hrefTo, replaceWith, SPEC, type Route, type Tab } from "@/lib/route"
-import { useFits, useSummary } from "@/lib/screen"
+import { innerScroller, useFits, useSummary } from "@/lib/screen"
 import { cn } from "@/lib/utils"
 import { useUnread } from "@/lib/unread"
 
@@ -37,7 +37,9 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
   const summary = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const seen = new IntersectionObserver(([entry]) => setSmall(!entry!.isIntersecting), { rootMargin: `-${getComputedStyle(tabs.current!).top} 0px 0px 0px` })
+    // A press on a tab scrolls it away to the pixel, and what only touches the edge would still count as seen: hence one more.
+    const above = parseFloat(getComputedStyle(tabs.current!).top) + 1
+    const seen = new IntersectionObserver(([entry]) => setSmall(!entry!.isIntersecting), { root: innerScroller(), rootMargin: `-${above}px 0px 0px 0px` })
     seen.observe(summary.current!)
     return () => seen.disconnect()
   }, [setSmall])
@@ -51,7 +53,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
   const subject = ticket || (route.ticket === SPEC && spec.url) ? { ticket, event: null, view: route.pull ? "pull" as const : "issue" as const } : null
   return (
     <Tabs ref={page} value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className={cn("gap-0", still ? "h-[calc(100svh-var(--header))] flex-none" : "flex-1", pinned && "[--pinned:6rem]")}>
-      <div className={pinned ? "sticky top-(--header) z-10 shrink-0" : "contents"}>
+      <div className={pinned ? "sticky top-(--top) z-10 shrink-0" : "contents"}>
       <div ref={summary} className="relative z-10 shrink-0 bg-background"><div className="flex flex-col gap-2 px-4 pt-3">
         <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, route.tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
         {spec.tickets.length > 0 && <StageBar spec={spec} />}
@@ -60,7 +62,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
           <Age since={spec.startedAt} />
         </div>
       </div></div>
-      <div ref={tabs} className="sticky top-(--header) z-10 shrink-0 border-b bg-background">
+      <div ref={tabs} className="sticky top-(--top) z-10 shrink-0 border-b bg-background">
         {small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}
         <div className="px-4">
           <TabsList variant="line" className="w-full justify-between gap-0 p-0 group-data-horizontal/tabs:h-10 sm:justify-start sm:gap-7">

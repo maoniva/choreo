@@ -82,10 +82,15 @@ export const answerMessage = (posts: Post[]) => [
   ...posts.flatMap((post) => [...(posts.length === 1 ? [] : [""]), ...answerLines(post, post.answer!)]),
 ].join("\n");
 
+// An agent that is not told where to answer does so in its own thread, where the owner does not look.
 export const replyMessage = (reply: Reply, post: Post | null) => [
   "The owner wrote to you in Choreo.",
   post ? `On the message: ${post.title} (${whereOf(post)}, key ${post.key})` : `On: ${whereOf(reply)}`,
   `They say: ${reply.text}`,
+  "",
+  `They read your answer in Choreo, not in this thread: post it there with \`~/.local/bin/choreo post\`, as JSON on stdin: ${JSON.stringify({
+    key: "<a new name>", project: post?.project ?? reply.project, ...((post ? post.spec : reply.spec) ? { spec: post ? post.spec : reply.spec } : {}), kind: "message", title: "<one line>", text: "<Markdown, if one line is not enough>",
+  })}. Answer now, before you go on with other work, also when all you can say yet is that you are on it.`,
 ].join("\n");
 
 // Tells the orchestrator thread, and says how that went.

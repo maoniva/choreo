@@ -3,25 +3,33 @@ import { flushSync } from "react-dom"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 const NEAR = 60
-const scrollToFoot = (behavior: ScrollBehavior) => window.scrollTo({ top: document.documentElement.scrollHeight, behavior })
+// What scrolls the page: the page itself, and in the iPhone app a part of it, for which see style.css.
+export const innerScroller = () => document.querySelector<HTMLElement>("[data-inner] [data-slot=page-scroll]")
+export const scroller = () => innerScroller() ?? document.documentElement
+const scrollToFoot = (behavior: ScrollBehavior) => scroller().scrollTo({ top: scroller().scrollHeight, behavior })
 
 // Opens a page at its foot, and stays there as the page grows until the reader scrolls up.
 export function useStaysAtFoot() {
   const page = useRef<HTMLDivElement>(null)
+  const foot = useRef<HTMLDivElement>(null)
   const [atFoot, setAtFoot] = useState(true)
   const stays = useRef(true)
   useLayoutEffect(() => {
     const look = () => {
-      stays.current = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < NEAR
+      const inner = innerScroller()
+      stays.current = scroller().scrollHeight - scroller().scrollTop - (inner?.clientHeight ?? window.innerHeight) < NEAR
       setAtFoot(stays.current)
     }
     const grown = new ResizeObserver(() => { if (stays.current) scrollToFoot("instant"); else look() })
     grown.observe(page.current!)
-    window.addEventListener("scroll", look, { passive: true })
-    return () => { grown.disconnect(); window.removeEventListener("scroll", look) }
+    // The foot floats over an inner scroller, which has to leave room for it.
+    const footed = new ResizeObserver(() => page.current!.style.setProperty("--foot", `${foot.current!.offsetHeight}px`))
+    footed.observe(foot.current!)
+    document.addEventListener("scroll", look, { passive: true, capture: true })
+    return () => { grown.disconnect(); footed.disconnect(); document.removeEventListener("scroll", look, { capture: true }) }
   }, [])
   const toFoot = useCallback(() => { stays.current = true; scrollToFoot("smooth") }, [])
-  return { page, atFoot, toFoot }
+  return { page, foot, atFoot, toFoot }
 }
 
 // Whether something is at least this wide. The sidebar changes that as much as the window does.
@@ -52,7 +60,7 @@ export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObje
   const next = useRef<{ slidesFrom: number | null; to: number } | null>(null)
   const topOf = (of: RefObject<HTMLElement | null>) => of.current!.getBoundingClientRect().top
   const go = (to: number, shown: string, behavior: ScrollBehavior = "instant") =>
-    window.scrollTo({ top: shown === "chat" ? document.documentElement.scrollHeight : to, behavior })
+    scroller().scrollTo({ top: shown === "chat" ? scroller().scrollHeight : to, behavior })
   const slide = useCallback((from: number, shown: string) => {
     const height = summary.current!.offsetHeight
     go(height, shown)
@@ -66,7 +74,7 @@ export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObje
     if (shown !== "chat") document.querySelector(`[data-panel=${shown}]`)?.animate(content, SLIDE)
   }, [summary, tabs])
   useLayoutEffect(() => {
-    const { slidesFrom = null, to = Math.min(window.scrollY, summary.current!.offsetHeight) } = next.current ?? {}
+    const { slidesFrom = null, to = Math.min(scroller().scrollTop, summary.current!.offsetHeight) } = next.current ?? {}
     next.current = null
     if (slidesFrom !== null) slide(slidesFrom, tab)
     else if (tab !== "chat") go(to, tab)
@@ -74,7 +82,7 @@ export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObje
   const press = (pressed: string) => {
     const from = topOf(tabs)
     const height = summary.current!.offsetHeight
-    const scrolled = pinned ? 0 : Math.min(window.scrollY, height)
+    const scrolled = pinned ? 0 : Math.min(scroller().scrollTop, height)
     const isHidden = scrolled >= height
     flushSync(() => { setHidden(isHidden); setFills(mobile || scrolled > 0) })
     if (pressed !== tab) next.current = { slidesFrom: mobile ? from : null, to: scrolled }
