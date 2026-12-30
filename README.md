@@ -38,6 +38,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   `linear.app/<workspace>/issue/…`. A new key needs no restart.
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).
+- `src/timeline.ts` puts that on one line and each agent's work on a line beside it, for the Timeline tab.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
   A spec's page scrolls as a whole, so that Safari shrinks its bar, and nothing

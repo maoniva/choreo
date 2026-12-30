@@ -161,6 +161,14 @@ test("the activity of a spec or of one ticket comes by its key", async () => {
   assert.deepEqual(await read("spec=nope&limit=x"), { total: 0, events: [] });
 });
 
+test("the timeline of a spec comes by its key", async () => {
+  const read = async (query: string) => JSON.parse(Buffer.from((await ask("GET", `/api/timeline?${query}`)).body, "latin1").toString("utf8"));
+  const page = await read("spec=notebook-940");
+  assert.equal(page.rows.length, page.total);
+  assert.ok(page.rows.some((each: any) => each.event?.title === "Run started"));
+  assert.deepEqual(await read("spec=nope"), { total: 0, width: 0, rows: [] });
+});
+
 test("a description comes only for what the board shows", async () => {
   const read = async (query: string) => { const { status, body } = await ask("GET", `/api/details?${query}`); return [status, JSON.parse(body).body]; };
   assert.deepEqual(await read("spec=notebook-940&ticket=1200"), [200, "Do **this**"]);

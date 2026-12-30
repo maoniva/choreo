@@ -13,7 +13,7 @@ export type Activity = {
 // Of every spec at once, each event says which one it is of.
 export type SpecActivity = Activity & { spec: string };
 export type ActivityPage = { total: number; events: SpecActivity[] };
-type From = Pick<Sources, "runs" | "stepsOf"> & {
+export type From = Pick<Sources, "runs" | "stepsOf"> & {
   // What a step returned, or null: a text, or an object that some agents hand back as text.
   result: (run: string, step: string) => any;
   asked: (run: string, wait: string) => string;
@@ -21,31 +21,30 @@ type From = Pick<Sources, "runs" | "stepsOf"> & {
 
 const NOTE_LENGTH = 1200;
 const SOON_MS = 60_000;
-const note = (text: unknown, label = ""): Note[] => {
+export const note = (text: unknown, label = ""): Note[] => {
   const said = typeof text === "string" ? text.trim() : "";
   return said === "" ? [] : [{ label, text: said.length > NOTE_LENGTH ? `${said.slice(0, NOTE_LENGTH).trimEnd()}…` : said }];
 };
 const passed = (from: string, to: string) => Date.parse(to) - Date.parse(from);
 
 // The last result of an agent's turn, wherever it ran and however often it was asked on.
-const agentResult = (run: RunRow, steps: StepRow[], turn: string, from: From) => {
+export const agentResult = (run: RunRow, steps: StepRow[], turn: string, from: From) => {
   const last = steps.filter((step) => step.status === "completed" && step.name.startsWith(turn)
     && /^(\/(continue|answer)\/\d+)*(\/cloud\/wait\/\d+)?$/.test(step.name.slice(turn.length))
     && (step.kind === "agent" || step.name.includes("/cloud/wait/"))).at(-1);
   return last ? from.result(run.run_id, last.name) : null;
 };
 const findingsOf = (run: RunRow, steps: StepRow[], turns: string[], from: From): Note[] =>
-  turns.flatMap((turn) => (agentResult(run, steps, turn, from)?.findings ?? []) as any[])
-    .sort((a, b) => Number(b?.blocking === true) - Number(a?.blocking === true))
+  findingNotes(turns.flatMap((turn) => (agentResult(run, steps, turn, from)?.findings ?? []) as any[]));
+export const findingNotes = (findings: any[]): Note[] =>
+  findings.toSorted((a, b) => Number(b?.blocking === true) - Number(a?.blocking === true))
     .flatMap((each) => note(String(each?.summary ?? "").replace(/^blocking\b[,.:;]?\s*/i, ""), each?.blocking === true ? "Blocking" : "Suggestion"));
 const reviewersOf = (steps: StepRow[], round: number) =>
   [...new Set(steps.flatMap((step) => (step.kind === "agent" ? /^review(?:-\w+)?\/(\d+)/.exec(step.name) ?? [] : []).slice(0, 1)))].filter((name) => name.endsWith(`/${round}`));
+export const answerNotes = (answers: any[]): Note[] => answers.flatMap((each) => note(each?.reason, each?.accepted === false ? "Not changed" : "Fixed"));
 const answersOf = (run: RunRow, steps: StepRow[], round: number, from: From): Note[] => {
   const result = agentResult(run, steps, `fix/${round}`, from);
-  return [
-    ...((result?.answers ?? []) as any[]).flatMap((each) => note(each?.reason, each?.accepted === false ? "Not changed" : "Fixed")),
-    ...note(result?.left, "Left"),
-  ];
+  return [...answerNotes(result?.answers ?? []), ...note(result?.left, "Left")];
 };
 // Only the names: what follows them is the log of the checks.
 const failedChecks = (run: RunRow, steps: StepRow[], before: StepRow, from: From): Note[] => {
@@ -151,7 +150,7 @@ const newestFirst = <Of extends Activity>(events: Of[], limit: number) => {
   events.sort((a, b) => (a.at === b.at ? order.get(b)! - order.get(a)! : a.at < b.at ? 1 : -1));
   return { total: events.length, events: events.slice(0, limit) };
 };
-const groupActivity = (from: From, group: Group, ticket: string | null): SpecActivity[] => {
+export const groupActivity = (from: From, group: Group, ticket: string | null): SpecActivity[] => {
   const attempts = new Map<string, number>();
   const ofSpec = group.specRuns.flatMap((run, index) => specActivity(run, index + 1, group.project, from)).filter((each) => ticket === null || each.ticket?.id === ticket);
   const ofTickets = group.ticketRuns.flatMap((run) => {

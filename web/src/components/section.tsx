@@ -6,7 +6,7 @@ import { Item, ItemGroup } from "@/components/ui/item"
 import { cn } from "@/lib/utils"
 import type { Stage } from "@/lib/live"
 import { useStored } from "@/lib/stored"
-import { STAGES } from "@/lib/words"
+import type { StageGroup } from "@/lib/words"
 
 // A band over the page's full width that folds what is under it. What the reader folds stays so, unless `forget`.
 export function Section({ title, count, stage, folded = false, forget = false, children }: {
@@ -29,4 +29,4 @@ export function Section({ title, count, stage, folded = false, forget = false, c
 // Rows over the full width with a line between them.
 export const Rows = ({ children }: { children: ReactNode }) => <ItemGroup className="gap-0! divide-y">{children}</ItemGroup>
 export const Row = ({ className, ...props }: ComponentProps<typeof Item>) => <div role="listitem"><Item className={cn("relative rounded-none px-4 has-[a[data-whole]:active]:bg-muted [a]:active:bg-muted", className)} {...props} /></div>
-export const StageSection = ({ stage, ...props }: { stage: Stage; count: number; folded?: boolean; children: ReactNode }) => <Section title={STAGES[stage]} stage={stage} {...props} />
+export const StageSection = ({ group, ...props }: { group: StageGroup; count: number; folded?: boolean; children: ReactNode }) => <Section title={group.name} stage={group.as} {...props} />

@@ -1,8 +1,10 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { ActivityPage } from "../../../src/activity.ts"
 import type { State } from "../../../src/server.ts"
+import type { TimelinePage } from "../../../src/timeline.ts"
 
 export type { SpecActivity as Activity } from "../../../src/activity.ts"
+export type { Lane, TimelineRow, Turn } from "../../../src/timeline.ts"
 import type { Details } from "../../../src/details.ts"
 export type { Agent, Question, Stage } from "../../../src/model.ts"
 export type { Artifact, Delivery, Reply } from "../../../src/store.ts"
@@ -109,6 +111,8 @@ export function useSpec(key: string | null): { spec: Spec | null; missing: boole
 // Of a spec or one of its tickets, or without a spec of every one, or every one of a project.
 export const useActivity = ({ spec, ticket, project }: { spec: string | null; ticket: string | null; project: string | null }, limit: number) =>
   usePolled<ActivityPage>(`/api/activity?${new URLSearchParams({ ...(spec ? { spec } : project ? { project } : {}), limit: String(limit), ...(ticket ? { ticket } : {}) })}`)
+
+export const useTimeline = (spec: string, limit: number) => usePolled<TimelinePage>(`/api/timeline?${new URLSearchParams({ spec, limit: String(limit) })}`)
 
 export function useDetails({ spec, ticket, view }: { spec: string; ticket: string | null; view: "issue" | "pull" }) {
   const { value, fresh, failure } = usePolled<Details>(`/api/details?${new URLSearchParams({ spec, view, ...(ticket ? { ticket } : {}) })}`)

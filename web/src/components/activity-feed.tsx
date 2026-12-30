@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
 const PAGE = 60
 const KIND_ICONS = { stopped: OctagonAlertIcon, question: CircleHelpIcon, run: PlayIcon, stage: PlayIcon, warning: TriangleAlertIcon }
 
-// Of a whole spec, or of one ticket, whose own pane this is then in. Without a spec: of every one, or every one of a project.
+// Of one ticket, whose own pane this is then in. Without a spec: of every one, or every one of a project.
 export function ActivityFeed({ spec, ticket = null, project = null }: { spec: Spec | null; ticket?: Ticket | null; project?: string | null }) {
   const { state } = useLive()
   const [limit, setLimit] = useState(ticket ? 500 : PAGE)
@@ -49,10 +49,10 @@ export function ActivityFeed({ spec, ticket = null, project = null }: { spec: Sp
   )
 }
 
-type Opened = { event: Activity; view: View }
+export type Opened = { event: Activity; view: View }
 
 // A past spec comes without its tickets until it is read on its own.
-function EventPane({ opened }: { opened: Opened | null }) {
+export function EventPane({ opened }: { opened: Opened | null }) {
   const last = useRef(opened)
   if (opened) last.current = opened
   const shown = last.current
@@ -63,7 +63,7 @@ function EventPane({ opened }: { opened: Opened | null }) {
   return <Pane spec={spec} subject={opened && subject} waiting={opened && !spec ? { title: `${event.ticket ? `${event.ticket.label} ` : ""}${event.title}`, failure } : null} onClose={() => history.back()} />
 }
 
-function EventRow({ event, inTicket, of, onOpen }: { event: Activity; inTicket: boolean; of: string | null; onOpen: ((view: View) => void) | null }) {
+export function EventRow({ event, inTicket, of, onOpen }: { event: Activity; inTicket: boolean; of: string | null; onOpen: ((view: View) => void) | null }) {
   const alarms = event.kind === "stopped" || event.kind === "warning"
   const Icon = KIND_ICONS[event.kind]
   const name = `${!inTicket && event.ticket ? `${event.ticket.label} ` : ""}${event.title}`
@@ -97,7 +97,7 @@ export const Notes = ({ of }: { of: Activity["notes"] }) => (
 )
 
 // What is opened over the page. The back gesture closes it, as it does a ticket.
-function useOpened<Of>() {
+export function useOpened<Of>() {
   const [opened, setOpened] = useState<Of | null>(null)
   useEffect(() => {
     if (!opened) return

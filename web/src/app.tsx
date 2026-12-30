@@ -1,4 +1,4 @@
-import { MessageSquareIcon, TriangleAlertIcon } from "lucide-react"
+import { BotIcon, TriangleAlertIcon } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { ActivityFeed } from "@/components/activity-feed"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -49,7 +49,7 @@ function Shell() {
             <>
               <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${spec.project} ${spec.label} · ${progressOf(spec)}`}</p>
               <Status />
-              {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadUrl(spec.coordinator.threadId)}><MessageSquareIcon className="size-5" /></ButtonLink>}
+              {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadUrl(spec.coordinator.threadId)}><BotIcon className="size-5" /></ButtonLink>}
             </>
           ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1><Status /></>}
         </header>

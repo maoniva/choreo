@@ -3,7 +3,25 @@ import type { Agent, Spec, Stage, Ticket } from "./live"
 export const STAGES: Record<Stage, string> = {
   blocked: "Blocked", queued: "Queued", building: "Building", review: "Review", fixing: "Fixing", checks: "Checks", merging: "Merging", landed: "Landed",
 }
-export const STAGE_ORDER = Object.keys(STAGES) as Stage[]
+
+// The columns of the board and the sections of the list. A group has the colour and the icon of its stage `as`.
+export type StageGroup = { name: string; as: Stage; stages: Stage[] }
+export const STAGE_GROUPS: StageGroup[] = [
+  { name: "To do", as: "queued", stages: ["queued", "blocked"] },
+  { name: "Building", as: "building", stages: ["building"] },
+  { name: "Review", as: "review", stages: ["review", "fixing"] },
+  { name: "Merging", as: "merging", stages: ["checks", "merging"] },
+  { name: "Landed", as: "landed", stages: ["landed"] },
+]
+const lastEnd = (ticket: Ticket) => ticket.agents.reduce((last, { endedAt }) => (endedAt && endedAt > last ? endedAt : last), "")
+// What waits for others comes after what can start, and what landed last comes first.
+export const ticketsIn = (spec: Pick<Spec, "tickets">, { as, stages }: StageGroup): Ticket[] => {
+  const tickets = spec.tickets.filter((ticket) => stages.includes(ticket.stage))
+  if (as === "queued") return tickets.toSorted((a, b) => stages.indexOf(a.stage) - stages.indexOf(b.stage))
+  return as === "landed" ? tickets.toReversed().sort((a, b) => lastEnd(b).localeCompare(lastEnd(a))) : tickets
+}
+// The stage itself, with what its note adds: "Fixing round 1's findings", "Blocked · Waits for #12".
+export const stageText = ({ stage, note }: Pick<Ticket, "stage" | "note">) => (note.toLowerCase().includes(stage) ? note : [STAGES[stage], note].filter(Boolean).join(" · "))
 
 export const age = (since: string, now: number) => {
   const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000))
@@ -45,9 +63,9 @@ export const inShort = (notes: { label: string; text: string }[], onlyCounts = f
   return notes[0] ? `${notes[0].label && `${notes[0].label}: `}${notes[0].text}` : ""
 }
 
-// The stages that hold tickets, from landed back to blocked.
+// The groups that hold tickets, from landed back to what is to do.
 export const stageCounts = (spec: Pick<Spec, "tickets">) =>
-  STAGE_ORDER.toReversed().map((stage) => ({ stage, name: STAGES[stage], count: spec.tickets.filter((ticket) => ticket.stage === stage).length })).filter(({ count }) => count > 0)
+  STAGE_GROUPS.toReversed().map((group) => ({ stage: group.as, name: group.name, count: ticketsIn(spec, group).length })).filter(({ count }) => count > 0)
 
 const QUIET_MS = 20 * 60_000
 const CLOUD_QUIET_MS = 2 * 3_600_000

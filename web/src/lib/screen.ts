@@ -24,6 +24,19 @@ export function useStaysAtFoot() {
   return { page, atFoot, toFoot }
 }
 
+// Whether something is at least this wide. The sidebar changes that as much as the window does.
+export function useFits(of: RefObject<HTMLElement | null>, width: number) {
+  const [fits, setFits] = useState(false)
+  useLayoutEffect(() => {
+    const look = () => setFits(of.current!.clientWidth >= width)
+    look()
+    const resized = new ResizeObserver(look)
+    resized.observe(of.current!)
+    return () => resized.disconnect()
+  }, [of, width])
+  return fits
+}
+
 const SLIDE = { duration: 280, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
 
 // What a press on a tab does to the summary above the tabs. On a phone it slides away: the page jumps to where it ends up,

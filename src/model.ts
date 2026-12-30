@@ -135,7 +135,7 @@ export const slicesOf = (run: RunRow, stepsOf: Sources["stepsOf"], result: (run:
 
 // --- Agents -------------------------------------------------------------------------------------
 
-const roleOf = (name: string) => {
+export const roleOf = (name: string) => {
   const coordinate = /^coordinate\/(\d+)/.exec(name);
   if (coordinate) return `Coordinator, turn ${coordinate[1]}`;
   const review = /^review-(\w+)\/(\d+)/.exec(name);
@@ -151,7 +151,7 @@ const roleOf = (name: string) => {
   return name;
 };
 
-const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
+export const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
   const agents = new Map<string, Agent>();
   for (const run of runs) {
     const live = isLive(run);
@@ -277,7 +277,7 @@ const ticketOf = (
 
 // --- Specs --------------------------------------------------------------------------------------
 
-type Group = { key: string; id: string; project: Project; branch: string; specRuns: RunRow[]; ticketRuns: RunRow[]; others: RunRow[] };
+export type Group = { key: string; id: string; project: Project; branch: string; specRuns: RunRow[]; ticketRuns: RunRow[]; others: RunRow[] };
 
 export const groupRuns = (runs: RunRow[]): Group[] => {
   const sorted = [...runs].sort(byStart);

@@ -10,7 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
 import { conversation } from "@/lib/posts"
-import { checksText, clock, plural, STAGES, stateOf, times } from "@/lib/words"
+import { checksText, clock, plural, stageText, stateOf, times } from "@/lib/words"
 
 export type View = "update" | "issue" | "pull"
 // A ticket, or without one the spec itself, and what happened to it if that was opened.
@@ -30,7 +30,7 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   const { spec, subject: shown } = last.current
   const { ticket, event } = shown
   const about = ticket
-    ? <>{STAGES[ticket.stage]}{ticket.note && ticket.note !== STAGES[ticket.stage] && ` · ${ticket.note}`}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
+    ? <>{stageText(ticket)}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
     : <>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>
   const { label, title } = ticket ?? spec
   return (

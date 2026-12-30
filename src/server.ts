@@ -13,6 +13,7 @@ import { build } from "./model.ts";
 import { sendMedia } from "./media.ts";
 import { heardBy, openStore } from "./store.ts";
 import { openT3 } from "./t3.ts";
+import { timeline } from "./timeline.ts";
 
 const PORT = Number(process.env.PORT ?? 4747);
 const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
@@ -55,11 +56,17 @@ const stateNow = (only?: string) => {
 };
 const state = (only?: string) => cached(`state ${only ?? ""}`, () => stateNow(only));
 const feedOf = openFeed();
+const limitIn = (query: URLSearchParams) => Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
+const timelineOf = (query: URLSearchParams) => {
+  const spec = query.get("spec") ?? "";
+  const limit = limitIn(query);
+  return cached(JSON.stringify(["timeline", spec, limit]), () => timeline(t3.snapshot(), spec, limit));
+};
 const activityOf = (query: URLSearchParams) => {
   const spec = query.get("spec");
   const project = query.get("project");
   const ticket = query.get("ticket");
-  const limit = Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
+  const limit = limitIn(query);
   return cached(JSON.stringify([spec, project, ticket, limit]), () => (spec === null ? feedOf(t3.snapshot(), project, limit) : activity(t3.snapshot(), spec, ticket, limit)));
 };
 
@@ -124,6 +131,7 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     if (request.method !== "GET" && request.method !== "HEAD") return send(405, "text/plain", "Not allowed");
     if (url.pathname === "/api/state") return send(200, "application/json", state(url.searchParams.get("spec") ?? undefined));
     if (url.pathname === "/api/activity") return send(200, "application/json", activityOf(url.searchParams));
+    if (url.pathname === "/api/timeline") return send(200, "application/json", timelineOf(url.searchParams));
     if (url.pathname === "/api/details") {
       const found = await detailsOf(url.searchParams).catch((error: Error) => { console.error(error.message.split("\n")[0]); return undefined; });
       return send(found ? 200 : found === null ? 404 : 502, "application/json", JSON.stringify(found ?? { error: found === null ? "There is no such thing here." : "Its description could not be read." }));
