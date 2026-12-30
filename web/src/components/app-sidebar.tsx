@@ -43,7 +43,7 @@ export function AppSidebar({ current }: { current: string | null }) {
   const inside = (
     <>
       <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><ProjectSwitcher /></SidebarHeader>
-      <SidebarContent onClick={closeAfterLink}>
+      <SidebarContent className="scroll-fade-b" onClick={closeAfterLink}>
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem><SidebarMenuButton className="max-md:h-11 max-md:text-base" isActive={current === "feed"} render={<a href="#/feed" />}><ActivityIcon />Feed</SidebarMenuButton></SidebarMenuItem>
@@ -55,14 +55,14 @@ export function AppSidebar({ current }: { current: string | null }) {
         </SidebarGroup>
         {group("Running", "running")}{group("Stopped", "stopped")}{group("Up next", "next")}
       </SidebarContent>
-      <SidebarFooter className="gap-1 border-t pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
+      <SidebarFooter className="gap-1 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
         {past.length > 0 && (
           <Collapsible defaultOpen={past.some((spec) => spec.key === current)} className="group/past">
             <SidebarGroupLabel className="w-full" render={<CollapsibleTrigger />}>
-              Completed ({past.length})<ChevronRightIcon className="ml-auto transition-transform group-data-open/past:-rotate-90" />
+              Completed ({past.length})<ChevronRightIcon className="ml-auto transition-transform group-data-open/past:rotate-90" />
             </SidebarGroupLabel>
             <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-300 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
-              <SidebarMenu className="max-h-[45svh] overflow-y-auto overscroll-contain">{past.map((spec) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} />)}</SidebarMenu>
+              <SidebarMenu className="max-h-[45svh] scroll-fade-y overflow-y-auto overscroll-contain">{past.map((spec) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} />)}</SidebarMenu>
             </CollapsibleContent>
           </Collapsible>
         )}

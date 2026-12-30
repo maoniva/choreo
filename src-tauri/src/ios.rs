@@ -4,7 +4,7 @@ use block2::RcBlock;
 use objc2::{
     MainThreadMarker, MainThreadOnly, class, ffi::class_replaceMethod, msg_send, rc::Retained, runtime::{AnyObject, Bool, Imp, Sel}, sel,
 };
-use objc2_foundation::{NSDictionary, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL, NSValue};
+use objc2_foundation::{NSData, NSDictionary, NSError, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL, NSValue};
 use objc2_ui_kit::{
     UIApplication, UIKeyboardAnimationDurationUserInfoKey, UIKeyboardDidChangeFrameNotification, UIKeyboardDidShowNotification,
     UIKeyboardFrameEndUserInfoKey, UIKeyboardWillChangeFrameNotification, UIKeyboardWillHideNotification, UIKeyboardWillShowNotification,
@@ -14,10 +14,12 @@ use tauri::{AppHandle, Manager, Url, WebviewWindow, WebviewWindowBuilder, Wry};
 
 #[link(name = "SafariServices", kind = "framework")]
 unsafe extern "C" {}
+#[link(name = "Photos", kind = "framework")]
+unsafe extern "C" {}
 
 pub fn shape<'a>(builder: WebviewWindowBuilder<'a, Wry, AppHandle>) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
     builder
-        .initialization_script("window.choreoApp.keyboard = true")
+        .initialization_script("window.choreoApp.keyboard = window.choreoApp.photos = true")
         // Without the bar of arrows and a check mark that a web view puts on the keyboard.
         .with_input_accessory_view_builder(|_| None)
 }
@@ -108,6 +110,38 @@ pub fn open_file(app: &AppHandle, url: &Url) {
         };
         let over = &*(webview.view_controller() as *const UIViewController);
         over.presentViewController_animated_completion(&shown, true, None);
+    });
+}
+
+/// Saves the picture as it is, not drawn anew, and tells the page how that went. iOS asks the owner the first time.
+pub fn save_to_photos(app: &AppHandle, picture: &Url) {
+    const ONLY_TO_ADD: isize = 1; // PHAccessLevelAddOnly
+    const ALLOWED: isize = 3; // PHAuthorizationStatusAuthorized
+    const PHOTO: isize = 1; // PHAssetResourceTypePhoto
+    let (app, picture) = (app.clone(), picture.clone());
+    let tell = move |how: &str| {
+        if let Some(window) = app.webview_windows().into_values().next() {
+            let _ = window.eval(format!("dispatchEvent(new CustomEvent('saved', {{ detail: '{how}' }}))"));
+        }
+    };
+    std::thread::spawn(move || {
+        let Some(data) = ns_url(&picture).and_then(|url| NSData::dataWithContentsOfURL(&url)) else { return tell("failed") };
+        let asked = RcBlock::new(move |status: isize| {
+            if status != ALLOWED {
+                return tell("denied");
+            }
+            let (data, tell) = (data.clone(), tell.clone());
+            let add = RcBlock::new(move || unsafe {
+                let request: Retained<AnyObject> = msg_send![class!(PHAssetCreationRequest), creationRequestForAsset];
+                let _: () = msg_send![&request, addResourceWithType: PHOTO, data: &*data, options: std::ptr::null_mut::<AnyObject>()];
+            });
+            let added = RcBlock::new(move |well: Bool, _: *mut NSError| tell(if well.as_bool() { "saved" } else { "failed" }));
+            unsafe {
+                let library: Retained<AnyObject> = msg_send![class!(PHPhotoLibrary), sharedPhotoLibrary];
+                let _: () = msg_send![&library, performChanges: &*add, completionHandler: &*added];
+            }
+        });
+        let _: () = unsafe { msg_send![class!(PHPhotoLibrary), requestAuthorizationForAccessLevel: ONLY_TO_ADD, handler: &*asked] };
     });
 }
 

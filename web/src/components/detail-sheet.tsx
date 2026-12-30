@@ -2,12 +2,13 @@ import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { useState, type ReactNode } from "react"
 import { Drawer, DrawerContent } from "@/components/ui/drawer"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { isViewing } from "@/components/viewer"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 // Details beside the page, and on a phone from its foot, where a swipe closes them.
 export function DetailSheet({ open, onClose, title, about, children }: { open: boolean; onClose: () => void; title: ReactNode; about?: ReactNode; children: ReactNode }) {
   const mobile = useIsMobile()
-  const onOpenChange = (to: boolean) => { if (!to) onClose() }
+  const onOpenChange = (to: boolean) => { if (!to && !isViewing()) onClose() }
   const inside = (
     <>
       <SheetHeader className="gap-1 pr-12 max-md:pr-4">

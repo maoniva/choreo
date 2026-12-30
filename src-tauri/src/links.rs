@@ -5,6 +5,8 @@ use url::Url;
 
 /// What the page links to when it offers an update of the Mac app.
 const UPDATE: &str = "choreo:update";
+/// And, with the picture's id after it, to save one on the iPhone.
+const SAVE: &str = "choreo:save/";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Goes {
@@ -16,12 +18,18 @@ pub enum Goes {
     Out,
     /// The Mac app installs its newest version and starts again.
     ToUpdate,
+    /// The iPhone app saves this picture, one that Choreo serves, to Photos.
+    ToPhotos(Url),
     Nowhere,
 }
 
 pub fn goes(url: &Url, server: &Url) -> Goes {
     if url.as_str() == UPDATE {
         return Goes::ToUpdate;
+    }
+    if let Some(id) = url.as_str().strip_prefix(SAVE) {
+        let is_id = id.len() == 32 && id.bytes().all(|each| each.is_ascii_hexdigit());
+        return server.join(&format!("/media/{id}")).ok().filter(|_| is_id).map_or(Goes::Nowhere, Goes::ToPhotos);
     }
     match url.scheme() {
         "tauri" if url.host_str() == Some("localhost") => Goes::Here,
@@ -52,6 +60,15 @@ mod tests {
     #[test]
     fn what_agents_posted_opens_outside_it() {
         assert_eq!(to("https://machine.tail.ts.net:4747/media/0123456789abcdef0123456789abcdef"), Goes::ToFile);
+    }
+
+    #[test]
+    fn only_a_picture_that_choreo_serves_is_saved() {
+        let picture = "https://machine.tail.ts.net:4747/media/0123456789abcdef0123456789abcdef";
+        assert_eq!(to("choreo:save/0123456789abcdef0123456789abcdef"), Goes::ToPhotos(Url::parse(picture).unwrap()));
+        for url in ["choreo:save/", "choreo:save/https://example.com/a.png", "choreo:save/../api/state"] {
+            assert_eq!(to(url), Goes::Nowhere, "{url}");
+        }
     }
 
     #[test]

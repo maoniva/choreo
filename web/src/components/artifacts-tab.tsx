@@ -1,6 +1,7 @@
 import { DownloadIcon, FileTextIcon, FilmIcon, LinkIcon, PackageIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Picture } from "@/components/artifacts"
+import { pictureLink } from "@/components/viewer"
 import { Age, OutLink } from "@/components/links"
 import { Row, Rows } from "@/components/section"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -23,7 +24,7 @@ export function ArtifactsTab({ spec }: { spec: Spec }) {
   if (rows.length === 0) return (
     <Empty><EmptyHeader><EmptyMedia variant="icon"><PackageIcon /></EmptyMedia><EmptyTitle>No artifacts yet</EmptyTitle><EmptyDescription>Links, photos, videos and other files show here as agents post them.</EmptyDescription></EmptyHeader></Empty>
   )
-  return <Rows>{rows}</Rows>
+  return <div data-pictures><Rows>{rows}</Rows></div>
 }
 
 const From = ({ post }: { post: Post }) => <>{post.ticket && `${/^\d+$/.test(post.ticket) ? "#" : ""}${post.ticket} · `}<Age since={post.postedAt} past /></>
@@ -40,7 +41,7 @@ function File({ post, file }: { post: Post; file: Artifact }) {
   const Icon = FILE_ICONS[file.shown] ?? FileTextIcon
   const src = `/media/${file.id}`
   return (
-    <Row render={<a href={src} {...(file.shown === "download" ? { download: file.name } : { target: "_blank", rel: "noopener" })} />}>
+    <Row render={<a href={src} {...(file.shown === "image" ? pictureLink(file) : file.shown === "download" ? { download: file.name } : { target: "_blank", rel: "noopener" })} />}>
       {file.shown === "image" ? <ItemMedia variant="image" className="relative bg-muted"><Picture src={src} alt="" /></ItemMedia> : <ItemMedia className="size-10 rounded-sm bg-muted" variant="icon"><Icon /></ItemMedia>}
       <ItemContent className="min-w-0"><ItemTitle className="line-clamp-2 wrap-anywhere">{file.caption || file.name}</ItemTitle><ItemDescription className="wrap-anywhere">{file.caption && `${file.name} · `}<From post={post} /></ItemDescription></ItemContent>
     </Row>

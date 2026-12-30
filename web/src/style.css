@@ -167,6 +167,11 @@
   & [data-slot=chat-room] { height: calc(var(--foot, 0px) + var(--lift)); }
 }
 
+/* What is over a picture that is viewed: it goes when the picture is tapped, and as it closes. */
+.pswp__tools { position: absolute; inset: 0; z-index: 10; pointer-events: none !important; /* Only its buttons take a press. */ opacity: 0; transition: opacity 200ms; }
+.pswp--ui-visible .pswp__tools { opacity: 1; }
+.pswp:not(.pswp--ui-visible) .pswp__tools * { pointer-events: none; }
+
 /* A stage's colour, for whatever is inside something that names its stage. */
 @layer base {
   [data-stage=blocked] { --stage: light-dark(oklch(0.5 0.02 260), oklch(0.72 0.02 260)); }

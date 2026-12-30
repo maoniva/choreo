@@ -14,13 +14,16 @@ page is the web app itself, so most changes need no new app. Develop and test in
   (`src-tauri/src/ios.rs`) takes the keyboard from the web view and sends the page a `keyboard` event with its height and how
   long it takes, and `totop` for a tap on the clock. It has no back gesture, which would get in the way of the page's own swipe.
   `window.choreoApp.keyboard` says that a build does this; in one without it the page stays as in Safari.
+- On the iPhone a picture can be saved to Photos. The page links to `choreo:save/` and the picture's id, and the app answers
+  with a `saved` event. `window.choreoApp.photos` says that a build does this.
 - Until the server answers, the app shows `src-tauri/shell/`.
 
 ## What the page may do
 
 `src-tauri/src/links.rs` decides where every link goes, and has the tests. Only the page itself opens in the window. A file
 that an agent posted opens in the browser, or on the iPhone in Safari's own view over the app, which runs apart from it. The
-page may ask Tauri for nothing but moving the Mac's window. The server's checks of `Host` and `Origin` are the same for the
+page may ask Tauri for nothing but moving the Mac's window, and by a link for an update or to save a picture that Choreo
+serves. The server's checks of `Host` and `Origin` are the same for the
 app, because the page comes from the server.
 
 ## New versions

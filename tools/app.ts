@@ -125,7 +125,7 @@ const bundlePhone = (program: string, folder: string, version: string, build: nu
   const ways = ["Portrait", "LandscapeLeft", "LandscapeRight"].map((way) => `UIInterfaceOrientation${way}`);
   writeFileSync(join(app, "Info.plist"), plist({
     ...about(version, build), CFBundleSupportedPlatforms: ["iPhoneOS"], MinimumOSVersion: TARGETS.ios.oldest, LSRequiresIPhoneOS: true, UIDeviceFamily: [1, 2], UIRequiredDeviceCapabilities: ["arm64"],
-    UILaunchScreen: {}, UISupportedInterfaceOrientations: ways, "UISupportedInterfaceOrientations~ipad": [...ways, "UIInterfaceOrientationPortraitUpsideDown"], CADisableMinimumFrameDurationOnPhone: true,
+    UILaunchScreen: {}, NSPhotoLibraryAddUsageDescription: "To save pictures that agents post.", UISupportedInterfaceOrientations: ways, "UISupportedInterfaceOrientations~ipad": [...ways, "UIInterfaceOrientationPortraitUpsideDown"], CADisableMinimumFrameDurationOnPhone: true,
     CFBundleIcons: icon("AppIcon60x60"), "CFBundleIcons~ipad": icon("AppIcon60x60", "AppIcon76x76"),
   }));
   const entitlements = join(folder, "entitlements.plist");

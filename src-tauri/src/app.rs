@@ -37,6 +37,10 @@ fn open(app: &AppHandle, url: &Url) -> bool {
         Goes::ToUpdate => system::update_now(app),
         #[cfg(target_os = "ios")]
         Goes::ToUpdate => {}
+        #[cfg(target_os = "ios")]
+        Goes::ToPhotos(picture) => system::save_to_photos(app, &picture),
+        #[cfg(target_os = "macos")]
+        Goes::ToPhotos(_) => {}
         Goes::Nowhere => {}
     }
     false

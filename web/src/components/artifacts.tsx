@@ -1,6 +1,7 @@
 import { DownloadIcon, FileTextIcon, ImageOffIcon } from "lucide-react"
 import { useState } from "react"
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@/components/ui/attachment"
+import { pictureLink } from "@/components/viewer"
 import { Spinner } from "@/components/ui/spinner"
 import { app } from "@/lib/app"
 import type { Artifact } from "@/lib/live"
@@ -27,11 +28,13 @@ export function Artifacts({ of }: { of: Artifact[] }) {
       {pictures.length > 0 && (
         <AttachmentGroup className="w-full">
           {pictures.map((each) => (
-            <Attachment key={each.id} orientation="vertical" className="w-40 has-data-[slot=attachment-content]:w-40">
-              <AttachmentMedia variant="image"><Picture src={src(each)} alt={each.caption || each.name} /></AttachmentMedia>
-              <AttachmentContent><AttachmentTitle className="whitespace-normal">{each.caption || each.name}</AttachmentTitle></AttachmentContent>
-              <AttachmentTrigger render={<a href={src(each)} target="_blank" rel="noopener" aria-label={`Open ${each.caption || each.name}`} />} />
-            </Attachment>
+            <figure key={each.id} className="flex-none snap-start">
+              <a href={src(each)} {...pictureLink(each)} aria-label={`Open ${each.caption || each.name}`} className="relative block h-52 min-w-24 overflow-hidden rounded-xl outline-none [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset has-[span]:bg-muted [&_img]:h-full [&_img]:w-auto [&_img]:max-w-72 [&_img]:object-cover">
+                <Picture src={src(each)} alt={each.caption || each.name} />
+              </a>
+              {/* As wide as the picture, however long it is. */}
+              {each.caption && <figcaption className="line-clamp-2 w-0 min-w-full px-1 pt-1 text-xs text-muted-foreground">{each.caption}</figcaption>}
+            </figure>
           ))}
         </AttachmentGroup>
       )}

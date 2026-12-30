@@ -27,7 +27,7 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
   const list = useRef<HTMLDivElement>(null)
   useSwipeAside(list)
   return (
-    <div className="flex flex-1 touch-pan-y flex-col overflow-x-clip">
+    <div data-pictures className="flex flex-1 touch-pan-y flex-col overflow-x-clip">
       <div ref={list} role="log" aria-label="Messages" className={cn("group/log flex w-full flex-1 flex-col transition-[translate] duration-200 ease-out data-pulled:transition-none", className)}>
         {placed(inSets(said)).map(({ said, pause, starts, name }, index) => (
           <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-4" : "mt-1"))}>
