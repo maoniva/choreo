@@ -39,15 +39,17 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
     seen.observe(summary.current!)
     return () => seen.disconnect()
   }, [setSmall])
-  const { fills, pinned, press } = useSummary(summary, tabs, route.tab)
   const page = useRef<HTMLDivElement>(null)
   const board = useFits(page, BOARD_WIDTH)
-  const panel = fills ? "min-h-[calc(100lvh-var(--header)-2.5rem-1px)]" : ""
+  const { fills, pinned, press } = useSummary(summary, tabs, route.tab, board)
+  // The board takes what the screen has left, so its columns scroll and the page does not.
+  const still = board && route.tab === "tickets" && spec.tickets.length > 0
+  const panel = fills && !board ? "min-h-[calc(100lvh-var(--header)-2.5rem-1px)]" : ""
   const ticket = spec.tickets.find((each) => each.id === route.ticket) ?? null
   const subject = ticket || (route.ticket === SPEC && spec.url) ? { ticket, event: null, view: route.pull ? "pull" as const : "issue" as const } : null
   return (
-    <Tabs ref={page} value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className={cn("flex-1 gap-0", pinned && "[--pinned:6rem]")}>
-      <div className={pinned ? "sticky top-(--header) z-10" : "contents"}>
+    <Tabs ref={page} value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className={cn("gap-0", still ? "h-[calc(100svh-var(--header))] flex-none" : "flex-1", pinned && "[--pinned:6rem]")}>
+      <div className={pinned ? "sticky top-(--header) z-10 shrink-0" : "contents"}>
       <div ref={summary} className="relative z-10 shrink-0 bg-background"><div className={cn("mx-auto flex flex-col gap-2 px-4 pt-3", !board && "max-w-4xl")}>
         <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, route.tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
         {spec.tickets.length > 0 && <StageBar spec={spec} />}
@@ -68,7 +70,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
         </div>
       </div>
       </div>
-      <TabsContent data-panel="tickets" value="tickets" className={cn("flex-none", panel)}><div className={cn(wide, board && "max-w-none")}><Tickets spec={spec} board={board} /></div></TabsContent>
+      <TabsContent data-panel="tickets" value="tickets" className={cn(still ? "min-h-0" : "flex-none", panel)}><div className={cn(wide, board && "max-w-none", still && "h-full pb-4")}><Tickets spec={spec} board={board} /></div></TabsContent>
       <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
       <TabsContent data-panel="messages" value="messages" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
       <TabsContent data-panel="timeline" value="timeline" className={cn("flex-none", panel)}><div className="mx-auto max-w-3xl pt-3 pb-10"><Timeline spec={spec} /></div></TabsContent>

@@ -18,7 +18,7 @@ export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
   const groups = STAGE_GROUPS.map((group) => ({ group, tickets: ticketsIn(spec, group) }))
   const landed = groups.at(-1)!
   const moving = groups.slice(0, -1).filter(({ tickets }) => tickets.length > 0).reverse()
-  return (
+  const asides = (
     <>
       {spec.waitsFor.length > 0 && (
         <Section title="Waiting for" count={spec.waitsFor.length}>
@@ -33,13 +33,23 @@ export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
         </Section>
       )}
       {needs.length > 0 && <Section title="Needs you" count={needs.length} forget><div className="flex flex-col gap-3 px-4 py-3">{needs.map((need) => <div key={need.id}>{need.show}</div>)}</div></Section>}
-      {board && spec.tickets.length > 0 && <Board spec={spec} groups={groups} />}
-      {!board && moving.map(({ group, tickets }) => (
+    </>
+  )
+  if (board && spec.tickets.length > 0) return (
+    <>
+      {(spec.waitsFor.length > 0 || needs.length > 0) && <div className="flex max-h-2/5 shrink-0 flex-col gap-1 overflow-y-auto">{asides}</div>}
+      <Board spec={spec} groups={groups} />
+    </>
+  )
+  return (
+    <>
+      {asides}
+      {moving.map(({ group, tickets }) => (
         <StageSection key={group.name} group={group} count={tickets.length}>
           <Rows>{tickets.map((ticket) => <TicketRow key={ticket.id} spec={spec} ticket={ticket} />)}</Rows>
         </StageSection>
       ))}
-      {!board && landed.tickets.length > 0 && (
+      {landed.tickets.length > 0 && (
         <StageSection group={landed.group} count={landed.tickets.length} folded={moving.length > 0}>
           <Rows>{landed.tickets.map((ticket) => <LandedRow key={ticket.id} spec={spec} ticket={ticket} />)}</Rows>
         </StageSection>
@@ -49,16 +59,16 @@ export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
 }
 
 const CARD = "rounded-lg border-border bg-card"
-// Each column scrolls by itself, and an empty one is left out.
+// Fills the height it is given. Each column scrolls by itself, and an empty one is left out.
 function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tickets: Ticket[] }[] }) {
   return (
-    <div className="flex items-start gap-3 pt-1">
+    <div className="flex min-h-0 flex-1 gap-3 pt-1">
       {groups.filter(({ tickets }) => tickets.length > 0).map(({ group, tickets }) => (
-        <section key={group.name} data-stage={group.as} aria-label={group.name} className="flex max-h-[calc(100svh-var(--header)-4.5rem)] max-w-md min-w-0 flex-1 flex-col rounded-xl bg-muted/50">
+        <section key={group.name} data-stage={group.as} aria-label={group.name} className="flex max-w-md min-w-0 flex-1 flex-col rounded-xl bg-muted/50">
           <h2 className="flex h-9 shrink-0 items-center gap-2 rounded-t-xl bg-(--stage)/12 px-3 text-sm font-medium text-(--stage)">
             <StageIcon stage={group.as} className="size-4" />{group.name}<span className="font-normal text-muted-foreground tabular-nums">{tickets.length}</span>
           </h2>
-          <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-auto rounded-b-xl p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
+          <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="flex min-h-0 flex-col gap-2 flex-1 overflow-y-auto overscroll-contain rounded-b-xl p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
             {tickets.map((ticket) => (group.as === "landed" ? <LandedRow key={ticket.id} spec={spec} ticket={ticket} card /> : <TicketRow key={ticket.id} spec={spec} ticket={ticket} card />))}
           </div>
         </section>

@@ -41,13 +41,14 @@ const SLIDE = { duration: 280, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
 
 // What a press on a tab does to the summary above the tabs. On a phone it slides away: the page jumps to where it ends up,
 // and what is on screen starts from where it was, so it looks the same however far that is. On a wider screen it stays as the
-// reader left it, shown or hidden. A chat ends up at its foot, so there a summary that shows is pinned above it.
-export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObject<HTMLElement | null>, tab: string) {
+// reader left it, shown or hidden. A chat ends up at its foot, so there a summary that shows is pinned above it. Where there is
+// room for the board it `stays`, pinned on every tab.
+export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObject<HTMLElement | null>, tab: string, stays: boolean) {
   const mobile = useIsMobile()
   const [hidden, setHidden] = useState(false)
   // Short content then fills the screen, or there would be nothing to scroll and the summary would come back.
   const [fills, setFills] = useState(false)
-  const pinned = !mobile && tab === "messages" && !hidden
+  const pinned = stays || (!mobile && tab === "messages" && !hidden)
   const next = useRef<{ slidesFrom: number | null; to: number } | null>(null)
   const topOf = (of: RefObject<HTMLElement | null>) => of.current!.getBoundingClientRect().top
   const go = (to: number, shown: string, behavior: ScrollBehavior = "instant") =>
