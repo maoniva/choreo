@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowUpIcon, MessagesSquareIcon, ReplyIcon, XIcon } from "lucide-react"
+import { ArrowUpIcon, MessagesSquareIcon, ReplyIcon, XIcon } from "lucide-react"
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useAlerts } from "@/components/needs"
 import { SaidList } from "@/components/said"
@@ -47,11 +47,11 @@ export function Conversation({ spec, project = null }: { spec: Spec | null; proj
           {alerts.map(({ id, show }) => <div key={id} className="not-first:mt-6">{show}</div>)}
         </SaidList>
       )}
-      <div className="sticky bottom-0 z-10 bg-background pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-        {!atFoot && (
-          <div className="absolute inset-x-0 bottom-full flex justify-center gap-2 pb-2 *:shadow-sm">
-            {open.length > 0 && <Button variant="outline" size="sm" className="dark:bg-secondary" onClick={() => document.querySelector(`[data-said="${CSS.escape(open[0]!.id)}"]`)?.scrollIntoView({ behavior: "smooth" })}>{plural(open.length, "open question")}</Button>}
-            <Button variant="outline" size="icon-sm" className="dark:bg-secondary" aria-label="Go to the newest" onClick={toFoot}><ArrowDownIcon /></Button>
+      {/* What was said goes on behind the box, down to the foot of the screen. */}
+      <div className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+        {!atFoot && open.length > 0 && (
+          <div className="pointer-events-none! absolute inset-x-0 bottom-full flex justify-center pb-2 *:pointer-events-auto *:shadow-sm">
+            <Button variant="outline" size="sm" className="dark:bg-secondary" onClick={() => document.querySelector(`[data-said="${CSS.escape(open[0]!.id)}"]`)?.scrollIntoView({ behavior: "smooth" })}>{plural(open.length, "open question")}</Button>
           </div>
         )}
         {(spec || replyTo) && <Composer input={composer} spec={spec} replyTo={replyTo} setReplyTo={setReplyTo} onSent={toFoot} />}

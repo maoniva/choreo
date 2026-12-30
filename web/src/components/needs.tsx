@@ -24,7 +24,7 @@ export function useAlerts(spec: Spec | null): Need[] {
   if (!spec || spec.status === "past" || spec.status === "next") return []
   const say = (id: string, title: string, words: string | null, action?: ReactNode): Need => ({
     id, show: (
-      <Alert variant="destructive" className="border-none bg-transparent px-0 py-0"><TriangleAlertIcon /><AlertTitle>{title}</AlertTitle>
+      <Alert className="gap-x-3! border-none bg-transparent px-0 py-0"><TriangleAlertIcon className="text-destructive!" /><AlertTitle>{title}</AlertTitle>
         {words && <AlertDescription className="wrap-anywhere">{words}</AlertDescription>}{action && <AlertAction className="top-0 right-0">{action}</AlertAction>}</Alert>
     ),
   })
