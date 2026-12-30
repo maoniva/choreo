@@ -12,13 +12,16 @@ import { postsOf } from "@/lib/posts"
 
 const FILE_ICONS = { video: FilmIcon, download: DownloadIcon } as Record<string, typeof FileTextIcon | undefined>
 
-// Everything of a spec that can be opened: its builds, and the links and files agents posted. Its pull request is in its own pane.
+// A pull request is how the work got in, not something made for the owner. The spec's own is in its pane.
+const isPull = (url: string) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)
+
+// What a spec made that can be opened: its builds, and the links and files agents posted.
 export function ArtifactsTab({ spec }: { spec: Spec }) {
   const { state } = useLive()
   const posts = postsOf(state, spec)
   const builds = posts.filter((post) => post.replaces !== null)
   const files = posts.flatMap((post) => post.artifacts.map((file) => ({ post, file })))
-  const linked = posts.filter((post) => post.replaces === null).flatMap((post) => post.links.flatMap(({ label, url }) => (url ? [{ post, label, url }] : [])))
+  const linked = posts.filter((post) => post.replaces === null).flatMap((post) => post.links.flatMap(({ label, url }) => (url && !isPull(url) ? [{ post, label, url }] : [])))
   if (builds.length + files.length + linked.length === 0) return (
     <Empty><EmptyHeader><EmptyMedia variant="icon"><PackageIcon /></EmptyMedia><EmptyTitle>No artifacts yet</EmptyTitle><EmptyDescription>Builds, links and files show here as agents post them.</EmptyDescription></EmptyHeader></Empty>
   )

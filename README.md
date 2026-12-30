@@ -21,7 +21,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 
 - `src/t3.ts` reads T3 Code's database (`~/.t3/userdata/statev2.sqlite`), opened read-only.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
-  Install links are secret: keep them out of messages, logs and git.
+  Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` is all that the page writes to T3 Code: answers and replies with `t3 thread send`, and with
   `t3 workflow signal` the answer to a run's own question. It takes only same-origin JSON. It holds a message back while
   the thread waits on a question of its own, since T3 Code would take the message as the answer.

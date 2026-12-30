@@ -89,8 +89,8 @@ export const replyMessage = (reply: Reply, post: Post | null) => [
   `They say: ${reply.text}`,
   "",
   `They read your answer in Choreo, not in this thread: post it there with \`~/.local/bin/choreo post\`, as JSON on stdin: ${JSON.stringify({
-    key: "<a new name>", project: post?.project ?? reply.project, ...((post ? post.spec : reply.spec) ? { spec: post ? post.spec : reply.spec } : {}), kind: "message", title: "<one line>", text: "<Markdown, if one line is not enough>",
-  })}. Answer now, before you go on with other work, also when all you can say yet is that you are on it.`,
+    key: "<a new name>", project: post?.project ?? reply.project, ...((post ? post.spec : reply.spec) ? { spec: post ? post.spec : reply.spec } : {}), kind: "message", title: "<your answer to what they say, in one line>", text: "<Markdown, if one line is not enough>",
+  })}. Answer what they say, not with news that would make sense without it. An install link they are waiting for goes in its "links". Answer now, before you go on with other work, also when all you can say yet is that you are on it.`,
 ].join("\n");
 
 // Tells the orchestrator thread, and says how that went.

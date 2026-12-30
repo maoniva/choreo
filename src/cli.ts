@@ -20,8 +20,10 @@ The JSON of post, for a message. Fields marked ? can be left out; an unknown fie
   links?      [{"label", "url"}]
   artifacts?  [{"path", "caption"?}], absolute paths; at most 12 files of 50 MB. They are copied at once.
               HTML must hold all it needs, since it cannot load anything.
-  replaces?   A name such as "notebook-build". The project's newest post with it is "Try this build" on the
-              spec; the older ones are marked as replaced and their links stop working.
+  replaces?   A name such as "notebook-build". The project's newest post with it is the build to try, first
+              under the spec's artifacts; the older ones are marked as replaced and their links stop working.
+              Post every build for the owner so, as soon as it is ready, with its install link in "links".
+              Only the owner can open Choreo, so a secret install link belongs here, not only in your thread.
   spec?, ticket?, run?, from?
               Strings: spec and ticket numbers, a workflow run's id, and who writes. A run or a ticket
               alone finds its spec.
