@@ -3,7 +3,7 @@ import { ActivityFeed, Notes } from "@/components/activity-feed"
 import { Description, Lines, Outside, PullRequest } from "@/components/description"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Age } from "@/components/links"
-import { SaidRow } from "@/components/said"
+import { SaidList } from "@/components/said"
 import { Failed } from "@/components/status"
 import { Agents, CloudMark } from "@/components/tickets"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -75,7 +75,7 @@ function TicketBody({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
       {ticket.stopped && <Alert variant="destructive"><AlertTitle>Stopped</AlertTitle><AlertDescription className="wrap-anywhere">{ticket.stopped}</AlertDescription></Alert>}
       {ticket.paused && <Alert variant="destructive"><AlertTitle>Paused</AlertTitle><AlertDescription className="wrap-anywhere">{ticket.paused}</AlertDescription></Alert>}
       <Part title="Agents">{ticket.agents.length > 0 ? <Agents of={ticket.agents} /> : <p className="text-muted-foreground">No agent has started on this ticket.</p>}</Part>
-      {said.length > 0 && <Part title="Messages"><div className="flex flex-col gap-6">{said.map((each) => <SaidRow key={each.id} said={each} spec={spec} />)}</div></Part>}
+      {said.length > 0 && <Part title="Messages"><SaidList said={said} spec={spec} /></Part>}
       <Part title="Activity"><ActivityFeed spec={spec} ticket={ticket} /></Part>
     </>
   )

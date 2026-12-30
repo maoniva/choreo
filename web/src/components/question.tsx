@@ -1,5 +1,5 @@
-import { useId, useState, type ReactNode } from "react"
-import { Age, ButtonLink, useThreadUrl } from "@/components/links"
+import { useId, useState } from "react"
+import { ButtonLink, useThreadUrl } from "@/components/links"
 import { DeliveryLine } from "@/components/delivery"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,9 +24,7 @@ export function PostedQuestion({ post }: { post: Post }) {
     <Card size="sm" className="w-full">
       <CardHeader>
         <CardTitle className="wrap-anywhere whitespace-pre-line">{post.title}</CardTitle>
-        <CardDescription>
-          {[post.from, post.ticket && (spec ? <TicketLink key="t" spec={spec} id={post.ticket} /> : post.ticket), <Age key="a" since={post.postedAt} past />].filter(Boolean).map((each, index) => <span key={index}>{index > 0 && " · "}{each}</span>)}
-        </CardDescription>
+        {post.ticket && <CardDescription>{spec ? <TicketLink spec={spec} id={post.ticket} /> : post.ticket}</CardDescription>}
       </CardHeader>
       {answer ? (
         <CardContent className="flex flex-col gap-1">
@@ -53,11 +51,11 @@ export function RunQuestion({ question, ticket, spec }: { question: Question; ti
     <Card size="sm" className="w-full">
       <CardHeader>
         <CardTitle className="wrap-anywhere whitespace-pre-line">{question.text}</CardTitle>
-        <CardDescription>A run asks{ticket && <> on <TicketLink spec={spec.key} id={ticket.id} /></>} · <Age since={question.askedAt} past /></CardDescription>
+        <CardDescription>A run asks{ticket && <> on <TicketLink spec={spec.key} id={ticket.id} /></>}</CardDescription>
       </CardHeader>
       {sent ? <CardContent className="text-muted-foreground">Answer sent. The run picks it up in a moment.</CardContent>
         : question.choices.length === 0 ? <CardFooter>{orchestrator}</CardFooter>
-        : <AnswerForm id={id} choices={question.choices} recommendation={question.recommendation} advice={advised ? "" : question.recommendation} why={question.why} waits beside={orchestrator}
+        : <AnswerForm id={id} choices={question.choices} recommendation={question.recommendation} advice={advised ? "" : question.recommendation} why={question.why} waits
             send={async (choice, reason) => { const wrong = await send("answer", { run: question.run, wait: question.wait, choice, reason }); if (!wrong) setSent(true); return wrong }} />}
     </Card>
   )
@@ -65,8 +63,8 @@ export function RunQuestion({ question, ticket, spec }: { question: Question; ti
 
 const TicketLink = ({ spec, id }: { spec: string; id: string }) => <a className="font-medium underline underline-offset-4" href={hrefTo(spec, "tickets", id)}>{/^\d+$/.test(id) ? `#${id}` : id}</a>
 
-function AnswerForm({ id, choices, recommendation, advice = "", why, waits, beside, send }: {
-  id: string; choices: Choice[]; recommendation: string; advice?: string; why: string; waits: boolean; beside?: ReactNode
+function AnswerForm({ id, choices, recommendation, advice = "", why, waits, send }: {
+  id: string; choices: Choice[]; recommendation: string; advice?: string; why: string; waits: boolean
   send: (choice: string, reason: string) => Promise<string | null>
 }) {
   const { refresh } = useLive()
@@ -109,7 +107,7 @@ function AnswerForm({ id, choices, recommendation, advice = "", why, waits, besi
         </Field>
       </CardContent>
       <CardFooter className="gap-2">
-        <Button type="submit" disabled={busy || !chosen || (chosen.requireReason && !reason.trim())}>{busy && <Spinner />}Send answer</Button>{beside}
+        <Button type="submit" disabled={busy || !chosen || (chosen.requireReason && !reason.trim())}>{busy && <Spinner />}Send answer</Button>
       </CardFooter>
     </form>
   )

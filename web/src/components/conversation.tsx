@@ -1,20 +1,19 @@
 import { ArrowDownIcon, ArrowUpIcon, MessagesSquareIcon, ReplyIcon, XIcon } from "lucide-react"
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useAlerts } from "@/components/needs"
-import { SaidRow } from "@/components/said"
+import { SaidList } from "@/components/said"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { FieldError } from "@/components/ui/field"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
-import { Marker, MarkerContent } from "@/components/ui/marker"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { send, useLive, useNow, type Post, type Spec } from "@/lib/live"
+import { send, useLive, type Post, type Spec } from "@/lib/live"
 import { conversation, hasArtifacts, waitsForAnswer, type Said } from "@/lib/posts"
 import { cn } from "@/lib/utils"
 import { useStaysAtFoot } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import { useSeen } from "@/lib/unread"
-import { dayOf, plural } from "@/lib/words"
+import { plural } from "@/lib/words"
 
 const FILTERS = { all: { name: "All", takes: () => true }, questions: { name: "Questions", takes: (said: Said) => said.kind === "question" || (said.kind === "post" && said.post.kind === "question") }, artifacts: { name: "Artifacts", takes: hasArtifacts } }
 type Filter = keyof typeof FILTERS
@@ -22,7 +21,6 @@ type Filter = keyof typeof FILTERS
 // What agents and the owner said on a spec, as a chat. Without a spec: on all of them.
 export function Conversation({ spec, project = null }: { spec: Spec | null; project?: string | null }) {
   const { state } = useLive()
-  const now = useNow()
   const [filter, setFilter] = useState<Filter>("all")
   const { page, atFoot, toFoot } = useStaysAtFoot()
   const [replyTo, setReplyTo] = useState<Post | null>(null)
@@ -44,20 +42,10 @@ export function Conversation({ spec, project = null }: { spec: Spec | null; proj
         <Empty><EmptyHeader><EmptyMedia variant="icon"><MessagesSquareIcon /></EmptyMedia><EmptyTitle>{filter === "all" ? "No messages yet" : `No ${filter} yet`}</EmptyTitle>
           <EmptyDescription>What agents post shows here as it comes in.</EmptyDescription></EmptyHeader></Empty>
       ) : (
-        <div role="log" aria-label="Messages" className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pt-4 pb-6">
-          {shown.map((said, index) => {
-            const day = dayOf(said.at, now)
-            const first = index === 0 || dayOf(shown[index - 1]!.at, now) !== day
-            return (
-              <div key={said.id} data-said={said.id} className="flex scroll-mt-[calc(var(--header)+4.5rem+var(--pinned,0px))] flex-col gap-6">
-                {first && <Marker variant="separator"><MarkerContent>{day}</MarkerContent></Marker>}
-                <SaidRow said={said} spec={spec} onReply={reply} />
-              </div>
-            )
-          })}
+        <SaidList said={shown} spec={spec} onReply={reply} className="mx-auto max-w-3xl px-4 pt-4 pb-6">
           {/* They hold now, so they come after all that was said. */}
-          {alerts.map(({ id, show }) => <div key={id}>{show}</div>)}
-        </div>
+          {alerts.map(({ id, show }) => <div key={id} className="not-first:mt-6">{show}</div>)}
+        </SaidList>
       )}
       <div className="sticky bottom-0 z-10 bg-background pb-[max(env(safe-area-inset-bottom),0.75rem)]">
         {!atFoot && (

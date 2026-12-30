@@ -29,6 +29,24 @@ export const conversation = (state: State, spec: Spec | null, project: string | 
     ...asked.map(({ question, ticket }): Said => ({ kind: "question", id: `${question.run} ${question.wait}`, at: question.askedAt, question, ticket })),
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
 }
+
+// How each thing said stands to the one before it. After a pause its time shows, and where someone else starts, or the same
+// one on something else, there is room between them. `name` is a writer's, where it is not the orchestrator or the last one.
+export type Placed = { said: Said; pause: boolean; starts: boolean; name: string | null }
+const PAUSE_MS = 60 * 60_000
+export const placed = (all: Said[]): Placed[] => {
+  let last = ""
+  return all.map((said, index) => {
+    const before = all[index - 1]
+    const pause = !before || Date.parse(said.at) - Date.parse(before.at) >= PAUSE_MS || new Date(said.at).toDateString() !== new Date(before.at).toDateString()
+    const subject = (of: Said) => (of.kind === "post" && of.post.kind !== "question" ? [of.post.from, keyOf(of.post), of.post.ticket].join(" ") : of.kind === "reply" ? "owner" : of.id)
+    const starts = pause || subject(said) !== subject(before)
+    const from = said.kind === "post" && said.post.kind !== "question" && !/^orchestrator$/i.test(said.post.from) ? said.post.from : ""
+    const name = from !== "" && (pause || from !== last) ? from : null
+    if (said.kind === "post") last = from
+    return { said, pause, starts, name }
+  })
+}
 export const waitsForAnswer = (said: Said) => said.kind === "question" || (said.kind === "post" && isOpen(said.post))
 export const hasArtifacts = (said: Said) => said.kind === "post" && said.post.artifacts.length > 0
 export const isTheirs = (said: Said) => said.kind !== "reply"
