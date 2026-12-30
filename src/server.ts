@@ -35,7 +35,7 @@ const TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
   svg: "image/svg+xml", png: "image/png", webmanifest: "application/manifest+json", woff2: "font/woff2",
 };
-const PAGE_FILE = /^(index\.html|icon\.svg|icon\.png|app\.webmanifest|assets\/\w[\w.-]*\.(js|css|woff2))$/;
+const PAGE_FILE = /^(index\.html|icon(-dark)?\.svg|icon\.png|app\.webmanifest|assets\/\w[\w.-]*\.(js|css|woff2))$/;
 const ACTIVITY_SHOWN = 60;
 const ACTIVITY_LIMIT = 5000;
 
