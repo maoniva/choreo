@@ -2,15 +2,15 @@ import { useEffect, useLayoutEffect, useRef } from "react"
 import { ActivityFeed } from "@/components/activity-feed"
 import { ArtifactsTab } from "@/components/artifacts-tab"
 import { Conversation } from "@/components/conversation"
-import { Age, ButtonLink } from "@/components/links"
+import { Age } from "@/components/links"
+import { Pane } from "@/components/pane"
 import { StageBar, StageCounts } from "@/components/stage-bar"
 import { Tickets } from "@/components/tickets"
-import { TicketSheet } from "@/components/ticket-sheet"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLive, type Spec } from "@/lib/live"
 import { conversation, waitsForAnswer } from "@/lib/posts"
-import { hrefTo, replaceWith, type Route, type Tab } from "@/lib/route"
+import { hrefTo, replaceWith, SPEC, type Route, type Tab } from "@/lib/route"
 import { useUnread } from "@/lib/unread"
 
 const tab = "h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]"
@@ -37,12 +37,17 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
   }, [setSmall])
   // Another tab starts at its top, with the small version kept if that is what was shown. The chat starts at its foot.
   useLayoutEffect(() => { if (route.tab !== "messages") window.scrollTo(0, Math.min(window.scrollY, summary.current?.offsetHeight ?? 0)) }, [route.tab])
+  const ticket = spec.tickets.find((each) => each.id === route.ticket) ?? null
+  const subject = ticket || (route.ticket === SPEC && spec.url) ? { ticket, event: null, view: route.pull ? "pull" as const : "issue" as const } : null
   return (
     <Tabs value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className="flex-1 gap-0">
       <div ref={summary} className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-2 px-4 pt-3">
-        <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url && <ButtonLink className="mr-2 align-middle" aria-label={`Spec ${spec.label}`} href={spec.url}>{spec.label}</ButtonLink>}<span className="align-middle">{spec.title}</span></h1>
+        <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, route.tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
         {spec.tickets.length > 0 && <StageBar spec={spec} />}
-        <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground"><StageCounts spec={spec} /><span>started <Age since={spec.startedAt} past /></span></p>
+        <div className="flex gap-3 text-xs text-muted-foreground">
+          <p className="flex flex-1 flex-wrap gap-x-3">{spec.url && <span>{spec.label}</span>}<StageCounts spec={spec} /></p>
+          <Age since={spec.startedAt} />
+        </div>
       </div>
       <div ref={tabs} className="sticky top-(--header) z-10 shrink-0 border-b bg-background">
         {small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}
@@ -58,8 +63,8 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
       <TabsContent value="tickets" className="flex-none"><div className={wide}><Tickets spec={spec} /></div></TabsContent>
       <TabsContent value="artifacts" className="flex-none"><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
       <TabsContent value="messages" className="flex flex-col"><Conversation spec={spec} /></TabsContent>
-      <TabsContent value="activity" className="flex-none"><div className="mx-auto max-w-3xl p-4 pb-10"><ActivityFeed spec={spec.key} /></div></TabsContent>
-      <TicketSheet spec={spec} ticket={spec.tickets.find((ticket) => ticket.id === route.ticket) ?? null} onClose={closeTicket} />
+      <TabsContent value="activity" className="flex-none"><div className="mx-auto max-w-3xl pt-3 pb-10"><ActivityFeed spec={spec} /></div></TabsContent>
+      <Pane spec={spec} subject={subject} onClose={closeTicket} />
     </Tabs>
   )
 }

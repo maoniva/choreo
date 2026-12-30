@@ -37,6 +37,7 @@ export function useNeeds(spec: Spec): Need[] {
   return [
     ...blockingIn(postsOf(state, spec)).map((post): Need => ({ id: `post ${post.key}`, show: <PostedQuestion post={post} /> })),
     ...spec.questions.map((question): Need => ({ id: `${question.run} ${question.wait}`, show: <RunQuestion question={question} ticket={null} spec={spec} /> })),
+    ...(spec.offTrack ? [say(`off track ${spec.offTrack.at}`, "Off track", spec.offTrack.text, orchestrator)] : []),
     ...(spec.paused ? [say("paused", "The run is paused", spec.paused, orchestrator)] : []),
     ...(spec.status === "stopped" && spec.reason ? [say("stopped", "The run stopped", spec.reason, orchestrator)] : []),
     ...spec.tickets.flatMap(ticketNeeds),

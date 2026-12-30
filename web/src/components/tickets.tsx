@@ -4,12 +4,14 @@ import { useNeeds } from "@/components/needs"
 import { Row, Rows, Section, StageSection } from "@/components/section"
 import { Badge } from "@/components/ui/badge"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
-import type { Agent, Spec, Ticket } from "@/lib/live"
+import { useLive, type Agent, type Spec, type Ticket } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
 import { checksText, STAGE_ORDER, STAGES, times } from "@/lib/words"
 
 export function Tickets({ spec }: { spec: Spec }) {
+  const { state } = useLive()
   const needs = useNeeds(spec)
+  const known = (label: string) => { const other = [...state.specs, ...state.past].find((each) => each.label === label && each.project === spec.project); return other && other.status !== "next" ? hrefTo(other.key) : null }
   const by = (stage: Ticket["stage"]) => spec.tickets.filter((ticket) => ticket.stage === stage)
   const landed = by("landed").reverse()
   const moving = STAGE_ORDER.filter((stage) => stage !== "landed" && by(stage).length > 0).reverse()
@@ -19,7 +21,7 @@ export function Tickets({ spec }: { spec: Spec }) {
         <Section title="Waiting for" count={spec.waitsFor.length}>
           <Rows>
             {spec.waitsFor.map((each) => (
-              <Row key={each.label} render={<OutLink href={each.url} />}>
+              <Row key={each.label} render={<OutLink href={known(each.label) ?? each.url} />}>
                 <ItemMedia variant="icon"><HourglassIcon /></ItemMedia>
                 <ItemContent><ItemTitle className="line-clamp-2">{each.label} {each.title}</ItemTitle><ItemDescription>This run goes on by itself once it is done.</ItemDescription></ItemContent>
               </Row>
@@ -52,7 +54,7 @@ export function Tickets({ spec }: { spec: Spec }) {
 
 export const CloudMark = () => <CloudIcon role="img" aria-label="Built in the cloud" className="size-4 text-muted-foreground" />
 
-// The number opens the ticket where it is kept, the title opens its details here, and the icons its agents' threads.
+// A press anywhere opens the ticket's pane, but on its pull request, or on an icon, which opens an agent's thread.
 function TicketRow({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
   const agentUrl = useAgentUrl()
   const running = ticket.agents.filter((agent) => agent.running)
@@ -63,19 +65,19 @@ function TicketRow({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
     <Row className="flex-nowrap items-start">
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none block leading-6 wrap-anywhere">
-          <ButtonLink size="xs" className="mr-1.5 align-middle" aria-label={`Ticket ${ticket.label}`} href={ticket.url}>{ticket.label}</ButtonLink>
-          <a className="align-middle hover:underline" href={hrefTo(spec.key, "tickets", ticket.id)}>{ticket.title}</a>
+          <Badge variant="outline" className="mr-1.5 align-middle">{ticket.label}</Badge>
+          <a data-whole className="align-middle after:absolute after:inset-0" href={hrefTo(spec.key, "tickets", ticket.id)}>{ticket.title}</a>
         </ItemTitle>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <ItemDescription className={ticket.stopped ? "text-destructive" : ""}>{said}{said && ticket.since && " · "}{ticket.since && <Age since={ticket.since} />}</ItemDescription>
           {ticket.cloud && !latest.some((agent) => agent.cloud) && <CloudMark />}
-          {ticket.pr && <ButtonLink size="xs" href={ticket.pr.url}><GitPullRequestIcon />{ticket.pr.label}</ButtonLink>}
+          {ticket.pr && <ButtonLink size="xs" className="relative" href={hrefTo(spec.key, "tickets", ticket.id, true)}><GitPullRequestIcon />{ticket.pr.label}</ButtonLink>}
         </div>
       </ItemContent>
       <ItemActions>
         {latest.map((agent) => {
           const role = agent.role.replace(/, round \d+$/, "")
-          return <ButtonLink key={agent.threadId ?? agent.url} size="icon" aria-label={`${role} of ${ticket.label}`} title={role} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <MessageSquareIcon />}</ButtonLink>
+          return <ButtonLink key={agent.threadId ?? agent.url} size="icon" className="relative" aria-label={`${role} of ${ticket.label}`} title={role} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <MessageSquareIcon />}</ButtonLink>
         })}
       </ItemActions>
     </Row>

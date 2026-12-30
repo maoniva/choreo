@@ -163,6 +163,10 @@
   & pre code { @apply bg-transparent p-0; }
   & blockquote { @apply border-l-2 pl-3 text-muted-foreground; }
   & hr { @apply border-border; }
+  & div:has(> table) { @apply overflow-x-auto; }
+  & table { @apply text-left; }
+  & th, & td { @apply border-b py-1 pr-4 align-top; overflow-wrap: normal; }
+  & th { @apply font-medium; }
 }
 
 /* The box a message is written in: a capsule for one line, and for more a box whose corners bend as gradually as

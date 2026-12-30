@@ -26,11 +26,13 @@ const inline = (text: string, links: boolean): string => {
 };
 
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
 const depthOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, "    ").length;
 
 // With `links` false, as on a replaced build, a link shows as its words.
 export const markdown = (source: string, { links = true } = {}) => {
-  const lines = String(source ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const lines = String(source ?? "").replace(/\r\n?/g, "\n").replace(/^<!--[^]*?-->$/gm, "").split("\n");
   const say = (text: string) => inline(text, links);
   let at = 0;
 
@@ -43,7 +45,8 @@ export const markdown = (source: string, { links = true } = {}) => {
     while (at < lines.length) {
       const item = ITEM.exec(lines[at]!);
       if (!item || depthOf(lines[at]!) !== depth || /\d/.test(item[2]!) !== (tag === "ol")) break;
-      let body = say(item[3]!);
+      const task = /^\[([ xX])\]\s+(.*)$/.exec(item[3]!);
+      let body = task ? `${task[1] === " " ? "☐" : "☑"} ${say(task[2]!)}` : say(item[3]!);
       at += 1;
       while (at < lines.length) {
         const next = lines[at]!;
@@ -71,6 +74,12 @@ export const markdown = (source: string, { links = true } = {}) => {
     } else if (heading) { const level = heading[1]!.length <= 2 ? 4 : 5; out += `<h${level}>${say(heading[2]!)}</h${level}>`; at += 1; }
     else if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { out += "<hr>"; at += 1; }
     else if (ITEM.test(line)) out += list();
+    else if (line.includes("|") && TABLE_RULE.test(lines[at + 1] ?? "")) {
+      const row = (text: string, tag: string) => `<tr>${cells(text).map((cell) => `<${tag}>${say(cell)}</${tag}>`).join("")}</tr>`;
+      out += `<div><table><thead>${row(line, "th")}</thead><tbody>`;
+      for (at += 2; at < lines.length && lines[at]!.includes("|"); at += 1) out += row(lines[at]!, "td");
+      out += "</tbody></table></div>";
+    }
     else if (/^\s{0,3}>/.test(line)) {
       const quote: string[] = [];
       for (; at < lines.length && /^\s{0,3}>/.test(lines[at]!); at += 1) quote.push(say(lines[at]!.replace(/^\s{0,3}>\s?/, "")));

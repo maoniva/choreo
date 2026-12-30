@@ -37,10 +37,13 @@ before(async () => {
   // Writes down each argument on its own line, so a split or run by a shell would show.
   writeFileSync(t3, `#!/bin/sh\nfor each in "$@"; do printf '%s\\n' "$each" >> ${calls}; done\n`);
   chmodSync(t3, 0o755);
+  const gh = join(root, "fake-gh");
+  writeFileSync(gh, `#!/bin/sh\ncase "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; *) exit 1;; esac\n`);
+  chmodSync(gh, 0o755);
   mkdirSync(join(root, "page/assets"), { recursive: true });
   writeFileSync(join(root, "page/index.html"), "<!doctype html>page"); writeFileSync(join(root, "page/assets/index-Ab_1.js"), "1"); writeFileSync(join(root, "page/secret.json"), "{}");
   server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../src/server.ts")], {
-    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: String(PORT), T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: "/nonexistent", PAGE_FOLDER: join(root, "page") }, stdio: "ignore" });
+    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: String(PORT), T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: gh, PAGE_FOLDER: join(root, "page") }, stdio: "ignore" });
   for (let tries = 0; tries < 100; tries += 1) { try { await ask("GET", "/"); return; } catch { await new Promise((done) => setTimeout(done, 50)); } }
   throw new Error("the server did not start");
 });
@@ -140,6 +143,13 @@ test("the activity of a spec or of one ticket comes by its key", async () => {
   assert.equal(all.events[0].notes[0].text, "The menu can open above or below the word. Which should it be?");
   assert.equal((await read("spec=notebook-940&ticket=1200&limit=1")).events.length, 1);
   assert.deepEqual(await read("spec=nope&limit=x"), { total: 0, events: [] });
+});
+
+test("a description comes only for what the board shows", async () => {
+  const read = async (query: string) => { const { status, body } = await ask("GET", `/api/details?${query}`); return [status, JSON.parse(body).body]; };
+  assert.deepEqual(await read("spec=notebook-940&ticket=1200"), [200, "Do **this**"]);
+  assert.deepEqual(await read("spec=notebook-940&ticket=1201"), [502, undefined]);
+  for (const other of ["spec=notebook-940&ticket=7", "spec=notebook-940&ticket=1200&view=pull", "spec=nope", ""]) assert.equal((await read(other))[0], 404, other);
 });
 
 // --- Posted questions

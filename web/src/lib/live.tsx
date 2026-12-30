@@ -3,6 +3,7 @@ import type { ActivityPage } from "../../../src/activity.ts"
 import type { State } from "../../../src/server.ts"
 
 export type { Activity } from "../../../src/activity.ts"
+import type { Details } from "../../../src/details.ts"
 export type { Agent, Question, Stage } from "../../../src/model.ts"
 export type { Artifact, Delivery, Reply } from "../../../src/store.ts"
 export type Spec = State["specs"][number]
@@ -67,6 +68,9 @@ export function useSpec(key: string | null): { spec: Spec | null; missing: boole
 
 export const useActivity = (spec: string, ticket: string | null, limit: number) =>
   usePolled<ActivityPage>(`/api/activity?${new URLSearchParams({ spec, limit: String(limit), ...(ticket ? { ticket } : {}) })}`)
+
+export const useDetails = ({ spec, ticket, view }: { spec: string; ticket: string | null; view: "issue" | "pull" }) =>
+  usePolled<Details>(`/api/details?${new URLSearchParams({ spec, view, ...(ticket ? { ticket } : {}) })}`)
 
 // Null once it went through, and otherwise what went wrong, in words for the page.
 export async function send(path: "answer" | "answer-post" | "reply", body: object): Promise<string | null> {

@@ -24,6 +24,8 @@ export type Sources = {
   heardBy: (thread: string) => string;
   issue: (key: string) => IssueInfo | undefined;
   pr: (url: string) => PrInfo | undefined;
+  // What a step returned, or null: a text, or an object that some agents hand back as text.
+  result?: (run: string, step: string) => any;
 };
 
 export const STAGES = ["blocked", "queued", "building", "review", "fixing", "checks", "merging", "landed"] as const;
@@ -47,6 +49,8 @@ export type Spec = {
   pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
   // Issues outside the spec that its run waits for, with nothing for anyone to do here.
   waitsFor: { label: string; title: string; url: string }[];
+  // What the coordinator said the last time it looked, if it found the spec off track.
+  offTrack: { text: string; at: string } | null;
 };
 
 const LIVE = new Set(["running", "waiting", "paused"]);
@@ -349,6 +353,17 @@ const phaseOf = (group: Group, from: Sources): string => {
   return name || "Starting";
 };
 
+const COORDINATED = /^coordinate\/(\d+)$/;
+// What the coordinator warned of at each turn, or null for a turn that found all well.
+export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result">) =>
+  from.stepsOf(run.run_id).flatMap((step) => {
+    const turn = COORDINATED.exec(step.name)?.[1];
+    if (!turn || step.kind !== "agent" || step.status !== "completed" || step.ended_at === null) return [];
+    const said = from.result?.(run.run_id, step.name);
+    const text = said?.healthy === false && typeof said.concern === "string" ? said.concern.trim() : "";
+    return [text === "" ? null : { text, at: step.ended_at, turn }];
+  });
+
 const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec => {
   const { project, id } = group;
   const loose = id.startsWith("on:");
@@ -363,7 +378,7 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
     status, ended: from.issue(`${project.name}/${id}`)?.closed ? "finished" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, questions: [], paused: null,
     coordinator: hearer === null ? null : { threadId: hearer, title: from.thread(hearer)?.title ?? "Coordinator" },
-    pr: null, agents: [], tickets: [], waitsFor: [],
+    pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
   };
   if (!full) return spec;
 
@@ -371,6 +386,7 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
   spec.questions = openQuestions(own, from);
   spec.paused = pausedReason(own);
   spec.agents = agentsOf(own, from);
+  spec.offTrack = isLive(last) ? (offTrackIn(last, from).at(-1) ?? null) : null;
   const waited = own.filter(isLive).flatMap((run) => from.stepsOf(run.run_id).filter((step) => step.status === "running").flatMap((step) => waitedFor(step.name)));
   spec.waitsFor = [...new Set(waited)].map((each) => ({ label: project.label(each), title: from.issue(`${project.name}/${each}`)?.title ?? "", url: project.url(each) }));
   let graph: Graph | null = null;
@@ -412,7 +428,7 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
         key: `${project.name.toLowerCase()}-${each.spec}`, id: String(each.spec), label: project.label(String(each.spec)),
         title: from.issue(`${project.name}/${each.spec}`)?.title ?? each.branch, url: project.url(String(each.spec)),
         branch: each.branch, project: project.name, status: "next", ended: "", phase: "Up next", reason: null,
-        startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [],
+        startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
       }));
   });
 

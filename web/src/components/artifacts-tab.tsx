@@ -8,6 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { useLive, type Artifact, type Post, type Spec } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
+import { hrefTo, SPEC } from "@/lib/route"
 
 const FILE_ICONS = { video: FilmIcon, download: DownloadIcon } as Record<string, typeof FileTextIcon | undefined>
 
@@ -28,7 +29,7 @@ export function ArtifactsTab({ spec }: { spec: Spec }) {
       {links > 0 && (
         <Section title="Links" count={links}>
           <Rows>
-            {spec.pr && <LinkRow href={spec.pr.url} icon={<GitPullRequestIcon />} title={spec.pr.label}>The spec's pull request</LinkRow>}
+            {spec.pr && <LinkRow href={hrefTo(spec.key, "artifacts", SPEC, true)} icon={<GitPullRequestIcon />} title={spec.pr.label}>The spec's pull request</LinkRow>}
             {linked.map(({ post, label, url }, index) => <LinkRow key={index} href={url} icon={<LinkIcon />} title={label}>{post.title && `${post.title} · `}<From post={post} /></LinkRow>)}
           </Rows>
         </Section>

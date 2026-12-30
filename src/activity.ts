@@ -1,13 +1,13 @@
 // What happened on a spec, newest first: each change of a ticket's stage with what brought it about.
 // All of it is read back from the steps T3 Code keeps.
 import {
-  groupRuns, isLive, kindOf, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type Project, type RunRow, type Sources, type Stage, type StepRow,
+  groupRuns, isLive, kindOf, offTrackIn, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type Project, type RunRow, type Sources, type Stage, type StepRow,
 } from "./model.ts";
 
 export type Note = { text: string; label: string };
 export type Activity = {
   id: string; at: string; ticket: { id: string; label: string } | null; stage: Stage | null;
-  kind: "stage" | "stopped" | "question" | "run"; title: string; notes: Note[];
+  kind: "stage" | "stopped" | "question" | "warning" | "run"; title: string; notes: Note[];
   link: { label: string; url: string } | null; now: boolean;
 };
 export type ActivityPage = { total: number; events: Activity[] };
@@ -117,6 +117,11 @@ const specActivity = (run: RunRow, attempt: number, project: Project, from: From
   const push = (key: string, at: string, title: string, notes: Note[] = [], more: Partial<Activity> = {}) =>
     events.push({ id: `${run.run_id} ${key}`, at, ticket: null, stage: null, kind: "run", title, notes, link: null, now: false, ...more });
   push("start", run.started_at, attempt > 1 ? `Run started again (${attempt})` : "Run started");
+  for (const warned of offTrackIn(run, from)) {
+    if (warned === null) continue;
+    const id = String(from.result(run.run_id, `turn/${warned.turn}`) ?? "");
+    push(`off track ${warned.turn}`, warned.at, "Off track", note(warned.text), { kind: "warning", ticket: project.valid(id) ? { id, label: project.label(id) } : null });
+  }
   // It looks again and again, which is one wait for as long as it waits for the same.
   let waiting = "";
   for (const step of steps) {

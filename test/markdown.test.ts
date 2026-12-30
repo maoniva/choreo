@@ -10,6 +10,11 @@ test("headings, lists, bold, code and links", () => {
   assert.equal(markdown("```js\n<b>*x*\n```"), "<pre><code>&#60;b&#62;*x*</code></pre>");
 });
 
+test("tables, tasks and hidden comments", () => {
+  assert.equal(markdown("<!-- hidden -->\n| A | B |\n|---|:-:|\n| `1` | <i> |\n\n- [ ] do\n- [x] done"),
+    "<div><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td><code>1</code></td><td>&#60;i&#62;</td></tr></tbody></table></div><ul><li>☐ do</li><li>☑ done</li></ul>");
+});
+
 test("no html or script of the writer's gets through", () => {
   for (const text of ['<img src=x onerror=alert(1)>', '[x](javascript:alert(1))', '[x](data:text/html,1)', '[x](https://a.test/"onclick="alert(1))', '**<script>**', '```\n</code><script>\n```', '[<b>](https://a.test)', 'https://a.test/"><script>'])
     assert.doesNotMatch(markdown(text), /<(img|script|b)\b|href="(?!https:\/\/a\.test)|"\s*onclick/i, text);

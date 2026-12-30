@@ -28,5 +28,5 @@ export function Section({ title, count, stage, folded = false, forget = false, c
 }
 // Rows over the full width with a line between them.
 export const Rows = ({ children }: { children: ReactNode }) => <ItemGroup className="gap-0! divide-y">{children}</ItemGroup>
-export const Row = ({ className, ...props }: ComponentProps<typeof Item>) => <div role="listitem"><Item className={cn("rounded-none px-4 [a]:active:bg-muted", className)} {...props} /></div>
+export const Row = ({ className, ...props }: ComponentProps<typeof Item>) => <div role="listitem"><Item className={cn("relative rounded-none px-4 has-[a[data-whole]:active]:bg-muted [a]:active:bg-muted", className)} {...props} /></div>
 export const StageSection = ({ stage, ...props }: { stage: Stage; count: number; folded?: boolean; children: ReactNode }) => <Section title={STAGES[stage]} stage={stage} {...props} />

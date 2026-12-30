@@ -12,9 +12,9 @@ export function useAgentUrl() {
   return (agent: Agent) => agent.url ?? (agent.threadId ? threadUrl(agent.threadId) : "#")
 }
 
-// A link to an app stays in this tab: a new one would be left empty.
+// A link to an app stays in this tab, where a new one would be left empty, and so does one to a part of this page.
 export function OutLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
-  return <a href={href} {...(href.startsWith("t3code:") ? {} : { target: "_blank", rel: "noopener" })} {...props} />
+  return <a href={href} {...(/^(t3code:|#)/.test(href) ? {} : { target: "_blank", rel: "noopener" })} {...props} />
 }
 export function ButtonLink({ href, children, variant = "outline", size = "sm", ...props }: { href: string; children: ReactNode } & Omit<ComponentProps<typeof Button>, "render">) {
   return <Button nativeButton={false} variant={variant} size={size} render={<OutLink href={href} />} {...props}>{children}</Button>

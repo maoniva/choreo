@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { activity } from "./activity.ts";
 import { answer, answerPost, replyFromPage, sameOrigin } from "./answer.ts";
+import { openDetails } from "./details.ts";
 import { feed, withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
 import { build } from "./model.ts";
@@ -20,6 +21,7 @@ let t3 = openT3(T3_FOLDER);
 let opened = statSync(`${T3_FOLDER}/statev2.sqlite`).ino;
 const github = openGitHub();
 const store = openStore();
+const details = openDetails();
 // The page as `npm run build` leaves it.
 const PAGE = process.env.PAGE_FOLDER ?? new URL("../dist", import.meta.url).pathname;
 const TYPES: Record<string, string> = {
@@ -56,6 +58,16 @@ const activityOf = (query: URLSearchParams) => {
   const ticket = query.get("ticket");
   const limit = Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
   return cached(JSON.stringify([spec, ticket, limit]), () => activity(t3.snapshot(), spec, ticket, limit));
+};
+
+// Only of what the board itself shows: a spec or one of its tickets, or the pull request of either.
+const detailsOf = async (query: URLSearchParams) => {
+  const { specs, past } = JSON.parse(state(query.get("spec") ?? "")) as State;
+  const spec = [...specs, ...past].find((each) => each.key === query.get("spec"));
+  const ticket = query.get("ticket");
+  const of = ticket === null ? spec : spec?.tickets.find((each) => each.id === ticket);
+  const url = query.get("view") === "pull" ? of?.pr?.url : of?.url;
+  return url ? details(url) : null;
 };
 
 const readBody = async (request: IncomingMessage) => {
@@ -104,6 +116,10 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     if (request.method !== "GET" && request.method !== "HEAD") return send(405, "text/plain", "Not allowed");
     if (url.pathname === "/api/state") return send(200, "application/json", state(url.searchParams.get("spec") ?? undefined));
     if (url.pathname === "/api/activity") return send(200, "application/json", activityOf(url.searchParams));
+    if (url.pathname === "/api/details") {
+      const found = await detailsOf(url.searchParams).catch((error: Error) => { console.error(error.message.split("\n")[0]); return undefined; });
+      return send(found ? 200 : found === null ? 404 : 502, "application/json", JSON.stringify(found ?? { error: found === null ? "There is no such thing here." : "GitHub could not be read." }));
+    }
     const media = /^\/media\/([0-9a-f]{32})$/.exec(url.pathname);
     if (media) {
       const artifact = store.artifact(media[1]!);
