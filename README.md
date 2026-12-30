@@ -55,4 +55,4 @@ The database is T3 Code's own and undocumented, so an update can change it.
     tailscale serve --bg --https=4747 4747
 
 `npm run dev` shows the page as you change it, over the running service. After a change to `web/`: `npm run build`.
-`npm run check` checks types, builds and tests. After a change to `src/`: `systemctl --user restart choreo`. Its log: `journalctl --user -u choreo`.
+`npm run check` checks types, builds and tests, and GitHub runs it for `main` and every pull request. After a change to `src/`: `systemctl --user restart choreo`. Its log: `journalctl --user -u choreo`.
