@@ -7,6 +7,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { FieldError } from "@/components/ui/field"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { sendsWith } from "@/lib/keys"
 import { send, useLive, type Post, type Spec } from "@/lib/live"
 import { conversation, hasArtifacts, waitsForAnswer, type Said } from "@/lib/posts"
 import { cn } from "@/lib/utils"
@@ -96,10 +97,7 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
         <InputGroupTextarea ref={input} aria-label="Message to the orchestrator" placeholder={heard ? "Message the orchestrator" : "No thread hears from this run"} disabled={!heard} rows={1} maxLength={4000}
           className={cn("max-h-40 min-h-0 px-4.5 text-base leading-6 md:text-base", tall ? "pt-3 pb-0" : "py-[13px]")}
           value={text} onChange={(event) => { setText(event.target.value); setError(null) }}
-          onKeyDown={(event) => {
-            const keyboard = matchMedia("(pointer: fine)").matches
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && keyboard) { event.preventDefault(); void submit() }
-          }} />
+          onKeyDown={sendsWith(() => void submit())} />
         <InputGroupAddon align={tall ? "block-end" : "inline-end"} className={tall ? "justify-end px-[9px] pt-1 pb-[9px]" : "py-0 pr-[13px]"}>
           <InputGroupButton type="submit" size="icon-sm" className="size-8 rounded-full bg-blue-600 text-white hover:bg-blue-600/90 hover:text-white disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100 dark:hover:bg-blue-600/90" aria-label="Send" disabled={!text.trim() || !heard}><ArrowUpIcon className="size-5" /></InputGroupButton>
         </InputGroupAddon>

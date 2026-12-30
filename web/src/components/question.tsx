@@ -9,6 +9,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } fro
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Spinner } from "@/components/ui/spinner"
 import { send, useLive, type Post, type Question, type Spec, type Ticket } from "@/lib/live"
+import { sendsWith } from "@/lib/keys"
 import { hrefTo } from "@/lib/route"
 import { specKeyOf } from "@/lib/posts"
 import { store, useAllStored, useStored } from "@/lib/stored"
@@ -199,7 +200,7 @@ function AnswerForm({ id, choices, recommendation, advice = "", why, waits, ...t
       <InputGroup className="rounded-2xl border-foreground/10 bg-background/50 dark:bg-background/40">
         <InputGroupTextarea aria-label="Your own words" placeholder={!option ? "Or your own answer" : option.requireReason ? "Say why" : "Add a note"} rows={1} maxLength={4000}
           className="max-h-40 min-h-0 px-3 py-1.5 text-base leading-5 md:text-sm" value={reason} onChange={(event) => { setReason(event.target.value); setError(null) }}
-          onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) { event.preventDefault(); void submit() } }} />
+          onKeyDown={sendsWith(() => void submit())} />
         <InputGroupAddon align="inline-end" className="self-end py-1 pr-2.5">
           <InputGroupButton type="submit" size="icon-xs" aria-label={to.next ? "Next" : "Send answer"} disabled={busy || !chosen} className="rounded-full bg-blue-600 text-white hover:bg-blue-600/90 hover:text-white disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100 dark:hover:bg-blue-600/90">{busy ? <Spinner /> : to.next ? <ArrowRightIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}</InputGroupButton>
         </InputGroupAddon>
