@@ -37,7 +37,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
   const summary = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    // A press on a tab scrolls it away to the pixel, and what only touches the edge would still count as seen: hence one more.
+    // It can be scrolled away to the pixel, and what only touches the edge would still count as seen: hence one more.
     const above = parseFloat(getComputedStyle(tabs.current!).top) + 1
     const seen = new IntersectionObserver(([entry]) => setSmall(!entry!.isIntersecting), { root: innerScroller(), rootMargin: `-${above}px 0px 0px 0px` })
     seen.observe(summary.current!)
@@ -45,7 +45,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
   }, [setSmall])
   const page = useRef<HTMLDivElement>(null)
   const board = useFits(page, BOARD_WIDTH)
-  const { fills, pinned, press } = useSummary(summary, tabs, route.tab, board)
+  const { fills, pinned, press } = useSummary(summary, route.tab, board)
   // The board takes what the screen has left, so its columns scroll and the page does not.
   const still = board && route.tab === "tickets" && spec.tickets.length > 0
   const panel = fills && !board ? "min-h-[calc(100lvh-var(--header)-2.5rem-1px)]" : ""

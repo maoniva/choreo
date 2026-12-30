@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { flushSync } from "react-dom"
-import { useIsMobile } from "@/hooks/use-mobile"
 
 const NEAR = 60
 // What scrolls the page: the page itself, and in the iPhone app a part of it, for which see style.css.
@@ -70,48 +69,26 @@ export function useFits(of: RefObject<HTMLElement | null>, width: number) {
   return fits
 }
 
-const SLIDE = { duration: 280, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
-
-// What a press on a tab does to the summary above the tabs. On a phone it slides away: the page jumps to where it ends up,
-// and what is on screen starts from where it was, so it looks the same however far that is. On a wider screen it stays as the
-// reader left it, shown or hidden. A chat ends up at its foot, so there a summary that shows is pinned above it. Where there is
-// room for the board it `stays`, pinned on every tab.
-export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObject<HTMLElement | null>, tab: string, stays: boolean) {
-  const mobile = useIsMobile()
+// What a press on a tab does to the summary above the tabs: it stays as the reader left it, shown or hidden. A chat ends up at
+// its foot, so there a summary that shows is pinned above it. Where there is room for the board it `stays`, pinned on every tab.
+export function useSummary(summary: RefObject<HTMLElement | null>, tab: string, stays: boolean) {
   const [hidden, setHidden] = useState(false)
   // Short content then fills the screen, or there would be nothing to scroll and the summary would come back.
   const [fills, setFills] = useState(false)
-  const pinned = stays || (!mobile && tab === "chat" && !hidden)
-  const next = useRef<{ slidesFrom: number | null; to: number } | null>(null)
-  const topOf = (of: RefObject<HTMLElement | null>) => of.current!.getBoundingClientRect().top
-  const go = (to: number, shown: string, how = jump) => how(shown === "chat" ? foot() : to)
-  const slide = useCallback((from: number, shown: string) => {
-    const height = summary.current!.offsetHeight
-    go(height, shown)
-    const moved = from - topOf(tabs)
-    if (moved <= 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    const away = from - height - topOf(summary)
-    summary.current!.animate([{ translate: `0 ${away}px` }, { translate: `0 ${away - moved}px` }], SLIDE)
-    const content = [{ translate: `0 ${moved}px` }, { translate: "0 0" }]
-    tabs.current!.animate(content, SLIDE)
-    // What a chat shows at its foot is already in its place.
-    if (shown !== "chat") document.querySelector(`[data-panel=${shown}]`)?.animate(content, SLIDE)
-  }, [summary, tabs])
+  const pinned = stays || (tab === "chat" && !hidden)
+  const next = useRef<number | null>(null)
   useLayoutEffect(() => {
-    const { slidesFrom = null, to = Math.min(scroller().scrollTop, summary.current!.offsetHeight) } = next.current ?? {}
+    const to = next.current ?? Math.min(scroller().scrollTop, summary.current!.offsetHeight)
     next.current = null
-    if (slidesFrom !== null) slide(slidesFrom, tab)
-    else if (tab !== "chat") go(to, tab)
-  }, [tab, slide, summary])
+    if (tab !== "chat") jump(to)
+  }, [tab, summary])
   const press = (pressed: string) => {
-    const from = topOf(tabs)
     const height = summary.current!.offsetHeight
     const scrolled = pinned ? 0 : Math.min(scroller().scrollTop, height)
     const isHidden = scrolled >= height
-    flushSync(() => { setHidden(isHidden); setFills(mobile || scrolled > 0) })
-    if (pressed !== tab) next.current = { slidesFrom: mobile ? from : null, to: scrolled }
-    else if (mobile && !isHidden) slide(from, tab)
-    else if (isHidden || tab === "chat") go(height, tab, glide)
+    flushSync(() => { setHidden(isHidden); setFills(scrolled > 0) })
+    if (pressed !== tab) next.current = scrolled
+    else if (isHidden || tab === "chat") glide(tab === "chat" ? foot() : height)
   }
   return { fills, pinned, press }
 }
