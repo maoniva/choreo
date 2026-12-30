@@ -30,6 +30,7 @@ export const age = (since: string, now: number) => {
   if (minutes < 48 * 60) return `${Math.floor(minutes / 60)}h ${minutes < 600 && minutes % 60 ? `${minutes % 60}m` : ""}`.trim()
   return `${Math.floor(minutes / 1440)}d`
 }
+export const lasting = ({ from, to }: { from: string; to: string }) => age(from, Date.parse(to)).replace("now", "under 1m")
 export const ago = (since: string, now: number) => (age(since, now) === "now" ? "just now" : `${age(since, now)} ago`)
 export const clock = (time: string) => new Date(time).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
 export const dayOf = (time: string, now: number) => {

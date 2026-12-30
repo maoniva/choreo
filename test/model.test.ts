@@ -63,9 +63,10 @@ test("the checks stage shows the pull request, and failed checks count", () => {
 
 test("a merged ticket has landed, but one merged in part has not", () => {
   const built = ticketRun({ status: "completed", result_json: "{}" });
-  const merge = (partial: boolean) => run("m", "merge-ticket", { ticket: 1, base: "spec-x", partial }, { parent_run_id: "s", started_at: at(5), status: "completed" });
-  assert.equal(first(sources([spec, built, merge(false)])).stage, "landed");
-  assert.equal(first(sources([spec, built, merge(true)])).stage, "queued");
+  const merge = (partial: boolean) => run("m", "merge-ticket", { ticket: 1, base: "spec-x", partial }, { parent_run_id: "s", started_at: at(5), ended_at: at(7), status: "completed" });
+  const [landed, inPart] = [first(sources([spec, built, merge(false)])), first(sources([spec, built, merge(true)]))];
+  assert.deepEqual([landed.stage, landed.took], ["landed", { from: at(1), to: at(7) }]);
+  assert.deepEqual([inPart.stage, inPart.took], ["queued", null]);
 });
 
 test("a stopped ticket keeps its stage and says why", () => {

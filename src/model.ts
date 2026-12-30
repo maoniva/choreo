@@ -40,6 +40,8 @@ export type Ticket = {
   stopped: string | null; questions: Question[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
   blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
   agents: Agent[]; runs: number;
+  // From the start of its first run to the end of its merge, once it landed.
+  took: { from: string; to: string } | null;
 };
 export type Spec = {
   key: string; id: string; label: string; title: string; url: string | null; branch: string; project: string;
@@ -266,12 +268,13 @@ const ticketOf = (
         const found = pullRequestIn(step.result_json);
         if (found) pr = { ...found, info: from.pr(found.url) ?? null };
       }
+  const took = stage === "landed" && note === "Landed" && last?.ended_at ? { from: runs[0]!.started_at, to: last.ended_at } : null;
   return {
     id, label: project.label(id), title: title || issue?.title || "", url: project.url(id), stage, note, since, stopped,
     questions: openQuestions(runs, from), paused: pausedReason(runs), cloud, blockedBy: blockedBy.map(project.label), pr,
     round: latestBuild ? stageOfRun(latestBuild, buildSteps).round : 0,
     failedChecks: buildSteps.filter((step) => step.kind !== "queue" && /^(checks-fix|gate\/fix)\/\d+(\/cloud\/send)?$/.test(step.name)).length,
-    agents: agentsOf(runs, from), runs: runs.filter((run) => kindOf(run) === "implement-ticket").length,
+    agents: agentsOf(runs, from), runs: runs.filter((run) => kindOf(run) === "implement-ticket").length, took,
   };
 };
 

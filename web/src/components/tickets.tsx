@@ -8,7 +8,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { useLive, type Agent, type Spec, type Ticket } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
 import { cn } from "@/lib/utils"
-import { checksText, STAGE_GROUPS, stageText, ticketsIn, times, type StageGroup } from "@/lib/words"
+import { checksText, lasting, STAGE_GROUPS, stageText, ticketsIn, times, type StageGroup } from "@/lib/words"
 
 // As a board where its columns fit, and otherwise as a list of the same groups.
 export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
@@ -76,10 +76,15 @@ function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tick
   )
 }
 
+// How long it took goes beside the title, or under it where there is no room.
 const LandedRow = ({ spec, ticket, column = false }: { spec: Spec; ticket: Ticket; column?: boolean }) => (
-  <Row size="xs" className={cn(column && "flex-nowrap px-3")} render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
-    <ItemContent className="min-w-0"><ItemTitle className="line-clamp-2 font-normal wrap-anywhere"><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</ItemTitle></ItemContent>
-    {ticket.cloud && <CloudMark className={cn(column && "size-3.5 shrink-0")} />}
+  <Row size="xs" className={cn("gap-y-0", column && "px-3")} render={<a href={hrefTo(spec.key, "tickets", ticket.id)} />}>
+    <ItemContent className="min-w-0 grow-999 basis-60"><ItemTitle className="line-clamp-2 font-normal wrap-anywhere"><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</ItemTitle></ItemContent>
+    {(ticket.took || ticket.cloud) && (
+      <div className="flex grow items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+        <span title="From its start to its landing">{ticket.took && lasting(ticket.took)}</span>{ticket.cloud ? <CloudMark className="size-3.5" /> : <span className="size-3.5" />}
+      </div>
+    )}
   </Row>
 )
 
