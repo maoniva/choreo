@@ -58,7 +58,7 @@ const stateNow = (only?: string) => {
   const left = (each: (typeof specs)[number]) => withQuestionsLeft(each, posts, Date.now());
   // What the app needs to know that it, or the page it shows, is no longer the newest.
   const page = existsSync(`${PAGE}/index.html`) ? pageFiles(readFileSync(`${PAGE}/index.html`, "utf8")) : [];
-  return { page, apps: newestBuilds(store.folder), environmentId: t3.environmentId, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
+  return { page, preview: process.env.CHOREO_PREVIEW === "1", apps: newestBuilds(store.folder), environmentId: t3.environmentId, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
 };
 const state = (only?: string) => cached(`state ${only ?? ""}`, () => stateNow(only));
 const limitIn = (query: URLSearchParams) => Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));

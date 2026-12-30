@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { groupRuns, isLive, type RunRow } from "./model.ts";
+import { groupRuns, isLive, projectOf, type RunRow } from "./model.ts";
 import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
@@ -10,10 +10,11 @@ choreo questions [<spec>]                List the questions the owner has not an
 choreo answer <key> --choice <label> [--reason <text>]
                                          Store the answer the owner gave in chat. Sends nothing.
 choreo follow <spec> --thread <thread>   Make a thread the one that hears from the spec's live run.
+                                         <spec> is 12 or AVH-12, or notebook/12 or choreo/12 where both have that number.
 
 The JSON of post, for a message. Fields marked ? can be left out; an unknown field is refused.
   key         Your name for it. Posting the same key again replaces the earlier post.
-  project     "notebook" or "ecos"
+  project     "notebook", "choreo" or "ecos"
   kind        "message"
   title       One line
   text?       Markdown, shown without raw HTML
@@ -139,10 +140,14 @@ const inputOf = (run: RunRow) => JSON.parse(run.input_json ?? "{}");
 const follow = async (args: string[]) => {
   const { values: { thread }, positionals: [named, ...rest] } = read(args, ["thread"]);
   if (!named || !thread || rest.length > 0) throw new InputError(USAGE);
-  const spec = named.replace(/^#/, "").toUpperCase();
+  // Two projects on GitHub can have a spec of the same number.
+  const [, project, id] = /^(?:(notebook|choreo|ecos)\/)?#?(.+)$/i.exec(named)!;
+  const spec = id!.toUpperCase();
   const source = await t3();
   const runs = source.runs();
-  const specRuns = runs.filter((run) => /(^|-)implement-spec$/.test(run.workflow) && String(inputOf(run).spec) === spec);
+  const specRuns = runs.filter((run) => /(^|-)implement-spec$/.test(run.workflow) && String(inputOf(run).spec) === spec && (!project || projectOf(run).name.toLowerCase() === project.toLowerCase()));
+  const projects = [...new Set(specRuns.map((run) => projectOf(run).name.toLowerCase()))];
+  if (projects.length > 1) throw new InputError(`spec ${spec} is in more than one project: name it as ${projects.map((each) => `${each}/${spec}`).join(" or ")}`);
   // Between two tries at a spec, the chain that runs it is what still talks.
   const last = specRuns.at(-1);
   const live = specRuns.filter(isLive).at(-1) ?? runs.find((run) => run.run_id === last?.parent_run_id && isLive(run)

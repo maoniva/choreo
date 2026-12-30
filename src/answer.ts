@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
 import { groupRuns } from "./model.ts";
 import { sendNow, type Turns } from "./steer.ts";
-import { checkChoice, heardBy, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
+import { checkChoice, heardBy, isProject, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
 
 const T3_CLI = process.env.T3_CLI ?? `${homedir()}/.local/bin/t3`;
 const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
@@ -142,7 +142,7 @@ export const replyFromPage = async (body: string, store: Store, t3: () => T3): P
     if (text.length > MAX_REASON) return { status: 400, error: `Keep the text under ${MAX_REASON} characters.` };
     const post = typeof to === "string" ? store.find(to) : null;
     if (to !== null && post?.kind !== "message") return { status: 409, error: "This message is no longer there." };
-    if (!post && (!["notebook", "ecos"].includes(project) || typeof spec !== "string" || !/^([A-Z]+-)?\d+$/.test(spec))) return { status: 400, error: "The reply needs a message or a spec." };
+    if (!post && (!isProject(project) || typeof spec !== "string" || !/^([A-Z]+-)?\d+$/.test(spec))) return { status: 400, error: "The reply needs a message or a spec." };
     reply = store.reply({ to, project: post?.project ?? project, spec: post ? post.spec : spec, text: text.trim() });
   }
   await deliverReply(store, reply, t3);
