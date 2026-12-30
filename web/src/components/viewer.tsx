@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client"
 import { Button } from "@/components/ui/button"
 import { app } from "@/lib/app"
 import type { Artifact } from "@/lib/live"
+import { cn } from "@/lib/utils"
 
 declare global { interface WindowEventMap { saved: CustomEvent<"saved" | "failed" | "denied"> } }
 
@@ -65,7 +66,9 @@ function view(pressed: HTMLElement) {
 }
 
 const canShare = typeof navigator.canShare === "function"
-const round = "pointer-events-auto rounded-full bg-black/50 text-white hover:bg-white/20 hover:text-white dark:hover:bg-white/20"
+// Seen on a white picture and on the black around it.
+const solid = "bg-neutral-800/90 text-white"
+const round = cn("pointer-events-auto rounded-full hover:bg-neutral-700 hover:text-white dark:hover:bg-neutral-700", solid)
 
 function Tools({ viewer, pictures }: { viewer: PhotoSwipe; pictures: Shown[] }) {
   const [at, setAt] = useState(viewer.currIndex)
@@ -92,11 +95,11 @@ function Tools({ viewer, pictures }: { viewer: PhotoSwipe; pictures: Shown[] }) 
     <>
       <div className="absolute inset-x-0 top-0 flex items-center justify-between px-3 pt-[calc(env(safe-area-inset-top)+0.25rem)]">
         <Button variant="ghost" size="icon-lg" className={round} aria-label="Close" onClick={() => viewer.close()}><XIcon className="size-5" /></Button>
-        {pictures.length > 1 && <span className="rounded-full bg-black/50 px-3 py-1.5 text-sm text-white tabular-nums">{at + 1} of {pictures.length}</span>}
+        {pictures.length > 1 && <span className={cn("rounded-full px-3 py-1.5 text-sm tabular-nums", solid)}>{at + 1} of {pictures.length}</span>}
       </div>
-      <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 bg-linear-to-t from-black from-30% to-transparent px-3 pt-12 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
         {canShare && <Button variant="ghost" size="icon-lg" className={round} aria-label="Share" disabled={!file} onClick={() => { if (file) void navigator.share({ files: [file] }).catch(() => {}) }}><ShareIcon className="size-5" /></Button>}
-        <p role="status" className="min-w-0 flex-1 self-center text-center text-sm text-white wrap-anywhere">{wrong ?? caption}</p>
+        <p role="status" className="flex min-w-0 flex-1 justify-center text-sm">{(wrong ?? caption) && <span className={cn("rounded-[1.125rem] px-3.5 py-2 text-center wrap-anywhere", solid)}>{wrong ?? caption}</span>}</p>
         <Button nativeButton={false} variant="ghost" size="icon-lg" className={round} aria-label={saved === "saved" ? "Saved" : app?.photos ? "Save to Photos" : "Save"} render={<a {...saves} />}>{saved === "saved" ? <CheckIcon className="size-5" /> : <DownloadIcon className="size-5" />}</Button>
       </div>
     </>
