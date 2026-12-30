@@ -10,7 +10,9 @@ export type Activity = {
   kind: "stage" | "stopped" | "question" | "warning" | "run"; title: string; notes: Note[];
   link: { label: string; url: string } | null; now: boolean;
 };
-export type ActivityPage = { total: number; events: Activity[] };
+// Of every spec at once, each event says which one it is of.
+export type SpecActivity = Activity & { spec: string };
+export type ActivityPage = { total: number; events: SpecActivity[] };
 type From = Pick<Sources, "runs" | "stepsOf"> & {
   // What a step returned, or null: a text, or an object that some agents hand back as text.
   result: (run: string, step: string) => any;
@@ -142,9 +144,14 @@ const specActivity = (run: RunRow, attempt: number, project: Project, from: From
   return [...events, ...questionsOf(run, steps, from, { ticket: null, link: null })];
 };
 
-export const activity = (from: From, spec: string, ticket: string | null, limit: number): ActivityPage => {
-  const group = groupRuns(from.runs).find((each) => each.key === spec);
-  if (!group) return { total: 0, events: [] };
+type Group = ReturnType<typeof groupRuns>[number];
+const newestFirst = <Of extends Activity>(events: Of[], limit: number) => {
+  // Of two at the same moment, the later one in its run comes first.
+  const order = new Map(events.map((each, index) => [each, index]));
+  events.sort((a, b) => (a.at === b.at ? order.get(b)! - order.get(a)! : a.at < b.at ? 1 : -1));
+  return { total: events.length, events: events.slice(0, limit) };
+};
+const groupActivity = (from: From, group: Group, ticket: string | null): SpecActivity[] => {
   const attempts = new Map<string, number>();
   const ofSpec = group.specRuns.flatMap((run, index) => specActivity(run, index + 1, group.project, from)).filter((each) => ticket === null || each.ticket?.id === ticket);
   const ofTickets = group.ticketRuns.flatMap((run) => {
@@ -153,9 +160,24 @@ export const activity = (from: From, spec: string, ticket: string | null, limit:
     if (kindOf(run) === "implement-ticket") attempts.set(id, (attempts.get(id) ?? 0) + 1);
     return ticketActivity(run, attempts.get(id) ?? 1, group.ticketRuns, group.project, from);
   });
-  const events = [...ofSpec, ...ofTickets];
-  // Of two at the same moment, the later one in its run comes first.
-  const order = new Map(events.map((each, index) => [each, index]));
-  events.sort((a, b) => (a.at === b.at ? order.get(b)! - order.get(a)! : a.at < b.at ? 1 : -1));
-  return { total: events.length, events: events.slice(0, limit) };
+  return [...ofSpec, ...ofTickets].map((each) => ({ ...each, spec: group.key }));
+};
+
+export const activity = (from: From, spec: string, ticket: string | null, limit: number): ActivityPage =>
+  newestFirst(groupRuns(from.runs).filter((each) => each.key === spec).flatMap((group) => groupActivity(from, group, ticket)), limit);
+
+// Of every spec, or of those of one project. What is over no longer changes, so it is worked out once.
+export const openFeed = () => {
+  const over = new Map<string, { runs: string; events: SpecActivity[] }>();
+  return (from: From, project: string | null, limit: number): ActivityPage =>
+    newestFirst(groupRuns(from.runs).filter((group) => project === null || group.project.name === project).flatMap((group) => {
+      const all = [...group.specRuns, ...group.ticketRuns];
+      if (all.some(isLive)) return groupActivity(from, group, null);
+      const runs = all.map((run) => `${run.run_id} ${run.ended_at}`).join(" ");
+      const known = over.get(group.key);
+      if (known?.runs === runs) return known.events;
+      const events = groupActivity(from, group, null);
+      over.set(group.key, { runs, events });
+      return events;
+    }), limit);
 };

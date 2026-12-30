@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activity } from "../src/activity.ts";
+import { activity, openFeed } from "../src/activity.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
 
 const NOW = Date.parse("2026-12-30T12:00:00.000Z");
@@ -169,6 +169,18 @@ test("only the newest of the activity comes, with how much there is", () => {
   const page = activity(from, "notebook-9", null, 1);
   assert.deepEqual([page.total, page.events.map((each) => each.title)], [3, ["Review round 1"]]);
   assert.deepEqual(activity(from, "notebook-404", null, 1), { total: 0, events: [] });
+});
+
+test("the feed holds every spec or those of one project, newest first, each event with its spec", () => {
+  const other = run("o", "implement-spec", { spec: 10, branch: "spec-y", notify: "thread-1" }, { started_at: at(3), status: "completed", ended_at: at(7) });
+  const from = { ...sources([spec, other], {}), result: () => null, asked: () => "" };
+  const feed = openFeed();
+  const said = (project: string | null) => feed(from, project, 10).events.map((each) => [each.spec, each.title]);
+  const all = [["notebook-10", "Run finished"], ["notebook-10", "Run started"], ["notebook-9", "Run started"]];
+  assert.deepEqual(said(null), all);
+  assert.deepEqual(said("Notebook"), all);
+  assert.deepEqual(said("Ecos"), []);
+  assert.deepEqual(feed(from, null, 1), { total: 3, events: [feed(from, null, 10).events[0]] });
 });
 
 test("a run that waits for another spec says for which, and needs nobody", () => {

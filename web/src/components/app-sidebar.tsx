@@ -1,24 +1,32 @@
-import { ChevronRightIcon, CircleHelpIcon, MessagesSquareIcon } from "lucide-react"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
-  SidebarMenuButton, SidebarMenuItem, useSidebar,
-} from "@/components/ui/sidebar"
-import { StageBar } from "@/components/stage-bar"
+import { ActivityIcon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon, MessagesSquareIcon, SettingsIcon } from "lucide-react"
 import { OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
-import { useUnread } from "@/lib/unread"
+import { SidebarResizer } from "@/components/sidebar-resizer"
+import { StageBar } from "@/components/stage-bar"
+import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
+  SidebarMenuButton, SidebarMenuItem, useSidebar,
+} from "@/components/ui/sidebar"
 import { useLive, type Spec } from "@/lib/live"
-import { conversation, isOpen } from "@/lib/posts"
+import { conversation, waitsForAnswer } from "@/lib/posts"
+import { useProject } from "@/lib/project"
 import { hrefTo } from "@/lib/route"
+import { useUnread } from "@/lib/unread"
 import { landedIn, stateOf } from "@/lib/words"
 
 export function AppSidebar({ current }: { current: string | null }) {
   const { state } = useLive()
+  const { project } = useProject()
   const { setOpenMobile } = useSidebar()
-  const questions = state.posts.filter(isOpen).length
+  const isShown = (spec: Spec) => project === null || spec.project === project
+  const past = state.past.filter(isShown)
+  const questions = conversation(state, null, project).filter(waitsForAnswer).length
+  const closeAfterLink = (event: React.MouseEvent) => { if ((event.target as Element).closest("a")) setOpenMobile(false) }
   const group = (title: string, status: Spec["status"]) => {
-    const specs = state.specs.filter((spec) => spec.status === status)
+    const specs = state.specs.filter((spec) => spec.status === status && isShown(spec))
     return specs.length > 0 && (
       <SidebarGroup>
         <SidebarGroupLabel>{title}</SidebarGroupLabel>
@@ -28,29 +36,54 @@ export function AppSidebar({ current }: { current: string | null }) {
   }
   return (
     <Sidebar>
-      <SidebarHeader className="px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] font-medium">Choreo</SidebarHeader>
-      <SidebarContent onClick={(event) => { if ((event.target as Element).closest("a")) setOpenMobile(false) }}>
-        {group("Running", "running")}{group("Stopped", "stopped")}{group("Up next", "next")}
+      <SidebarHeader className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><ProjectSwitcher /></SidebarHeader>
+      <SidebarContent onClick={closeAfterLink}>
         <SidebarGroup>
           <SidebarMenu>
+            <SidebarMenuItem><SidebarMenuButton isActive={current === "feed"} render={<a href="#/feed" />}><ActivityIcon />Feed</SidebarMenuButton></SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={current === "messages"} render={<a href="#/messages" />}><MessagesSquareIcon />All messages</SidebarMenuButton>
+              <SidebarMenuButton isActive={current === "messages"} render={<a href="#/messages" />}><MessagesSquareIcon />Messages</SidebarMenuButton>
               {questions > 0 && <SidebarMenuBadge aria-label={`${questions} open questions`}>{questions}</SidebarMenuBadge>}
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
-        <Collapsible defaultOpen={state.past.some((spec) => spec.key === current)} className="group/past">
-          <SidebarGroup>
-            <SidebarGroupLabel render={<CollapsibleTrigger />}>
-              Past runs ({state.past.length})<ChevronRightIcon className="ml-auto transition-transform group-data-open/past:rotate-90" />
-            </SidebarGroupLabel>
-            <CollapsibleContent>
-              <SidebarMenu>{state.past.map((spec) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} />)}</SidebarMenu>
-            </CollapsibleContent>
-          </SidebarGroup>
-        </Collapsible>
+        {group("Running", "running")}{group("Stopped", "stopped")}{group("Up next", "next")}
       </SidebarContent>
+      <SidebarFooter className="gap-1 border-t pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
+        {past.length > 0 && (
+          <Collapsible defaultOpen={past.some((spec) => spec.key === current)} className="group/past">
+            <SidebarGroupLabel className="w-full" render={<CollapsibleTrigger />}>
+              Completed ({past.length})<ChevronRightIcon className="ml-auto transition-transform group-data-open/past:-rotate-90" />
+            </SidebarGroupLabel>
+            <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-300 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
+              <SidebarMenu className="max-h-[45svh] overflow-y-auto overscroll-contain">{past.map((spec) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} />)}</SidebarMenu>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+        <div className="flex items-center gap-1"><Button variant="ghost" size="icon" aria-label="Settings"><SettingsIcon /></Button></div>
+      </SidebarFooter>
+      <SidebarResizer />
     </Sidebar>
+  )
+}
+
+function ProjectSwitcher() {
+  const { project, projects, setProject } = useProject()
+  const choices = [{ name: "All projects", value: null, Icon: LayersIcon }, ...projects.map((name) => ({ name, value: name, Icon: FolderIcon }))]
+  const now = choices.find((each) => each.value === project)!
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<SidebarMenuButton aria-label={`Project: ${now.name}`} className="font-medium" />}>
+            <now.Icon />{now.name}<ChevronsUpDownIcon className="ml-auto text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-(--anchor-width)">
+            {choices.map(({ name, value, Icon }) => <DropdownMenuItem key={name} onClick={() => setProject(value)}><Icon />{name}{value === project && <CheckIcon className="ml-auto" />}</DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
   )
 }
 

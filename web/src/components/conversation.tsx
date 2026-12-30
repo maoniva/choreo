@@ -19,14 +19,14 @@ const FILTERS = { all: { name: "All", takes: () => true }, questions: { name: "Q
 type Filter = keyof typeof FILTERS
 
 // What agents and the owner said on a spec, as a chat. Without a spec: on all of them.
-export function Conversation({ spec }: { spec: Spec | null }) {
+export function Conversation({ spec, project = null }: { spec: Spec | null; project?: string | null }) {
   const { state } = useLive()
   const now = useNow()
   const [filter, setFilter] = useState<Filter>("all")
   const { page, atFoot, toFoot } = useStaysAtFoot()
   const [replyTo, setReplyTo] = useState<Post | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const all = useMemo(() => conversation(state, spec), [state, spec])
+  const all = useMemo(() => conversation(state, spec, project), [state, spec, project])
   const shown = all.filter(FILTERS[filter].takes)
   const open = shown.filter(waitsForAnswer)
   useSeen(spec?.key ?? "messages", all)

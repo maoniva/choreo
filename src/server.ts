@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
-import { activity } from "./activity.ts";
+import { activity, openFeed } from "./activity.ts";
 import { answer, answerPost, replyFromPage, sameOrigin } from "./answer.ts";
 import { openDetails } from "./details.ts";
 import { feed, withQuestionsLeft } from "./feed.ts";
@@ -54,11 +54,13 @@ const stateNow = (only?: string) => {
   return { environmentId: t3.environmentId, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
 };
 const state = (only?: string) => cached(`state ${only ?? ""}`, () => stateNow(only));
+const feedOf = openFeed();
 const activityOf = (query: URLSearchParams) => {
-  const spec = query.get("spec") ?? "";
+  const spec = query.get("spec");
+  const project = query.get("project");
   const ticket = query.get("ticket");
   const limit = Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
-  return cached(JSON.stringify([spec, ticket, limit]), () => activity(t3.snapshot(), spec, ticket, limit));
+  return cached(JSON.stringify([spec, project, ticket, limit]), () => (spec === null ? feedOf(t3.snapshot(), project, limit) : activity(t3.snapshot(), spec, ticket, limit)));
 };
 
 // Only of what the board itself shows: a spec or one of its tickets, or the pull request of either.
@@ -89,6 +91,7 @@ const readFirst = async () => {
     await Promise.race([github.settle(), new Promise((done) => setTimeout(done, 10_000))]);
     cache.clear();
   }
+  feedOf(t3.snapshot(), null, 1); // Its first reading takes a second, for what is over.
 };
 
 const serve = async (request: IncomingMessage, response: ServerResponse) => {

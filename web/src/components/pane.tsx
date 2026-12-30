@@ -1,13 +1,14 @@
 import { useRef, useState, type ReactNode } from "react"
 import { ActivityFeed, Notes } from "@/components/activity-feed"
-import { Description, Outside, PullRequest } from "@/components/description"
+import { Description, Lines, Outside, PullRequest } from "@/components/description"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Age } from "@/components/links"
 import { SaidRow } from "@/components/said"
+import { Failed } from "@/components/status"
 import { Agents, CloudMark } from "@/components/tickets"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useLive, type Activity, type Spec, type Ticket } from "@/lib/live"
+import { useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
 import { conversation } from "@/lib/posts"
 import { checksText, clock, plural, STAGES, stateOf, times } from "@/lib/words"
 
@@ -15,12 +16,18 @@ export type View = "update" | "issue" | "pull"
 // A ticket, or without one the spec itself, and what happened to it if that was opened.
 export type Subject = { ticket: Ticket | null; event: Activity | null; view: View }
 
-export function Pane({ spec, subject, onClose }: { spec: Spec; subject: Subject | null; onClose: () => void }) {
+type Waiting = { title: string; failure: Failure | null }
+export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: Spec | null; subject: Subject | null; waiting?: Waiting | null; onClose: () => void }) {
   // What it showed stays while it slides away.
-  const last = useRef(subject)
-  if (subject) last.current = subject
-  const shown = last.current
-  if (!shown) return null
+  const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
+  if (given && subject) last.current = { spec: given, subject }
+  if (waiting) return (
+    <DetailSheet open onClose={onClose} title={waiting.title}>
+      <div className="p-4 pt-0 text-sm">{waiting.failure?.lasting ? <Failed of={waiting.failure} /> : <Lines />}</div>
+    </DetailSheet>
+  )
+  if (!last.current) return null
+  const { spec, subject: shown } = last.current
   const { ticket, event } = shown
   const about = ticket
     ? <>{STAGES[ticket.stage]}{ticket.note && ticket.note !== STAGES[ticket.stage] && ` · ${ticket.note}`}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>

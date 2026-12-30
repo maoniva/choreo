@@ -1,7 +1,7 @@
 import { CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
-import { Pane, type Subject, type View } from "@/components/pane"
+import { Pane, type View } from "@/components/pane"
 import { Failed } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
@@ -11,35 +11,35 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { useActivity, useNow, type Activity, type Spec, type Ticket } from "@/lib/live"
+import { useActivity, useLive, useNow, useSpec, type Activity, type Spec, type Ticket } from "@/lib/live"
 import { clock, dayOf, inShort } from "@/lib/words"
 import { cn } from "@/lib/utils"
 
 const PAGE = 60
 const KIND_ICONS = { stopped: OctagonAlertIcon, question: CircleHelpIcon, run: PlayIcon, stage: PlayIcon, warning: TriangleAlertIcon }
 
-// Of a whole spec, or of one ticket, whose own pane this is then in.
-export function ActivityFeed({ spec, ticket = null }: { spec: Spec; ticket?: Ticket | null }) {
+// Of a whole spec, or of one ticket, whose own pane this is then in. Without a spec: of every one, or every one of a project.
+export function ActivityFeed({ spec, ticket = null, project = null }: { spec: Spec | null; ticket?: Ticket | null; project?: string | null }) {
+  const { state } = useLive()
   const [limit, setLimit] = useState(ticket ? 500 : PAGE)
   const now = useNow()
-  const { value, fresh, failure } = useActivity(spec.key, ticket?.id ?? null, limit)
-  const [opened, setOpened] = useOpened<Subject>()
+  const { value, fresh, failure } = useActivity({ spec: spec?.key ?? null, ticket: ticket?.id ?? null, project }, limit)
+  const [opened, setOpened] = useOpened<Opened>()
   if (!value) return failure?.lasting ? <div className={cn("text-sm", !ticket && "p-4")}><Failed of={failure} /></div> : <div className={cn("flex flex-col gap-3", !ticket && "px-4")} aria-label="Loading">{[0, 1, 2, 3].map((each) => <Skeleton key={each} className="h-12" />)}</div>
   if (value.events.length === 0) return <Empty><EmptyHeader><EmptyTitle>Nothing yet</EmptyTitle><EmptyDescription>Each step of the work shows here.</EmptyDescription></EmptyHeader></Empty>
-  const about = (event: Activity) => (event.ticket ? (spec.tickets.find((each) => each.id === event.ticket!.id) ?? null) : null)
-  const open = (event: Activity, view: View) => setOpened({ ticket: about(event), event, view })
+  const titleOf = (key: string) => { const of = [...state.specs, ...state.past].find((each) => each.key === key); return of ? `${of.label} ${of.title}` : key }
   return (
     <div className="flex flex-col gap-2">
       {ticket
-        ? <DetailSheet open={opened !== null} onClose={() => history.back()} title={opened?.event?.title} about={opened?.event && clock(opened.event.at)}><div className="p-4 pt-0">{opened?.event && <Notes of={opened.event.notes} />}</div></DetailSheet>
-        : <Pane spec={spec} subject={opened} onClose={() => history.back()} />}
+        ? <DetailSheet open={opened !== null} onClose={() => history.back()} title={opened?.event.title} about={opened && clock(opened.event.at)}><div className="p-4 pt-0">{opened && <Notes of={opened.event.notes} />}</div></DetailSheet>
+        : <EventPane opened={opened} />}
       <ItemGroup className="gap-0">
         {value.events.map((event, index) => {
           const day = dayOf(event.at, now)
           return (
             <div key={event.id} role="listitem">
               {(index === 0 || dayOf(value.events[index - 1]!.at, now) !== day) && <Marker variant="separator" className="py-2"><MarkerContent>{day}</MarkerContent></Marker>}
-              <EventRow event={event} inTicket={ticket !== null} onOpen={ticket && event.notes.length === 0 ? null : (view) => open(event, view)} />
+              <EventRow event={event} inTicket={ticket !== null} of={spec ? null : titleOf(event.spec)} onOpen={ticket && event.notes.length === 0 ? null : (view) => setOpened({ event, view })} />
             </div>
           )
         })}
@@ -49,7 +49,21 @@ export function ActivityFeed({ spec, ticket = null }: { spec: Spec; ticket?: Tic
   )
 }
 
-function EventRow({ event, inTicket, onOpen }: { event: Activity; inTicket: boolean; onOpen: ((view: View) => void) | null }) {
+type Opened = { event: Activity; view: View }
+
+// A past spec comes without its tickets until it is read on its own.
+function EventPane({ opened }: { opened: Opened | null }) {
+  const last = useRef(opened)
+  if (opened) last.current = opened
+  const shown = last.current
+  const { spec, failure } = useSpec(shown?.event.spec ?? null)
+  if (!shown) return null
+  const { event, view } = shown
+  const subject = spec && { ticket: event.ticket ? (spec.tickets.find((each) => each.id === event.ticket!.id) ?? null) : null, event, view }
+  return <Pane spec={spec} subject={opened && subject} waiting={opened && !spec ? { title: `${event.ticket ? `${event.ticket.label} ` : ""}${event.title}`, failure } : null} onClose={() => history.back()} />
+}
+
+function EventRow({ event, inTicket, of, onOpen }: { event: Activity; inTicket: boolean; of: string | null; onOpen: ((view: View) => void) | null }) {
   const alarms = event.kind === "stopped" || event.kind === "warning"
   const Icon = KIND_ICONS[event.kind]
   const name = `${!inTicket && event.ticket ? `${event.ticket.label} ` : ""}${event.title}`
@@ -59,6 +73,7 @@ function EventRow({ event, inTicket, onOpen }: { event: Activity; inTicket: bool
       <ItemMedia variant="icon" className={cn("pt-0.5 text-muted-foreground", alarms && "text-destructive")}>{event.stage && event.kind === "stage" ? <StageIcon stage={event.stage} /> : <Icon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}>{name}{event.now && <Badge variant="secondary" className="ml-1.5 align-bottom">Now</Badge>}</ItemTitle>
+        {of && <p className="truncate text-xs text-muted-foreground">{of}</p>}
         {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{inShort(event.notes)}</ItemDescription>}
       </ItemContent>
       <ItemActions className="self-start">

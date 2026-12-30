@@ -13,11 +13,12 @@ const undelivered = (post: Post) => post.answer?.by === "page" && post.answer.de
 export const isOpen = (post: Post) => post.kind === "question" && !post.over && (!post.answer || undelivered(post))
 export const blockingIn = (posts: Post[]) => posts.filter((post) => isOpen(post) && post.waits !== null)
 
-// Everything said on a spec, or on all of them, oldest first as in any chat.
-export const conversation = (state: State, spec: Spec | null): Said[] => {
-  const posts = spec ? postsOf(state, spec) : state.posts
+// Everything said on a spec, on all of a project, or on all of them, oldest first as in any chat.
+export const conversation = (state: State, spec: Spec | null, project: string | null = null): Said[] => {
+  const isOf = (each: { project: string; spec: string | null }) => (spec ? keyOf(each) === spec.key : project === null || each.project === project.toLowerCase())
+  const posts = state.posts.filter(isOf)
   const byKey = new Map(state.posts.map((post) => [post.key, post]))
-  const replies = state.replies.filter((reply) => !spec || keyOf(reply) === spec.key)
+  const replies = state.replies.filter(isOf)
   const asked = !spec ? [] : [
     ...spec.questions.map((question) => ({ question, ticket: null })),
     ...spec.tickets.flatMap((ticket) => ticket.questions.map((question) => ({ question, ticket }))),
