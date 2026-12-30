@@ -37,7 +37,7 @@ export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
   )
   if (board && spec.tickets.length > 0) return (
     <>
-      {(spec.waitsFor.length > 0 || needs.length > 0) && <div className="flex max-h-2/5 shrink-0 flex-col gap-1 overflow-y-auto">{asides}</div>}
+      {(spec.waitsFor.length > 0 || needs.length > 0) && <div className="flex max-h-2/5 shrink-0 flex-col gap-1 overflow-y-auto px-4 py-3">{asides}</div>}
       <Board spec={spec} groups={groups} />
     </>
   )
@@ -59,16 +59,16 @@ export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
 }
 
 const CARD = "rounded-lg border-border bg-card"
-// Fills the height it is given. Each column scrolls by itself, and an empty one is left out.
+// Fills the room it is given, from edge to edge. Each column scrolls by itself, and an empty one is left out.
 function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tickets: Ticket[] }[] }) {
   return (
-    <div className="flex min-h-0 flex-1 gap-3 pt-1">
+    <div className="flex min-h-0 flex-1 divide-x">
       {groups.filter(({ tickets }) => tickets.length > 0).map(({ group, tickets }) => (
-        <section key={group.name} data-stage={group.as} aria-label={group.name} className="flex max-w-md min-w-0 flex-1 flex-col rounded-xl bg-muted/50">
-          <h2 className="flex h-9 shrink-0 items-center gap-2 rounded-t-xl bg-(--stage)/12 px-3 text-sm font-medium text-(--stage)">
+        <section key={group.name} data-stage={group.as} aria-label={group.name} className="flex min-w-0 flex-1 flex-col bg-muted/50">
+          <h2 className="flex h-9 shrink-0 items-center gap-2 bg-(--stage)/12 px-4 text-sm font-medium text-(--stage)">
             <StageIcon stage={group.as} className="size-4" />{group.name}<span className="font-normal text-muted-foreground tabular-nums">{tickets.length}</span>
           </h2>
-          <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="flex min-h-0 flex-col gap-2 flex-1 overflow-y-auto overscroll-contain rounded-b-xl p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
+          <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="flex min-h-0 flex-col gap-2 flex-1 overflow-y-auto overscroll-contain p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
             {tickets.map((ticket) => (group.as === "landed" ? <LandedRow key={ticket.id} spec={spec} ticket={ticket} card /> : <TicketRow key={ticket.id} spec={spec} ticket={ticket} card />))}
           </div>
         </section>
