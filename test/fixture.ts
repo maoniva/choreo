@@ -12,9 +12,15 @@ export const emptyT3 = (folder: string) => {
     create table workflow_steps (run_id, name, kind, status, detail, thread_id, started_at, ended_at, result_json);
     create table workflow_waits (run_id, name, request_json, signalled_at, opened_at);
     create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json);
-    create table orchestration_v2_projection_runs (run_id, thread_id, status);
+    create table orchestration_v2_projection_runs (run_id, thread_id, status, ordinal, requested_at, completed_at, payload_json);
+    create table orchestration_v2_projection_turn_items (turn_item_id, thread_id, ordinal, updated_at, payload_json);
     create table orchestration_v2_projection_runtime_requests (thread_id, status);`);
   return db;
+};
+// One thing in a thread, with what T3 Code keeps of every one.
+export const addItem = (db: DatabaseSync, thread: string, ordinal: number, item: Record<string, unknown>) => {
+  const whole = { id: `${thread}-${ordinal}`, status: "completed", runId: null, startedAt: "2026-12-30T10:00:00.000Z", completedAt: null, updatedAt: "2026-12-30T10:00:00.000Z", title: null, ...item };
+  db.prepare("insert into orchestration_v2_projection_turn_items values (?, ?, ?, ?, ?)").run(whole.id, thread, ordinal, whole.updatedAt, JSON.stringify(whole));
 };
 export const askingT3 = (folder: string) => {
   const db = emptyT3(folder);

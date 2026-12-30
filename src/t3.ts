@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { isLive, type Question, type RunRow, type StepRow, type ThreadRow } from "./model.ts";
+import type { Item, Run } from "./thread.ts";
 
 const WORKFLOWS = "workflow like '%implement%' or workflow like '%merge-ticket' or workflow like 'ecos-%'";
 // Results can be long, so only those the board reads are loaded.
@@ -74,11 +75,47 @@ export const openT3 = (folder: string) => {
     if (own) return own;
     try { return String(JSON.parse(String(waitQuery.get(run, wait)?.request_json))?.title ?? ""); } catch { return ""; }
   };
+
+  // --- One thread, to be read here
+  const workedInQuery = db.prepare(`select 1 from workflow_steps where thread_id = ? and run_id in (select run_id from workflow_runs where ${WORKFLOWS}) limit 1`);
+  const aboutQuery = db.prepare("select title, payload_json from orchestration_v2_projection_threads where thread_id = ?");
+  const threadRunsQuery = db.prepare(`select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
+    from orchestration_v2_projection_runs where thread_id = ? order by ordinal`);
+  const versionQuery = db.prepare("select count(*) as count, max(updated_at) as at from orchestration_v2_projection_turn_items where thread_id = ?");
+  const itemsQuery = db.prepare("select payload_json from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal");
+  const itemQuery = db.prepare("select payload_json from orchestration_v2_projection_turn_items where thread_id = ? and turn_item_id = ?");
+  const about = (thread: string): { title: string; payload: any } | null => {
+    const row = aboutQuery.get(thread);
+    return row ? { title: String(row.title), payload: JSON.parse(String(row.payload_json)) } : null;
+  };
+  // Whether a thread is the board's: an agent of a workflow, one that hears from a run, or what either of these started.
+  const isShown = (thread: string, hearers: Set<string>): boolean => {
+    const seen = new Set<string>();
+    for (let at: string | null = thread; at && !seen.has(at); at = about(at)?.payload.lineage?.parentThreadId ?? null) {
+      if (hearers.has(at) || workedInQuery.get(at)) return true;
+      seen.add(at);
+    }
+    return false;
+  };
+  const readThread = (thread: string) => {
+    const found = about(thread);
+    if (!found) return null;
+    const runs = threadRunsQuery.all(thread).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null }));
+    return {
+      title: found.title, model: (found.payload.modelSelection?.model ?? null) as string | null, folder: (found.payload.worktreePath ?? null) as string | null, runs,
+      asking: askingQuery.all().some((row) => row.thread_id === thread),
+      version: JSON.stringify([versionQuery.get(thread), runs]), // Changes with any item or run.
+      items: () => itemsQuery.all(thread).map((row) => JSON.parse(String(row.payload_json)) as Item),
+      item: (id: string) => { const row = itemQuery.get(thread, id); return row ? JSON.parse(String(row.payload_json)) as Item : null; },
+    };
+  };
   const endedSteps = new Map<string, StepRow[]>(); // An ended run's steps never change.
 
   return {
     environmentId,
     question,
+    isShown,
+    readThread,
     runs: () => runsQuery.all() as unknown as RunRow[],
     snapshot: () => {
       const runs = runsQuery.all() as unknown as RunRow[];

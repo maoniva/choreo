@@ -12,8 +12,10 @@ import { feed, withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
 import { build } from "./model.ts";
 import { sendMedia } from "./media.ts";
+import { attachmentAt, pictureAt, pictureById } from "./pictures.ts";
 import { heardBy, openStore } from "./store.ts";
 import { openT3 } from "./t3.ts";
+import { partsOf, rowsOf, type Part, type Row } from "./thread.ts";
 import { timeline } from "./timeline.ts";
 
 const PORT = Number(process.env.PORT ?? 4747);
@@ -71,6 +73,35 @@ const activityOf = (query: URLSearchParams) => {
   const ticket = query.get("ticket");
   const limit = limitIn(query);
   return cached(JSON.stringify(["activity", spec, ticket, limit]), () => activity(t3.snapshot(), spec, ticket, limit));
+};
+
+// A thread's rows, without what its steps put out: `/api/step` gives that for one. Only of a thread that belongs to the board.
+export type Thread = { title: string; model: string | null; running: boolean; asking: boolean; rows: Row[] };
+export type StepParts = { parts: Part[] };
+const derived = new Map<string, { version: string; rows: Row[] }>();
+const threadIn = (query: URLSearchParams) => {
+  const id = query.get("thread") ?? "";
+  const heard = heardBy(store);
+  const hearers = new Set(t3.runs().flatMap((run) => { try { const { notify } = JSON.parse(run.input_json ?? "{}"); return typeof notify === "string" ? [notify, heard(notify)] : []; } catch { return []; } }));
+  const thread = t3.isShown(id, hearers) ? t3.readThread(id) : null;
+  return thread && { ...thread, id, picture: (source: string) => pictureAt(source, thread.folder) };
+};
+const threadOf = (query: URLSearchParams) => JSON.parse(cached(JSON.stringify(["thread", query.get("thread")]), () => {
+  const thread = threadIn(query);
+  if (!thread) return { gone: true };
+  const { id, version, title, model, runs, asking } = thread;
+  let known = derived.get(id);
+  if (known?.version !== version) {
+    known = { version, rows: rowsOf(thread.items(), { ...thread, attachment: (each) => attachmentAt(each, T3_FOLDER) }) };
+    if (derived.size > 20) derived.clear();
+    derived.set(id, known);
+  }
+  return { title, model, running: runs.some((run) => run.status === "running"), asking, rows: known.rows } satisfies Thread;
+}));
+const stepOf = (query: URLSearchParams): StepParts | null => {
+  const thread = threadIn(query);
+  const item = thread?.item(query.get("item") ?? "");
+  return item ? { parts: partsOf(item, thread!) } : null;
 };
 
 // Only of what the board itself shows: a spec or one of its tickets, or the pull request of either.
@@ -134,13 +165,17 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     if (url.pathname === "/api/state") return send(200, "application/json", state(url.searchParams.get("spec") ?? undefined));
     if (url.pathname === "/api/activity") return send(200, "application/json", activityOf(url.searchParams));
     if (url.pathname === "/api/timeline") return send(200, "application/json", timelineOf(url.searchParams));
+    if (url.pathname === "/api/thread" || url.pathname === "/api/step") {
+      const found = url.pathname === "/api/step" ? stepOf(url.searchParams) : threadOf(url.searchParams);
+      return found && !found.gone ? send(200, "application/json", JSON.stringify(found)) : send(404, "application/json", '{"error":"There is no such thread here."}');
+    }
     if (url.pathname === "/api/details") {
       const found = await detailsOf(url.searchParams).catch((error: Error) => { console.error(error.message.split("\n")[0]); return undefined; });
       return send(found ? 200 : found === null ? 404 : 502, "application/json", JSON.stringify(found ?? { error: found === null ? "There is no such thing here." : "Its description could not be read." }));
     }
     const media = /^\/media\/([0-9a-f]{32})$/.exec(url.pathname);
     if (media) {
-      const artifact = store.artifact(media[1]!);
+      const artifact = store.artifact(media[1]!) ?? pictureById(media[1]!);
       return artifact ? sendMedia(request, response, artifact) : send(404, "text/plain", "Not found");
     }
     if (url.pathname.startsWith("/app/") && sendApp(request, response, store.folder, url.pathname, `https://${request.headers.host}`)) return;

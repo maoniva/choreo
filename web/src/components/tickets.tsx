@@ -1,5 +1,5 @@
 import { BotIcon, CloudIcon, GitPullRequestIcon, HourglassIcon } from "lucide-react"
-import { Age, ButtonLink, OutLink, useAgentUrl } from "@/components/links"
+import { Age, ButtonLink, OutLink, agentUrl } from "@/components/links"
 import { Row, Rows, Section, StageSection } from "@/components/section"
 import { Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
@@ -103,7 +103,6 @@ function Standing({ ticket, className }: { ticket: Ticket; className?: string })
 
 // A press anywhere opens the ticket's pane, but on its pull request, or on an icon, which opens an agent's thread.
 function TicketRow({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
-  const agentUrl = useAgentUrl()
   const running = ticket.agents.filter((agent) => agent.running)
   const latest = running.length > 0 ? running : ticket.agents.slice(0, 1)
   const agents = latest.map((agent) => {
@@ -128,7 +127,6 @@ function TicketRow({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
 }
 
 export function Agents({ of }: { of: Agent[] }) {
-  const agentUrl = useAgentUrl()
   return (
     <ItemGroup className="gap-0">
       {of.map((agent) => (

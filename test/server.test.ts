@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
 import { checkPost, openStore } from "../src/store.ts";
-import { askingT3, WAIT } from "./fixture.ts";
+import { addItem, askingT3, WAIT } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-server-"));
 const PORT = await new Promise<number>((done) => {
@@ -309,4 +309,32 @@ test("a question answered elsewhere can no longer be answered", async () => {
   const late = await answer({});
   assert.deepEqual([late.status, JSON.parse(late.body).error], [409, "This question is no longer open."]);
   assert.equal(existsSync(calls), false);
+});
+
+test("a thread of the board's is read with its pictures, and what a step put out only when asked for", async () => {
+  const picture = join(root, "seen.png");
+  writeFileSync(picture, Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from("seen")]));
+  writeFileSync(join(root, "secret.png"), "not a picture");
+  addItem(db, "agent-1", 1, { type: "assistant_message", text: `Look: ![it](${picture}) and ![not](${join(root, "secret.png")})` });
+  addItem(db, "agent-1", 2, { type: "command_execution", input: "ls", output: "a long list", exitCode: 0 });
+  const { status, body } = await ask("GET", "/api/thread?thread=agent-1");
+  assert.equal(status, 200);
+  assert.doesNotMatch(body, /a long list/);
+  const { rows, title } = JSON.parse(body);
+  const { pictures } = rows.find((row: any) => row.kind === "message");
+  assert.equal(title, "#1200 implement");
+  assert.deepEqual(Object.keys(pictures), [picture]);
+  const shown = await ask("GET", `/media/${pictures[picture]}`);
+  assert.deepEqual([shown.status, shown.headers["content-type"]], [200, "image/png"]);
+  assert.deepEqual(JSON.parse((await ask("GET", "/api/step?thread=agent-1&item=agent-1-2")).body).parts.map((part: any) => part.text), ["ls", "a long list"]);
+  assert.equal((await ask("GET", "/api/step?thread=agent-1&item=other")).status, 404);
+});
+
+test("only threads that belong to the board are read: its agents, who hears from a run, and what those started", async () => {
+  const add = db.prepare("insert into orchestration_v2_projection_threads values (?, 'x', '', ?)");
+  add.run("private", "{}"); add.run("child", '{"lineage":{"parentThreadId":"agent-1"}}'); add.run("other-child", '{"lineage":{"parentThreadId":"private"}}');
+  for (const [thread, status] of [["first", 200], ["child", 200], ["private", 404], ["other-child", 404], ["none", 404], ["", 404]] as const) assert.equal((await ask("GET", `/api/thread?thread=${thread}`)).status, status, thread);
+  addItem(db, "private", 1, { type: "command_execution", input: "ls", output: "secret" });
+  assert.equal((await ask("GET", "/api/step?thread=private&item=private-1")).status, 404);
+  assert.equal((await ask("GET", "/api/step?thread=agent-1&item=private-1")).status, 404);
 });

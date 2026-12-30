@@ -107,14 +107,15 @@ export const Notes = ({ of }: { of: Activity["notes"] }) => (
   </ul>
 )
 
-// What is opened over the page. The back gesture closes it, as it does a ticket.
+// What is opened over the page. The back gesture closes it, as it does a ticket, but not one that closes a thread read over it.
 export function useOpened<Of>() {
   const [opened, setOpened] = useState<Of | null>(null)
+  const place = useRef(0)
   useEffect(() => {
     if (!opened) return
-    const close = () => setOpened(null)
+    const close = () => { if ((history.state as { opened?: number } | null)?.opened !== place.current) setOpened(null) }
     window.addEventListener("popstate", close)
     return () => window.removeEventListener("popstate", close)
   }, [opened])
-  return [opened, (of: Of) => { history.pushState(null, ""); setOpened(of) }] as const
+  return [opened, (of: Of) => { place.current = Date.now(); history.pushState({ opened: place.current }, ""); setOpened(of) }] as const
 }

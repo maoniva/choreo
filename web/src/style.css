@@ -150,6 +150,14 @@
   [data-swiping] [data-slot=item] { background: none; } /* No longer pressed. */
 }
 
+/* A thread is on a phone a page of its own, which comes from the right over all else and is pulled back there. */
+@media (width < 48rem) {
+  [data-slot=sheet-content][data-page] { touch-action: pan-y; transition: translate 400ms cubic-bezier(0.32, 0.72, 0, 1); }
+  [data-slot=sheet-content][data-page]:is([data-starting-style], [data-ending-style]) { opacity: 1; translate: 100% 0; }
+  [data-slot=sheet-overlay]:has(~ [data-page]) { background: none; backdrop-filter: none; }
+  @media (prefers-reduced-motion: reduce) { [data-slot=sheet-content][data-page] { transition: none; } }
+}
+
 /* In the iPhone app the page scrolls below its header, so that only what is in it bounces, and the app leaves the
    keyboard to the page (lib/keyboard.ts), which goes on behind it. */
 [data-inner] {
@@ -209,6 +217,8 @@
   & ol { @apply list-decimal pl-5; }
   & li + li { @apply mt-1; }
   & a { @apply font-medium underline underline-offset-4; }
+  & a[data-picture] { @apply my-1 block w-fit; -webkit-touch-callout: none; }
+  & img { @apply max-h-96 max-w-full rounded-lg; }
   & code { @apply rounded bg-foreground/10 px-1 font-mono text-[0.9em]; }
   & pre { @apply overflow-x-auto rounded-md bg-foreground/5 p-2; }
   & pre code { @apply bg-transparent p-0; }

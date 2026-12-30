@@ -1,6 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react"
 import type { ReactNode } from "react"
-import { ButtonLink, useAgentUrl } from "@/components/links"
+import { ButtonLink, agentUrl } from "@/components/links"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { useLive, useNow, type Agent, type Spec, type Ticket } from "@/lib/live"
 import { blockingIn, postsOf } from "@/lib/posts"
@@ -20,7 +20,6 @@ export function useNeeds(spec: Spec): number {
 // Of that, what is not a question, which the chat has where it was asked.
 export function useAlerts(spec: Spec): Need[] {
   const now = useNow()
-  const agentUrl = useAgentUrl()
   if (spec.status === "past" || spec.status === "next") return []
   const say = (id: string, title: string, words: string | null, action?: ReactNode): Need => ({
     id, show: (

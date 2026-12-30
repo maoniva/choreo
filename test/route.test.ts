@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hrefTo, parseRoute, TABS } from "../web/src/lib/route.ts";
+import { hrefTo, parseRoute, TABS, threadHref, threadIn } from "../web/src/lib/route.ts";
 
 test("an address names a spec, a tab and a ticket, and is read back the same", () => {
   assert.deepEqual(parseRoute(hrefTo("notebook-940", "timeline", "1200")), { spec: "notebook-940", tab: "timeline", ticket: "1200", pull: false });
@@ -21,3 +21,13 @@ test("addresses from before the tabs, and with the names tabs had before, still 
   assert.deepEqual(parseRoute("#/notebook-940/messages"), parseRoute("#/notebook-940/chat"));
   assert.deepEqual(parseRoute("#/ecos-AVH-26/AVH-47"), { spec: "ecos-AVH-26", tab: "tickets", ticket: "AVH-47", pull: false });
   });
+
+test("a thread is read over any page, which its address still names", () => {
+  const page = hrefTo("notebook-940", "tickets", "1200");
+  const both = threadHref("thread:a/b?c", page);
+  assert.equal(threadIn(both), "thread:a/b?c");
+  assert.deepEqual(parseRoute(both), parseRoute(page));
+  assert.equal(threadIn(threadHref("other", both)), "other");
+  assert.equal(threadIn(threadHref("other", "")), "other");
+  assert.equal(threadIn(page), null);
+});

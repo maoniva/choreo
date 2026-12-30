@@ -2,7 +2,7 @@ import { BotIcon, CloudIcon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import { EventPane, EventRow, Findings, hasFindings, Notes, useOpened, type Opened } from "@/components/activity-feed"
 import { DetailSheet } from "@/components/detail-sheet"
-import { ButtonLink, useAgentUrl } from "@/components/links"
+import { ButtonLink, agentUrl } from "@/components/links"
 import { Failed, Title } from "@/components/status"
 import { CloudMark } from "@/components/tickets"
 import { StageIcon } from "@/components/stage-icon"
@@ -162,7 +162,6 @@ function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity;
 
 function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
   const now = useNow()
-  const agentUrl = useAgentUrl()
   // What it showed stays while it slides away.
   const last = useRef(turn)
   if (turn) last.current = turn

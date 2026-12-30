@@ -4,10 +4,13 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { isViewing } from "@/components/viewer"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useThreadRoute } from "@/lib/route"
 
-// Details beside the page, and on a phone from its foot, where a swipe closes them.
-export function DetailSheet({ open, onClose, title, about, children }: { open: boolean; onClose: () => void; title: ReactNode; about?: ReactNode; children: ReactNode }) {
+// Details beside the page, and on a phone from its foot, where a swipe closes them. They make way for a thread that is
+// opened from them, and are there again after it.
+export function DetailSheet({ open: isOpen, onClose, title, about, children }: { open: boolean; onClose: () => void; title: ReactNode; about?: ReactNode; children: ReactNode }) {
   const mobile = useIsMobile()
+  const open = useThreadRoute() === null && isOpen
   const onOpenChange = (to: boolean) => { if (!to && !isViewing()) onClose() }
   const inside = (
     <>

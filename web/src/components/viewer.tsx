@@ -25,6 +25,14 @@ export const pictureLink = ({ id, name, caption }: Artifact) => ({
   },
 })
 
+// The same for pictures within Markdown, which is html: for whatever holds it.
+export const viewPressed = (event: MouseEvent<HTMLElement>) => {
+  const link = (event.target as Element).closest<HTMLElement>("a[data-picture]")
+  if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  view(link)
+}
+
 const CONTROLS = 80
 // What a picture leaves free as it opens. On a wide screen that is room for the controls. On a phone, where a tap hides them,
 // it is only where the clock and the home bar are, as `style.css` knows them.

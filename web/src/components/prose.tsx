@@ -3,7 +3,8 @@ import { cn } from "@/lib/utils"
 import { markdown } from "@/lib/markdown"
 
 // `markdown` escapes every character of the writer's, so none of their html gets here.
-export function Prose({ text, className }: { text: string; className?: string }) {
-  const html = useMemo(() => ({ __html: markdown(text) }), [text])
+const NONE = {}
+export function Prose({ text, pictures = NONE, className }: { text: string; pictures?: Record<string, string>; className?: string }) {
+  const html = useMemo(() => ({ __html: markdown(text, pictures) }), [text, pictures])
   return <div className={cn("prose", className)} dangerouslySetInnerHTML={html} />
 }

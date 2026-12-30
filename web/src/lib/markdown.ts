@@ -2,23 +2,34 @@
 // gets through, and only web addresses become links.
 export const esc = (text: unknown) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const INLINE = /`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]+)\]\(([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(https?:\/\/[^\s<>()\[\]`"]*[^\s<>()\[\]`".,;:!?'*])/g;
+// A picture first, then code, and so on. A picture shows when `pictures` says under which id it is served.
+const INLINE = /!\[([^\]\n]*)\]\(<?([^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+"[^"\n]*")?\)|`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]+)\]\(([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(https?:\/\/[^\s<>()\[\]`"]*[^\s<>()\[\]`".,;:!?'*])/g;
 const isWebAddress = (url: string) => { try { return ["https:", "http:"].includes(new URL(url).protocol); } catch { return false; } };
 
-const inline = (text: string, links: boolean): string => {
+type Pictures = Record<string, string>;
+const shownPicture = (alt: string, source: string, links: boolean, pictures: Pictures) => {
+  const id = Object.hasOwn(pictures, source) ? pictures[source]! : null;
+  const name = source.split(/[/\\]/).at(-1)!;
+  if (id && /^[0-9a-f]{32}$/.test(id)) return `<a data-picture="${id}" data-name="${esc(name)}" data-caption="${esc(alt)}" href="/media/${id}" target="_blank" rel="noopener"><img src="/media/${id}" alt="${esc(alt || name)}"></a>`;
+  return links && isWebAddress(source) ? `<a class="link" href="${esc(source)}" target="_blank" rel="noopener">${esc(alt || source)}</a>` : esc(alt || name);
+};
+const inline = (text: string, links: boolean, pictures: Pictures): string => {
   let out = "";
   let at = 0;
   for (const found of text.matchAll(INLINE)) {
-    const [whole, code, bold, label, url, italic, bare] = [...found] as [string, ...(string | undefined)[]];
+    const [whole, alt, source, code, bold, label, url, italic, bare] = [...found] as [string, ...(string | undefined)[]];
     out += esc(text.slice(at, found.index));
     at = found.index + whole.length;
-    if (code !== undefined) out += `<code>${esc(code)}</code>`;
-    else if (bold !== undefined) out += `<strong>${inline(bold, links)}</strong>`;
-    else if (italic !== undefined) out += `<em>${inline(italic, links)}</em>`;
+    if (source !== undefined) out += shownPicture(alt!, source, links, pictures);
+    else if (code !== undefined) out += `<code>${esc(code)}</code>`;
+    else if (bold !== undefined) out += `<strong>${inline(bold, links, pictures)}</strong>`;
+    else if (italic !== undefined) out += `<em>${inline(italic, links, pictures)}</em>`;
     else {
       const to = (url ?? bare)!;
-      const inner = bare === undefined ? inline(label!, false) : esc(bare);
+      const inner = bare === undefined ? inline(label!, false, pictures) : esc(bare);
       if (links && isWebAddress(to)) out += `<a class="link" href="${esc(to)}" target="_blank" rel="noopener">${inner}</a>`;
+      // A file on the computer of the one who wrote it.
+      else if (/^(\/(?!\/)|file:\/\/\/)/.test(to)) out += `<span title="${esc(to)}">${inner}</span>`;
       else out += links && bare === undefined ? esc(whole) : inner;
     }
   }
@@ -30,9 +41,9 @@ const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
 const depthOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, "    ").length;
 
-export const markdown = (source: string) => {
+export const markdown = (source: string, pictures: Pictures = {}) => {
   const lines = String(source ?? "").replace(/\r\n?/g, "\n").replace(/^<!--[^]*?-->$/gm, "").split("\n");
-  const say = (text: string) => inline(text, true);
+  const say = (text: string) => inline(text, true, pictures);
   let at = 0;
 
   const list = (): string => {

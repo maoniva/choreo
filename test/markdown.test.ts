@@ -26,3 +26,16 @@ test("plain and odd text neither hangs nor gets lost", () => {
   for (const text of ["*".repeat(20000), "[".repeat(20000), "- ".repeat(9000), "**a".repeat(6000), "`".repeat(20000), "  - x\n- y\n    - z\n".repeat(900)]) markdown(text);
   assert.ok(performance.now() - start < 3000);
 });
+
+test("a picture shows when it is served, and is a link or its words otherwise", () => {
+  const id = "a".repeat(32);
+  assert.match(markdown("See ![a <b>](/tmp/a_(1).png) here", { "/tmp/a_(1).png": id }), new RegExp(`^<p>See <a data-picture="${id}" data-name="a_\\(1\\).png" data-caption="a &#60;b&#62;" href="/media/${id}"[^>]*><img src="/media/${id}" alt="a &#60;b&#62;"></a> here</p>$`));
+  assert.equal(markdown("![x](/tmp/other.png)"), "<p>x</p>");
+  assert.match(markdown("![x](https://x.test/a.png)"), /^<p><a class="link" href="https:\/\/x\.test\/a\.png"[^>]*>x<\/a><\/p>$/);
+  assert.doesNotMatch(markdown("![x](javascript:alert(1)) ![x](constructor)"), /<(img|a)\b/);
+  assert.equal(markdown("`![x](/tmp/a.png)`", { "/tmp/a.png": id }), "<p><code>![x](/tmp/a.png)</code></p>");
+});
+
+test("a link to a file of the writer's says only its name", () => {
+  assert.equal(markdown("[http.ts:42](/home/a/http.ts:42)"), '<p><span title="/home/a/http.ts:42">http.ts:42</span></p>');
+});

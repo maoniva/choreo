@@ -1,6 +1,6 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { ActivityPage } from "../../../src/activity.ts"
-import type { State } from "../../../src/server.ts"
+import type { State, StepParts, Thread } from "../../../src/server.ts"
 import type { TimelinePage } from "../../../src/timeline.ts"
 
 export type { SpecActivity as Activity } from "../../../src/activity.ts"
@@ -9,12 +9,14 @@ export type { Merge } from "../../../src/merges.ts"
 import type { Details } from "../../../src/details.ts"
 export type { Agent, Question, Stage } from "../../../src/model.ts"
 export type { Artifact, Delivery, Reply } from "../../../src/store.ts"
+export type { Icon, Part, Row, Step } from "../../../src/thread.ts"
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
 export type Post = State["posts"][number]
 export type { State }
 
 const REFRESH_MS = 4000
+const THREAD_MS = 2000
 const CLOCK_MS = 15_000
 
 // A restart or a phone waking up fails a read or two, which the next ones put right.
@@ -39,13 +41,14 @@ const mark = (path: string, as: Failure | "slow" | null) => {
 const subscribeToBehind = (changed: () => void) => { listeners.add(changed); return () => { listeners.delete(changed) } }
 export const useBehind = () => [...useSyncExternalStore(subscribeToBehind, () => behind).values()]
 
-// Reads a path now and every few seconds while the page is seen. What it gives changes only when the answer did.
-function usePolled<A>(path: string | null) {
+// Reads a path now and every few seconds while the page is seen, or only until it was read. What it gives changes only when the answer did.
+function usePolled<A>(path: string | null, every: number | "once" = REFRESH_MS) {
   const [read, setRead] = useState<{ path: string; text: string; value: A } | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [slow, setSlow] = useState(false)
   const newest = useRef(0)
   const reading = useRef(false)
+  const done = useRef<string | null>(null)
   const refresh = useCallback(async () => {
     if (path === null) return
     const turn = (newest.current += 1)
@@ -60,6 +63,7 @@ function usePolled<A>(path: string | null) {
       if (!isNewest()) return // One that began later knows more.
       setRead((known) => (known?.path === path && known.text === text ? known : { path, text, value }))
       setFailure(null)
+      done.current = path
     } catch (problem) {
       if (!isNewest()) return
       const message = problem instanceof Refused ? problem.message : "Choreo is out of reach."
@@ -75,10 +79,10 @@ function usePolled<A>(path: string | null) {
   useEffect(() => {
     const look = () => { if (!document.hidden) void refresh() }
     look()
-    const timer = setInterval(() => { if (!reading.current) look() }, REFRESH_MS)
+    const timer = setInterval(() => { if (!reading.current && !(every === "once" && done.current === path)) look() }, every === "once" ? REFRESH_MS : every)
     document.addEventListener("visibilitychange", look)
     return () => { newest.current += 1; clearInterval(timer); document.removeEventListener("visibilitychange", look) }
-  }, [refresh])
+  }, [refresh, path, every])
   const failed = failure?.path === path ? failure : null
   const shown = read !== null
   useEffect(() => { if (path !== null) mark(path, shown ? (failed ?? (slow ? "slow" : null)) : null) }, [path, shown, failed, slow])
@@ -117,6 +121,16 @@ export const useTimeline = (spec: string, limit: number, lanes: number) => usePo
 
 export function useDetails({ spec, ticket, view }: { spec: string; ticket: string | null; view: "issue" | "pull" }) {
   const { value, fresh, failure } = usePolled<Details>(`/api/details?${new URLSearchParams({ spec, view, ...(ticket ? { ticket } : {}) })}`)
+  return { value: fresh ? value : null, failure }
+}
+
+export function useThread(thread: string | null) {
+  const { value, fresh, failure } = usePolled<Thread>(thread === null ? null : `/api/thread?${new URLSearchParams({ thread })}`, THREAD_MS)
+  return { value: fresh ? value : null, failure }
+}
+// What a step put in and out, which changes only while it runs.
+export function useStep(thread: string, item: string, running: boolean) {
+  const { value, fresh, failure } = usePolled<StepParts>(`/api/step?${new URLSearchParams({ thread, item })}`, running ? THREAD_MS : "once")
   return { value: fresh ? value : null, failure }
 }
 

@@ -1,10 +1,11 @@
 import { BotIcon, TriangleAlertIcon } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
-import { ButtonLink, useThreadUrl } from "@/components/links"
+import { ButtonLink } from "@/components/links"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
 import { SpecPage } from "@/components/spec-page"
 import { Status, TryAgain } from "@/components/status"
+import { ThreadPane } from "@/components/thread"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
@@ -13,7 +14,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
 import { LiveProvider, useLive, useSpec, type Failure } from "@/lib/live"
 import { useProject } from "@/lib/project"
-import { useRoute } from "@/lib/route"
+import { threadHref, useRoute } from "@/lib/route"
 import { progressOf } from "@/lib/words"
 
 export function App() {
@@ -32,7 +33,6 @@ function Shell() {
   const route = useRoute()
   const { project } = useProject()
   const sidebar = useSidebarWidth()
-  const threadUrl = useThreadUrl()
   const [small, setSmall] = useState(false)
   const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (project === null || spec.project === project))?.key ?? null
   const { spec, missing, failure } = useSpec(key)
@@ -48,7 +48,7 @@ function Shell() {
             <>
               <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${spec.project} ${spec.label} · ${progressOf(spec)}`}</p>
               <Status />
-              {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadUrl(spec.coordinator.threadId)}><BotIcon className="size-5" /></ButtonLink>}
+              {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.coordinator.threadId)}><BotIcon className="size-5" /></ButtonLink>}
             </>
           ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status /></>}
         </header>
@@ -58,6 +58,7 @@ function Shell() {
           : <Nothing title={missing ? "There is no such run" : "No workflow is running"}>Pick a past run in the sidebar, or start a workflow in T3 Code.</Nothing>}
         </div>
       </SidebarInset>
+      <ThreadPane />
     </SidebarProvider>
   )
 }
