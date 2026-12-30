@@ -1,5 +1,5 @@
-import { ActivityIcon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon, MessagesSquareIcon, SettingsIcon } from "lucide-react"
-import { OutLink } from "@/components/links"
+import { ActivityIcon, ArrowDownToLineIcon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon, MessagesSquareIcon, SettingsIcon } from "lucide-react"
+import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
 import { SidebarResizer } from "@/components/sidebar-resizer"
 import { StageBar } from "@/components/stage-bar"
@@ -10,6 +10,7 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
   SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar"
+import { appLink } from "@/lib/app"
 import { useLive, type Spec } from "@/lib/live"
 import { conversation, waitsForAnswer } from "@/lib/posts"
 import { useProject } from "@/lib/project"
@@ -23,6 +24,7 @@ export function AppSidebar({ current }: { current: string | null }) {
   const { setOpenMobile } = useSidebar()
   const isShown = (spec: Spec) => project === null || spec.project === project
   const past = state.past.filter(isShown)
+  const toApp = appLink(state)
   const questions = conversation(state, null, project).filter(waitsForAnswer).length
   const closeAfterLink = (event: React.MouseEvent) => { if ((event.target as Element).closest("a")) setOpenMobile(false) }
   const group = (title: string, status: Spec["status"]) => {
@@ -36,7 +38,7 @@ export function AppSidebar({ current }: { current: string | null }) {
   }
   return (
     <Sidebar>
-      <SidebarHeader className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><ProjectSwitcher /></SidebarHeader>
+      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><ProjectSwitcher /></SidebarHeader>
       <SidebarContent onClick={closeAfterLink}>
         <SidebarGroup>
           <SidebarMenu>
@@ -60,7 +62,7 @@ export function AppSidebar({ current }: { current: string | null }) {
             </CollapsibleContent>
           </Collapsible>
         )}
-        <div className="flex items-center gap-1"><Button variant="ghost" size="icon" aria-label="Settings"><SettingsIcon /></Button></div>
+        <div className="flex items-center gap-1"><Button variant="ghost" size="icon" aria-label="Settings"><SettingsIcon /></Button>{toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}</div>
       </SidebarFooter>
       <SidebarResizer />
     </Sidebar>

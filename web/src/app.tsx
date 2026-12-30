@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { useNewestPage } from "@/lib/app"
 import { LiveProvider, useLive, useSpec, type Failure } from "@/lib/live"
 import { useProject } from "@/lib/project"
 import { useRoute } from "@/lib/route"
@@ -29,6 +30,7 @@ export function App() {
 
 function Shell() {
   const { state } = useLive()
+  useNewestPage(state)
   const route = useRoute()
   const { project } = useProject()
   const sidebar = useSidebarWidth()
@@ -42,7 +44,7 @@ function Shell() {
     <SidebarProvider style={sidebar.style} className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none">
       <AppSidebar current={route.all ?? key} />
       <SidebarInset className="min-w-0 pr-[env(safe-area-inset-right)]">
-        <header className="sticky top-0 z-20 flex h-(--header) shrink-0 items-center gap-2 border-b bg-background px-4 select-none pt-[env(safe-area-inset-top)]">
+        <header data-tauri-drag-region="deep" className="sticky top-0 z-20 flex h-(--header) shrink-0 items-center gap-2 border-b bg-background px-4 select-none pt-[env(safe-area-inset-top)]">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
           {spec && !route.all ? (

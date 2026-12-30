@@ -1,0 +1,40 @@
+[package]
+name = "choreo-app"
+version = "0.0.0" # A build's version comes from tools/app.
+edition = "2024"
+
+[lib]
+name = "choreo_app"
+
+[[bin]]
+name = "choreo-app"
+path = "src/main.rs"
+
+[features]
+# The Mac window photographs itself and closes, on a display named to it. For tools/app check-mac, never in a build that ships.
+check = []
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+url = "2.5"
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+tauri = { version = "2.13", default-features = false, features = ["wry", "compression", "dynamic-acl"] }
+serde_json = "1"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+block2 = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "zip"] }
+objc2-app-kit = "0.3"
+tokio = { version = "1", features = ["time"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = "0.3"
+
+[profile.release]
+lto = "thin"
+strip = true

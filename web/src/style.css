@@ -122,6 +122,15 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* In the Mac app the page runs under the window's own buttons, which full screen takes away. */
+[data-app=macos]:not([data-full-screen]) {
+    --header: 3.25rem;
+    --window-buttons: 5.75rem;
+    & [data-slot=sidebar-header] { padding-top: var(--header); }
+    & [data-slot=sidebar][data-state=collapsed] ~ [data-slot=sidebar-inset] > header { padding-left: var(--window-buttons); }
+    @media (width < 48rem) { & [data-slot=sidebar-inset] > header { padding-left: var(--window-buttons); } }
+}
+
 /* A stage's colour, for whatever is inside something that names its stage. */
 @layer base {
   [data-stage=blocked] { --stage: light-dark(oklch(0.5 0.02 260), oklch(0.72 0.02 260)); }

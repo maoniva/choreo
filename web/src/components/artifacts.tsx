@@ -2,6 +2,7 @@ import { DownloadIcon, FileTextIcon, ImageOffIcon } from "lucide-react"
 import { useState } from "react"
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@/components/ui/attachment"
 import { Spinner } from "@/components/ui/spinner"
+import { app } from "@/lib/app"
 import type { Artifact } from "@/lib/live"
 import { cn } from "@/lib/utils"
 
@@ -40,13 +41,13 @@ export function Artifacts({ of }: { of: Artifact[] }) {
           {each.caption && <figcaption className="px-1 pt-1 text-xs text-muted-foreground">{each.caption}</figcaption>}
         </figure>
       ))}
-      {files.map((each) => {
+      {files.map((each) => { // The app leaves a download to the browser too.
         const download = each.shown === "download"
         return (
           <Attachment key={each.id}>
             <AttachmentMedia>{download ? <DownloadIcon /> : <FileTextIcon />}</AttachmentMedia>
             <AttachmentContent><AttachmentTitle>{each.caption || each.name}</AttachmentTitle><AttachmentDescription>{each.caption ? each.name : download ? "Download" : "Open"}</AttachmentDescription></AttachmentContent>
-            <AttachmentTrigger render={<a href={src(each)} aria-label={`${download ? "Download" : "Open"} ${each.caption || each.name}`} {...(download ? { download: each.name } : { target: "_blank", rel: "noopener" })} />} />
+            <AttachmentTrigger render={<a href={src(each)} aria-label={`${download ? "Download" : "Open"} ${each.caption || each.name}`} {...(download && !app ? { download: each.name } : { target: "_blank", rel: "noopener" })} />} />
           </Attachment>
         )
       })}

@@ -11,13 +11,9 @@ const policyOf = (type: string) =>
       : `${NOTHING}; sandbox; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'`;
 
 // Safari plays a video only from a server that answers byte ranges.
-export const sendMedia = (request: IncomingMessage, response: ServerResponse, { path, type, shown, name }: Artifact & { path: string }) => {
+export const sendFile = (request: IncomingMessage, response: ServerResponse, path: string, about: Record<string, string>) => {
   const size = statSync(path).size;
-  const headers: Record<string, string | number> = {
-    "content-type": type, "accept-ranges": "bytes", "cache-control": "private, max-age=31536000, immutable",
-    "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "content-security-policy": policyOf(type),
-    "content-disposition": `${shown === "download" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`,
-  };
+  const headers: Record<string, string | number> = { "accept-ranges": "bytes", "x-content-type-options": "nosniff", ...about };
   const asked = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "");
   let start = 0;
   let end = Math.max(0, size - 1);
@@ -31,3 +27,8 @@ export const sendMedia = (request: IncomingMessage, response: ServerResponse, { 
   if (request.method === "HEAD" || size === 0) return void response.end();
   createReadStream(path, { start, end }).on("error", () => response.destroy()).pipe(response);
 };
+
+export const sendMedia = (request: IncomingMessage, response: ServerResponse, { path, type, shown, name }: Artifact & { path: string }) => sendFile(request, response, path, {
+  "content-type": type, "cache-control": "private, max-age=31536000, immutable", "referrer-policy": "no-referrer", "content-security-policy": policyOf(type),
+  "content-disposition": `${shown === "download" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`,
+});

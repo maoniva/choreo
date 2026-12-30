@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { activity, openFeed } from "./activity.ts";
+import { newestBuilds, pageFiles, sendApp } from "./apps.ts";
 import { answer, answerPost, replyFromPage, sameOrigin } from "./answer.ts";
 import { openDetails } from "./details.ts";
 import { feed, withQuestionsLeft } from "./feed.ts";
@@ -52,7 +53,9 @@ const stateNow = (only?: string) => {
   const posts = store.posts();
   const { specs, past } = build(from, Date.now(), only);
   const left = (each: (typeof specs)[number]) => withQuestionsLeft(each, posts, Date.now());
-  return { environmentId: t3.environmentId, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
+  // What the app needs to know that it, or the page it shows, is no longer the newest.
+  const page = existsSync(`${PAGE}/index.html`) ? pageFiles(readFileSync(`${PAGE}/index.html`, "utf8")) : [];
+  return { page, apps: newestBuilds(store.folder), environmentId: t3.environmentId, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
 };
 const state = (only?: string) => cached(`state ${only ?? ""}`, () => stateNow(only));
 const feedOf = openFeed();
@@ -141,6 +144,7 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
       const artifact = store.artifact(media[1]!);
       return artifact ? sendMedia(request, response, artifact) : send(404, "text/plain", "Not found");
     }
+    if (url.pathname.startsWith("/app/") && sendApp(request, response, store.folder, url.pathname, `https://${request.headers.host}`)) return;
     const page = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     if (!PAGE_FILE.test(page) || !existsSync(`${PAGE}/${page}`)) return send(404, "text/plain", page === "index.html" ? "Run `npm run build` first" : "Not found");
     // An asset's name holds a hash of what is in it.
