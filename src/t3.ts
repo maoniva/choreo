@@ -1,7 +1,7 @@
 // Reads T3 Code's database. It is opened read-only, and each query is short so T3's writes never wait.
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { isLive, type RunRow, type StepRow, type ThreadRow } from "./model.ts";
+import { isLive, type Question, type RunRow, type StepRow, type ThreadRow } from "./model.ts";
 
 const WORKFLOWS = "workflow like '%implement%' or workflow like '%merge-ticket' or workflow like 'ecos-%'";
 // Results can be long, so only those the board reads are loaded.
@@ -18,11 +18,44 @@ export const openT3 = (folder: string) => {
   const threadQuery = db.prepare(`select title, updated_at, json_extract(payload_json, '$.modelSelection.model') as model
     from orchestration_v2_projection_threads where thread_id = ?`);
   const askingQuery = db.prepare("select distinct thread_id from orchestration_v2_projection_runtime_requests where status = 'pending'");
-  const questionQuery = db.prepare("select request_json from workflow_waits where run_id = ? and name = ?");
+  const questionQuery = db.prepare(`select w.request_json from workflow_waits w join workflow_steps s on s.run_id = w.run_id and s.name = w.name
+    where w.run_id = ? and w.name = ? and w.signalled_at is null and s.kind = 'ask' and s.status = 'running'`);
+  // The agent that asked: its own step, a later answer's, or the wait of a cloud turn.
+  const askerQuery = db.prepare(`select result_json from workflow_steps where run_id = ? and status = 'completed'
+    and (name = ? or name like ? escape '\\') order by started_at desc limit 1`);
+
+  // The recommendation is only in what the asking agent returned.
+  const askedBy = (run: string, wait: string): { question?: string; recommendation?: string; why?: string } => {
+    const found = /^question\/[^/]+\/(.+)\/(\d+)$/.exec(wait);
+    if (!found) return {};
+    const step = Number(found[2]) === 1 ? found[1]! : `${found[1]}/answer/${Number(found[2]) - 1}`;
+    try {
+      let result = JSON.parse(String(askerQuery.get(run, step, `${step.replace(/[%_\\]/g, "\\$&")}/cloud/wait/%`)?.result_json));
+      if (typeof result === "string") result = JSON.parse(result);
+      return result?.owner ?? {};
+    } catch { return {}; }
+  };
+
+  // The question as it stands now, or null once it is answered.
+  const question = (run: string, wait: string): Question | null => {
+    const row = questionQuery.get(run, wait);
+    if (!row) return null;
+    let request: any = null;
+    try { request = JSON.parse(String(row.request_json)); } catch { /* Shown without its options. */ }
+    const asked = askedBy(run, wait);
+    const choices = (Array.isArray(request?.choices) ? request.choices : []).map((each: any) => ({
+      value: String(each?.value ?? each), description: String(each?.description ?? ""), requireReason: each?.requireReason === true,
+    }));
+    return {
+      run, wait, choices, text: String(asked.question ?? request?.title ?? "A question is waiting for your answer"),
+      recommendation: String(asked.recommendation ?? "").trim(), why: String(asked.why ?? ""),
+    };
+  };
   const endedSteps = new Map<string, StepRow[]>(); // An ended run's steps never change.
 
   return {
     environmentId,
+    question,
     runs: () => runsQuery.all() as unknown as RunRow[],
     snapshot: () => {
       const runs = runsQuery.all() as unknown as RunRow[];
@@ -48,12 +81,7 @@ export const openT3 = (folder: string) => {
           }
           return threads.get(id);
         },
-        question: (run: string, step: string) => {
-          try {
-            const request = JSON.parse(String(questionQuery.get(run, step)?.request_json));
-            return String(request?.title ?? request?.question ?? "");
-          } catch { return ""; }
-        },
+        question,
       };
     },
   };

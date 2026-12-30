@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
+import { answer, sameOrigin } from "./answer.ts";
 import { openGitHub } from "./github.ts";
 import { build } from "./model.ts";
+import { sendMedia } from "./media.ts";
+import { heardBy, openStore, type Post } from "./store.ts";
 import { openT3 } from "./t3.ts";
 
 const PORT = Number(process.env.PORT ?? 4747);
@@ -15,12 +18,23 @@ const SNAPSHOT_MS = 2000;
 let t3 = openT3(T3_FOLDER);
 let opened = statSync(`${T3_FOLDER}/statev2.sqlite`).ino;
 const github = openGitHub();
+const store = openStore();
 const file = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url));
 const TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
   svg: "image/svg+xml", png: "image/png", webmanifest: "application/manifest+json",
 };
 const PAGES = ["index.html", "app.js", "style.css", "icon.svg", "icon.png", "app.webmanifest"];
+
+// Only a project's newest build still installs, so the links of the others are left out.
+const feed = (posts: Post[]) => {
+  const newest = new Set<string>();
+  return posts.map((post) => {
+    const replaced = post.kind === "build" && newest.has(post.project);
+    if (post.kind === "build") newest.add(post.project);
+    return { ...post, replaced, links: replaced ? [] : post.links };
+  });
+};
 
 const cache = new Map<string, { at: number; body: string }>();
 const state = (only?: string) => {
@@ -30,14 +44,21 @@ const state = (only?: string) => {
   // An update of T3 Code can put another file in the database's place.
   const now = statSync(`${T3_FOLDER}/statev2.sqlite`).ino;
   if (now !== opened) { t3 = openT3(T3_FOLDER); opened = now; }
-  const from = { ...t3.snapshot(), issue: github.issue, pr: github.pr };
-  const body = JSON.stringify({ environmentId: t3.environmentId, t3Port: T3_PORT, problem: github.problem(), ...build(from, Date.now(), only) });
+  const from = { ...t3.snapshot(), issue: github.issue, pr: github.pr, heardBy: heardBy(store) };
+  const body = JSON.stringify({ environmentId: t3.environmentId, t3Port: T3_PORT, problem: github.problem(), posts: feed(store.posts()), ...build(from, Date.now(), only) });
   if (cache.size > 50) cache.clear();
   cache.set(key, { at: Date.now(), body });
   return body;
 };
 
 // Only names this machine is served under, so another website cannot read the board through a browser.
+const readBody = async (request: IncomingMessage) => {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) { size += chunk.length; if (size > 20_000) return null; chunks.push(chunk); }
+  return Buffer.concat(chunks).toString("utf8");
+};
+
 const HOST = /^(localhost|127\.0\.0\.1|[\w-]+\.[\w-]+\.ts\.net)(:\d+)?$/;
 
 // Without this, a spec whose issue is closed would show as stopped until GitHub is first read.
@@ -47,13 +68,13 @@ for (let pass = 0; pass < 2; pass += 1) {
   cache.clear();
 }
 
-createServer((request, response) => {
+const serve = async (request: IncomingMessage, response: ServerResponse) => {
   const send = (status: number, type: string, body: string | Buffer) => {
     const tag = `"${createHash("sha1").update(body).digest("base64url")}"`;
     const headers = {
       "content-type": type, etag: tag, "cache-control": "no-cache", "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer", "x-frame-options": "DENY",
-      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'",
     };
     if (request.headers["if-none-match"] === tag || request.headers["if-none-match"] === `W/${tag}`) return void response.writeHead(304, headers).end();
     if (!String(request.headers["accept-encoding"]).includes("gzip")) return void response.writeHead(status, headers).end(body);
@@ -61,9 +82,21 @@ createServer((request, response) => {
   };
   try {
     if (!HOST.test(request.headers.host ?? "")) return send(403, "text/plain", "Unknown host");
-    if (request.method !== "GET" && request.method !== "HEAD") return send(405, "text/plain", "Read only");
     const url = new URL(request.url ?? "/", "http://board");
+    if (request.method === "POST" && url.pathname === "/api/answer") {
+      if (!sameOrigin(request.headers)) return send(403, "application/json", '{"error":"Answers are taken only from Choreo\'s own page."}');
+      const body = await readBody(request);
+      const done = body === null ? { status: 413, error: "The answer is too long." } : await answer(body, t3.question);
+      cache.clear();
+      return send(done.status, "application/json", JSON.stringify(done.error ? { error: done.error } : {}));
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") return send(405, "text/plain", "Not allowed");
     if (url.pathname === "/api/state") return send(200, "application/json", state(url.searchParams.get("spec") ?? undefined));
+    const media = /^\/media\/([0-9a-f]{32})$/.exec(url.pathname);
+    if (media) {
+      const picture = store.picture(media[1]!);
+      return picture ? sendMedia(request, response, picture) : send(404, "text/plain", "Not found");
+    }
     const page = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     if (!PAGES.includes(page)) return send(404, "text/plain", "Not found");
     send(200, TYPES[page.split(".").at(-1)!]!, file(page));
@@ -71,4 +104,6 @@ createServer((request, response) => {
     console.error(error);
     send(500, "application/json", JSON.stringify({ error: String((error as Error).message) }));
   }
-}).listen(PORT, "127.0.0.1", () => console.log(`Choreo on http://127.0.0.1:${PORT}`));
+};
+
+createServer((request, response) => void serve(request, response)).listen(PORT, "127.0.0.1", () => console.log(`Choreo on http://127.0.0.1:${PORT}`));

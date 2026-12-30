@@ -12,7 +12,7 @@ const step = (name: string, minute: number, more: Partial<StepRow> = {}): StepRo
   run_id: "", name, kind: "step", status: "completed", detail: null, thread_id: null, started_at: at(minute), ended_at: at(minute), result_json: null, ...more,
 });
 const sources = (runs: RunRow[], steps: Record<string, StepRow[]> = {}, more: Partial<Sources> = {}): Sources => ({
-  runs, stepsOf: (id) => steps[id] ?? [], thread: () => undefined, question: () => "", issue: () => undefined, pr: () => undefined, ...more,
+  runs, stepsOf: (id) => steps[id] ?? [], thread: () => undefined, question: () => null, heardBy: (thread) => thread, issue: () => undefined, pr: () => undefined, ...more,
 });
 const graph = (minute: number, tickets: object[], landed: (number | string)[] = []) => step("graph/start", minute, { result_json: JSON.stringify({ tickets, landed }) });
 const spec = run("s", "implement-spec", { spec: 9, branch: "spec-x", notify: "thread-1" });
@@ -80,9 +80,9 @@ test("a stopped spec shows until its issue closes or a newer run replaces it", (
 });
 
 test("open questions and paused runs ask for the owner", () => {
-  const asking = sources([spec, ticketRun()], { t: [step("implement", 1, { kind: "agent", thread_id: "a" }), step("question/1/implement/1", 2, { kind: "ask", status: "running" })] }, { question: () => "Which one?" });
-  assert.deepEqual([first(asking).question, first(asking).stage], ["Which one?", "building"]);
-  assert.equal(first(sources([spec, ticketRun({ status: "paused", detail: "gh failed" })])).question, "Paused: gh failed");
+  const asking = sources([spec, ticketRun()], { t: [step("implement", 1, { kind: "agent", thread_id: "a" }), step("question/1/implement/1", 2, { kind: "ask", status: "running" })] }, { question: (id, wait) => ({ run: id, wait, text: "Which one?", choices: [], recommendation: "", why: "" }) });
+  assert.deepEqual([first(asking).questions.map((each) => [each.run, each.wait]), first(asking).stage], [[["t", "question/1/implement/1"]], "building"]);
+  assert.equal(first(sources([spec, ticketRun({ status: "paused", detail: "gh failed" })])).paused, "gh failed");
 });
 
 test("Ecos specs link to Linear, and runs without a real ticket are left out", () => {
@@ -91,6 +91,11 @@ test("Ecos specs link to Linear, and runs without a real ticket are left out", (
   const { specs, past } = build(sources([ecos, check], { e: [graph(1, [{ ticket: "AVH-47", title: "T", blockedBy: [] }])] }), NOW);
   assert.equal(specs.length + past.length, 1);
   assert.equal(specs[0]!.tickets[0]!.url, "https://linear.app/avhenig-ecos/issue/AVH-47");
+});
+
+test("the coordinator is the thread that follows the spec", () => {
+  const from = sources([spec], {}, { heardBy: (thread) => (thread === "thread-1" ? "thread-2" : thread) });
+  assert.equal(build(from, NOW).specs[0]!.coordinator!.threadId, "thread-2");
 });
 
 test("a chain lists the specs it has yet to start", () => {

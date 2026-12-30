@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { DatabaseSync } from "node:sqlite";
 import { typeOf } from "../src/store.ts";
+import { emptyT3 } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-test-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -26,14 +26,7 @@ const note = { key: "k", project: "notebook", kind: "note", title: "T" };
 const build = { key: "b", project: "notebook", spec: "940", kind: "build", title: "B", whatsNew: "New", whatToTry: ["Try"], links: [{ label: "iPhone", url: "https://x.test/SECRET" }] };
 
 before(() => {
-  mkdirSync(join(root, "t3"));
-  writeFileSync(join(root, "t3/environment-id"), "env");
-  const db = new DatabaseSync(join(root, "t3/statev2.sqlite"));
-  db.exec(`create table workflow_runs (run_id, workflow, title, status, detail, input_json, result_json, parent_run_id, parent_wait, started_at, ended_at);
-    create table workflow_steps (run_id, name, kind, status, detail, thread_id, started_at, ended_at, result_json);
-    create table workflow_waits (run_id, name, request_json, signalled_at);
-    create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json);
-    create table orchestration_v2_projection_runtime_requests (thread_id, status);`);
+  const db = emptyT3(join(root, "t3"));
   const run = db.prepare("insert into workflow_runs values (?, ?, ?, ?, null, ?, null, ?, null, ?, null)");
   run.run("spec", "implement-spec", "Spec #940", "waiting", '{"spec":940,"branch":"spec-x","notify":"first"}', null, "2026-12-30T01:00:00Z");
   run.run("ticket", "implement-ticket", "#1200", "waiting", '{"ticket":1200,"base":"spec-x"}', "spec", "2026-12-30T01:01:00Z");

@@ -48,7 +48,7 @@ export const openGitHub = () => {
     try {
       const query = `query { ${keys.map(field).join("\n")} }`;
       // gh exits 1 when one of the numbers is missing, and still prints the rest.
-      const { stdout } = await run("gh", ["api", "graphql", "-f", `query=${query}`], { timeout: 20_000, maxBuffer: 1 << 24 })
+      const { stdout } = await run(process.env.GH_CLI ?? "gh", ["api", "graphql", "-f", `query=${query}`], { timeout: 20_000, maxBuffer: 1 << 24 })
         .catch((error) => { if (error.stdout?.startsWith("{")) return error; throw error; });
       const data = JSON.parse(stdout).data ?? {};
       keys.forEach((key, index) => {

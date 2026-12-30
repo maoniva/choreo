@@ -13,11 +13,15 @@ export type ThreadRow = { title: string; updatedAt: string; model: string | null
 export type IssueInfo = { title: string; closed: boolean };
 export type PrInfo = { state: string; passed: number; failed: number; pending: number };
 
+export type Choice = { value: string; description: string; requireReason: boolean };
+export type Question = { run: string; wait: string; text: string; choices: Choice[]; recommendation: string; why: string };
+
 export type Sources = {
   runs: RunRow[];
   stepsOf: (runId: string) => StepRow[];
   thread: (id: string) => ThreadRow | undefined;
-  question: (runId: string, step: string) => string;
+  question: (runId: string, step: string) => Question | null;
+  heardBy: (thread: string) => string;
   issue: (key: string) => IssueInfo | undefined;
   pr: (url: string) => PrInfo | undefined;
 };
@@ -31,14 +35,14 @@ export type Agent = {
 };
 export type Ticket = {
   id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
-  stopped: string | null; question: string | null; cloud: boolean; round: number; failedChecks: number;
+  stopped: string | null; questions: Question[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
   blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
   agents: Agent[]; runs: number;
 };
 export type Spec = {
   key: string; id: string; label: string; title: string; url: string | null; branch: string; project: string;
   status: "running" | "stopped" | "past" | "next"; ended: string; phase: string; reason: string | null;
-  startedAt: string; endedAt: string | null; question: string | null;
+  startedAt: string; endedAt: string | null; questions: Question[]; paused: string | null;
   coordinator: { threadId: string; title: string } | null;
   pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
 };
@@ -179,14 +183,14 @@ const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
   return [...agents.values()].sort((a, b) => Number(b.running) - Number(a.running) || (a.startedAt < b.startedAt ? 1 : -1));
 };
 
-const openQuestion = (runs: RunRow[], from: Sources): string | null => {
-  for (const run of runs) {
-    if (!isLive(run)) continue;
-    if (run.status === "paused") return `Paused: ${run.detail ?? "a step failed"}`;
-    const ask = from.stepsOf(run.run_id).find((step) => step.kind === "ask" && step.status === "running");
-    if (ask) return from.question(run.run_id, ask.name) || "A question is waiting for your answer";
-  }
-  return null;
+const openQuestions = (runs: RunRow[], from: Sources): Question[] =>
+  runs.filter(isLive).flatMap((run) =>
+    from.stepsOf(run.run_id).filter((step) => step.kind === "ask" && step.status === "running")
+      .flatMap((step) => from.question(run.run_id, step.name) ?? []));
+
+const pausedReason = (runs: RunRow[]): string | null => {
+  const paused = runs.find((run) => run.status === "paused");
+  return paused ? (paused.detail ?? "a step failed") : null;
 };
 
 // --- Tickets ------------------------------------------------------------------------------------
@@ -253,7 +257,7 @@ const ticketOf = (
       }
   return {
     id, label: project.label(id), title: title || issue?.title || "", url: project.url(id), stage, note, since, stopped,
-    question: openQuestion(runs, from), cloud, blockedBy: blockedBy.map(project.label), pr,
+    questions: openQuestions(runs, from), paused: pausedReason(runs), cloud, blockedBy: blockedBy.map(project.label), pr,
     round: latestBuild ? stageOfRun(latestBuild, buildSteps).round : 0,
     failedChecks: buildSteps.filter((step) => step.kind !== "queue" && /^(checks-fix|gate\/fix)\/\d+(\/cloud\/send)?$/.test(step.name)).length,
     agents: agentsOf(runs, from), runs: runs.filter((run) => kindOf(run) === "implement-ticket").length,
@@ -334,19 +338,21 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
   const last = group.specRuns.at(-1) ?? [...group.ticketRuns].at(-1)!;
   const status = statusOf(group, from, now);
   const notify = parse(last.input_json)?.notify;
+  const hearer = typeof notify === "string" ? from.heardBy(notify) : null;
   const spec: Spec = {
     key: group.key, id, label: loose ? group.branch : project.label(id),
     title: loose ? "Tickets started on their own" : (from.issue(`${project.name}/${id}`)?.title ?? group.branch),
     url: loose ? null : project.url(id), branch: group.branch, project: project.name,
     status, ended: from.issue(`${project.name}/${id}`)?.closed ? "finished" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
-    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, question: null,
-    coordinator: typeof notify === "string" ? { threadId: notify, title: from.thread(notify)?.title ?? "Coordinator" } : null,
+    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, questions: [], paused: null,
+    coordinator: hearer === null ? null : { threadId: hearer, title: from.thread(hearer)?.title ?? "Coordinator" },
     pr: null, agents: [], tickets: [],
   };
   if (!full) return spec;
 
   const own = [...group.specRuns, ...group.others].sort(byStart);
-  spec.question = openQuestion(own, from);
+  spec.questions = openQuestions(own, from);
+  spec.paused = pausedReason(own);
   spec.agents = agentsOf(own, from);
   let graph: Graph | null = null;
   const titles = new Map<string, string>();
@@ -387,17 +393,17 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
         key: `${project.name.toLowerCase()}-${each.spec}`, id: String(each.spec), label: project.label(String(each.spec)),
         title: from.issue(`${project.name}/${each.spec}`)?.title ?? each.branch, url: project.url(String(each.spec)),
         branch: each.branch, project: project.name, status: "next", ended: "", phase: "Up next", reason: null,
-        startedAt: run.started_at, endedAt: null, question: null, coordinator: null, pr: null, agents: [], tickets: [],
+        startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [],
       }));
   });
 
 // A chain waits for an answer of its own between specs, so its question goes on the last spec it ran.
 const chainQuestions = (runs: RunRow[], from: Sources) =>
   runs.filter((run) => kindOf(run) === "implement-specs" && isLive(run)).flatMap((run) => {
-    const question = openQuestion([run], from);
-    if (question === null) return [];
+    const questions = openQuestions([run], from);
+    if (questions.length === 0) return [];
     const last = runs.filter((each) => each.parent_run_id === run.run_id).sort(byStart).at(-1);
-    return [{ specRun: last?.run_id, question }];
+    return [{ specRun: last?.run_id, questions }];
   });
 
 export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[] } => {
@@ -407,10 +413,10 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
   const past: Spec[] = [];
   for (const group of groups) {
     if (only !== undefined && group.key !== only) continue;
-    const question = held.find((each) => group.specRuns.some((run) => run.run_id === each.specRun))?.question;
-    const status = question ? "stopped" : statusOf(group, from, now);
+    const asked = held.find((each) => group.specRuns.some((run) => run.run_id === each.specRun))?.questions;
+    const status = asked ? "stopped" : statusOf(group, from, now);
     const spec = specOf(group, from, now, only !== undefined || status !== "past");
-    if (question) { spec.question ??= question; if (spec.status === "past") spec.status = "stopped"; }
+    if (asked) { spec.questions.push(...asked); if (spec.status === "past") spec.status = "stopped"; }
     (spec.status === "past" ? past : specs).push(spec);
   }
   if (only === undefined) specs.push(...upNext(from.runs, groups, from));
