@@ -38,7 +38,7 @@ export function Conversation({ spec }: { spec: Spec }) {
   useSeen(spec.key, said, !(isMobile && openMobile))
   const reply = (post: Post) => { setReplyTo(post); composer.current?.focus() }
   return (
-    <div ref={page} className="flex flex-1 flex-col">
+    <div ref={page} className="reading flex flex-1 flex-col">
       {said.length + alerts.length === 0 ? (
         <Empty><EmptyHeader><EmptyMedia variant="icon"><MessagesSquareIcon /></EmptyMedia><EmptyTitle>No messages yet</EmptyTitle>
           <EmptyDescription>What agents post shows here as it comes in.</EmptyDescription></EmptyHeader></Empty>

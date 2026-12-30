@@ -20,7 +20,7 @@ type Choice = { value: string; description: string; requireReason: boolean }
 const OTHER: Choice = { value: "Something else", description: "", requireReason: true }
 
 // A question has a card of its own, which holds the options too.
-const Frame = ({ children }: { children: ReactNode }) => <div className="squircle flex w-full max-w-md flex-col gap-2 rounded-xl bg-muted px-3 py-2.5 text-[15px] leading-normal">{children}</div>
+const Frame = ({ children }: { children: ReactNode }) => <div className="squircle flex w-full max-w-md flex-col gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm leading-relaxed">{children}</div>
 const Title = ({ children, about }: { children: string; about: ReactNode }) => <p className="font-medium wrap-anywhere whitespace-pre-line">{children}{about && <span className="font-normal text-muted-foreground"> {about}</span>}</p>
 const ticketOf = (post: Post) => { const spec = specKeyOf(post); return post.ticket && (spec ? <TicketLink spec={spec} id={post.ticket} /> : post.ticket) }
 
@@ -199,7 +199,7 @@ function AnswerForm({ id, choices, recommendation, advice = "", why, waits, ...t
       </RadioGroup>
       <InputGroup className="rounded-2xl border-foreground/10 bg-background/50 dark:bg-background/40">
         <InputGroupTextarea aria-label="Your own words" placeholder={!option ? "Or your own answer" : option.requireReason ? "Say why" : "Add a note"} rows={1} maxLength={4000}
-          className="max-h-40 min-h-0 px-3 py-1.5 text-base leading-5 md:text-[15px]" value={reason} onChange={(event) => { setReason(event.target.value); setError(null) }}
+          className="max-h-40 min-h-0 px-3 py-1.5 text-base leading-5 md:text-sm" value={reason} onChange={(event) => { setReason(event.target.value); setError(null) }}
           onKeyDown={sendsWith(() => void submit())} />
         <InputGroupAddon align="inline-end" className="self-end py-1 pr-2.5">
           <InputGroupButton type="submit" size="icon-xs" aria-label={to.next ? "Next" : "Send answer"} disabled={busy || !chosen} className="rounded-full bg-blue-600 text-white hover:bg-blue-600/90 hover:text-white disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100 dark:hover:bg-blue-600/90">{busy ? <Spinner /> : to.next ? <ArrowRightIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}</InputGroupButton>
