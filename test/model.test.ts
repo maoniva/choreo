@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activity } from "../src/activity.ts";
+import { hearerOf } from "../src/answer.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
 
 const NOW = Date.parse("2026-12-30T12:00:00.000Z");
@@ -127,6 +128,13 @@ test("a chain's question before its first spec shows also where that spec had a 
   const { specs, past } = build(askingChain(NINE_TEN, {}, [before]), NOW);
   assert.deepEqual(specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
   assert.equal(past.length, 0);
+});
+
+test("what the owner writes on a chain's first spec goes to the chain's thread, before that spec has a run of the chain", () => {
+  const chain = run("c", "implement-specs", { specs: NINE_TEN, notify: "thread-1" });
+  const before = { ...spec, status: "completed", input_json: JSON.stringify({ spec: 9, branch: "spec-x", notify: "thread-0" }) };
+  const hears = (id: string, runs: RunRow[]) => hearerOf({ project: "notebook", spec: id, run: null }, runs, (thread) => thread);
+  assert.deepEqual([hears("9", [chain]), hears("9", [before, chain]), hears("10", [chain]), hears("9", [{ ...chain, status: "completed" }])], ["thread-1", "thread-1", null, null]);
 });
 
 test("a chain's question between specs stays on the spec it ran last", () => {

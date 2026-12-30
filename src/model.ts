@@ -433,6 +433,13 @@ export const chainAt = (chain: RunRow, runs: RunRow[]): { last: RunRow | undefin
   return { last, next: last || first === undefined ? undefined : String(first) };
 };
 
+const nextKey = (chain: RunRow, runs: RunRow[]) => {
+  const { next } = chainAt(chain, runs);
+  return next === undefined ? undefined : `${projectOf(chain).name.toLowerCase()}-${next}`;
+};
+// The live chain whose first spec this is, as long as it has not started it.
+export const chainBefore = (key: string, runs: RunRow[]) => chainsIn(runs).find((chain) => nextKey(chain, runs) === key);
+
 const coordinatorOf = (run: RunRow, from: Sources): Spec["coordinator"] => {
   const notify = parse(run.input_json)?.notify;
   if (typeof notify !== "string") return null;
@@ -460,8 +467,7 @@ const chainQuestions = (runs: RunRow[], from: Sources) =>
   chainsIn(runs).flatMap((chain) => {
     const questions = openQuestions([chain], from);
     if (questions.length === 0) return [];
-    const { last, next } = chainAt(chain, runs);
-    return [{ specRun: last?.run_id, next: next === undefined ? undefined : `${projectOf(chain).name.toLowerCase()}-${next}`, chain, questions }];
+    return [{ specRun: chainAt(chain, runs).last?.run_id, next: nextKey(chain, runs), chain, questions }];
   });
 
 export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[] } => {
