@@ -1,32 +1,44 @@
-// What Choreo keeps itself: posts, their pictures, and which thread hears from a run. Only the owner can
+// What Choreo keeps itself: posts, their artifacts, the owner's answers, and which thread hears from a run. Only the owner can
 // read the folder, because install links are secret: no message here may name a link.
 import { createHash, randomBytes } from "node:crypto";
 import {
-  chmodSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync,
-  renameSync, rmSync, statSync, writeFileSync,
+  chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync,
+  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { extname, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
+import { typeOf, type Shown } from "./artifact.ts";
 
 export class InputError extends Error {}
 const wrong = (reason: string): never => { throw new InputError(reason); };
 
-export type Picture = { id: string; type: string; caption: string };
+export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
 export type Link = { label: string; url: string };
+export type Option = { label: string; description: string };
+export type Answer = {
+  choice: string; reason: string; at: string; by: "page" | "chat";
+  // Whether the thread that hears from the run was told. "kept": it need not be.
+  delivery: "kept" | "sending" | "sent" | "failed"; thread: string | null; problem: string;
+};
 export type Post = {
   key: string; project: string; spec: string | null; ticket: string | null; run: string | null;
-  kind: "build" | "pictures" | "note"; title: string; whatsNew: string; whatToTry: string[];
-  links: Link[]; pictures: Picture[]; postedAt: string;
+  kind: "message" | "question"; title: string; text: string; from: string;
+  // The name of what this post is the newest of, such as "notebook-build": the links of older ones are dead.
+  replaces: string | null; options: Option[]; recommendation: string; why: string;
+  links: Link[]; artifacts: Artifact[]; postedAt: string; answer: Answer | null;
 };
-export type PostInput = Omit<Post, "pictures" | "postedAt"> & { pictures: { path: string; caption: string }[] };
+export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer"> & { artifacts: { path: string; caption: string }[] };
+export const OTHER_ANSWER = "Something else";
+export const MAX_REASON = 4000;
 
 // --- Checking a post ----------------------------------------------------------------------------
 
 const PROJECTS: Record<string, string> = { notebook: "notebook", ecos: "ecos", ecosconnect: "ecos" };
-const KINDS = ["build", "pictures", "note"] as const;
-const FIELDS = ["key", "project", "spec", "ticket", "run", "kind", "title", "whatsNew", "whatToTry", "links", "pictures"];
-const MAX_PICTURES = 40;
-const MAX_PICTURE_BYTES = 300 * 1024 * 1024;
+const KINDS = ["message", "question"] as const;
+const FIELDS = ["key", "project", "spec", "ticket", "run", "kind", "title", "text", "from", "replaces",
+  "options", "recommendation", "why", "links", "artifacts"];
+const MAX_ARTIFACTS = 12;
+const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024;
 
 const object = (value: unknown, name: string, fields: string[]): Record<string, unknown> => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return wrong(`${name} must be a JSON object`);
@@ -59,14 +71,30 @@ export const checkPost = (value: unknown): PostInput => {
   const named = text(input.project, "project", 40, true).toLowerCase();
   const project = Object.hasOwn(PROJECTS, named) ? PROJECTS[named]! : wrong('"project" must be "notebook" or "ecos"');
   const kind = KINDS.find((each) => each === input.kind) ?? wrong(`"kind" must be ${KINDS.map((each) => `"${each}"`).join(", ")}`);
+  if (kind === "question") {
+    const extra = ["text", "links", "artifacts", "replaces"].find((name) => input[name] !== undefined && input[name] !== null);
+    if (extra !== undefined) wrong(`a question takes no "${extra}"; send a message beside it`);
+  }
   const id = (name: "spec" | "ticket") => (input[name] === undefined || input[name] === null ? null : issueId(project, text(input[name], name, 40, true), name));
-  const whatToTry = list(input.whatToTry, "whatToTry", 30).map((each, index) => text(each, `whatToTry[${index}]`, 1000, true));
-  if (kind === "build" && whatToTry.length === 0) wrong('a build needs "whatToTry", a list with at least one entry');
-  const pictures = list(input.pictures, "pictures", MAX_PICTURES).map((each, index) => {
-    const picture = object(each, `pictures[${index}]`, ["path", "caption"]);
-    return { path: text(picture.path, `pictures[${index}].path`, 4096, true), caption: text(picture.caption, `pictures[${index}].caption`, 500, false) };
+  const options = list(input.options, "options", 8).map((each, index) => {
+    const option = object(each, `options[${index}]`, ["label", "description"]);
+    return { label: text(option.label, `options[${index}].label`, 100, true), description: text(option.description, `options[${index}].description`, 500, false) };
   });
-  if (kind === "pictures" && pictures.length === 0) wrong('a post of kind "pictures" needs "pictures"');
+  const recommendation = text(input.recommendation, "recommendation", 100, kind === "question");
+  if (kind === "question") {
+    const labels = options.map((each) => each.label);
+    if (labels.length < 2) wrong('a question needs "options", a list with at least two entries');
+    if (new Set(labels).size < labels.length) wrong("two options have the same label");
+    if (labels.includes(OTHER_ANSWER)) wrong(`leave out the option "${OTHER_ANSWER}"; the page adds it`);
+    if (!labels.includes(recommendation)) wrong('"recommendation" must be the label of one of the options');
+  } else {
+    const extra = ["options", "recommendation", "why"].find((name) => input[name] !== undefined && input[name] !== null);
+    if (extra !== undefined) wrong(`a message takes no "${extra}"; only a question does`);
+  }
+  const artifacts = list(input.artifacts, "artifacts", MAX_ARTIFACTS).map((each, index) => {
+    const artifact = object(each, `artifacts[${index}]`, ["path", "caption"]);
+    return { path: text(artifact.path, `artifacts[${index}].path`, 4096, true), caption: text(artifact.caption, `artifacts[${index}].caption`, 500, false) };
+  });
   const links = list(input.links, "links", 20).map((each, index) => {
     const link = object(each, `links[${index}]`, ["label", "url"]);
     const url = text(link.url, `links[${index}].url`, 4000, true);
@@ -75,30 +103,10 @@ export const checkPost = (value: unknown): PostInput => {
   });
   return {
     key, project, kind, spec: id("spec"), ticket: id("ticket"), run: text(input.run, "run", 100, false) || null,
-    title: text(input.title, "title", 300, true), whatsNew: text(input.whatsNew, "whatsNew", 8000, kind === "build"), whatToTry, links, pictures,
+    title: text(input.title, "title", kind === "question" ? 1000 : 300, true), text: text(input.text, "text", 20_000, false), from: text(input.from, "from", 120, false),
+    replaces: text(input.replaces, "replaces", 100, false) || null,
+    options, recommendation, why: text(input.why, "why", 4000, kind === "question"), links, artifacts,
   };
-};
-
-// --- Pictures -----------------------------------------------------------------------------------
-
-export const TYPES: Record<string, string> = {
-  png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", mov: "video/quicktime",
-};
-// HEIC and AVIF pictures share the MP4 container, so its brand decides.
-const MP4_BRANDS = /^(isom|iso[2-9]|mp4[12]|avc1|M4V |MSNV|dash|f4v )$/;
-
-export const typeOf = (head: Buffer): string | null => {
-  const ascii = (from: number, to: number) => head.toString("latin1", from, to);
-  if (head.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return "png";
-  if (head.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))) return "jpg";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
-  if (/^GIF8[79]a$/.test(ascii(0, 6))) return "gif";
-  if (ascii(4, 8) === "ftyp") return ascii(8, 12) === "qt  " ? "mov" : MP4_BRANDS.test(ascii(8, 12)) ? "mp4" : null;
-  return null;
-};
-const headOf = (path: string) => {
-  const file = openSync(path, "r");
-  try { const head = Buffer.alloc(16); readSync(file, head, 0, 16, 0); return head; } finally { closeSync(file); }
 };
 
 // --- The folder ---------------------------------------------------------------------------------
@@ -117,28 +125,42 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
   };
   const fileOf = (key: string) => join(posts, `${createHash("sha256").update(key).digest("hex")}.json`);
   const readPost = (path: string): Post | null => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; } };
-  const mediaPath = (picture: Picture) => join(media, `${picture.id}.${Object.keys(TYPES).find((each) => TYPES[each] === picture.type)}`);
+  const mediaPath = (artifact: { id: string }) => join(media, artifact.id);
 
-  const keepPicture = ({ path, caption }: { path: string; caption: string }): Picture => {
-    if (!isAbsolute(path)) wrong(`the picture ${path} is not an absolute path`);
-    if (!/^\.(png|jpe?g|webp|gif|mp4|mov)$/i.test(extname(path))) wrong(`${path} is not a png, jpg, webp, gif, mp4 or mov`);
+  const keepArtifact = ({ path, caption }: { path: string; caption: string }): Artifact => {
+    if (!isAbsolute(path)) wrong(`the artifact ${path} is not an absolute path`);
     const at = statSync(path, { throwIfNoEntry: false });
     if (!at?.isFile()) wrong(`there is no file ${path}`);
-    if (at!.size > MAX_PICTURE_BYTES) wrong(`${path} is larger than ${MAX_PICTURE_BYTES / 1024 / 1024} MB`);
-    const id = randomBytes(16).toString("hex");
-    const copy = join(media, `${id}.next`);
+    if (at!.size > MAX_ARTIFACT_BYTES) wrong(`${path} is larger than ${MAX_ARTIFACT_BYTES / 1024 / 1024} MB`);
+    const artifact = { id: randomBytes(16).toString("hex"), name: basename(path).slice(0, 200), caption };
+    const copy = mediaPath(artifact);
     try {
       copyFileSync(path, copy, constants.COPYFILE_EXCL);
-      // The copy is what is served, so the copy is what is checked.
-      const type = typeOf(headOf(copy)) ?? wrong(`the content of ${path} is not a png, jpg, webp, gif, mp4 or mov`);
       chmodSync(copy, 0o600);
-      renameSync(copy, join(media, `${id}.${type}`));
-      return { id, type: TYPES[type]!, caption };
+      // The copy is what is served, so the copy is what is looked at.
+      return { ...artifact, ...typeOf(readFileSync(copy), artifact.name) };
     } catch (error) {
       rmSync(copy, { force: true });
       throw error;
     }
   };
+
+  // Commands and the page change the same files, so a change that builds on what is there takes turns.
+  const inTurn = <A>(work: () => A): A => {
+    const lock = join(folder, "lock");
+    for (let tries = 0; ; tries += 1) {
+      try { mkdirSync(lock); break; } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
+        if (Date.now() - since > 10_000) rmSync(lock, { recursive: true, force: true });
+        else if (tries > 100) throw new Error(`${lock} is held by another command`);
+        else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      }
+    }
+    try { return work(); } finally { rmSync(lock, { recursive: true, force: true }); }
+  };
+  const sameQuestion = (a: PostInput, b: Post) =>
+    a.kind === "question" && a.title === b.title && a.recommendation === b.recommendation && JSON.stringify(a.options) === JSON.stringify(b.options);
 
   let known = new Map<string, { at: number; post: Post | null }>();
   const readThreads = (): Record<string, string> => {
@@ -150,22 +172,36 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
 
   return {
     folder,
-    // Copies the pictures, then puts the post in place of any earlier one with its key.
+    // Copies the artifacts, then puts the post in place of any earlier one with its key. The same question
+    // posted again, as by a step that ran twice, keeps its answer.
     post: (input: PostInput, now = new Date()): Post => {
-      const path = fileOf(input.key);
-      const before = readPost(path);
-      const kept: Picture[] = [];
+      const kept: Artifact[] = [];
       try {
-        for (const picture of input.pictures) kept.push(keepPicture(picture));
-        const post: Post = { ...input, pictures: kept, postedAt: now.toISOString() };
-        write(path, post);
-        for (const picture of before?.pictures ?? []) rmSync(mediaPath(picture), { force: true });
-        return post;
+        for (const artifact of input.artifacts) kept.push(keepArtifact(artifact));
+        return inTurn(() => {
+          const path = fileOf(input.key);
+          const before = readPost(path);
+          const post: Post = { ...input, artifacts: kept, postedAt: now.toISOString(), answer: before && sameQuestion(input, before) ? before.answer : null };
+          write(path, post);
+          for (const artifact of before?.artifacts ?? []) rmSync(mediaPath(artifact), { force: true });
+          return post;
+        });
       } catch (error) {
-        for (const picture of kept) rmSync(mediaPath(picture), { force: true });
+        for (const artifact of kept) rmSync(mediaPath(artifact), { force: true });
         throw error;
       }
     },
+    find: (key: string): Post | null => readPost(fileOf(key)),
+    // Changes a question's answer from what it is at that moment; null from `change` leaves it alone.
+    answer: (key: string, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
+      const post = readPost(fileOf(key));
+      if (post?.kind !== "question") return null;
+      const answer = change(post);
+      if (answer === null) return null;
+      const next = { ...post, answer };
+      write(fileOf(key), next);
+      return next;
+    }),
     // Newest first.
     posts: (): Post[] => {
       const next: typeof known = new Map();
@@ -180,36 +216,27 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       known = next;
       return [...next.values()].flatMap(({ post }) => (post ? [post] : [])).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1));
     },
-    picture: (id: string): { path: string; type: string } | null => {
-      if (!/^[0-9a-f]{32}$/.test(id)) return null;
-      for (const [extension, type] of Object.entries(TYPES)) {
-        const path = join(media, `${id}.${extension}`);
-        if (existsSync(path)) return { path, type };
-      }
-      return null;
+    artifact(id: string): (Artifact & { path: string }) | null {
+      const found = this.posts().flatMap((post) => post.artifacts).find((each) => each.id === id);
+      return found && existsSync(mediaPath(found)) ? { ...found, path: mediaPath(found) } : null;
     },
     threads: readThreads,
     // Sends what a run tells `from` to `to`, and gives back who heard it before.
-    follow: (from: string, to: string): string => {
-      const lock = `${threads}.lock`;
-      for (let tries = 0; ; tries += 1) {
-        try { mkdirSync(lock); break; } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-          const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
-          if (Date.now() - since > 10_000) rmSync(lock, { recursive: true, force: true });
-          else if (tries > 100) throw new Error(`${lock} is held by another command`);
-          else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-        }
-      }
-      try {
-        const all = readThreads();
-        const before = all[from] ?? from;
-        if (to === from) delete all[from]; else all[from] = to;
-        write(threads, all);
-        return before;
-      } finally { rmSync(lock, { recursive: true, force: true }); }
-    },
+    follow: (from: string, to: string): string => inTurn(() => {
+      const all = readThreads();
+      const before = all[from] ?? from;
+      if (to === from) delete all[from]; else all[from] = to;
+      write(threads, all);
+      return before;
+    }),
   };
+};
+
+// The choice as the question allows it, or why it does not.
+export const checkChoice = (post: Post, choice: string, reason: string): string | null => {
+  if (reason.length > MAX_REASON) return `Keep the text under ${MAX_REASON} characters.`;
+  if (choice === OTHER_ANSWER) return reason.trim() === "" ? "Write your answer in the text field." : null;
+  return post.options.some((each) => each.label === choice) ? null : "That is not one of the question's options.";
 };
 export type Store = ReturnType<typeof openStore>;
 

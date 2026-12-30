@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { typeOf } from "../src/store.ts";
+import { typeOf } from "../src/artifact.ts";
 import { emptyT3 } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-test-"));
@@ -22,8 +22,9 @@ const post = (value: unknown) => choreo(["post"], JSON.stringify(value));
 const posts = () => readdirSync(join(folder, "posts")).map((name) => JSON.parse(readFileSync(join(folder, "posts", name), "utf8")));
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(20)]);
 const picture = (name: string, content: Buffer | string = PNG) => { const path = join(root, name); writeFileSync(path, content); return path; };
-const note = { key: "k", project: "notebook", kind: "note", title: "T" };
-const build = { key: "b", project: "notebook", spec: "940", kind: "build", title: "B", whatsNew: "New", whatToTry: ["Try"], links: [{ label: "iPhone", url: "https://x.test/SECRET" }] };
+const message = { key: "k", project: "notebook", kind: "message", title: "T" };
+const question = { key: "q", project: "notebook", spec: "940", ticket: "1200", run: "ticket", from: "implementer", kind: "question", title: "Above or below?",
+  options: [{ label: "Above", description: "As iOS does" }, { label: "Below" }], recommendation: "Above", why: "Fingers" };
 
 before(() => {
   const db = emptyT3(join(root, "t3"));
@@ -35,38 +36,42 @@ before(() => {
   db.close();
 });
 
-test("a post keeps a copy of its pictures, in a folder only the owner can open", () => {
+test("a post keeps a copy of its artifacts, in a folder only the owner can open", () => {
   const path = picture("a.png");
-  assert.equal(post({ ...note, kind: "pictures", pictures: [{ path, caption: "C" }] }).code, 0);
+  assert.equal(post({ ...message, artifacts: [{ path, caption: "C" }] }).code, 0);
   rmSync(path);
-  const [kept] = posts();
-  assert.equal(kept.pictures[0].caption, "C");
-  assert.deepEqual(readFileSync(join(folder, "media", `${kept.pictures[0].id}.png`)), PNG);
+  const [{ artifacts: [kept] }] = posts();
+  assert.deepEqual([kept.caption, kept.name, kept.type, kept.shown], ["C", "a.png", "image/png", "image"]);
+  assert.deepEqual(readFileSync(join(folder, "media", kept.id)), PNG);
   assert.equal(statSync(folder).mode & 0o777, 0o700);
 });
 
-test("the same key replaces the earlier post and its pictures", () => {
-  post({ ...note, pictures: [{ path: picture("a.png") }] });
-  assert.equal(post({ ...note, title: "Second" }).code, 0);
+test("the same key replaces the earlier post and its artifacts", () => {
+  post({ ...message, artifacts: [{ path: picture("a.png") }] });
+  assert.equal(post({ ...message, title: "Second" }).code, 0);
   assert.deepEqual(posts().map((each) => each.title), ["Second"]);
   assert.deepEqual(readdirSync(join(folder, "media")), []);
 });
 
 test("with only a run, the spec and ticket come from its parents", () => {
-  assert.equal(post({ ...note, run: "ticket" }).code, 0);
+  assert.equal(post({ ...message, run: "ticket" }).code, 0);
   assert.deepEqual([posts()[0].spec, posts()[0].ticket], ["940", "1200"]);
-  assert.match(post({ ...note, run: "nope" }).error, /no workflow run nope/);
+  assert.match(post({ ...message, run: "nope" }).error, /no workflow run nope/);
 });
 
 test("wrong input exits 1 with a plain reason and keeps nothing", () => {
+  const file = picture("good.png");
   const cases: [unknown, RegExp][] = [
-    [{ ...note, title: undefined }, /"title" is missing/], [{ ...note, titel: "x" }, /unknown field "titel"/],
-    [{ ...note, kind: "x" }, /"kind" must be/], [{ ...note, project: "constructor" }, /"project" must be/], [{ ...note, spec: 940 }, /"spec" must be a string/],
-    [{ ...build, whatsNew: undefined }, /"whatsNew" is missing/], [{ ...build, whatToTry: [] }, /needs "whatToTry"/],
-    [{ ...build, links: [{ label: "x", url: "javascript:alert(1)" }] }, /not a web address/],
-    [{ ...note, pictures: [{ path: "a.png" }] }, /not an absolute path/], [{ ...note, pictures: [{ path: "/nowhere/a.png" }] }, /there is no file/],
-    [{ ...note, pictures: [{ path: picture("a.svg", "<svg/>") }] }, /is not a png/],
-    [{ ...note, pictures: [{ path: picture("good.png") }, { path: picture("fake.png", "<html>") }] }, /the content of .*fake\.png/],
+    [{ ...message, title: undefined }, /"title" is missing/], [{ ...message, titel: "x" }, /unknown field "titel"/],
+    [{ ...message, kind: "build" }, /"kind" must be "message", "question"/], [{ ...message, project: "constructor" }, /"project" must be/],
+    [{ ...message, spec: 940 }, /"spec" must be a string/], [{ ...message, links: [{ label: "x", url: "javascript:alert(1)" }] }, /not a web address/],
+    [{ ...message, options: [] }, /a message takes no "options"/], [{ ...message, artifacts: [{ path: "a.png" }] }, /not an absolute path/],
+    [{ ...message, artifacts: [{ path: file }, { path: "/nowhere/a.png" }] }, /there is no file/], [{ ...message, artifacts: [{ path: root }] }, /there is no file/],
+    [{ ...message, artifacts: Array(13).fill({ path: file }) }, /more than 12/],
+    ...["text", "links", "artifacts", "replaces"].map((name): [unknown, RegExp] => [{ ...question, [name]: name === "text" ? "" : [] }, /takes no .*send a message beside it/]),
+    [{ ...question, recommendation: "Left" }, /label of one of the options/], [{ ...question, why: undefined }, /"why" is missing/],
+    [{ ...question, options: [{ label: "Above" }] }, /at least two/], [{ ...question, title: "x".repeat(1001) }, /longer than 1000/],
+    [{ ...question, options: [...question.options, { label: "Something else" }] }, /the page adds it/],
   ];
   for (const [value, reason] of cases) {
     const done = post(value);
@@ -76,17 +81,48 @@ test("wrong input exits 1 with a plain reason and keeps nothing", () => {
   assert.deepEqual(existsSync(join(folder, "media")) ? readdirSync(join(folder, "media")) : [], []);
 });
 
+test("an artifact over 50 MB is refused", () => {
+  const path = join(root, "big.bin");
+  writeFileSync(path, ""); truncateSync(path, 50 * 1024 * 1024 + 1);
+  assert.match(post({ ...message, artifacts: [{ path }] }).error, /larger than 50 MB/);
+});
+
 test("a secret link is never printed", () => {
-  const good = post(build);
+  const good = post({ ...message, replaces: "notebook-build", links: [{ label: "iPhone", url: "https://x.test/SECRET" }] });
   const broken = choreo(["post"], '{"links":[{"url":"https://x.test/SECRET"}');
-  const bad = post({ ...build, links: [{ label: "x", url: "SECRET not a url" }] });
+  const bad = post({ ...message, links: [{ label: "x", url: "SECRET not a url" }] });
   assert.deepEqual([good.code, broken.code, bad.code], [0, 1, 1]);
   assert.doesNotMatch([good, broken, bad].map((each) => each.out + each.error).join(), /SECRET/);
 });
 
-test("content decides a picture's type, and HEIC is not MP4", () => {
+test("content decides what shows in place", () => {
   const ftyp = (brand: string) => Buffer.from(`\0\0\0\x18ftyp${brand}`, "latin1");
-  assert.deepEqual([typeOf(PNG), typeOf(ftyp("qt  ")), typeOf(ftyp("isom")), typeOf(ftyp("heic")), typeOf(Buffer.from("GIF89a"))], ["png", "mov", "mp4", null, "gif"]);
+  const shown = (content: Buffer | string, name = "file.png") => { const { type, shown } = typeOf(Buffer.from(content as string), name); return `${shown} ${type.split(";")[0]}`; };
+  assert.deepEqual([shown(PNG, "a.txt"), shown(ftyp("qt  ")), shown(ftyp("isom")), shown(ftyp("heic")), shown("GIF89a")],
+    ["image image/png", "video video/quicktime", "video video/mp4", "download application/octet-stream", "image image/gif"]);
+  assert.deepEqual([shown("%PDF-1.7"), shown("<!-- x -->\n<!DOCTYPE html><p>"), shown("<p>x", "a.html"), shown('<?xml version="1.0"?><svg xmlns="x">'), shown("\x1b[31mred\x1b[0m é"), shown("a\0b"), shown("")],
+    ["open application/pdf", "open text/html", "open text/html", "image image/svg+xml", "open text/plain", "download application/octet-stream", "open text/plain"]);
+});
+
+test("questions lists what is open, and an answer from chat closes it", () => {
+  post(question); post({ ...question, key: "q2", spec: "939", ticket: undefined, run: undefined });
+  assert.equal(choreo(["questions", "#940"]).out, "key: q\nwhere: notebook, spec 940, ticket 1200\nquestion: Above or below?\noptions: Above | Below\ndefault: Above");
+  assert.equal(choreo(["questions"]).out.split("\n\n").length, 2);
+  assert.match(choreo(["answer", "q", "--choice", "Left"]).error, /not one of .*Options: Above \| Below/);
+  assert.equal(choreo(["answer", "nope", "--choice", "Above"]).code, 1);
+  assert.equal(choreo(["answer", "q", "--choise", "Above"]).code, 1);
+  assert.match(choreo(["answer", "q", "--choice", "Below", "--reason", "Easier"]).out, /Stored: "Below"/);
+  assert.equal(choreo(["questions", "940"]).out, "No open questions on spec 940.");
+  const { answer } = posts().find((each) => each.key === "q");
+  assert.deepEqual([answer.choice, answer.reason, answer.by, answer.delivery], ["Below", "Easier", "chat", "kept"]);
+});
+
+test("the same question posted again keeps its answer, and a changed one asks anew", () => {
+  post(question); choreo(["answer", "q", "--choice", "Below"]);
+  post({ ...question, why: "Reworded" });
+  assert.equal(posts()[0].answer.choice, "Below");
+  post({ ...question, recommendation: "Below" });
+  assert.equal(posts()[0].answer, null);
 });
 
 test("follow moves a live run's messages, merges, and going back removes the entry", () => {

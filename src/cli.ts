@@ -1,9 +1,13 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { groupRuns, isLive, type RunRow } from "./model.ts";
-import { checkPost, InputError, openStore } from "./store.ts";
+import { checkChoice, checkPost, InputError, openStore } from "./store.ts";
 
-const USAGE = `choreo post                              Post a build, pictures or a note: one JSON object on stdin.
+const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
+choreo questions [<spec>]                List the questions the owner has not answered.
+choreo answer <key> --choice <label> [--reason <text>]
+                                         Store the answer the owner gave in chat. Sends nothing.
 choreo follow <spec> --thread <thread>   Make a thread the one that hears from the spec's live run.`;
 const MAX_INPUT = 1024 * 1024;
 const NO_LIVE_RUN = 3;
@@ -15,7 +19,7 @@ const stdin = async () => {
   let size = 0;
   for await (const chunk of process.stdin) {
     size += chunk.length;
-    if (size > MAX_INPUT) throw new InputError("the post is larger than 1 MB; give pictures by path");
+    if (size > MAX_INPUT) throw new InputError("the post is larger than 1 MB; give artifacts by path");
     chunks.push(chunk);
   }
   // The parser's own message quotes the input, which can hold a secret link.
@@ -35,15 +39,48 @@ const post = async () => {
     if (ticket !== undefined && group?.ticketRuns.includes(run)) input.ticket ??= String(ticket);
   }
   const made = openStore().post(input);
-  console.log(`Posted ${made.kind} "${made.title}"${made.spec ? ` on spec ${made.spec}` : ""}${made.ticket ? `, ticket ${made.ticket}` : ""}${made.pictures.length ? `, with ${made.pictures.length} picture${made.pictures.length === 1 ? "" : "s"}` : ""}.`);
+  console.log(`Posted ${made.kind} "${made.title}"${made.spec ? ` on spec ${made.spec}` : ""}${made.ticket ? `, ticket ${made.ticket}` : ""}${made.artifacts.length ? `, with ${made.artifacts.length} artifact${made.artifacts.length === 1 ? "" : "s"}` : ""}.`);
+};
+
+// A mistyped flag shows how the command is used.
+const read = (args: string[], flags: string[]) => {
+  try {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: Object.fromEntries(flags.map((flag) => [flag, { type: "string" as const }])) });
+    return { values: values as Record<string, string | undefined>, positionals };
+  } catch (error) { throw new InputError(`${(error as Error).message}\n${USAGE}`); }
+};
+
+const questions = (args: string[]) => {
+  const { positionals: [named, ...rest] } = read(args, []);
+  if (rest.length > 0) throw new InputError(USAGE);
+  const spec = named?.replace(/^#/, "").toUpperCase();
+  const open = openStore().posts().filter((post) => post.kind === "question" && !post.answer && (spec === undefined || post.spec === spec));
+  if (open.length === 0) return console.log(`No open questions${spec ? ` on spec ${spec}` : ""}.`);
+  console.log(open.map((post) => [
+    `key: ${post.key}`, `where: ${[post.project, post.spec && `spec ${post.spec}`, post.ticket && `ticket ${post.ticket}`].filter(Boolean).join(", ")}`,
+    `question: ${post.title}`, `options: ${post.options.map((each) => each.label).join(" | ")}`, `default: ${post.recommendation}`,
+  ].join("\n")).join("\n\n"));
+};
+
+const answer = (args: string[]) => {
+  const { values: { choice, reason = "" }, positionals: [key, ...rest] } = read(args, ["choice", "reason"]);
+  if (!key || !choice || rest.length > 0) throw new InputError(USAGE);
+  const store = openStore();
+  let before = "";
+  const post = store.answer(key, (now) => {
+    const wrong = checkChoice(now, choice, reason);
+    if (wrong) throw new InputError(`${wrong} Options: ${now.options.map((each) => each.label).join(" | ")}, or "Something else" with --reason.`);
+    before = now.answer?.choice ?? "";
+    return { choice, reason: reason.trim(), at: new Date().toISOString(), by: "chat", delivery: "kept", thread: null, problem: "" };
+  });
+  if (!post) throw new InputError(`there is no question with the key ${key}`);
+  console.log(`Stored: "${choice}" on "${post.title}"${before ? `, in place of "${before}"` : ""}. The default was "${post.recommendation}".`);
 };
 
 const inputOf = (run: RunRow) => JSON.parse(run.input_json ?? "{}");
 
 const follow = async (args: string[]) => {
-  const at = args.indexOf("--thread");
-  const thread = at < 0 ? undefined : args.splice(at, 2)[1];
-  const [named, ...rest] = args;
+  const { values: { thread }, positionals: [named, ...rest] } = read(args, ["thread"]);
   if (!named || !thread || rest.length > 0) throw new InputError(USAGE);
   const spec = named.replace(/^#/, "").toUpperCase();
   const source = await t3();
@@ -73,6 +110,8 @@ try {
   const [command, ...args] = process.argv.slice(2);
   if (command === "post" && args.length === 0) await post();
   else if (command === "follow") await follow(args);
+  else if (command === "questions") questions(args);
+  else if (command === "answer") answer(args);
   else if (command === undefined || command === "--help" || command === "-h") console.log(USAGE);
   else throw new InputError(USAGE);
 } catch (error) {

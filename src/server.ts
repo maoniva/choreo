@@ -3,7 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
-import { answer, sameOrigin } from "./answer.ts";
+import { answer, answerPost, sameOrigin } from "./answer.ts";
 import { openGitHub } from "./github.ts";
 import { build } from "./model.ts";
 import { sendMedia } from "./media.ts";
@@ -24,15 +24,16 @@ const TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
   svg: "image/svg+xml", png: "image/png", webmanifest: "application/manifest+json",
 };
-const PAGES = ["index.html", "app.js", "style.css", "icon.svg", "icon.png", "app.webmanifest"];
+const PAGES = ["index.html", "app.js", "markdown.js", "style.css", "icon.svg", "icon.png", "app.webmanifest"];
 
-// Only a project's newest build still installs, so the links of the others are left out.
+// Of a project's posts that replace each other, only the newest still has links that work.
 const feed = (posts: Post[]) => {
-  const newest = new Set<string>();
+  const seen = new Set<string>();
   return posts.map((post) => {
-    const replaced = post.kind === "build" && newest.has(post.project);
-    if (post.kind === "build") newest.add(post.project);
-    return { ...post, replaced, links: replaced ? [] : post.links };
+    const name = post.replaces === null ? null : `${post.project} ${post.replaces}`;
+    const replaced = name !== null && seen.has(name);
+    if (name !== null) seen.add(name);
+    return { ...post, replaced, links: replaced ? post.links.map(({ label }) => ({ label })) : post.links };
   });
 };
 
@@ -51,7 +52,6 @@ const state = (only?: string) => {
   return body;
 };
 
-// Only names this machine is served under, so another website cannot read the board through a browser.
 const readBody = async (request: IncomingMessage) => {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -59,6 +59,7 @@ const readBody = async (request: IncomingMessage) => {
   return Buffer.concat(chunks).toString("utf8");
 };
 
+// Only names this machine is served under, so another website cannot read the board through a browser.
 const HOST = /^(localhost|127\.0\.0\.1|[\w-]+\.[\w-]+\.ts\.net)(:\d+)?$/;
 
 // Without this, a spec whose issue is closed would show as stopped until GitHub is first read.
@@ -83,10 +84,11 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
   try {
     if (!HOST.test(request.headers.host ?? "")) return send(403, "text/plain", "Unknown host");
     const url = new URL(request.url ?? "/", "http://board");
-    if (request.method === "POST" && url.pathname === "/api/answer") {
+    if (request.method === "POST" && ["/api/answer", "/api/answer-post"].includes(url.pathname)) {
       if (!sameOrigin(request.headers)) return send(403, "application/json", '{"error":"Answers are taken only from Choreo\'s own page."}');
       const body = await readBody(request);
-      const done = body === null ? { status: 413, error: "The answer is too long." } : await answer(body, t3.question);
+      const done = body === null ? { status: 413, error: "The answer is too long." }
+        : url.pathname === "/api/answer" ? await answer(body, t3.question) : await answerPost(body, store, () => t3.snapshot());
       cache.clear();
       return send(done.status, "application/json", JSON.stringify(done.error ? { error: done.error } : {}));
     }
@@ -94,8 +96,8 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     if (url.pathname === "/api/state") return send(200, "application/json", state(url.searchParams.get("spec") ?? undefined));
     const media = /^\/media\/([0-9a-f]{32})$/.exec(url.pathname);
     if (media) {
-      const picture = store.picture(media[1]!);
-      return picture ? sendMedia(request, response, picture) : send(404, "text/plain", "Not found");
+      const artifact = store.artifact(media[1]!);
+      return artifact ? sendMedia(request, response, artifact) : send(404, "text/plain", "Not found");
     }
     const page = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     if (!PAGES.includes(page)) return send(404, "text/plain", "Not found");

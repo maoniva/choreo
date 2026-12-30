@@ -69,26 +69,100 @@ test("an answer must be one of the options, and in words where the option asks f
   assert.equal(existsSync(calls), false);
 });
 
-test("only a project's newest build keeps its links", async () => {
-  const build = (key: string, project: string) => checkPost({ key, project, kind: "build", title: key, whatsNew: "n", whatToTry: ["t"], links: [{ label: "l", url: `https://x.test/${key}` }] });
+const later = () => new Promise((done) => setTimeout(done, 2050));
+
+test("of posts that replace each other, only the newest has links", async () => {
+  const build = (key: string, project: string) => checkPost({ key, project, kind: "message", replaces: "build", title: key, links: [{ label: "l", url: `https://x.test/${key}` }] });
   store.post(build("one", "notebook"), new Date("2026-12-30T01:00:00Z"));
   store.post(build("ecos", "ecos"), new Date("2026-12-30T02:00:00Z"));
   store.post(build("two", "notebook"), new Date("2026-12-30T03:00:00Z"));
-  await new Promise((done) => setTimeout(done, 2100));
-  assert.deepEqual((await state()).posts.map((post: any) => [post.title, post.replaced, post.links.length]), [["two", false, 1], ["ecos", false, 1], ["one", true, 0]]);
+  await later();
+  assert.deepEqual((await state()).posts.map((post: any) => [post.title, post.replaced, post.links[0].url]), [["two", false, "https://x.test/two"], ["ecos", false, "https://x.test/ecos"], ["one", true, undefined]]);
 });
 
-test("a picture is served by its id, whole or in part, and nothing else is", async () => {
-  const path = join(root, "a.png");
-  writeFileSync(path, Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from("0123456789")]));
-  const { id } = store.post(checkPost({ key: "p", project: "notebook", kind: "pictures", title: "p", pictures: [{ path }] })).pictures[0]!;
-  const whole = await ask("GET", `/media/${id}`);
+const serveFile = async (name: string, content: Buffer | string) => {
+  writeFileSync(join(root, name), content);
+  const { id } = store.post(checkPost({ key: name, project: "notebook", kind: "message", title: name, artifacts: [{ path: join(root, name) }] })).artifacts[0]!;
+  return `/media/${id}`;
+};
+
+test("an artifact is served by its id, whole or in part, and nothing else is", async () => {
+  const path = await serveFile("a.png", Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from("0123456789")]));
+  const whole = await ask("GET", path);
   assert.deepEqual([whole.status, whole.headers["content-type"], whole.body.length], [200, "image/png", 18]);
-  const part = await ask("GET", `/media/${id}`, { range: "bytes=8-11" });
+  const part = await ask("GET", path, { range: "bytes=8-11" });
   assert.deepEqual([part.status, part.body, part.headers["content-range"]], [206, "0123", "bytes 8-11/18"]);
-  assert.equal((await ask("GET", `/media/${id}`, { range: "bytes=-2" })).body, "89");
-  assert.equal((await ask("GET", `/media/${id}`, { range: "bytes=99-" })).status, 416);
+  assert.equal((await ask("GET", path, { range: "bytes=-2" })).body, "89");
+  assert.equal((await ask("GET", path, { range: "bytes=99-" })).status, 416);
   for (const other of ["/media/../threads.json", "/media/..%2fthreads.json", `/media/${"0".repeat(32)}`, "/posts"]) assert.equal((await ask("GET", other)).status, 404);
+});
+
+test("html and svg are sandboxed without this page's origin, and other files download", async () => {
+  for (const [name, content] of [["a.html", "<html><script>1</script>"], ["a.svg", "<svg><script>1</script></svg>"], ["a.log", "x"]] as const) {
+    const { headers } = await ask("GET", await serveFile(name, content));
+    const policy = headers["content-security-policy"];
+    assert.match(policy, /sandbox/); assert.doesNotMatch(policy, /allow-same-origin/);
+    assert.equal(headers["x-content-type-options"], "nosniff");
+  }
+  const zip = await ask("GET", await serveFile("it's é.zip", "PK\x03\x04"));
+  assert.equal(zip.headers["content-disposition"], "attachment; filename*=UTF-8''it%27s%20%C3%A9.zip");
+  assert.equal((await ask("GET", await serveFile("empty.txt", ""))).status, 200);
+});
+
+// --- Posted questions
+
+const posted = (key: string, more: object = {}) => store.post(checkPost({ key, project: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
+  options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", ...more }));
+const reply = (value: object, headers: Record<string, string> = own) => ask("POST", "/api/answer-post", headers, JSON.stringify(value));
+
+test("the default is kept without telling anyone", async () => {
+  posted("p1");
+  assert.equal((await reply({ post: "p1", choice: "Above" })).status, 200);
+  assert.deepEqual([store.find("p1")!.answer!.delivery, existsSync(calls)], ["kept", false]);
+});
+
+test("another choice goes to the thread that follows the run", async () => {
+  posted("p2"); store.follow("first", "second");
+  assert.equal((await reply({ post: "p2", choice: "Below", reason: "It's `easier` $(x)" })).status, 200);
+  assert.deepEqual([store.find("p2")!.answer!.delivery, store.find("p2")!.answer!.thread], ["sent", "second"]);
+  assert.equal(readFileSync(calls, "utf8"), `thread
+send
+second
+The owner answered a question in Choreo.
+Question: Above or below?
+Where: notebook, spec 940, ticket 1200 (key p2)
+Default, which the work went on with: Above
+The owner chose: Below
+In their words: It's \`easier\` $(x)
+Change the tickets this affects.
+`);
+  assert.equal((await reply({ post: "p2", choice: "Above" })).status, 409);
+  store.follow("first", "first");
+});
+
+test("a default with a note is sent, and own words need words", async () => {
+  posted("p3");
+  assert.equal((await reply({ post: "p3", choice: "Something else" })).status, 400);
+  assert.equal((await reply({ post: "p3", choice: "Sideways" })).status, 400);
+  assert.equal((await reply({ post: "p3", choice: "Above" }, { ...own, origin: "null" })).status, 403);
+  assert.equal((await reply({ post: "p3", choice: "Above", reason: "But larger" })).status, 200);
+  assert.match(readFileSync(calls, "utf8"), /In their words: But larger\nThe default stands/);
+});
+
+test("an answer that cannot be delivered is kept, and can be sent again", async () => {
+  posted("p4", { run: undefined, spec: "77", ticket: undefined });
+  assert.equal((await reply({ post: "p4", choice: "Below" })).status, 200);
+  assert.deepEqual([store.find("p4")!.answer!.choice, store.find("p4")!.answer!.delivery, store.find("p4")!.answer!.problem], ["Below", "failed", "no thread hears from this run"]);
+
+  posted("p5");
+  db.exec("insert into orchestration_v2_projection_runtime_requests values ('first', 'pending')");
+  await reply({ post: "p5", choice: "Below" });
+  assert.match(store.find("p5")!.answer!.problem, /waiting for an answer/);
+  assert.equal(existsSync(calls), false);
+  db.exec("delete from orchestration_v2_projection_runtime_requests");
+  assert.equal((await reply({ post: "p5", again: true })).status, 200);
+  assert.equal(store.find("p5")!.answer!.delivery, "sent");
+  assert.equal((await reply({ post: "p5", again: true })).status, 409);
 });
 
 test("a question answered elsewhere can no longer be answered", async () => {
