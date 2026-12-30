@@ -42,6 +42,17 @@ before(async () => {
 after(() => { server.kill(); rmSync(root, { recursive: true, force: true }); });
 beforeEach(() => rmSync(calls, { force: true }));
 
+const later = () => new Promise((done) => setTimeout(done, 2050));
+const askedAgo = (minutes: number) => db.prepare("update workflow_waits set opened_at = ?").run(new Date(Date.now() - minutes * 60_000).toISOString());
+const rawQuestions = async () => (await state()).specs[0].tickets.find((each: any) => each.id === "1200").questions.length;
+
+test("a run's own question shows once the orchestrator has let it lie for 15 minutes", async () => {
+  askedAgo(14); await later();
+  assert.equal(await rawQuestions(), 0);
+  askedAgo(16); await later();
+  assert.equal(await rawQuestions(), 1);
+});
+
 test("a question comes with its options and the agent's recommendation", async () => {
   const [question] = (await state()).specs[0].tickets.find((each: any) => each.id === "1200").questions;
   assert.deepEqual([question.text, question.recommendation, question.why], ["The menu can open above or below the word. Which should it be?", "Above the word", "A finger covers what is below it."]);
@@ -68,8 +79,6 @@ test("an answer must be one of the options, and in words where the option asks f
   assert.equal((await answer({ wait: "implement" })).status, 409);
   assert.equal(existsSync(calls), false);
 });
-
-const later = () => new Promise((done) => setTimeout(done, 2050));
 
 test("of posts that replace each other, only the newest has links", async () => {
   const build = (key: string, project: string) => checkPost({ key, project, kind: "message", replaces: "build", title: key, links: [{ label: "l", url: `https://x.test/${key}` }] });
@@ -113,12 +122,14 @@ test("html and svg are sandboxed without this page's origin, and other files dow
 
 const posted = (key: string, more: object = {}) => store.post(checkPost({ key, project: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
   options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", ...more }));
+const sentOn = (key: string) => { const { answer } = store.find(key)!; return answer?.by === "page" ? answer.delivery : null; };
 const reply = (value: object, headers: Record<string, string> = own) => ask("POST", "/api/answer-post", headers, JSON.stringify(value));
 
-test("the default is kept without telling anyone", async () => {
+test("the default is sent too", async () => {
   posted("p1");
   assert.equal((await reply({ post: "p1", choice: "Above" })).status, 200);
-  assert.deepEqual([store.find("p1")!.answer!.delivery, existsSync(calls)], ["kept", false]);
+  assert.equal(sentOn("p1"), "sent");
+  assert.match(readFileSync(calls, "utf8"), /The owner chose: Above \(the default\)/);
 });
 
 test("another choice goes to the thread that follows the run", async () => {
@@ -134,7 +145,6 @@ Where: notebook, spec 940, ticket 1200 (key p2)
 Default, which the work went on with: Above
 The owner chose: Below
 In their words: It's \`easier\` $(x)
-Change the tickets this affects.
 `);
   assert.equal((await reply({ post: "p2", choice: "Above" })).status, 409);
   store.follow("first", "first");
@@ -146,7 +156,7 @@ test("a default with a note is sent, and own words need words", async () => {
   assert.equal((await reply({ post: "p3", choice: "Sideways" })).status, 400);
   assert.equal((await reply({ post: "p3", choice: "Above" }, { ...own, origin: "null" })).status, 403);
   assert.equal((await reply({ post: "p3", choice: "Above", reason: "But larger" })).status, 200);
-  assert.match(readFileSync(calls, "utf8"), /In their words: But larger\nThe default stands/);
+  assert.match(readFileSync(calls, "utf8"), /In their words: But larger\n/);
 });
 
 test("an answer that cannot be delivered is kept, and can be sent again", async () => {
@@ -163,6 +173,54 @@ test("an answer that cannot be delivered is kept, and can be sent again", async 
   assert.equal((await reply({ post: "p5", again: true })).status, 200);
   assert.equal(store.find("p5")!.answer!.delivery, "sent");
   assert.equal((await reply({ post: "p5", again: true })).status, 409);
+});
+
+test("a question a run waits for takes the place of the run's own, and its answer says what to signal", async () => {
+  askedAgo(60);
+  posted("p6", { waits: { run: "ticket", wait: WAIT } });
+  await later();
+  assert.equal(await rawQuestions(), 0);
+  await reply({ post: "p6", choice: "Above" });
+  const told = readFileSync(calls, "utf8");
+  assert.match(told, /\nDefault: Above\nThe owner chose: Above \(the default\)\n/);
+  assert.ok(told.endsWith(`Run ticket waits for this at ${WAIT}: signal it.\n`), told);
+  assert.doesNotMatch(told, /workflow\nsignal/);
+});
+
+// --- What the owner writes back
+
+const write = (value: object, headers: Record<string, string> = own) => ask("POST", "/api/reply", headers, JSON.stringify(value));
+const written = (text: string) => store.replies().find((each) => each.text === text)!;
+
+test("a reply goes to the orchestrator with what it is about", async () => {
+  store.post(checkPost({ key: "m1", project: "notebook", spec: "940", kind: "message", title: "Both menus" }));
+  assert.equal((await write({ to: "m1", text: " Make it $(x) larger " })).status, 200);
+  assert.equal(readFileSync(calls, "utf8"), "thread\nsend\nfirst\nThe owner wrote to you in Choreo.\nOn the message: Both menus (notebook, spec 940, key m1)\nThey say: Make it $(x) larger\n");
+  rmSync(calls);
+  assert.equal((await write({ project: "notebook", spec: "940", text: "How long still?" })).status, 200);
+  assert.match(readFileSync(calls, "utf8"), /first\nThe owner wrote to you in Choreo.\nOn: notebook, spec 940\nThey say: How long still\?/);
+  assert.deepEqual([written("Make it $(x) larger").delivery, written("How long still?").delivery], ["sent", "sent"]);
+});
+
+test("a reply that cannot be delivered is kept, and can be sent again once", async () => {
+  db.exec("insert into orchestration_v2_projection_runtime_requests values ('first', 'pending')");
+  await write({ to: "m1", text: "Held back" });
+  db.exec("delete from orchestration_v2_projection_runtime_requests");
+  assert.deepEqual([written("Held back").delivery, existsSync(calls)], ["failed", false]);
+  assert.equal((await write({ again: written("Held back").id })).status, 200);
+  assert.equal(written("Held back").delivery, "sent");
+  assert.equal((await write({ again: written("Held back").id })).status, 409);
+});
+
+test("a reply needs words, a message or a spec, and Choreo's own page", async () => {
+  const before = store.replies().length;
+  assert.equal((await write({ to: "m1", text: "  " })).status, 400);
+  assert.equal((await write({ to: "gone", text: "x" })).status, 409);
+  assert.equal((await write({ to: "p6", text: "x" })).status, 409);
+  assert.equal((await write({ project: "notebook", spec: "../x", text: "x" })).status, 400);
+  assert.equal((await write({ again: "../threads" })).status, 409);
+  assert.equal((await write({ to: "m1", text: "x" }, { ...own, origin: "https://evil.test" })).status, 403);
+  assert.deepEqual([store.replies().length, existsSync(calls)], [before, false]);
 });
 
 test("a question answered elsewhere can no longer be answered", async () => {

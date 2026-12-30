@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
 import { groupRuns } from "./model.ts";
-import { checkChoice, heardBy, MAX_REASON, type Answer, type Post, type Store } from "./store.ts";
+import { checkChoice, heardBy, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
 
 const T3_CLI = process.env.T3_CLI ?? `${homedir()}/.local/bin/t3`;
 const run = promisify(execFile);
@@ -46,12 +46,13 @@ export const answer = async (body: string, question: (run: string, wait: string)
   } finally { sending.delete(key); }
 };
 
-// --- Questions that agents post, which the work does not wait for ----------------------------------
+// --- What the owner answers and writes to the orchestrator thread ----------------------------------
 
+type About = Pick<Post, "project" | "spec" | "run">;
 type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined };
 
 // The notify thread of the post's run, or of its spec's last run.
-export const hearerOf = (post: Post, runs: RunRow[], heard: (thread: string) => string): string | null => {
+export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) => string): string | null => {
   const notifyOf = (run: RunRow | undefined): string | null => {
     const notify = run && JSON.parse(run.input_json ?? "{}").notify;
     return typeof notify === "string" ? notify : null;
@@ -64,32 +65,75 @@ export const hearerOf = (post: Post, runs: RunRow[], heard: (thread: string) => 
   return notify === null ? null : heard(notify);
 };
 
+const whereOf = (at: { project: string; spec: string | null; ticket?: string | null }) =>
+  [at.project, at.spec && `spec ${at.spec}`, at.ticket && `ticket ${at.ticket}`].filter(Boolean).join(", ");
+
 export const answerMessage = (post: Post, { choice, reason }: Answer) => [
   "The owner answered a question in Choreo.",
   `Question: ${post.title}`,
-  `Where: ${[post.project, post.spec && `spec ${post.spec}`, post.ticket && `ticket ${post.ticket}`].filter(Boolean).join(", ")} (key ${post.key})`,
-  `Default, which the work went on with: ${post.recommendation}`,
-  `The owner chose: ${choice}`,
+  `Where: ${whereOf(post)} (key ${post.key})`,
+  `Default${post.waits ? "" : ", which the work went on with"}: ${post.recommendation}`,
+  `The owner chose: ${choice}${choice === post.recommendation ? " (the default)" : ""}`,
   ...(reason ? [`In their words: ${reason}`] : []),
-  choice === post.recommendation ? "The default stands; take their words into account." : "Change the tickets this affects.",
+  ...(post.waits ? [`Run ${post.waits.run} waits for this at ${post.waits.wait}: signal it.`] : []),
 ].join("\n");
 
-const deliver = async (store: Store, post: Post, t3: () => T3) => {
-  const answer = post.answer!;
+export const replyMessage = (reply: Reply, post: Post | null) => [
+  "The owner wrote to you in Choreo.",
+  post ? `On the message: ${post.title} (${whereOf(post)}, key ${post.key})` : `On: ${whereOf(reply)}`,
+  `They say: ${reply.text}`,
+].join("\n");
+
+// Tells the orchestrator thread, and says how that went.
+const tell = async (store: Store, about: About, message: string, t3: () => T3): Promise<Pick<Delivery, "delivery" | "thread" | "problem">> => {
   let thread: string | null = null;
   let problem = "";
   try {
     const { runs, thread: read } = t3();
-    thread = hearerOf(post, runs, heardBy(store));
+    thread = hearerOf(about, runs, heardBy(store));
     if (thread === null) problem = "no thread hears from this run";
     // T3 would take the message as the answer to that thread's own question.
     else if (read(thread)?.asking) problem = "its thread is waiting for an answer to a question of its own; answer that first";
-    else await run(T3_CLI, ["thread", "send", thread, answerMessage(post, answer)], { timeout: 60_000 });
+    else await run(T3_CLI, ["thread", "send", thread, message], { timeout: 60_000 });
   } catch (error) { problem = saidBy(error); }
-  store.answer(post.key, (now) => (now.answer?.at === answer.at ? { ...answer, thread, problem, delivery: problem ? "failed" : "sent" } : null));
+  return { thread, problem, delivery: problem ? "failed" : "sent" };
+};
+
+const deliverAnswer = async (store: Store, post: Post, t3: () => T3) => {
+  const answer = post.answer!;
+  const told = await tell(store, post, answerMessage(post, answer), t3);
+  store.answer(post.key, ({ answer: now }) => (now?.by === "page" && now.at === answer.at ? { ...now, ...told } : null));
+};
+const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
+  const post = reply.to === null ? null : store.find(reply.to);
+  const told = await tell(store, post ?? { ...reply, run: null }, replyMessage(reply, post), t3);
+  store.changeReply(reply.id, (now) => (now.at === reply.at ? { ...now, ...told } : null));
 };
 
 const STUCK_MS = 90_000;
+const startAgain = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
+const canGoAgain = ({ delivery, at }: Delivery) => delivery === "failed" || (delivery === "sending" && Date.now() - Date.parse(at) > STUCK_MS);
+
+export const replyFromPage = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
+  let input: any;
+  try { input = JSON.parse(body); } catch { return { status: 400, error: "The reply is not JSON." }; }
+  const { to = null, project, spec, text, again } = input ?? {};
+  let reply: Reply | null;
+  if (typeof again === "string") {
+    reply = store.changeReply(again, (now) => (canGoAgain(now) ? { ...now, ...startAgain() } : null));
+    if (!reply) return { status: 409, error: "There is nothing to send again." };
+  } else {
+    if (typeof text !== "string" || text.trim() === "") return { status: 400, error: "Write something first." };
+    if (text.length > MAX_REASON) return { status: 400, error: `Keep the text under ${MAX_REASON} characters.` };
+    const post = typeof to === "string" ? store.find(to) : null;
+    if (to !== null && post?.kind !== "message") return { status: 409, error: "This message is no longer there." };
+    if (!post && (!["notebook", "ecos"].includes(project) || typeof spec !== "string" || !/^([A-Z]+-)?\d+$/.test(spec))) return { status: 400, error: "The reply needs a message or a spec." };
+    reply = store.reply({ to, project: post?.project ?? project, spec: post ? post.spec : spec, text: text.trim() });
+  }
+  await deliverReply(store, reply, t3);
+  return { status: 200 };
+};
+
 export const answerPost = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The answer is not JSON." }; }
@@ -99,19 +143,16 @@ export const answerPost = async (body: string, store: Store, t3: () => T3): Prom
   const post = store.answer(key, (now) => {
     const { answer } = now;
     if (again) {
-      const stuck = answer?.delivery === "sending" && Date.now() - Date.parse(answer.at) > STUCK_MS;
-      if (answer?.delivery === "failed" || (stuck && answer)) return { ...answer!, at: new Date().toISOString(), delivery: "sending", problem: "" };
+      if (answer?.by === "page" && canGoAgain(answer)) return { ...answer, ...startAgain() };
       refused = { status: 409, error: "There is nothing to send again." };
       return null;
     }
     if (answer) { refused = { status: 409, error: "This question is already answered." }; return null; }
     const wrong = checkChoice(now, choice, reason);
     if (wrong) { refused = { status: 400, error: wrong }; return null; }
-    // The default with a note is sent too, or the note would reach nobody.
-    const told = choice !== now.recommendation || reason.trim() !== "";
-    return { choice, reason: reason.trim(), at: new Date().toISOString(), by: "page", delivery: told ? "sending" : "kept", thread: null, problem: "" };
+    return { choice, reason: reason.trim(), by: "page", ...startAgain() };
   });
   if (!post) return refused;
-  if (post.answer!.delivery === "sending") await deliver(store, post, t3);
+  await deliverAnswer(store, post, t3);
   return { status: 200 };
 };

@@ -59,6 +59,37 @@ test("with only a run, the spec and ticket come from its parents", () => {
   assert.match(post({ ...message, run: "nope" }).error, /no workflow run nope/);
 });
 
+test("the help names every field of a post and an attachment", () => {
+  const { out } = choreo(["--help"]);
+  for (const field of ["key", "project", "spec", "ticket", "run", "from", "kind", "title", "text", "links", "artifacts", "replaces", "options", "recommendation", "why", "waits", "label", "url", "path", "caption", "description", "wait"])
+    assert.match(out, new RegExp(`\\b${field}\\b`));
+});
+
+test("attach keeps files apart from the messages, also under the same key", () => {
+  post(message);
+  const done = choreo(["attach"], JSON.stringify({ key: "k", project: "notebook", ticket: "1200", artifacts: [{ path: picture("a.png"), caption: "C" }] }));
+  assert.deepEqual([done.code, done.out], [0, "Attached 1 artifact on spec 940, ticket 1200."]);
+  assert.deepEqual(posts().map((each) => [each.kind, each.spec, each.ticket]).sort(), [["attachment", "940", "1200"], ["message", null, null]]);
+});
+
+test("attach needs files and something to put them on", () => {
+  const attach = (value: object) => choreo(["attach"], JSON.stringify({ key: "k", project: "notebook", ...value }));
+  const artifacts = [{ path: picture("a.png") }];
+  assert.match(attach({ spec: "940" }).error, /at least one file/);
+  assert.match(attach({ artifacts }).error, /a "spec", a "ticket" or a "run"/);
+  assert.match(attach({ artifacts, ticket: "77" }).error, /no spec was found/);
+  assert.match(attach({ artifacts, spec: "940", kind: "message" }).error, /unknown field "kind"/);
+  assert.equal(existsSync(join(folder, "posts")) ? posts().length : 0, 0);
+});
+
+test("a question a run waits for finds its spec and ticket from that run", () => {
+  const { spec, ticket, run, ...bare } = question;
+  assert.equal(post({ ...bare, waits: { run: "ticket", wait: "question/1200/implement/1" } }).code, 0);
+  assert.deepEqual([posts()[0].spec, posts()[0].ticket, posts()[0].waits], ["940", "1200", { run: "ticket", wait: "question/1200/implement/1" }]);
+  assert.match(post({ ...bare, waits: { run: "ticket" } }).error, /"waits.wait" is missing/);
+  assert.match(post({ ...message, waits: { run: "ticket", wait: "w" } }).error, /a message takes no "waits"/);
+});
+
 test("wrong input exits 1 with a plain reason and keeps nothing", () => {
   const file = picture("good.png");
   const cases: [unknown, RegExp][] = [
@@ -114,7 +145,7 @@ test("questions lists what is open, and an answer from chat closes it", () => {
   assert.match(choreo(["answer", "q", "--choice", "Below", "--reason", "Easier"]).out, /Stored: "Below"/);
   assert.equal(choreo(["questions", "940"]).out, "No open questions on spec 940.");
   const { answer } = posts().find((each) => each.key === "q");
-  assert.deepEqual([answer.choice, answer.reason, answer.by, answer.delivery], ["Below", "Easier", "chat", "kept"]);
+  assert.deepEqual([answer.choice, answer.reason, answer.by, answer.delivery], ["Below", "Easier", "chat", undefined]);
 });
 
 test("the same question posted again keeps its answer, and a changed one asks anew", () => {

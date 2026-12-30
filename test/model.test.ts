@@ -80,7 +80,7 @@ test("a stopped spec shows until its issue closes or a newer run replaces it", (
 });
 
 test("open questions and paused runs ask for the owner", () => {
-  const asking = sources([spec, ticketRun()], { t: [step("implement", 1, { kind: "agent", thread_id: "a" }), step("question/1/implement/1", 2, { kind: "ask", status: "running" })] }, { question: (id, wait) => ({ run: id, wait, text: "Which one?", choices: [], recommendation: "", why: "" }) });
+  const asking = sources([spec, ticketRun()], { t: [step("implement", 1, { kind: "agent", thread_id: "a" }), step("question/1/implement/1", 2, { kind: "ask", status: "running" })] }, { question: (id, wait) => ({ run: id, wait, text: "Which one?", choices: [], recommendation: "", why: "", askedAt: "" }) });
   assert.deepEqual([first(asking).questions.map((each) => [each.run, each.wait]), first(asking).stage], [[["t", "question/1/implement/1"]], "building"]);
   assert.equal(first(sources([spec, ticketRun({ status: "paused", detail: "gh failed" })])).paused, "gh failed");
 });

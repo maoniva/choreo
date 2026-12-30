@@ -3,11 +3,12 @@ import { readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
-import { answer, answerPost, sameOrigin } from "./answer.ts";
+import { answer, answerPost, replyFromPage, sameOrigin } from "./answer.ts";
+import { feed, withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
 import { build } from "./model.ts";
 import { sendMedia } from "./media.ts";
-import { heardBy, openStore, type Post } from "./store.ts";
+import { heardBy, openStore } from "./store.ts";
 import { openT3 } from "./t3.ts";
 
 const PORT = Number(process.env.PORT ?? 4747);
@@ -26,17 +27,6 @@ const TYPES: Record<string, string> = {
 };
 const PAGES = ["index.html", "app.js", "markdown.js", "style.css", "icon.svg", "icon.png", "app.webmanifest"];
 
-// Of a project's posts that replace each other, only the newest still has links that work.
-const feed = (posts: Post[]) => {
-  const seen = new Set<string>();
-  return posts.map((post) => {
-    const name = post.replaces === null ? null : `${post.project} ${post.replaces}`;
-    const replaced = name !== null && seen.has(name);
-    if (name !== null) seen.add(name);
-    return { ...post, replaced, links: replaced ? post.links.map(({ label }) => ({ label })) : post.links };
-  });
-};
-
 const cache = new Map<string, { at: number; body: string }>();
 const state = (only?: string) => {
   const key = only ?? "";
@@ -46,7 +36,10 @@ const state = (only?: string) => {
   const now = statSync(`${T3_FOLDER}/statev2.sqlite`).ino;
   if (now !== opened) { t3 = openT3(T3_FOLDER); opened = now; }
   const from = { ...t3.snapshot(), issue: github.issue, pr: github.pr, heardBy: heardBy(store) };
-  const body = JSON.stringify({ environmentId: t3.environmentId, t3Port: T3_PORT, problem: github.problem(), posts: feed(store.posts()), ...build(from, Date.now(), only) });
+  const posts = store.posts();
+  const { specs, past } = build(from, Date.now(), only);
+  const left = (each: (typeof specs)[number]) => withQuestionsLeft(each, posts, Date.now());
+  const body = JSON.stringify({ environmentId: t3.environmentId, t3Port: T3_PORT, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) });
   if (cache.size > 50) cache.clear();
   cache.set(key, { at: Date.now(), body });
   return body;
@@ -84,11 +77,12 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
   try {
     if (!HOST.test(request.headers.host ?? "")) return send(403, "text/plain", "Unknown host");
     const url = new URL(request.url ?? "/", "http://board");
-    if (request.method === "POST" && ["/api/answer", "/api/answer-post"].includes(url.pathname)) {
+    if (request.method === "POST" && ["/api/answer", "/api/answer-post", "/api/reply"].includes(url.pathname)) {
       if (!sameOrigin(request.headers)) return send(403, "application/json", '{"error":"Answers are taken only from Choreo\'s own page."}');
       const body = await readBody(request);
       const done = body === null ? { status: 413, error: "The answer is too long." }
-        : url.pathname === "/api/answer" ? await answer(body, t3.question) : await answerPost(body, store, () => t3.snapshot());
+        : url.pathname === "/api/answer" ? await answer(body, t3.question)
+        : await (url.pathname === "/api/reply" ? replyFromPage : answerPost)(body, store, () => t3.snapshot());
       cache.clear();
       return send(done.status, "application/json", JSON.stringify(done.error ? { error: done.error } : {}));
     }

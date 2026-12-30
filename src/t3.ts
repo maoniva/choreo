@@ -18,7 +18,7 @@ export const openT3 = (folder: string) => {
   const threadQuery = db.prepare(`select title, updated_at, json_extract(payload_json, '$.modelSelection.model') as model
     from orchestration_v2_projection_threads where thread_id = ?`);
   const askingQuery = db.prepare("select distinct thread_id from orchestration_v2_projection_runtime_requests where status = 'pending'");
-  const questionQuery = db.prepare(`select w.request_json from workflow_waits w join workflow_steps s on s.run_id = w.run_id and s.name = w.name
+  const questionQuery = db.prepare(`select w.request_json, w.opened_at from workflow_waits w join workflow_steps s on s.run_id = w.run_id and s.name = w.name
     where w.run_id = ? and w.name = ? and w.signalled_at is null and s.kind = 'ask' and s.status = 'running'`);
   // The agent that asked: its own step, a later answer's, or the wait of a cloud turn.
   const askerQuery = db.prepare(`select result_json from workflow_steps where run_id = ? and status = 'completed'
@@ -48,7 +48,7 @@ export const openT3 = (folder: string) => {
     }));
     return {
       run, wait, choices, text: String(asked.question ?? request?.title ?? "A question is waiting for your answer"),
-      recommendation: String(asked.recommendation ?? "").trim(), why: String(asked.why ?? ""),
+      recommendation: String(asked.recommendation ?? "").trim(), why: String(asked.why ?? ""), askedAt: String(row.opened_at),
     };
   };
   const endedSteps = new Map<string, StepRow[]>(); // An ended run's steps never change.

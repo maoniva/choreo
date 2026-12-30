@@ -14,7 +14,7 @@ export type IssueInfo = { title: string; closed: boolean };
 export type PrInfo = { state: string; passed: number; failed: number; pending: number };
 
 export type Choice = { value: string; description: string; requireReason: boolean };
-export type Question = { run: string; wait: string; text: string; choices: Choice[]; recommendation: string; why: string };
+export type Question = { run: string; wait: string; text: string; choices: Choice[]; recommendation: string; why: string; askedAt: string };
 
 export type Sources = {
   runs: RunRow[];

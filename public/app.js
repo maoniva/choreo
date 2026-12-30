@@ -17,7 +17,7 @@ const ICONS = {
   close: icon('<path d="m6 6 12 12M18 6 6 18"/>'),
 };
 
-const app = { data: null, past: new Map(), error: null, drafts: new Map(), sent: new Set() };
+const app = { data: null, past: new Map(), error: null, drafts: new Map(), sent: new Set(), writing: new Set() };
 const $ = (id) => document.getElementById(id);
 const stored = (key, value) => {
   try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch { /* Private window: the choice lasts until reload. */ }
@@ -72,7 +72,7 @@ const answerForm = (question, tag, beside) => {
   const key = questionKey(question);
   const recommended = (choice) => choice.value === question.recommendation;
   const options = question.choices.map((choice, index) => `<label class="option"><input type="radio" name="${esc(key)}" value="${index}">
-    <span><b>${esc(choice.value)}</b>${recommended(choice) ? ' <span class="tag">${tag}</span>' : ""}${choice.description ? `<br><span class="small soft">${esc(choice.requireReason ? "Write your answer below" : choice.description)}</span>` : ""}</span></label>`).join("");
+    <span><b>${esc(choice.value)}</b>${recommended(choice) ? ` <span class="tag">${tag}</span>` : ""}${choice.description ? `<br><span class="small soft">${esc(choice.requireReason ? "Write your answer below" : choice.description)}</span>` : ""}</span></label>`).join("");
   return `<form data-question="${esc(key)}"><fieldset><legend class="hidden">Options</legend>${options}</fieldset>
     <textarea rows="2" maxlength="4000" aria-label="Your own words" placeholder="Add a note, or answer in your own words"></textarea>
     <p class="alert" data-error role="alert"></p><div class="actions"><button class="button main" type="submit">Send answer</button>${beside}</div></form>`;
@@ -90,6 +90,15 @@ const askedIn = (post) => ({
 });
 const findQuestion = (key) => key.startsWith("post ") ? app.data.posts.filter((post) => post.kind === "question" && !post.answer).map(askedIn).find((question) => questionKey(question) === key) : app.data.specs.concat([...app.past.values()]).flatMap((spec) => [...spec.questions, ...spec.tickets.flatMap((ticket) => ticket.questions)]).find((question) => questionKey(question) === key);
 const fillForms = () => {
+  for (const form of document.querySelectorAll("form[data-reply]")) {
+    const draft = draftOf(form.dataset.reply);
+    const field = form.querySelector("textarea");
+    if (field.value !== draft.reason) field.value = draft.reason;
+    form.querySelector("[data-error]").textContent = draft.error;
+    const button = form.querySelector("[type=submit]");
+    button.disabled = draft.busy || !draft.reason.trim();
+    button.textContent = draft.busy ? "Sending…" : "Send";
+  }
   for (const form of document.querySelectorAll("form[data-question]")) {
     const draft = draftOf(form.dataset.question);
     const question = findQuestion(form.dataset.question);
@@ -103,6 +112,31 @@ const fillForms = () => {
     button.textContent = draft.busy ? "Sending…" : "Send answer";
   }
 };
+// --- Writing to the orchestrator: on a message, or on the spec as a whole.
+
+const replyForm = (key, open) => app.writing.has(key) ? `<form class="reply" data-reply="${esc(key)}"><textarea rows="3" maxlength="4000" aria-label="Your message" placeholder="Write to the orchestrator"></textarea>
+  <p class="alert" data-error role="alert"></p><div class="actions"><button class="button main" type="submit">Send</button><button class="button" type="button" data-write="${esc(key)}">Cancel</button></div></form>`
+  : open ? `<button class="button" type="button" data-write="${esc(key)}">${ICONS.chat}${open}</button>` : "";
+const sendReply = async (key) => {
+  const draft = draftOf(key);
+  if (draft.busy || !draft.reason.trim()) return;
+  Object.assign(draft, { busy: true, error: "" });
+  fillForms();
+  const spec = app.data.specs.concat([...app.past.values()]).find((each) => `spec ${each.key}` === key);
+  try {
+    const response = await postJson("api/reply", { ...(spec ? { project: spec.project.toLowerCase(), spec: spec.id } : { to: key.slice("message ".length) }), text: draft.reason });
+    if (response.ok) { app.drafts.delete(key); app.writing.delete(key); await refresh(); } else draft.error = (await response.json().catch(() => ({}))).error ?? "It did not go through.";
+  } catch { draft.error = "Choreo is out of reach. Nothing was sent."; }
+  draft.busy = false;
+  render();
+};
+const deliveryLine = (sent, again) => {
+  if (sent.delivery === "sent") return `<p class="small soft">${past(sent.at)} · Sent to ${link(threadUrl(sent.thread), "link", "the orchestrator")}</p>`;
+  if (sent.delivery === "sending" && Date.now() - Date.parse(sent.at) < 90_000) return '<p class="small soft">Sending to the orchestrator…</p>';
+  return `<p class="alert">Not delivered${sent.problem ? `: ${esc(sent.problem)}` : ""}.</p><div class="actions"><button class="button" ${again}>Send again</button></div>`;
+};
+const replyNote = (reply) => `<div class="yours"><p class="words">${esc(reply.text)}</p>${deliveryLine(reply, `data-again-reply="${esc(reply.id)}"`)}</div>`;
+
 const postJson = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const sendAnswer = async (key) => {
   const question = findQuestion(key);
@@ -136,25 +170,18 @@ const ticketLinkOf = (post) => post.ticket ? { label: (post.project === "ecos" ?
 const postMeta = (post) => { const at = ticketLinkOf(post); return [past(post.postedAt), at && (post.spec ? `<a class="link" href="${at.href}">${esc(at.label)}</a>` : esc(at.label)), esc(post.from)].filter(Boolean).join(" · "); };
 const postLinks = (post, main) => post.links.length ? `<div class="actions">${post.links.map((each) => (each.url ? link(each.url, main ? "button main" : "button", `${main ? ICONS.build : ""}${esc(each.label)}`) : `<span class="button dead">${esc(each.label)}</span>`)).join("")}</div>` : "";
 const proseOf = (post) => (post.text ? `<div class="prose">${markdown(post.text, { links: !post.replaced })}</div>` : "");
-const messageCard = (post) => `<article class="post${post.replaced ? " replaced" : ""}"><p class="small soft">${postMeta(post)}${post.replaced ? " · Replaced by a newer build" : ""}</p><h3>${esc(post.title)}</h3>${postLinks(post, post.replaces !== null && !post.replaced)}${proseOf(post)}${artifactsOf(post)}</article>`;
+const messageCard = (post) => `<article class="post${post.replaced ? " replaced" : ""}"><p class="small soft">${postMeta(post)}${post.replaced ? " · Replaced by a newer build" : ""}</p><h3>${esc(post.title)}</h3>${postLinks(post, post.replaces !== null && !post.replaced)}${proseOf(post)}${artifactsOf(post)}
+  ${app.data.replies.filter((reply) => reply.to === post.key).reverse().map(replyNote).join("")}<div class="answering">${replyForm(`message ${post.key}`, "Reply")}</div></article>`;
 
-// --- Posted questions: the work has gone on with the default, so an answer is never urgent.
+// --- Posted questions. The work goes on with the default, unless a run waits for the answer.
 
-const deliveryLine = (post) => {
-  const { answer } = post;
-  const again = `<button class="button" data-again="${esc(post.key)}">Send again</button>`;
-  if (answer.by === "chat") return '<p class="small soft">Answered in chat</p>';
-  if (answer.delivery === "kept") return '<p class="small soft">The work goes on as it was</p>';
-  if (answer.delivery === "sent") return `<p class="small soft">Told ${link(threadUrl(answer.thread), "link", "the coordinator")}, which changes the tickets</p>`;
-  if (answer.delivery === "sending" && Date.now() - Date.parse(answer.at) < 90_000) return '<p class="small soft">Telling the coordinator…</p>';
-  return `<p class="alert">Not delivered${answer.problem ? `: ${esc(answer.problem)}` : ""}.</p><div class="actions">${again}</div>`;
-};
-const undelivered = (post) => post.answer?.by === "page" && ["failed", "sending"].includes(post.answer.delivery);
+const undelivered = (post) => post.answer?.by === "page" && post.answer.delivery !== "sent";
 const questionCard = (post) => `<article class="post question"><p class="small soft">${postMeta(post)}</p><h3>${esc(post.title)}</h3>
-  ${post.answer ? `<p class="chosen">You chose <b>${esc(post.answer.choice)}</b>${post.answer.reason ? `: ${esc(post.answer.reason)}` : ""}${post.answer.choice === post.recommendation ? "" : ` <span class="soft">(the default was ${esc(post.recommendation)})</span>`}</p>${deliveryLine(post)}` : `${whyLine(post)}${answerForm(askedIn(post), "Default · work goes on with this", "")}`}</article>`;
+  ${post.answer ? `<p class="chosen">You chose <b>${esc(post.answer.choice)}</b>${post.answer.reason ? `: ${esc(post.answer.reason)}` : ""}${post.answer.choice === post.recommendation ? "" : ` <span class="soft">(the default was ${esc(post.recommendation)})</span>`}</p>${post.answer.by === "chat" ? '<p class="small soft">Answered in chat</p>' : deliveryLine(post.answer, `data-again="${esc(post.key)}"`)}` : post.over ? '<p class="small soft">No longer waiting for an answer</p>' : `${whyLine(post)}${answerForm(askedIn(post), post.waits ? "Recommended" : "Default · work goes on with this", "")}`}</article>`;
 
 const postsOf = (spec) => app.data.posts.filter((post) => post.spec !== null && `${post.project}-${post.spec}` === spec.key);
-const openQuestionsIn = (posts) => posts.filter((post) => post.kind === "question" && (!post.answer || undelivered(post)));
+const openQuestionsIn = (posts) => posts.filter((post) => post.kind === "question" && !post.over && (!post.answer || undelivered(post)));
+const blockingIn = (posts) => openQuestionsIn(posts).filter((post) => post.waits);
 const TOGETHER_MS = 10 * 60_000;
 // What an agent posted to go with a question of its own.
 const besideOf = (question, posts) => posts.filter((post) => post.kind === "message" && post.run && post.from && post.run === question.run && post.from === question.from
@@ -170,9 +197,11 @@ const questionsWithMessages = (open, posts) => {
     return `<div class="together">${beside.map(messageCard).join("")}${questionCard(question)}</div>`;
   }).join("");
 };
-const questionsPart = (posts, key) => {
-  const open = openQuestionsIn(posts);
-  const answered = posts.filter((post) => post.kind === "question" && !open.includes(post));
+// On a spec, the questions a run waits for are under "Needs you" instead.
+const questionsPart = (posts, key, blocking = false) => {
+  const all = openQuestionsIn(posts);
+  const open = all.filter((post) => blocking || !post.waits);
+  const answered = posts.filter((post) => post.kind === "question" && !all.includes(post));
   if (!open.length && !answered.length) return "";
   return `<section class="feed">${open.length ? `<h3>Questions</h3>${questionsWithMessages(open, posts)}` : ""}${answered.length ? fold(`answered-${key}`, key, `Answered questions (${answered.length})`, answered.map(questionCard).join("")) : ""}</section>`;
 };
@@ -183,23 +212,33 @@ const buildPart = (posts, key) => {
   const more = proseOf(post) + artifactsOf(post);
   return `<section class="feed"><h3>Try this build</h3><article class="post"><p class="small soft">${postMeta(post)}</p><h3>${esc(post.title)}</h3>${postLinks(post, true)}${more ? fold(`build-${key}`, `${key} ${post.key}`, "About this build", more) : ""}</article></section>`;
 };
-const messagesPart = (posts, key) => {
+const messagesPart = (posts, key, written = []) => {
   const build = newestBuild(posts);
   const beside = shownBeside(posts);
-  const messages = posts.filter((post) => post.kind === "message" && post !== build && !beside.has(post));
-  return messages.length ? `<section class="feed"><h3>Messages</h3>${messages.slice(0, MESSAGES_SHOWN).map(messageCard).join("")}${messages.length > MESSAGES_SHOWN ? fold(`messages-${key}`, key, `Older messages (${messages.length - MESSAGES_SHOWN})`, messages.slice(MESSAGES_SHOWN).map(messageCard).join("")) : ""}</section>` : "";
+  const messages = posts.filter((post) => post.kind === "message" && post !== build && !beside.has(post)).map((post) => ({ at: post.postedAt, html: () => messageCard(post) }));
+  const yours = written.map((reply) => ({ at: reply.at, html: () => `<article class="post"><p class="small soft">You wrote</p>${replyNote(reply)}</article>` }));
+  const all = [...messages, ...yours].sort((a, b) => (a.at < b.at ? 1 : -1)).map((each) => each.html());
+  return all.length ? `<section class="feed"><h3>Messages</h3>${all.slice(0, MESSAGES_SHOWN).join("")}${all.length > MESSAGES_SHOWN ? fold(`messages-${key}`, key, `Older messages (${all.length - MESSAGES_SHOWN})`, all.slice(MESSAGES_SHOWN).join("")) : ""}</section>` : "";
+};
+const ATTACHMENTS_SHOWN = 4;
+const attachmentCard = (post) => `<article class="post"><p class="small soft">${postMeta(post)}</p>${post.title ? `<h3>${esc(post.title)}</h3>` : ""}${artifactsOf(post)}</article>`;
+const attachmentsPart = (posts, key) => {
+  const all = posts.filter((post) => post.kind === "attachment").map(attachmentCard);
+  return all.length ? `<section class="feed"><h3>Artifacts</h3>${all.slice(0, ATTACHMENTS_SHOWN).join("")}${all.length > ATTACHMENTS_SHOWN ? fold(`artifacts-${key}`, key, `Older artifacts (${all.length - ATTACHMENTS_SHOWN})`, all.slice(ATTACHMENTS_SHOWN).join("")) : ""}</section>` : "";
 };
 // A fold keeps the state you left it in when the page is written again.
 const fold = (id, of, title, body, open = false, stage = "") => `<details class="fold" id="${esc(id)}"${stage ? ` data-stage="${stage}"` : ""}${($(id)?.dataset.of === of ? $(id).open : open) ? " open" : ""} data-of="${esc(of)}"><summary>${title}</summary>${body}</details>`;
 const feedPage = () => `<div class="head"><h2>Messages and builds</h2></div>${[...new Set(app.data.posts.map((post) => post.project))].map((project) => {
   const posts = app.data.posts.filter((post) => post.project === project);
-  return `<section><h2 class="project">${project === "ecos" ? "Ecos" : "Notebook"}</h2>${questionsPart(posts, `all-${project}`)}${buildPart(posts, `all-${project}`)}${messagesPart(posts, `all-${project}`)}</section>`;
+  return `<section><h2 class="project">${project === "ecos" ? "Ecos" : "Notebook"}</h2>${questionsPart(posts, `all-${project}`, true)}${buildPart(posts, `all-${project}`)}${messagesPart(posts, `all-${project}`)}${attachmentsPart(posts, `all-${project}`)}</section>`;
 }).join("") || '<p class="empty">No agent has posted anything yet.</p>'}`;
 
 const needs = (spec) => {
   const items = [];
-  const coordinator = spec.coordinator ? link(threadUrl(spec.coordinator.threadId), "link", "Open coordinator") : "";
+  const coordinator = spec.coordinator ? link(threadUrl(spec.coordinator.threadId), "link", "Open orchestrator") : "";
   const say = (text, links) => items.push(`<li>${text} ${links}</li>`);
+  const posts = postsOf(spec);
+  for (const post of blockingIn(posts)) items.push(`<li class="posted">${besideOf(post, posts).map(messageCard).join("")}${questionCard(post)}</li>`);
   for (const question of spec.questions) items.push(questionItem(question, "", coordinator));
   if (spec.paused) say(`<b>Paused:</b> ${esc(spec.paused)}`, coordinator);
   if (spec.status === "stopped" && spec.reason) say(`<b>The run stopped:</b> ${esc(spec.reason)}`, coordinator);
@@ -239,7 +278,7 @@ const progress = (spec) => {
 const specItem = (spec, current) => {
   const landed = spec.tickets.filter((ticket) => ticket.stage === "landed").length;
   const waiting = spec.status === "past" ? 0 : needs(spec).length;
-  const asked = openQuestionsIn(postsOf(spec)).length;
+  const asked = openQuestionsIn(postsOf(spec)).filter((post) => !post.waits).length;
   const state = spec.status === "past" ? spec.ended : spec.status === "stopped" ? "Stopped" : spec.phase || "Running";
   const inner = `<span class="top"><i class="dot ${spec.status}"></i>${esc(spec.label)} · ${esc(state)}${waiting ? ` · <span class="alert">${waiting} need${waiting === 1 ? "s" : ""} you</span>` : ""}</span>
     <strong>${esc(spec.title)}</strong>${progress(spec)}${spec.tickets.length ? `<span class="small soft">${landed} of ${spec.tickets.length} tickets landed${asked ? ` · ${asked} question${asked === 1 ? "" : "s"}` : ""}</span>` : ""}`;
@@ -257,7 +296,7 @@ const specList = (current) => {
   const newest = app.data.posts.filter((post) => post.replaces !== null && !post.replaced);
   const asked = openQuestionsIn(app.data.posts).length;
   const posted = app.data.posts.length ? `<h2 class="group">Messages and builds</h2><a class="spec" href="#/feed"${current === "feed" ? ' aria-current="page"' : ""}>
-    ${newest.slice(0, 3).map((post) => `<span class="top">${post.project === "ecos" ? "Ecos" : "Notebook"} build · ${past(post.postedAt)}</span><strong>${esc(post.title)}</strong>`).join("") || `<span class="top">Newest message · ${past(app.data.posts[0].postedAt)}</span><strong>${esc(app.data.posts[0].title)}</strong>`}${asked ? `<span class="small soft">${asked} question${asked === 1 ? "" : "s"} for you</span>` : ""}</a>` : "";
+    ${newest.slice(0, 3).map((post) => `<span class="top">${post.project === "ecos" ? "Ecos" : "Notebook"} build · ${past(post.postedAt)}</span><strong>${esc(post.title)}</strong>`).join("") || ((post) => `<span class="top">Newest ${post.kind === "attachment" ? "artifact" : post.kind} · ${past(post.postedAt)}</span><strong>${esc(post.title || post.artifacts[0]?.name)}</strong>`)(app.data.posts[0])}${asked ? `<span class="small soft">${asked} question${asked === 1 ? "" : "s"} for you</span>` : ""}</a>` : "";
   return `<h1>Choreo</h1>${live || '<p class="empty">No workflow is running in T3 Code.</p>'}${posted}
     <details class="past"${pastOpen ? " open" : ""}><summary class="group">Past runs (${app.data.past.length})</summary>${app.data.past.map((spec) => specItem(spec, current)).join("")}</details>
     <div class="setting">Open T3 Code threads in<div class="switch">
@@ -275,6 +314,7 @@ const checksText = (pr) => {
 const cloudMark = '<span class="cloud" role="img" aria-label="Built in the cloud" title="Built in the cloud">' + ICONS.cloud + "</span>";
 const card = (spec, ticket) => {
   const running = ticket.agents.filter((agent) => agent.running);
+  const asks = ticket.asks && !ticket.questions.length;
   const alarm = ticket.stopped || ticket.questions.length || ticket.paused || running.some((agent) => agent.asking || quietFor(agent));
   const checks = ticket.stage === "checks" || ticket.stage === "merging" ? checksText(ticket.pr) : "";
   const latest = running.length ? running : ticket.agents.slice(0, 1);
@@ -286,7 +326,8 @@ const card = (spec, ticket) => {
   return `<li class="card${alarm ? " alarm" : ""}">
     <div class="top">${esc(ticket.label)}${ticket.cloud ? cloudMark : ""}${ticket.since ? `<span class="when">${ago(ticket.since)}</span>` : ""}</div>
     <a class="title" href="${hrefOf(spec, ticket)}" data-key="${ticket.id}">${esc(ticket.title || ticket.label)}</a>
-    <p class="note">${ticket.stopped ? `<span class="alert">${esc(ticket.note)}</span>` : esc(ticket.note === STAGES[ticket.stage] ? "" : ticket.note)}${checks ? `${ticket.note === STAGES[ticket.stage] ? "" : " · "}${checks}` : ""}${ticket.failedChecks ? ` <span class="soft">· checks failed ${ticket.failedChecks === 1 ? "once" : `${ticket.failedChecks} times`}</span>` : ""}</p>
+    <p class="note">${[ticket.stopped ? `<span class="alert">${esc(ticket.note)}</span>` : ticket.note === STAGES[ticket.stage] ? "" : esc(ticket.note), checks,
+    ticket.failedChecks && `<span class="soft">checks failed ${ticket.failedChecks === 1 ? "once" : `${ticket.failedChecks} times`}</span>`, asks && '<span class="soft">waits for an answer</span>'].filter(Boolean).join(" · ")}</p>
     <div class="chips">${chips.join("")}</div></li>`;
 };
 
@@ -306,12 +347,12 @@ const specPage = (spec) => {
   return `<div class="head">
       <h2>${esc(spec.title)}</h2>
       <p class="meta">${esc(spec.project)} ${esc(spec.label)} · ${esc(spec.branch)} · ${esc(spec.status === "past" ? spec.ended : spec.status === "stopped" ? "Stopped" : spec.phase || "Running")} · started ${past(spec.startedAt)}</p>
-      <div class="actions">${spec.coordinator ? link(threadUrl(spec.coordinator.threadId), "button main", `${ICONS.chat}Coordinator`, `Open ${spec.coordinator.title}`) : ""}
-        ${spec.url ? link(spec.url, "button", `${ICONS.issue}Spec ${esc(spec.label)}`) : ""}${spec.pr ? link(spec.pr.url, "button", `${ICONS.pr}${esc(spec.pr.label)}`) : ""}</div></div>
+      <div class="actions">${spec.coordinator ? link(threadUrl(spec.coordinator.threadId), "button main", `${ICONS.chat}Orchestrator`, `Open ${spec.coordinator.title}`) : ""}
+        ${spec.url ? link(spec.url, "button", `${ICONS.issue}Spec ${esc(spec.label)}`) : ""}${spec.pr ? link(spec.pr.url, "button", `${ICONS.pr}${esc(spec.pr.label)}`) : ""}${spec.coordinator && !app.writing.has(`spec ${spec.key}`) ? replyForm(`spec ${spec.key}`, "Write") : ""}</div>${replyForm(`spec ${spec.key}`, "")}</div>
     ${items.length ? `<section class="needs"><h3>Needs you</h3><ul>${items.join("")}</ul></section>` : ""}
     ${questionsPart(postsOf(spec), spec.key)}${buildPart(postsOf(spec), spec.key)}
     <div class="stages">${strip}</div><div class="board">${columns}</div>
-    ${messagesPart(postsOf(spec), spec.key)}
+    ${messagesPart(postsOf(spec), spec.key, app.data.replies.filter((reply) => reply.to === null && `${reply.project}-${reply.spec}` === spec.key))}${attachmentsPart(postsOf(spec), spec.key)}
     ${landed.length ? fold("stage-landed", spec.key, `Landed (${landed.length})`, `<ul class="lines">${landed.map((ticket) => `<li><a class="line" href="${hrefOf(spec, ticket)}"><span class="soft">${esc(ticket.label)}</span><span class="grow">${esc(ticket.title)}</span>${ticket.cloud ? cloudMark : ""}</a></li>`).join("")}</ul>`, !columns, "landed") : ""}
     ${spec.agents.length ? fold("activity", spec.key, `Activity (${spec.agents.length} agents)`, `<ul class="lines">${spec.agents.map((agent) => `<li>${agentLine(agent)}</li>`).join("")}</ul>`) : ""}`;
 };
@@ -324,7 +365,7 @@ const ticketSheet = (spec, ticket) => `<div class="sheet" data-stage="${ticket.s
   <p class="small soft">${[ticket.round ? `${ticket.round} review round${ticket.round === 1 ? "" : "s"}` : "", ticket.runs > 1 ? `attempt ${ticket.runs}` : "", ticket.failedChecks ? `checks failed ${ticket.failedChecks === 1 ? "once" : `${ticket.failedChecks} times`}` : "", checksText(ticket.pr) && `checks: ${checksText(ticket.pr)}`].filter(Boolean).join(" · ")}</p>
   <div class="actions">${link(ticket.url, "button", `${ICONS.issue}Ticket ${esc(ticket.label)}`)}${ticket.pr ? link(ticket.pr.url, "button", `${ICONS.pr}${esc(ticket.pr.label)}`) : ""}</div>
   <h3>Agents</h3>${ticket.agents.length ? `<ul class="lines">${ticket.agents.map((agent) => `<li>${agentLine(agent)}</li>`).join("")}</ul>` : '<p class="soft">No agent has started on this ticket.</p>'}
-  ${((posts) => (posts.length ? `<h3>Messages</h3>${posts.map((post) => (post.kind === "question" ? questionCard(post) : messageCard(post))).join("")}` : ""))(postsOf(spec).filter((post) => post.ticket === ticket.id))}</div>`;
+  ${((posts) => (posts.length ? `<h3>Messages</h3>${posts.map((post) => (post.kind === "question" ? questionCard(post) : messageCard(post))).join("")}` : ""))(postsOf(spec).filter((post) => post.ticket === ticket.id && post.kind !== "attachment"))}${((posts) => (posts.length ? `<h3>Artifacts</h3>${posts.map(attachmentCard).join("")}` : ""))(postsOf(spec).filter((post) => post.ticket === ticket.id && post.kind === "attachment"))}</div>`;
 
 // Writes only what changed, and puts the keyboard back where it was.
 const put = (element, html) => {
@@ -396,6 +437,14 @@ document.addEventListener("click", (event) => {
   const opens = event.target.closest("[data-opens]")?.dataset.opens;
   if (opens) { opensIn = opens; stored("opens-in", opens); return render(); }
   const again = event.target.closest("[data-again]");
+  const write = event.target.closest("[data-write]")?.dataset.write;
+  if (write) {
+    if (!app.writing.delete(write)) app.writing.add(write);
+    render();
+    return void [...document.querySelectorAll("form[data-reply]")].find((form) => form.dataset.reply === write && form.offsetParent)?.querySelector("textarea").focus();
+  }
+  const resend = event.target.closest("[data-again-reply]");
+  if (resend) { resend.disabled = true; resend.textContent = "Sending…"; return void postJson("api/reply", { again: resend.dataset.againReply }).catch(() => {}).then(refresh); }
   if (again) { again.disabled = true; again.textContent = "Sending…"; return void postJson("api/answer-post", { post: again.dataset.again, again: true }).catch(() => {}).then(refresh); }
   const jump = event.target.closest("[data-jump]")?.dataset.jump;
   if (jump) {
@@ -406,6 +455,8 @@ document.addEventListener("click", (event) => {
   }
 });
 document.addEventListener("input", (event) => {
+  const reply = event.target.closest("form[data-reply]");
+  if (reply) { Object.assign(draftOf(reply.dataset.reply), { reason: event.target.value, error: "" }); return fillForms(); }
   const form = event.target.closest("form[data-question]");
   if (!form) return;
   const question = findQuestion(form.dataset.question);
@@ -415,7 +466,7 @@ document.addEventListener("input", (event) => {
   else { draft.reason = event.target.value; draft.choice ??= question.choices.find((choice) => choice.requireReason)?.value ?? null; }
   fillForms();
 });
-document.addEventListener("submit", (event) => { event.preventDefault(); void sendAnswer(event.target.dataset.question); });
+document.addEventListener("submit", (event) => { event.preventDefault(); const { question, reply } = event.target.dataset; void (reply ? sendReply(reply) : sendAnswer(question)); });
 // Late enough that a tap on a button still finds the button it began on.
 document.addEventListener("focusout", (event) => { if (event.target.tagName === "TEXTAREA") setTimeout(render, 400); });
 document.addEventListener("visibilitychange", refresh);

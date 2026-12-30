@@ -1,27 +1,34 @@
 # Choreo
 
 A web page of the T3 Code workflows that build specs: each spec, its tickets by stage, links to the tickets, pull
-requests, T3 Code threads and Claude cloud sessions, the questions that wait for the owner, and the builds and
-screenshots that agents post.
+requests, T3 Code threads and Claude cloud sessions, the questions for the owner, and the messages and
+files that agents post. What the owner answers or writes goes to the orchestrator: the thread that hears from the run.
 
 ## Commands
 
 `~/.local/bin/choreo` links to `bin/choreo`. It exits 1 on wrong input, and `follow` exits 3 when nothing is live.
 
-- `choreo post` reads one JSON object from stdin. `key`, `project` (`notebook` or `ecos`), `kind` (`build`, `pictures`
-  or `note`) and `title` are required, and `whatsNew` and `whatToTry` for a build. `spec`, `ticket`, `run`, `links`
-  (`label`, `url`) and `pictures` (`path`, `caption`) are optional. The same key replaces the earlier post. A `run`
-  alone finds the spec and the ticket.
+`choreo --help` lists the JSON fields of `post` and `attach`.
+
+- `choreo post` posts a message or a question. A question is not waited for, unless its `waits` names a run that is.
+- `choreo attach` puts files on a ticket or a spec, apart from the messages.
+- `choreo questions [<spec>]` lists what is open, and `choreo answer <key> --choice <label>` stores an answer the owner
+  gave in chat, which it sends to nobody.
 - `choreo follow <spec> --thread <thread>` makes a thread the one that hears from the spec's live run. The workflows
   look it up in `threads.json`, by the `notify` thread the run began with, so every run with that thread follows.
 
 ## Files
 
 - `src/t3.ts` reads T3 Code's database (`~/.t3/userdata/statev2.sqlite`), opened read-only.
-- `src/store.ts` keeps posts, pictures and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
+- `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
   Install links are secret: keep them out of messages, logs and git.
-- `src/answer.ts` answers a question with `t3 workflow signal`, the one thing the page writes to T3 Code. It takes
-  only same-origin JSON, for a question that is still open, with one of its options.
+- `src/answer.ts` is all that the page writes to T3 Code: answers and replies with `t3 thread send`, and with
+  `t3 workflow signal` the answer to a run's own question. It takes only same-origin JSON. It holds a message back while
+  the thread waits on a question of its own, since T3 Code would take the message as the answer.
+- `src/feed.ts` decides what shows. A run's own question shows only when its orchestrator has not posted it within 15
+  minutes, or has not passed the answer on within 15 minutes, or when no thread hears from the run.
+- `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
+  sandboxed without this page's origin, so they cannot reach the answers.
 - `src/model.ts` turns its rows into specs, tickets, stages and agents. Stages come from step names in
   `~/.t3/workflows/implement.ts` and `ecos-implement.ts`; a new step name belongs in `stageOfStep`. An unknown one
   shows as itself.

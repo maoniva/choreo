@@ -15,16 +15,20 @@ const wrong = (reason: string): never => { throw new InputError(reason); };
 export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
 export type Link = { label: string; url: string };
 export type Option = { label: string; description: string };
-export type Answer = {
-  choice: string; reason: string; at: string; by: "page" | "chat";
-  // Whether the thread that hears from the run was told. "kept": it need not be.
-  delivery: "kept" | "sending" | "sent" | "failed"; thread: string | null; problem: string;
-};
+// How far what the owner wrote has come on its way to the orchestrator thread.
+export type Delivery = { delivery: "sending" | "sent" | "failed"; at: string; thread: string | null; problem: string };
+// An answer given in chat was heard by the orchestrator itself, so it has no delivery.
+export type Answer = { choice: string; reason: string } & (({ by: "page" } & Delivery) | { by: "chat"; at: string });
+// What the owner wrote back: on a message, or on the spec as a whole.
+export type Reply = { id: string; to: string | null; project: string; spec: string | null; text: string } & Delivery;
+export type Waits = { run: string; wait: string };
 export type Post = {
   key: string; project: string; spec: string | null; ticket: string | null; run: string | null;
-  kind: "message" | "question"; title: string; text: string; from: string;
+  kind: "message" | "question" | "attachment"; title: string; text: string; from: string;
   // The name of what this post is the newest of, such as "notebook-build": the links of older ones are dead.
   replaces: string | null; options: Option[]; recommendation: string; why: string;
+  // The blocking question of a run that this one puts to the owner.
+  waits: Waits | null;
   links: Link[]; artifacts: Artifact[]; postedAt: string; answer: Answer | null;
 };
 export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer"> & { artifacts: { path: string; caption: string }[] };
@@ -36,7 +40,7 @@ export const MAX_REASON = 4000;
 const PROJECTS: Record<string, string> = { notebook: "notebook", ecos: "ecos", ecosconnect: "ecos" };
 const KINDS = ["message", "question"] as const;
 const FIELDS = ["key", "project", "spec", "ticket", "run", "kind", "title", "text", "from", "replaces",
-  "options", "recommendation", "why", "links", "artifacts"];
+  "options", "recommendation", "why", "waits", "links", "artifacts"];
 const MAX_ARTIFACTS = 12;
 const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024;
 
@@ -88,8 +92,13 @@ export const checkPost = (value: unknown): PostInput => {
     if (labels.includes(OTHER_ANSWER)) wrong(`leave out the option "${OTHER_ANSWER}"; the page adds it`);
     if (!labels.includes(recommendation)) wrong('"recommendation" must be the label of one of the options');
   } else {
-    const extra = ["options", "recommendation", "why"].find((name) => input[name] !== undefined && input[name] !== null);
+    const extra = ["options", "recommendation", "why", "waits"].find((name) => input[name] !== undefined && input[name] !== null);
     if (extra !== undefined) wrong(`a message takes no "${extra}"; only a question does`);
+  }
+  let waits: Waits | null = null;
+  if (input.waits !== undefined && input.waits !== null) {
+    const { run, wait } = object(input.waits, "waits", ["run", "wait"]);
+    waits = { run: text(run, "waits.run", 100, true), wait: text(wait, "waits.wait", 300, true) };
   }
   const artifacts = list(input.artifacts, "artifacts", MAX_ARTIFACTS).map((each, index) => {
     const artifact = object(each, `artifacts[${index}]`, ["path", "caption"]);
@@ -105,8 +114,17 @@ export const checkPost = (value: unknown): PostInput => {
     key, project, kind, spec: id("spec"), ticket: id("ticket"), run: text(input.run, "run", 100, false) || null,
     title: text(input.title, "title", kind === "question" ? 1000 : 300, true), text: text(input.text, "text", 20_000, false), from: text(input.from, "from", 120, false),
     replaces: text(input.replaces, "replaces", 100, false) || null,
-    options, recommendation, why: text(input.why, "why", 4000, kind === "question"), links, artifacts,
+    options, recommendation, why: text(input.why, "why", 4000, kind === "question"), waits, links, artifacts,
   };
+};
+
+// Files on a ticket or a spec, which are no message.
+export const checkAttachment = (value: unknown): PostInput => {
+  const input = object(value, "the attachment", ["key", "project", "spec", "ticket", "run", "from", "title", "artifacts"]);
+  if (!Array.isArray(input.artifacts) || input.artifacts.length === 0) wrong('"artifacts" needs at least one file');
+  if (["spec", "ticket", "run"].every((name) => input[name] === undefined || input[name] === null)) wrong('say what the files are for: a "spec", a "ticket" or a "run"');
+  const { title, ...rest } = input;
+  return { ...checkPost({ ...rest, kind: "message", title: "files" }), kind: "attachment", title: text(title, "title", 300, false) };
 };
 
 // --- The folder ---------------------------------------------------------------------------------
@@ -114,8 +132,9 @@ export const checkPost = (value: unknown): PostInput => {
 export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), ".local/share/choreo")) => {
   const posts = join(folder, "posts");
   const media = join(folder, "media");
+  const replies = join(folder, "replies");
   const threads = join(folder, "threads.json");
-  for (const each of [folder, posts, media]) mkdirSync(each, { recursive: true, mode: 0o700 });
+  for (const each of [folder, posts, media, replies]) mkdirSync(each, { recursive: true, mode: 0o700 });
   chmodSync(folder, 0o700);
 
   const write = (path: string, value: unknown) => {
@@ -123,8 +142,9 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     writeFileSync(next, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx" });
     renameSync(next, path);
   };
-  const fileOf = (key: string) => join(posts, `${createHash("sha256").update(key).digest("hex")}.json`);
-  const readPost = (path: string): Post | null => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; } };
+  // Attachments have keys of their own, so one never takes a message's place.
+  const fileOf = (key: string, kind = "") => join(posts, `${createHash("sha256").update(kind === "attachment" ? `attachment\n${key}` : key).digest("hex")}.json`);
+  const readPost = <A = Post>(path: string): A | null => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; } };
   const mediaPath = (artifact: { id: string }) => join(media, artifact.id);
 
   const keepArtifact = ({ path, caption }: { path: string; caption: string }): Artifact => {
@@ -162,7 +182,24 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
   const sameQuestion = (a: PostInput, b: Post) =>
     a.kind === "question" && a.title === b.title && a.recommendation === b.recommendation && JSON.stringify(a.options) === JSON.stringify(b.options);
 
-  let known = new Map<string, { at: number; post: Post | null }>();
+  // Reads a folder again only where a file changed.
+  const reader = <A>(of: string) => {
+    let known = new Map<string, { at: number; value: A | null }>();
+    return (): A[] => {
+      const next: typeof known = new Map();
+      for (const name of readdirSync(of)) {
+        if (!name.endsWith(".json")) continue;
+        const at = statSync(join(of, name), { throwIfNoEntry: false })?.mtimeMs;
+        if (at === undefined) continue;
+        const before = known.get(name);
+        next.set(name, before?.at === at ? before : { at, value: readPost<A>(join(of, name)) });
+      }
+      known = next;
+      return [...next.values()].flatMap(({ value }) => (value ? [value] : []));
+    };
+  };
+  const readPosts = reader<Post>(posts);
+  const readReplies = reader<Reply>(replies);
   const readThreads = (): Record<string, string> => {
     if (!existsSync(threads)) return {};
     const value = JSON.parse(readFileSync(threads, "utf8"));
@@ -179,7 +216,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       try {
         for (const artifact of input.artifacts) kept.push(keepArtifact(artifact));
         return inTurn(() => {
-          const path = fileOf(input.key);
+          const path = fileOf(input.key, input.kind);
           const before = readPost(path);
           const post: Post = { ...input, artifacts: kept, postedAt: now.toISOString(), answer: before && sameQuestion(input, before) ? before.answer : null };
           write(path, post);
@@ -203,23 +240,25 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       return next;
     }),
     // Newest first.
-    posts: (): Post[] => {
-      const next: typeof known = new Map();
-      for (const name of readdirSync(posts)) {
-        if (!name.endsWith(".json")) continue;
-        const path = join(posts, name);
-        const at = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
-        if (at === undefined) continue;
-        const before = known.get(name);
-        next.set(name, before?.at === at ? before : { at, post: readPost(path) });
-      }
-      known = next;
-      return [...next.values()].flatMap(({ post }) => (post ? [post] : [])).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1));
-    },
+    posts: () => readPosts().sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
     artifact(id: string): (Artifact & { path: string }) | null {
       const found = this.posts().flatMap((post) => post.artifacts).find((each) => each.id === id);
       return found && existsSync(mediaPath(found)) ? { ...found, path: mediaPath(found) } : null;
     },
+    replies: () => readReplies().sort((a, b) => (a.at < b.at ? 1 : -1)),
+    reply: (to: Pick<Reply, "to" | "project" | "spec" | "text">, now = new Date()): Reply => {
+      const reply: Reply = { ...to, id: randomBytes(16).toString("hex"), delivery: "sending", at: now.toISOString(), thread: null, problem: "" };
+      write(join(replies, `${reply.id}.json`), reply);
+      return reply;
+    },
+    // As `answer`, for a reply.
+    changeReply: (id: string, change: (reply: Reply) => Reply | null): Reply | null => inTurn(() => {
+      const path = join(replies, `${id}.json`);
+      const reply = /^[0-9a-f]{32}$/.test(id) ? readPost<Reply>(path) : null;
+      const next = reply && change(reply);
+      if (next) write(path, next);
+      return next;
+    }),
     threads: readThreads,
     // Sends what a run tells `from` to `to`, and gives back who heard it before.
     follow: (from: string, to: string): string => inTurn(() => {
