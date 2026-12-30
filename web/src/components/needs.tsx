@@ -2,9 +2,11 @@ import { TriangleAlertIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { ButtonLink, agentUrl } from "@/components/links"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { useLive, useNow, type Agent, type Spec, type Ticket } from "@/lib/live"
-import { blockingIn, postsOf } from "@/lib/posts"
+import { blockingIn, conversation, postsOf, waitsForAnswer } from "@/lib/posts"
 import { hrefTo } from "@/lib/route"
+import { useUnread } from "@/lib/unread"
 import { concernOf } from "@/lib/words"
 
 type Need = { id: string; show: ReactNode }
@@ -43,4 +45,14 @@ export function useAlerts(spec: Spec): Need[] {
     ...spec.tickets.flatMap(ticketNeeds),
     ...agents(spec.agents, ""),
   ]
+}
+
+// On the chat's tab: what is open in it, or else what is new.
+export function ChatCount({ spec }: { spec: Spec }) {
+  const { state } = useLive()
+  const unread = useUnread([spec])[0]!
+  const alerts = useAlerts(spec).length
+  const open = conversation(state, spec).filter(waitsForAnswer).length
+  if (open + alerts + unread === 0) return null
+  return <Badge variant={alerts > 0 ? "destructive" : open > 0 ? "default" : "secondary"} className="px-1.5" aria-label={open + alerts > 0 ? `${open + alerts} open` : `${unread} new`}>{open + alerts || unread}</Badge>
 }

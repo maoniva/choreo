@@ -2,7 +2,7 @@ import type { Spec } from "@/lib/live"
 import { stageCounts } from "@/lib/words"
 import { cn } from "@/lib/utils"
 
-// How many tickets each group of stages holds, landed first. Every group that has any stays wide enough to see.
+// How many tickets each group of stages holds, landed last. Every group that has any stays wide enough to see.
 export function StageBar({ spec, className }: { spec: Spec; className?: string }) {
   const counts = stageCounts(spec)
   return (

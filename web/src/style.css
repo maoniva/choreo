@@ -158,6 +158,9 @@
   @media (prefers-reduced-motion: reduce) { [data-slot=sheet-content][data-page] { transition: none; } }
 }
 
+/* No box of its own, or the foot could only float within that. */
+[data-slot=chat-room] { display: contents; }
+
 /* In the iPhone app the page scrolls below its header, so that only what is in it bounces, and the app leaves the
    keyboard to the page (lib/keyboard.ts), which goes on behind it. */
 [data-inner] {
@@ -172,8 +175,11 @@
     position: absolute; inset: auto 0 0; translate: 0 calc(-1 * var(--lift));
     transition: translate var(--keyboard-ms, 0ms) cubic-bezier(0.38, 0.7, 0.125, 1);
   }
-  & [data-slot=chat-room] { height: calc(var(--foot, 0px) + var(--lift)); }
+  & [data-slot=chat-room] { display: block; height: calc(var(--foot, 0px) + var(--lift)); }
 }
+
+/* A panel of the dock scrolls by itself, and its tabs, for which what sticks leaves 2.5rem, are not in it. */
+[data-scrolls] { --top: calc(-2.5rem - 1px); }
 
 /* What is over a picture that is viewed: it goes when the picture is tapped, and as it closes. */
 :root { --unsafe-top: env(safe-area-inset-top); --unsafe-right: env(safe-area-inset-right); --unsafe-bottom: env(safe-area-inset-bottom); --unsafe-left: env(safe-area-inset-left); } /* For viewer.tsx to read. */
@@ -183,8 +189,7 @@
 
 /* A stage's colour, for whatever is inside something that names its stage. */
 @layer base {
-  [data-stage=blocked] { --stage: light-dark(oklch(0.5 0.02 260), oklch(0.72 0.02 260)); }
-  [data-stage=queued] { --stage: light-dark(oklch(0.5 0.07 230), oklch(0.75 0.07 230)); }
+  [data-stage=blocked], [data-stage=queued] { --stage: light-dark(oklch(0.53 0 0), oklch(0.72 0 0)); }
   [data-stage=building] { --stage: light-dark(oklch(0.52 0.19 260), oklch(0.7 0.15 260)); }
   [data-stage=review] { --stage: light-dark(oklch(0.52 0.21 300), oklch(0.73 0.15 300)); }
   [data-stage=fixing] { --stage: light-dark(oklch(0.53 0.13 60), oklch(0.77 0.15 70)); }

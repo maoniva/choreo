@@ -1,0 +1,154 @@
+import { Maximize2Icon, Minimize2Icon } from "lucide-react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { flushSync } from "react-dom"
+import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type Orientation, type WorkspaceClassNames, type WorkspaceImperativeHandle, type WorkspaceModel } from "react-resizable-panels"
+import { ArtifactsTab } from "@/components/artifacts-tab"
+import { Conversation } from "@/components/conversation"
+import { ChatCount } from "@/components/needs"
+import { Tickets } from "@/components/tickets"
+import { Timeline } from "@/components/timeline"
+import { buttonVariants } from "@/components/ui/button"
+import { isViewing } from "@/components/viewer"
+import { groupOf, groupsIn, layoutFrom, shownIn, TITLES, withShown } from "@/lib/layout"
+import type { Spec } from "@/lib/live"
+import { hrefTo, replaceWith, type Route, type Tab } from "@/lib/route"
+import { glide, scroller, useFits } from "@/lib/screen"
+import { useStored } from "@/lib/stored"
+import { cn } from "@/lib/utils"
+
+// Five columns of tickets that can still be read.
+export const BOARD_WIDTH = 1000
+
+const CLASSES: WorkspaceClassNames = {
+  tabset: "flex h-full min-w-0 flex-col overflow-hidden bg-background",
+  tabPanels: "min-h-0 flex-1",
+  tabContent: "h-full",
+  tabList: "flex min-w-0 flex-1 gap-7 overflow-x-auto [scrollbar-width:none]",
+  tab: "relative flex shrink-0 cursor-default items-center gap-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-selected:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 aria-selected:after:bg-foreground group-[.tinted]/header:aria-selected:after:bg-blue-600",
+  toolbar: "flex shrink-0 items-center",
+  dragPreview: "rounded-md border bg-popover px-3 py-1.5 text-sm font-medium text-popover-foreground shadow-md",
+  dropIndicator: "rounded-md border-2 border-blue-600/60 bg-blue-600/15 transition-[inset] duration-150 motion-reduce:transition-none",
+}
+
+const HEADER = "group/header flex h-8 shrink-0 items-stretch border-b pr-2 pl-4 transition-colors select-none"
+const TINTED = "tinted bg-blue-600/10 dark:bg-blue-500/20"
+
+const Divider = (orientation: Orientation) => (
+  <Separator className={cn("bg-border outline-none transition-colors hover:bg-ring focus-visible:bg-ring data-[separator=active]:bg-ring", orientation === "horizontal" ? "w-px" : "h-px")} />
+)
+const Toolbar = () => (
+  <TabsetMaximizeButton className={buttonVariants({ variant: "ghost", size: "icon-xs" })} aria-label="Fill the page" title={({ isMaximized }) => (isMaximized ? "Back beside the others" : "Fill the page")}>
+    {({ isMaximized }) => (isMaximized ? <Minimize2Icon /> : <Maximize2Icon />)}
+  </TabsetMaximizeButton>
+)
+
+// Gives a tab that shows the focus: in the chat, the box to write in.
+const focus = (tab: string) => {
+  const panel = document.querySelector<HTMLElement>(`[data-scrolls][data-panel=${tab}]`)
+  ;(panel?.querySelector<HTMLElement>("[data-slot=chat-foot] textarea:enabled") ?? panel)?.focus({ preventScroll: true })
+}
+
+// Cmd or Ctrl with ` goes to the next group and with Shift to the one before. With Shift and [ or ] it goes through the tabs of a group.
+function useKeys(dock: RefObject<WorkspaceImperativeHandle | null>, active: string) {
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      const across = event.code === "Backquote" || event.key === "`" || event.key === "~"
+      const along = event.shiftKey ? { BracketLeft: -1, BracketRight: 1 }[event.code] : undefined
+      if ((!across && !along) || isViewing() || document.querySelector("[role=dialog]")) return
+      event.preventDefault()
+      const model = dock.current!.getModel()
+      const groups = groupsIn(model)
+      const at = Math.max(0, groups.findIndex(({ id }) => id === (model.maximizedTabsetId ?? active)))
+      const group = groups.at((at + (across ? (event.shiftKey ? -1 : 1) : 0)) % groups.length)!
+      const tab = group.tabs.findIndex(({ id }) => id === (group.selectedId ?? group.tabs[0]?.id))
+      const to = group.tabs.at((tab + (along ?? 0)) % group.tabs.length)!.id
+      flushSync(() => {
+        if (model.maximizedTabsetId && model.maximizedTabsetId !== group.id) dock.current!.maximizeTabset(group.id)
+        dock.current!.selectTab(to)
+      })
+      focus(to)
+    }
+    addEventListener("keydown", press)
+    return () => removeEventListener("keydown", press)
+  }, [dock, active])
+}
+
+// The tabs of a spec's page on a wide screen: any of them can be dragged beside, above or below another. The arrangement is the
+// same for every spec, and stays in this browser. The address names one that shows.
+export function Dock({ spec, route }: { spec: Spec; route: Route }) {
+  const [stored, setStored] = useStored("layout")
+  const [first] = useState(() => layoutFrom(stored, route.tab))
+  const dock = useWorkspaceRef()
+  const shown = useRef(shownIn(first))
+  // The group the reader is in, by a press or the focus. The dock itself only knows of those in a header.
+  const [active, setActive] = useState(() => groupOf(first, route.tab))
+  useKeys(dock, active)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const own = root.current!
+    const enters = ({ target }: Event) => { const group = (target as Element).closest<HTMLElement>("[data-tabset-id]")?.dataset.tabsetId; if (group) setActive(group) }
+    // Or Safari, as a tab is dragged, selects the words it passes and scrolls the panels.
+    const holds = (event: MouseEvent) => { if ((event.target as Element).closest("[data-tabset-header]")) event.preventDefault() }
+    own.addEventListener("mousedown", holds)
+    own.addEventListener("focusin", enters)
+    own.addEventListener("pointerdown", enters, true)
+    return () => { own.removeEventListener("mousedown", holds); own.removeEventListener("focusin", enters); own.removeEventListener("pointerdown", enters, true) }
+  }, [])
+  const classes = useMemo((): WorkspaceClassNames => ({ ...CLASSES, header: ({ id }, { isRoot }) => cn(HEADER, id === active && !isRoot && TINTED) }), [active])
+  useEffect(() => {
+    const now = dock.current!.getModel()
+    const next = withShown(now, route.tab)
+    if (next !== now) dock.current!.setModel(next)
+  }, [dock, route.tab])
+  const changed = (model: WorkspaceModel) => {
+    setStored(JSON.stringify(model))
+    const before = shown.current
+    shown.current = shownIn(model)
+    const news = shown.current.find((tab) => !before.includes(tab)) ?? shown.current[0]!
+    if (!groupsIn(model).some(({ id }) => id === active)) setActive(groupOf(model, news))
+    if (!shown.current.includes(route.tab)) replaceWith(hrefTo(spec.key, news))
+  }
+  const show = useCallback(({ id }: { id: string }) => <Panel spec={spec} tab={id as Tab} />, [spec])
+  return (
+    <Workspace workspaceRef={dock} defaultModel={first} onModelChanged={changed} classNames={classes} elementRef={root} className="min-h-0 flex-1" tabsetMinWidth="200px" tabsetMinHeight="80px"
+      hiddenTabBehavior="activity" lazyTabContent renderSeparator={Divider} renderTabsetToolbar={Toolbar} renderTabContent={show}
+      renderTab={({ id }, props) => (
+        <div {...props} onClick={(event) => {
+          // A press on the tab that shows goes to its start, and in the chat to its end.
+          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel) glide(id === "chat" ? scroller(panel).scrollHeight : 0, panel) }
+          flushSync(() => props.onClick?.(event))
+          focus(id)
+        }}>{TITLES[id as Tab]}{id === "chat" && <ChatCount spec={spec} />}</div>
+      )} />
+  )
+}
+
+function Panel({ spec, tab }: { spec: Spec; tab: Tab }) {
+  // Safari forgets how far a panel was scrolled once another tab hides it, or it is moved. The effect runs each time it shows again.
+  const panel = useRef<HTMLDivElement>(null)
+  const place = useRef(0)
+  useLayoutEffect(() => {
+    const own = panel.current!
+    const back = () => { own.scrollTop = place.current; own.dispatchEvent(new Event("putback")) }
+    back()
+    // Before the scroll that a move makes is told of, or that would count as the reader's.
+    const moved = new MutationObserver((changes) => { if (changes.some(({ addedNodes }) => [...addedNodes].some((node) => node.contains(own)))) back() })
+    moved.observe(own.closest("[data-workspace]")!, { childList: true, subtree: true })
+    return () => moved.disconnect()
+  }, [])
+  return (
+    <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
+      {tab === "chat" ? <Conversation spec={spec} /> : tab === "tickets" ? <TicketsPanel spec={spec} /> : tab === "timeline" ? <Timeline spec={spec} />
+        : <div className="mx-auto flex w-full max-w-4xl flex-col px-4 pt-3 pb-10"><ArtifactsTab spec={spec} /></div>}
+    </div>
+  )
+}
+
+function TicketsPanel({ spec }: { spec: Spec }) {
+  const room = useRef<HTMLDivElement>(null)
+  const board = useFits(room, BOARD_WIDTH)
+  // The board takes the room there is, so its columns scroll and the panel does not.
+  const still = board && spec.tickets.length > 0
+  return <div ref={room} className={cn("flex flex-col", still ? "min-h-0 flex-1" : "gap-1 px-4 pt-3 pb-10")}><Tickets spec={spec} board={board} /></div>
+}

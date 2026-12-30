@@ -18,10 +18,10 @@ import { plural } from "@/lib/words"
 
 const goTo = (id: string) => {
   const said = document.querySelector(`[data-said="${CSS.escape(id)}"]`)
-  const page = scroller()
+  const page = scroller(said)
   // Where the page starts on the screen: below the header, if only a part of it scrolls.
   const start = page === document.documentElement ? 0 : page.getBoundingClientRect().top
-  if (said) glide(page.scrollTop + said.getBoundingClientRect().top - start - parseFloat(getComputedStyle(said).scrollMarginTop))
+  if (said) glide(page.scrollTop + said.getBoundingClientRect().top - start - parseFloat(getComputedStyle(said).scrollMarginTop), said)
 }
 
 // What agents and the owner said on a spec, as a chat.

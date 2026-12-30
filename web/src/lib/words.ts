@@ -7,7 +7,7 @@ export const STAGES: Record<Stage, string> = {
 // The columns of the board and the sections of the list. A group has the colour and the icon of its stage `as`.
 export type StageGroup = { name: string; as: Stage; stages: Stage[] }
 export const STAGE_GROUPS: StageGroup[] = [
-  { name: "To do", as: "queued", stages: ["queued", "blocked"] },
+  { name: "Waiting", as: "queued", stages: ["queued", "blocked"] },
   { name: "Building", as: "building", stages: ["building"] },
   { name: "Review", as: "review", stages: ["review", "fixing"] },
   { name: "Merging", as: "merging", stages: ["checks", "merging"] },
@@ -79,9 +79,9 @@ export const inShort = (notes: { label: string; text: string }[], onlyCounts = f
   return notes[0] ? `${notes[0].label && `${notes[0].label}: `}${notes[0].text}` : ""
 }
 
-// The groups that hold tickets, from landed back to what is to do.
+// The groups that hold tickets, in the order of the board.
 export const stageCounts = (spec: Pick<Spec, "tickets">) =>
-  STAGE_GROUPS.toReversed().map((group) => ({ stage: group.as, name: group.name, count: ticketsIn(spec, group).length })).filter(({ count }) => count > 0)
+  STAGE_GROUPS.map((group) => ({ stage: group.as, name: group.name, count: ticketsIn(spec, group).length })).filter(({ count }) => count > 0)
 
 const QUIET_MS = 20 * 60_000
 const CLOUD_QUIET_MS = 2 * 3_600_000

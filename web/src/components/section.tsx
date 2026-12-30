@@ -20,7 +20,7 @@ export function Section({ title, count, stage, folded = false, children }: {
   // Folded while it floats, the page goes back to where the section starts, or it would show what comes far below.
   const toStart = () => {
     const floats = band.current!.getBoundingClientRect().top - band.current!.parentElement!.getBoundingClientRect().top
-    if (floats > 0) scroller().scrollBy({ top: -floats, behavior: "instant" })
+    if (floats > 0) scroller(band.current).scrollBy({ top: -floats, behavior: "instant" })
   }
   return (
     <Collapsible defaultOpen={start} onOpenChange={(open) => { if (!open) toStart(); setStored(open ? "open" : "folded") }} data-stage={stage} className="group/section">

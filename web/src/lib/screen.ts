@@ -4,17 +4,18 @@ import { flushSync } from "react-dom"
 const NEAR = 60
 // What scrolls the page: the page itself, and in the iPhone app a part of it, for which see style.css.
 export const innerScroller = () => document.querySelector<HTMLElement>("[data-inner] [data-slot=page-scroll]")
-export const scroller = () => innerScroller() ?? document.documentElement
+// A panel of the dock scrolls by itself, so what is in one says so with `of`.
+export const scroller = (of?: Element | null) => of?.closest<HTMLElement>("[data-scrolls]") ?? innerScroller() ?? document.documentElement
 
 const GLIDE_MS = 350
 let gliding = 0
 // Scrolls there smoothly. In an inner scroller WebKit's own way leaves something behind that undoes the next jump, so there
 // each step is ours. A finger, or a jump, stops it.
-export function glide(to: number) {
+export function glide(to: number, of?: Element | null) {
   cancelAnimationFrame(gliding)
-  const inner = innerScroller()
+  const inner = scroller(of)
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches
-  if (!inner) return document.documentElement.scrollTo({ top: to, behavior: still ? "instant" : "smooth" })
+  if (inner !== innerScroller()) return inner.scrollTo({ top: to, behavior: still ? "instant" : "smooth" })
   const from = inner.scrollTop
   const way = Math.max(0, Math.min(to, inner.scrollHeight - inner.clientHeight)) - from
   if (still) return void (inner.scrollTop = from + way)
@@ -27,8 +28,8 @@ export function glide(to: number) {
   inner.addEventListener("touchstart", () => cancelAnimationFrame(gliding), { passive: true, once: true })
   step()
 }
-const jump = (to: number) => { cancelAnimationFrame(gliding); scroller().scrollTo({ top: to, behavior: "instant" }) }
-const foot = () => scroller().scrollHeight
+const jump = (to: number, of?: Element | null) => { cancelAnimationFrame(gliding); scroller(of).scrollTo({ top: to, behavior: "instant" }) }
+const foot = (of: Element | null) => scroller(of).scrollHeight
 
 // Opens a page at its foot, and stays there as the page grows until the reader scrolls up.
 export function useStaysAtFoot() {
@@ -37,22 +38,33 @@ export function useStaysAtFoot() {
   const [atFoot, setAtFoot] = useState(true)
   const stays = useRef(true)
   useLayoutEffect(() => {
+    const panel = page.current!.closest("[data-scrolls]")
+    const sizeOf = () => panel && `${panel.scrollHeight} ${panel.clientHeight}`
+    let size: string | null = panel && "" // Until `grown` first hears of it.
     const look = () => {
-      const inner = innerScroller()
-      stays.current = scroller().scrollHeight - scroller().scrollTop - (inner?.clientHeight ?? window.innerHeight) < NEAR
+      // As a panel is resized it scrolls by itself, before `grown` hears of it. That is not the reader who scrolls up.
+      if (stays.current && sizeOf() !== size) return
+      const all = scroller(page.current)
+      const height = all === document.documentElement ? window.innerHeight : all.clientHeight
+      if (height === 0) return // Hidden.
+      stays.current = all.scrollHeight - all.scrollTop - height < NEAR
       setAtFoot(stays.current)
     }
-    const grown = new ResizeObserver(() => { if (stays.current) jump(foot()); else look() })
+    const grown = new ResizeObserver(() => { size = sizeOf(); if (stays.current) jump(foot(page.current), page.current); else look() })
     grown.observe(page.current!)
+    // Made lower, a panel shows less of what was at its foot, and one that was moved or hidden is put back at where it was then.
+    const putBack = () => { if (stays.current) jump(foot(page.current), page.current) }
+    if (panel) grown.observe(panel)
+    panel?.addEventListener("putback", putBack)
     // The foot floats over an inner scroller, which has to leave room for it from the start, or the foot is not yet there to go to.
     const leaveRoom = () => page.current!.style.setProperty("--foot", `${box.current!.offsetHeight}px`)
     leaveRoom()
     const footed = new ResizeObserver(leaveRoom)
     footed.observe(box.current!)
     document.addEventListener("scroll", look, { passive: true, capture: true })
-    return () => { grown.disconnect(); footed.disconnect(); document.removeEventListener("scroll", look, { capture: true }) }
+    return () => { grown.disconnect(); footed.disconnect(); panel?.removeEventListener("putback", putBack); document.removeEventListener("scroll", look, { capture: true }) }
   }, [])
-  const toFoot = useCallback(() => { stays.current = true; glide(foot()) }, [])
+  const toFoot = useCallback(() => { stays.current = true; glide(foot(page.current), page.current) }, [])
   return { page, box, atFoot, toFoot }
 }
 
@@ -88,7 +100,7 @@ export function useSummary(summary: RefObject<HTMLElement | null>, tab: string, 
     const isHidden = scrolled >= height
     flushSync(() => { setHidden(isHidden); setFills(scrolled > 0) })
     if (pressed !== tab) next.current = scrolled
-    else if (isHidden || tab === "chat") glide(tab === "chat" ? foot() : height)
+    else if (isHidden || tab === "chat") glide(tab === "chat" ? foot(null) : height)
   }
   return { fills, pinned, press }
 }
