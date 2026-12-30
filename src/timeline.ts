@@ -2,7 +2,7 @@
 // that leaves that one where it starts and comes back to it where it ends. What an agent's own line says is not said twice.
 import { answerNotes, agentResult, findingNotes, groupActivity, note, type From, type Note, type SpecActivity } from "./activity.ts";
 import { mergesOf, type Merge } from "./merges.ts";
-import { cloudUrl, groupRuns, isLive, kindOf, modelOf, parse, roleOf, roundOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
+import { cloudUrl, groupRuns, isLive, kindOf, modelOf, parse, roleOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
 
 // Lane 0 is the run's own line, so agents have those from 1 up.
 export type Lane = { lane: number; stage: Stage | null };
@@ -68,7 +68,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
     if (known) { known.agent.running = running; known.agent.endedAt = endedAt; continue; }
     turns.set(key, {
       id: `agent ${key}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
-      agent: { role: role(name), round: roundOf(name), cloud: false, running, threadId: step.thread_id, url: null, model: modelOf(name, null), startedAt: step.started_at, endedAt, lastActivity: null, asking: false },
+      agent: { role: role(name), cloud: false, running, threadId: step.thread_id, url: null, model: modelOf(name, null), startedAt: step.started_at, endedAt, lastActivity: null, asking: false },
     });
   }
   for (const turn of turns.values()) {
@@ -78,7 +78,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
   }
   return [...turns.values(), ...cloudTurnsOf(run, steps).map(({ name, ...agent }): Began => ({
     id: `agent ${run.run_id} ${name} ${agent.url}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
-    agent: { ...agent, role: role(name), round: roundOf(name), cloud: true, threadId: null, model: null, lastActivity: null, asking: false },
+    agent: { ...agent, role: role(name), cloud: true, threadId: null, model: null, lastActivity: null, asking: false },
   }))];
 };
 

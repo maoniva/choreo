@@ -16,7 +16,7 @@ const runs = [run("s", "implement-spec", { spec: 9, branch: "spec-x" }), run("t"
 const read = (steps: StepRow[], results: Record<string, unknown> = {}, limit = 100) =>
   timeline({ runs, stepsOf: (id) => (id === "t" ? steps : []), thread: () => undefined, result: (_, name) => results[name] ?? null, asked: () => "" }, "notebook-9", limit);
 const lanes = (of: { lane: number }[]) => of.map(({ lane }) => lane).sort();
-const drawn = (page: ReturnType<typeof read>) => page.rows.toReversed().map((row) => [row.turn ? [row.turn.agent.role, row.turn.agent.round].filter(Boolean).join(" ") : row.event!.title, row.starting?.lane ?? 0, lanes(row.passing), lanes(row.ending)]);
+const drawn = (page: ReturnType<typeof read>) => page.rows.toReversed().map((row) => [row.turn?.agent.role ?? row.event!.title, row.starting?.lane ?? 0, lanes(row.passing), lanes(row.ending)]);
 
 test("an agent leaves the run's line where it starts, comes back where it ends, and its lane is used again", () => {
   assert.deepEqual(drawn(read([agent("implement", 1, 5), agent("review-fable/1", 5, 9), agent("review-opus/1", 5, 8), agent("fix/1", 9, null, "implement")])), [
@@ -52,7 +52,7 @@ test("a cloud session shows as the turns it took, and works on between the steps
   const page = read([
     cloud("cloud-session", 1, 1, '"cse_abc"'), cloud("implement/cloud/send", 1, 2), cloud("implement/cloud/wait/1", 3, 5), agent("review-fable/1", 6, 8), cloud("fix/1/cloud/send", 8, 9),
   ], { "implement/cloud/wait/1": { left: "Nothing" } });
-  assert.deepEqual(page.rows.toReversed().map(({ turn, event }) => (turn ? [[turn.agent.role, turn.agent.round].filter(Boolean).join(" "), turn.agent.startedAt, turn.agent.endedAt, turn.agent.running, turn.notes.length] : event!.title)), [
+  assert.deepEqual(page.rows.toReversed().map(({ turn, event }) => (turn ? [turn.agent.role, turn.agent.startedAt, turn.agent.endedAt, turn.agent.running, turn.notes.length] : event!.title)), [
     "Run started", ["Implementer", at(1), at(5), false, 1], ["Review 1", at(6), at(8), false, 0], ["Fix 1", at(8), null, true, 0],
   ]);
 });

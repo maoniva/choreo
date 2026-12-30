@@ -98,10 +98,6 @@ const ColumnRow = ({ spec, ticket }: { spec: Spec; ticket: Ticket }) => (
   </Row>
 )
 
-// The round of a review or of its fixes, in the colour of the stage it stands in.
-export const Round = ({ of }: { of: Agent }) => of.round !== null && (
-  <span role="img" aria-label={`Round ${of.round}`} title={`Round ${of.round}`} className="ml-1.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-(--stage,var(--muted-foreground))/15 px-1 align-[0.0625rem] text-[0.6875rem] leading-none font-medium text-(--stage,var(--foreground)) tabular-nums">{of.round}</span>
-)
 export const CloudMark = ({ className }: { className?: string }) => <CloudIcon role="img" aria-label="Built in the cloud" className={cn("size-4 text-muted-foreground", className)} />
 
 // What a ticket is at, and since when.
@@ -145,7 +141,7 @@ export function Agents({ of }: { of: Agent[] }) {
         <Item key={`${agent.threadId ?? agent.url}`} size="xs" render={<OutLink href={agentUrl(agent)} />}>
           <ItemMedia variant="icon">{agent.cloud ? <CloudIcon /> : <BotIcon />}</ItemMedia>
           <ItemContent>
-            <ItemTitle><span>{agent.role}<Round of={agent} /></span>{agent.running && <Badge variant="secondary">Running</Badge>}</ItemTitle>
+            <ItemTitle>{agent.role}{agent.running && <Badge variant="secondary">Running</Badge>}</ItemTitle>
             <ItemDescription>{agent.cloud ? "Claude cloud session" : (modelName(agent.model) ?? "T3 Code thread")} · started <Age since={agent.startedAt} past />{agent.asking && " · waiting for an answer"}</ItemDescription>
           </ItemContent>
         </Item>

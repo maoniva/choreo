@@ -89,13 +89,13 @@ export const hasFindings = (notes: Activity["notes"]) => { const { blocking, sug
 // How many findings of each kind a review has.
 export function Findings({ of }: { of: Activity["notes"] }) {
   const { blocking, suggestions } = findingsIn(of)
-  const count = (some: number, name: string, Icon: typeof BanIcon, colour: string) => some > 0 && (
+  const count = (some: number, name: string, Icon: typeof BanIcon, colour = "") => some > 0 && (
     <span role="img" aria-label={name} title={name} className="inline-flex items-center gap-1 tabular-nums"><Icon aria-hidden className={cn("size-3", colour)} />{some}</span>
   )
   return (
     <span className="inline-flex gap-2 align-bottom">
-      {count(blocking, `${blocking} blocking`, BanIcon, "text-destructive")}
-      {count(suggestions, plural(suggestions, "suggestion"), TriangleAlertIcon, "text-amber-600 dark:text-amber-400")}
+      {count(blocking, `${blocking} blocking`, BanIcon, "text-destructive/70")}
+      {count(suggestions, plural(suggestions, "suggestion"), TriangleAlertIcon)}
     </span>
   )
 }

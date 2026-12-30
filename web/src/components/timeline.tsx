@@ -4,7 +4,6 @@ import { EventPane, EventRow, Findings, hasFindings, Notes, useOpened, type Open
 import { DetailSheet } from "@/components/detail-sheet"
 import { ButtonLink, useAgentUrl } from "@/components/links"
 import { Failed } from "@/components/status"
-import { Round } from "@/components/tickets"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -129,10 +128,10 @@ function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () 
   const { agent, notes } = turn
   return (
     <Item size="sm" data-stage={turn.stage} className="relative items-start rounded-none pr-4 pl-2 hover:bg-muted/50 has-[>button:active]:bg-muted">
-      <button type="button" aria-label={agent.round === null ? name : `${name}, round ${agent.round}`} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
+      <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{agent.cloud ? <CloudIcon aria-hidden /> : <BotIcon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none font-normal">{name}<Round of={agent} />{agent.running && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
+        <ItemTitle className="line-clamp-none font-normal">{name}{agent.running && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
         <ItemDescription className="text-xs">{[!agent.cloud && modelOf(turn), lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</ItemDescription>
       </ItemContent>
     </Item>
@@ -167,7 +166,7 @@ function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
   const { agent, ticket, notes } = shown
   const title = ticket && spec.tickets.find((each) => each.id === ticket.id)?.title
   return (
-    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<>{ticket && <span className="text-muted-foreground">{ticket.label} </span>}{agent.role}<Round of={agent} /></>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
+    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<>{ticket && <span className="text-muted-foreground">{ticket.label} </span>}{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
       <div className="flex flex-col gap-5 p-4 pt-0 text-sm">
         <div className="flex flex-wrap gap-2">
           <ButtonLink href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
