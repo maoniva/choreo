@@ -181,7 +181,7 @@ test("a description comes only for what the board shows", async () => {
 const posted = (key: string, more: object = {}) => store.post(checkPost({ key, project: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
   options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", ...more }));
 const sentOn = (key: string) => { const { answer } = store.find(key)!; return answer?.by === "page" ? answer.delivery : null; };
-const reply = (value: object, headers: Record<string, string> = own) => ask("POST", "/api/answer-post", headers, JSON.stringify(value));
+const reply = (value: object, headers: Record<string, string> = own) => ask("POST", "/api/answer-posts", headers, JSON.stringify({ answers: Array.isArray(value) ? value : [value] }));
 
 test("the default is sent too", async () => {
   posted("p1");
@@ -243,6 +243,32 @@ test("a question a run waits for takes the place of the run's own, and its answe
   assert.match(told, /\nDefault: Above\nThe owner chose: Above \(the default\)\n/);
   assert.ok(told.endsWith(`Run ticket waits for this at ${WAIT}: signal it.\n`), told);
   assert.doesNotMatch(told, /workflow\nsignal/);
+});
+
+test("several answers go as one message, without those answered elsewhere, and nothing is kept if one is wrong", async () => {
+  for (const key of ["s1", "s2", "s3"]) posted(key, { title: `Which, ${key}?`, ticket: undefined, run: undefined });
+  assert.equal((await reply([{ post: "s1", choice: "Above" }, { post: "s2", choice: "Sideways" }])).status, 400);
+  assert.equal((await reply([])).status, 400);
+  assert.deepEqual([sentOn("s1"), existsSync(calls)], [null, false]);
+  store.answer("s2", () => ({ choice: "Below", reason: "", by: "chat", at: new Date().toISOString() }));
+  assert.equal((await reply([{ post: "s1", choice: "Above" }, { post: "s2", choice: "Above" }, { post: "s3", choice: "Something else", reason: "Beside it" }])).status, 200);
+  assert.deepEqual([sentOn("s1"), store.find("s2")!.answer!.choice, sentOn("s3")], ["sent", "Below", "sent"]);
+  assert.equal(readFileSync(calls, "utf8"), `thread
+send
+first
+The owner answered 2 questions in Choreo.
+
+Question: Which, s1?
+Where: notebook, spec 940 (key s1)
+Default, which the work went on with: Above
+The owner chose: Above (the default)
+
+Question: Which, s3?
+Where: notebook, spec 940 (key s3)
+Default, which the work went on with: Above
+The owner chose: Something else
+In their words: Beside it
+`);
 });
 
 // --- What the owner writes back

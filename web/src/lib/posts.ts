@@ -5,6 +5,9 @@ export type Said =
   | { kind: "reply"; id: string; at: string; reply: Reply; to: Post | null }
   | { kind: "question"; id: string; at: string; question: Question; ticket: Ticket | null }
 
+// Questions asked one after the other, which are answered together.
+export type Asked = Said | { kind: "set"; id: string; at: string; posts: Post[] }
+
 const keyOf = (of: { project: string; spec: string | null }) => (of.spec === null ? null : `${of.project}-${of.spec}`)
 export const postsOf = (state: State, spec: Spec) => state.posts.filter((post) => keyOf(post) === spec.key)
 export const specKeyOf = keyOf
@@ -32,14 +35,26 @@ export const conversation = (state: State, spec: Spec | null, project: string | 
 
 // How each thing said stands to the one before it. After a pause its time shows, and where someone else starts, or the same
 // one on something else, there is room between them. `name` is a writer's, where it is not the orchestrator or the last one.
-export type Placed = { said: Said; pause: boolean; starts: boolean; name: string | null }
+export type Placed = { said: Asked; pause: boolean; starts: boolean; name: string | null }
 const PAUSE_MS = 60 * 60_000
-export const placed = (all: Said[]): Placed[] => {
+const SET = 3
+export const inSets = (all: Said[]): Asked[] => {
+  const of = (said: Said) => (said.kind === "post" && said.post.kind === "question" ? JSON.stringify([said.post.project, said.post.spec, said.post.run, said.post.from]) : null)
+  const rows: Asked[] = []
+  for (let from = 0, to = 1; from < all.length; from = to, to += 1) {
+    while (to < all.length && of(all[from]!) !== null && of(all[to]!) === of(all[from]!) && Date.parse(all[to]!.at) - Date.parse(all[to - 1]!.at) < PAUSE_MS) to += 1
+    const { id, at } = all[from]!
+    if (to - from < SET) rows.push(...all.slice(from, to))
+    else rows.push({ kind: "set", id: `set ${id}`, at, posts: all.slice(from, to).flatMap((said) => (said.kind === "post" ? said.post : [])) })
+  }
+  return rows
+}
+export const placed = (all: Asked[]): Placed[] => {
   let last = ""
   return all.map((said, index) => {
     const before = all[index - 1]
     const pause = !before || Date.parse(said.at) - Date.parse(before.at) >= PAUSE_MS || new Date(said.at).toDateString() !== new Date(before.at).toDateString()
-    const subject = (of: Said) => (of.kind === "post" && of.post.kind !== "question" ? [of.post.from, keyOf(of.post), of.post.ticket].join(" ") : of.kind === "reply" ? "owner" : of.id)
+    const subject = (of: Asked) => (of.kind === "post" && of.post.kind !== "question" ? [of.post.from, keyOf(of.post), of.post.ticket].join(" ") : of.kind === "reply" ? "owner" : of.id)
     const starts = pause || subject(said) !== subject(before)
     const from = said.kind === "post" && said.post.kind !== "question" && !/^orchestrator$/i.test(said.post.from) ? said.post.from : ""
     const name = from !== "" && (pause || from !== last) ? from : null

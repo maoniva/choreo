@@ -68,14 +68,18 @@ export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) =>
 const whereOf = (at: { project: string; spec: string | null; ticket?: string | null }) =>
   [at.project, at.spec && `spec ${at.spec}`, at.ticket && `ticket ${at.ticket}`].filter(Boolean).join(", ");
 
-export const answerMessage = (post: Post, { choice, reason }: Answer) => [
-  "The owner answered a question in Choreo.",
+const answerLines = (post: Post, { choice, reason }: Answer) => [
   `Question: ${post.title}`,
   `Where: ${whereOf(post)} (key ${post.key})`,
   `Default${post.waits ? "" : ", which the work went on with"}: ${post.recommendation}`,
   `The owner chose: ${choice}${choice === post.recommendation ? " (the default)" : ""}`,
   ...(reason ? [`In their words: ${reason}`] : []),
   ...(post.waits ? [`Run ${post.waits.run} waits for this at ${post.waits.wait}: signal it.`] : []),
+];
+// Several answered at once are one message.
+export const answerMessage = (posts: Post[]) => [
+  posts.length === 1 ? "The owner answered a question in Choreo." : `The owner answered ${posts.length} questions in Choreo.`,
+  ...posts.flatMap((post) => [...(posts.length === 1 ? [] : [""]), ...answerLines(post, post.answer!)]),
 ].join("\n");
 
 export const replyMessage = (reply: Reply, post: Post | null) => [
@@ -99,10 +103,9 @@ const tell = async (store: Store, about: About, message: string, t3: () => T3): 
   return { thread, problem, delivery: problem ? "failed" : "sent" };
 };
 
-const deliverAnswer = async (store: Store, post: Post, t3: () => T3) => {
-  const answer = post.answer!;
-  const told = await tell(store, post, answerMessage(post, answer), t3);
-  store.answer(post.key, ({ answer: now }) => (now?.by === "page" && now.at === answer.at ? { ...now, ...told } : null));
+const deliverAnswers = async (store: Store, posts: Post[], t3: () => T3) => {
+  const told = await tell(store, posts[0]!, answerMessage(posts), t3);
+  for (const { key, answer } of posts) store.answer(key, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...told } : null));
 };
 const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
   const post = reply.to === null ? null : store.find(reply.to);
@@ -134,13 +137,23 @@ export const replyFromPage = async (body: string, store: Store, t3: () => T3): P
   return { status: 200 };
 };
 
-export const answerPost = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
+const MAX_ANSWERS = 100;
+// The answers to one question or to several, or with `again` those that did not get through. One that was answered elsewhere
+// in the meantime keeps that answer, and does not hold up the others.
+export const answerPosts = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The answer is not JSON." }; }
-  const { post: key, choice, reason = "", again = false } = input ?? {};
-  if (typeof key !== "string" || typeof reason !== "string" || (again !== true && typeof choice !== "string")) return { status: 400, error: "The answer needs a post and a choice." };
+  const answers: any[] = Array.isArray(input?.answers) ? input.answers : [];
+  if (answers.length === 0 || answers.length > MAX_ANSWERS) return { status: 400, error: "The answer needs a post and a choice." };
+  for (const each of answers) {
+    const { post: key, choice, reason = "", again = false } = each ?? {};
+    if (typeof key !== "string" || typeof reason !== "string" || (again !== true && typeof choice !== "string")) return { status: 400, error: "The answer needs a post and a choice." };
+    const post = again === true ? null : store.find(key);
+    const wrong = post?.kind === "question" && !post.answer ? checkChoice(post, choice, reason) : null;
+    if (wrong) return { status: 400, error: wrong };
+  }
   let refused: Outcome = { status: 409, error: "This question is no longer there." };
-  const post = store.answer(key, (now) => {
+  const taken = answers.flatMap(({ post: key, choice, reason = "", again = false }) => store.answer(key, (now) => {
     const { answer } = now;
     if (again) {
       if (answer?.by === "page" && canGoAgain(answer)) return { ...answer, ...startAgain() };
@@ -151,8 +164,10 @@ export const answerPost = async (body: string, store: Store, t3: () => T3): Prom
     const wrong = checkChoice(now, choice, reason);
     if (wrong) { refused = { status: 400, error: wrong }; return null; }
     return { choice, reason: reason.trim(), by: "page", ...startAgain() };
-  });
-  if (!post) return refused;
-  await deliverAnswer(store, post, t3);
+  }) ?? []);
+  if (taken.length === 0) return refused;
+  // Those of one run on one spec have the same reader.
+  const together = Map.groupBy(taken, ({ project, spec, run }) => JSON.stringify([project, spec, run]));
+  for (const posts of together.values()) await deliverAnswers(store, posts, t3);
   return { status: 200 };
 };

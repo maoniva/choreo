@@ -4,7 +4,7 @@ import { Artifacts } from "@/components/artifacts"
 import { DeliveryLine } from "@/components/delivery"
 import { ButtonLink } from "@/components/links"
 import { Prose } from "@/components/prose"
-import { PostedQuestion, RunQuestion } from "@/components/question"
+import { PostedQuestion, QuestionSet, RunQuestion } from "@/components/question"
 import { Badge } from "@/components/ui/badge"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
@@ -12,12 +12,13 @@ import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, Con
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Message, MessageContent, MessageFooter, MessageHeader } from "@/components/ui/message"
 import { send, useLive, useNow, type Post, type Spec } from "@/lib/live"
-import { placed, specKeyOf, type Said } from "@/lib/posts"
+import { inSets, placed, specKeyOf, type Asked, type Said } from "@/lib/posts"
 import { hrefTo } from "@/lib/route"
 import { useSwipeAside } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
 import { clock, dayOf } from "@/lib/words"
 
+const PLACE = "scroll-mt-[calc(var(--header)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
 
 // What was said, as in any messaging app: an agent's on the left and the owner's on the right, close together where one goes
@@ -29,9 +30,11 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
   return (
     <div className="flex flex-1 touch-pan-y flex-col overflow-x-clip">
       <div ref={list} role="log" aria-label="Messages" className={cn("group/log flex w-full flex-1 flex-col transition-[translate] duration-200 ease-out data-pulled:transition-none", className)}>
-        {placed(said).map(({ said, pause, starts, name }, index) => (
-          <div key={said.id} data-said={said.id} className={cn("relative flex scroll-mt-[calc(var(--header)+4.5rem+var(--pinned,0px))] flex-col", index > 0 && (starts ? "mt-4" : "mt-1"))}>
+        {placed(inSets(said)).map(({ said, pause, starts, name }, index) => (
+          <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-4" : "mt-1"))}>
             {pause && <Marker className={cn("justify-center pb-3 text-xs", index > 0 && "pt-2")}><MarkerContent><span className="font-medium">{dayOf(said.at, now)}</span> {clock(said.at)}</MarkerContent></Marker>}
+            {/* Each question of a set can still be gone to. */}
+            {said.kind === "set" && said.posts.map((post) => <i key={post.key} data-said={`${post.kind} ${post.key}`} className={cn(PLACE, "absolute top-0")} />)}
             <SaidRow said={said} spec={spec} starts={starts} name={name} onReply={onReply} />
             <time aria-hidden dateTime={said.at} className="absolute bottom-2 left-full ml-5 text-xs whitespace-nowrap text-muted-foreground tabular-nums opacity-0 transition-opacity group-data-pulled/log:opacity-100">{clock(said.at)}</time>
           </div>
@@ -42,14 +45,14 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
   )
 }
 
-function SaidRow({ said, spec, starts, name, onReply }: { said: Said; spec: Spec | null; starts: boolean; name: string | null; onReply?: OnReply }) {
+function SaidRow({ said, spec, starts, name, onReply }: { said: Asked; spec: Spec | null; starts: boolean; name: string | null; onReply?: OnReply }) {
   if (said.kind === "reply") {
     const { reply, to } = said
     return (
       <Message align="end">
         <MessageContent className="gap-1">
           <WithMenu align="end" at={said.at} text={reply.text} className="max-w-[92%] sm:max-w-[80%]">
-            <Bubble align="end" className="max-w-full"><BubbleContent>
+            <Bubble align="end" className="max-w-full"><BubbleContent className="squircle">
               {to && <span className="mb-1 block border-l-2 border-primary-foreground/40 pl-2 text-xs opacity-80">{to.title}</span>}
               <span className="whitespace-pre-line">{reply.text}</span>
             </BubbleContent></Bubble>
@@ -59,6 +62,7 @@ function SaidRow({ said, spec, starts, name, onReply }: { said: Said; spec: Spec
       </Message>
     )
   }
+  if (said.kind === "set") return <QuestionSet posts={said.posts} />
   if (said.kind === "question") return spec && <RunQuestion question={said.question} ticket={said.ticket} spec={spec} />
   const { post } = said
   if (post.kind === "question") return <PostedQuestion post={post} />
@@ -82,7 +86,7 @@ function PostRow({ post, showSpec, starts, name, onReply }: { post: Post; showSp
         {(about.length > 0 || post.replaced) && <MessageHeader className="flex-wrap gap-x-1.5">{about}{post.replaced && <Badge variant="outline">Replaced by a newer build</Badge>}</MessageHeader>}
         {(post.kind === "message" || post.title) && (
           <WithMenu at={post.postedAt} text={[post.title, post.text].filter(Boolean).join("\n\n")} onReply={onReply && post.kind === "message" ? () => onReply(post) : undefined} className="max-w-[92%] sm:max-w-[80%]">
-            <Bubble variant="muted" className="max-w-full"><BubbleContent className={post.replaced ? "text-muted-foreground" : ""}>
+            <Bubble variant="muted" className="max-w-full"><BubbleContent className={cn("squircle", post.replaced && "text-muted-foreground")}>
               <p className="font-medium">{post.title}</p>
               {post.text && <Prose className="mt-1" text={post.text} links={!post.replaced} />}
             </BubbleContent></Bubble>

@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { activity, openFeed } from "./activity.ts";
 import { newestBuilds, pageFiles, sendApp } from "./apps.ts";
-import { answer, answerPost, replyFromPage, sameOrigin } from "./answer.ts";
+import { answer, answerPosts, replyFromPage, sameOrigin } from "./answer.ts";
 import { openDetails } from "./details.ts";
 import { feed, withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
@@ -88,7 +88,7 @@ const detailsOf = async (query: URLSearchParams) => {
 const readBody = async (request: IncomingMessage) => {
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of request) { size += chunk.length; if (size > 20_000) return null; chunks.push(chunk); }
+  for await (const chunk of request) { size += chunk.length; if (size > 100_000) return null; chunks.push(chunk); }
   return Buffer.concat(chunks).toString("utf8");
 };
 
@@ -122,12 +122,12 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     if (!HOST.test(request.headers.host ?? "")) return send(403, "text/plain", "Unknown host");
     const url = new URL(request.url ?? "/", "http://board");
     if (url.pathname.startsWith("/api/")) await ready;
-    if (request.method === "POST" && ["/api/answer", "/api/answer-post", "/api/reply"].includes(url.pathname)) {
+    if (request.method === "POST" && ["/api/answer", "/api/answer-posts", "/api/reply"].includes(url.pathname)) {
       if (!sameOrigin(request.headers)) return send(403, "application/json", '{"error":"Answers are taken only from Choreo\'s own page."}');
       const body = await readBody(request);
       const going = body === null ? { status: 413, error: "The answer is too long." }
         : url.pathname === "/api/answer" ? answer(body, t3.question)
-        : (url.pathname === "/api/reply" ? replyFromPage : answerPost)(body, store, () => t3.snapshot());
+        : (url.pathname === "/api/reply" ? replyFromPage : answerPosts)(body, store, () => t3.snapshot());
       cache.clear(); // What was written shows as being sent at once, while it is on its way.
       const done = await going;
       cache.clear();

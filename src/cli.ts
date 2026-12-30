@@ -36,6 +36,8 @@ The JSON of post, for a question. Put anything else in a message beside it, with
   waits?          {"run", "wait"}: the run that stands still until this is answered, and its wait, as in
                   \`t3 workflow questions\`. The spec says it needs the owner until then.
 Every answer from the page goes to the thread that hears from the run, also when it is the recommendation.
+Three or more questions posted in a row with the same from and run show as one card, and come back answered in
+one message, so post those of an interview together.
 That thread signals the run of a "waits".
 
 The JSON of attach: files on a ticket or a spec, which are no message.

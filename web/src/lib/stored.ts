@@ -18,6 +18,8 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
+// Several at once, in the order of their keys.
+export const useAllStored = (keys: string[]): string[] => JSON.parse(useSyncExternalStore(subscribe, () => JSON.stringify(keys.map(read))))
 export function useStored(key: string): [string, (value: string) => void] {
   return [useSyncExternalStore(subscribe, () => read(key)), (value) => store(key, value)]
 }

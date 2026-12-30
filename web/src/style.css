@@ -178,8 +178,34 @@
   & th { @apply font-medium; }
 }
 
-/* The box a message is written in: a capsule for one line, and for more a box whose corners bend as gradually as
-   Apple's, which border-radius cannot draw. Two shapes, of which the outer one shows as the edge. */
+/* Corners that bend as gradually as Apple's, which border-radius cannot draw everywhere. `--r` is their size; without it they
+   are those of a bubble, and smaller in one too low for them. */
+@utility squircle {
+  --corner: var(--r, min(1rem, 32.7%));
+  @supports (clip-path: shape(from 0 0, line to 1px 1px)) {
+    border-radius: 0;
+    clip-path: shape(from calc(100% - 1.52866 * var(--corner)) 0px,
+      curve to calc(100% - 0.63149 * var(--corner)) calc(0px + 0.07491 * var(--corner)) with calc(100% - 1.08849 * var(--corner)) 0px / calc(100% - 0.86841 * var(--corner)) 0px,
+      curve to calc(100% - 0.07491 * var(--corner)) calc(0px + 0.63149 * var(--corner)) with calc(100% - 0.37282 * var(--corner)) calc(0px + 0.16906 * var(--corner)) / calc(100% - 0.16906 * var(--corner)) calc(0px + 0.37282 * var(--corner)),
+      curve to 100% calc(0px + 1.52866 * var(--corner)) with 100% calc(0px + 0.86841 * var(--corner)) / 100% calc(0px + 1.08849 * var(--corner)),
+      line to 100% calc(100% - 1.52866 * var(--corner)),
+      curve to calc(100% - 0.07491 * var(--corner)) calc(100% - 0.63149 * var(--corner)) with 100% calc(100% - 1.08849 * var(--corner)) / 100% calc(100% - 0.86841 * var(--corner)),
+      curve to calc(100% - 0.63149 * var(--corner)) calc(100% - 0.07491 * var(--corner)) with calc(100% - 0.16906 * var(--corner)) calc(100% - 0.37282 * var(--corner)) / calc(100% - 0.37282 * var(--corner)) calc(100% - 0.16906 * var(--corner)),
+      curve to calc(100% - 1.52866 * var(--corner)) 100% with calc(100% - 0.86841 * var(--corner)) 100% / calc(100% - 1.08849 * var(--corner)) 100%,
+      line to calc(0px + 1.52866 * var(--corner)) 100%,
+      curve to calc(0px + 0.63149 * var(--corner)) calc(100% - 0.07491 * var(--corner)) with calc(0px + 1.08849 * var(--corner)) 100% / calc(0px + 0.86841 * var(--corner)) 100%,
+      curve to calc(0px + 0.07491 * var(--corner)) calc(100% - 0.63149 * var(--corner)) with calc(0px + 0.37282 * var(--corner)) calc(100% - 0.16906 * var(--corner)) / calc(0px + 0.16906 * var(--corner)) calc(100% - 0.37282 * var(--corner)),
+      curve to 0px calc(100% - 1.52866 * var(--corner)) with 0px calc(100% - 0.86841 * var(--corner)) / 0px calc(100% - 1.08849 * var(--corner)),
+      line to 0px calc(0px + 1.52866 * var(--corner)),
+      curve to calc(0px + 0.07491 * var(--corner)) calc(0px + 0.63149 * var(--corner)) with 0px calc(0px + 1.08849 * var(--corner)) / 0px calc(0px + 0.86841 * var(--corner)),
+      curve to calc(0px + 0.63149 * var(--corner)) calc(0px + 0.07491 * var(--corner)) with calc(0px + 0.16906 * var(--corner)) calc(0px + 0.37282 * var(--corner)) / calc(0px + 0.37282 * var(--corner)) calc(0px + 0.16906 * var(--corner)),
+      curve to calc(0px + 1.52866 * var(--corner)) 0px with calc(0px + 0.86841 * var(--corner)) 0px / calc(0px + 1.08849 * var(--corner)) 0px,
+      close);
+  }
+}
+
+/* The box a message is written in: a capsule for one line, and for more a `squircle`.
+   Two shapes, of which the outer one shows as the edge. */
 @utility composer {
   --edge: color-mix(in oklab, var(--foreground) 16%, var(--background));
   --fill: color-mix(in oklab, var(--foreground) 5%, var(--background));
@@ -192,26 +218,5 @@
   &::before { --r: 25px; inset: 0; z-index: -2; background: var(--edge); }
   &::after { --r: 24px; inset: 1px; z-index: -1; background: var(--fill); }
   &:focus-within { --edge: color-mix(in oklab, var(--foreground) 26%, var(--background)); }
-  @supports (clip-path: shape(from 0 0, line to 1px 1px)) {
-    &[data-tall]::before, &[data-tall]::after {
-      border-radius: 0;
-      clip-path: shape(from calc(100% - 1.52866 * var(--r)) 0px,
-      curve to calc(100% - 0.63149 * var(--r)) calc(0px + 0.07491 * var(--r)) with calc(100% - 1.08849 * var(--r)) 0px / calc(100% - 0.86841 * var(--r)) 0px,
-      curve to calc(100% - 0.07491 * var(--r)) calc(0px + 0.63149 * var(--r)) with calc(100% - 0.37282 * var(--r)) calc(0px + 0.16906 * var(--r)) / calc(100% - 0.16906 * var(--r)) calc(0px + 0.37282 * var(--r)),
-      curve to 100% calc(0px + 1.52866 * var(--r)) with 100% calc(0px + 0.86841 * var(--r)) / 100% calc(0px + 1.08849 * var(--r)),
-      line to 100% calc(100% - 1.52866 * var(--r)),
-      curve to calc(100% - 0.07491 * var(--r)) calc(100% - 0.63149 * var(--r)) with 100% calc(100% - 1.08849 * var(--r)) / 100% calc(100% - 0.86841 * var(--r)),
-      curve to calc(100% - 0.63149 * var(--r)) calc(100% - 0.07491 * var(--r)) with calc(100% - 0.16906 * var(--r)) calc(100% - 0.37282 * var(--r)) / calc(100% - 0.37282 * var(--r)) calc(100% - 0.16906 * var(--r)),
-      curve to calc(100% - 1.52866 * var(--r)) 100% with calc(100% - 0.86841 * var(--r)) 100% / calc(100% - 1.08849 * var(--r)) 100%,
-      line to calc(0px + 1.52866 * var(--r)) 100%,
-      curve to calc(0px + 0.63149 * var(--r)) calc(100% - 0.07491 * var(--r)) with calc(0px + 1.08849 * var(--r)) 100% / calc(0px + 0.86841 * var(--r)) 100%,
-      curve to calc(0px + 0.07491 * var(--r)) calc(100% - 0.63149 * var(--r)) with calc(0px + 0.37282 * var(--r)) calc(100% - 0.16906 * var(--r)) / calc(0px + 0.16906 * var(--r)) calc(100% - 0.37282 * var(--r)),
-      curve to 0px calc(100% - 1.52866 * var(--r)) with 0px calc(100% - 0.86841 * var(--r)) / 0px calc(100% - 1.08849 * var(--r)),
-      line to 0px calc(0px + 1.52866 * var(--r)),
-      curve to calc(0px + 0.07491 * var(--r)) calc(0px + 0.63149 * var(--r)) with 0px calc(0px + 1.08849 * var(--r)) / 0px calc(0px + 0.86841 * var(--r)),
-      curve to calc(0px + 0.63149 * var(--r)) calc(0px + 0.07491 * var(--r)) with calc(0px + 0.16906 * var(--r)) calc(0px + 0.37282 * var(--r)) / calc(0px + 0.37282 * var(--r)) calc(0px + 0.16906 * var(--r)),
-      curve to calc(0px + 1.52866 * var(--r)) 0px with calc(0px + 0.86841 * var(--r)) 0px / calc(0px + 1.08849 * var(--r)) 0px,
-      close);
-    }
-  }
+  &[data-tall]::before, &[data-tall]::after { @apply squircle; }
 }
