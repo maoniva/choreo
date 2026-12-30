@@ -30,6 +30,16 @@ export const checksText = (pr: Ticket["pr"]) => {
   return [passed && `${passed} passed`, failed && `${failed} failed`, pending && `${pending} running`].filter(Boolean).join(", ")
 }
 
+// Notes of many kinds as how many there are of each, such as "1 blocking, 4 suggestions". Any others as their text.
+const COUNTED: Record<string, (count: number) => string> = {
+  Blocking: (count) => `${count} blocking`, Suggestion: (count) => plural(count, "suggestion"), Fixed: (count) => `${count} fixed`, "Not changed": (count) => `${count} not changed`,
+}
+export const inShort = (notes: { label: string; text: string }[], onlyCounts = false) => {
+  const counts = Object.entries(COUNTED).flatMap(([label, say]) => { const count = notes.filter((note) => note.label === label).length; return count > 0 ? [say(count)] : [] })
+  if (counts.length > 0 || onlyCounts) return counts.join(", ")
+  return notes[0] ? `${notes[0].label && `${notes[0].label}: `}${notes[0].text}` : ""
+}
+
 // The stages that hold tickets, from landed back to blocked.
 export const stageCounts = (spec: Pick<Spec, "tickets">) =>
   STAGE_ORDER.toReversed().map((stage) => ({ stage, name: STAGES[stage], count: spec.tickets.filter((ticket) => ticket.stage === stage).length })).filter(({ count }) => count > 0)

@@ -1,4 +1,4 @@
-import { CircleDotIcon, DownloadIcon, FileTextIcon, FilmIcon, GitPullRequestIcon, LinkIcon, PackageIcon } from "lucide-react"
+import { DownloadIcon, FileTextIcon, FilmIcon, GitPullRequestIcon, LinkIcon, PackageIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Age, OutLink } from "@/components/links"
 import { Prose } from "@/components/prose"
@@ -18,7 +18,7 @@ export function ArtifactsTab({ spec }: { spec: Spec }) {
   const builds = posts.filter((post) => post.replaces !== null)
   const files = posts.flatMap((post) => post.artifacts.map((file) => ({ post, file })))
   const linked = posts.filter((post) => post.replaces === null).flatMap((post) => post.links.flatMap(({ label, url }) => (url ? [{ post, label, url }] : [])))
-  const links = (spec.url ? 1 : 0) + (spec.pr ? 1 : 0) + linked.length
+  const links = (spec.pr ? 1 : 0) + linked.length
   if (builds.length + files.length + links === 0) return (
     <Empty><EmptyHeader><EmptyMedia variant="icon"><PackageIcon /></EmptyMedia><EmptyTitle>No artifacts yet</EmptyTitle><EmptyDescription>Builds, links and files show here as agents post them.</EmptyDescription></EmptyHeader></Empty>
   )
@@ -28,7 +28,6 @@ export function ArtifactsTab({ spec }: { spec: Spec }) {
       {links > 0 && (
         <Section title="Links" count={links}>
           <Rows>
-            {spec.url && <LinkRow href={spec.url} icon={<CircleDotIcon />} title={`Spec ${spec.label}`}>{spec.title}</LinkRow>}
             {spec.pr && <LinkRow href={spec.pr.url} icon={<GitPullRequestIcon />} title={spec.pr.label}>The spec's pull request</LinkRow>}
             {linked.map(({ post, label, url }, index) => <LinkRow key={index} href={url} icon={<LinkIcon />} title={label}>{post.title && `${post.title} · `}<From post={post} /></LinkRow>)}
           </Rows>

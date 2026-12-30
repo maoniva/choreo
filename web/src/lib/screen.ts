@@ -1,20 +1,23 @@
-import { useLayoutEffect } from "react"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
 
-// A chat fills the screen and scrolls inside it. On iOS the keyboard covers the page without making it smaller, so
-// there the page follows what is left to see. Any other page scrolls as a whole, which is what lets Safari shrink its bar.
-export function useFitToScreen(fits: boolean) {
+const NEAR = 60
+const scrollToFoot = (behavior: ScrollBehavior) => window.scrollTo({ top: document.documentElement.scrollHeight, behavior })
+
+// Opens a page at its foot, and stays there as the page grows until the reader scrolls up.
+export function useStaysAtFoot() {
+  const page = useRef<HTMLDivElement>(null)
+  const [atFoot, setAtFoot] = useState(true)
+  const stays = useRef(true)
   useLayoutEffect(() => {
-    const seen = window.visualViewport
-    if (!fits || !seen) return
-    const fit = () => {
-      if (seen.scale > 1.01) return // Zoomed in: let it be.
-      document.documentElement.style.setProperty("--seen-height", `${seen.height}px`)
-      // The keyboard takes well over a quarter of the screen. The space for the home indicator is then not needed.
-      document.documentElement.toggleAttribute("data-typing", seen.height < screen.height * 0.6 && document.activeElement?.tagName === "TEXTAREA")
-      if (window.scrollY !== 0) window.scrollTo(0, 0)
+    const look = () => {
+      stays.current = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < NEAR
+      setAtFoot(stays.current)
     }
-    fit()
-    seen.addEventListener("resize", fit)
-    return () => { seen.removeEventListener("resize", fit); document.documentElement.removeAttribute("data-typing") }
-  }, [fits])
+    const grown = new ResizeObserver(() => { if (stays.current) scrollToFoot("instant"); else look() })
+    grown.observe(page.current!)
+    window.addEventListener("scroll", look, { passive: true })
+    return () => { grown.disconnect(); window.removeEventListener("scroll", look) }
+  }, [])
+  const toFoot = useCallback(() => { stays.current = true; scrollToFoot("smooth") }, [])
+  return { page, atFoot, toFoot }
 }

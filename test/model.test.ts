@@ -148,11 +148,11 @@ test("a running stage is marked, and a stopped ticket says why", () => {
   assert.deepEqual([stopped.kind, stopped.title, stopped.notes[0]!.text], ["stopped", "Stopped", "three rounds failed"]);
 });
 
-test("the coordinator's notes and a question's answer are part of the activity", () => {
+test("a question's answer is part of the activity, and the coordinator's notes are not", () => {
   const steps = { s: [step("turn/1", 3), agent("coordinate/1", 4)], t: [agent("implement", 1), step("question/1/implement/1", 5, { kind: "ask", ended_at: at(8) })] };
   const results = { "s turn/1": 1, "s coordinate/1": { healthy: false, actions: ["#2: body changed"], concern: "It drifts" }, "t question/1/implement/1": { choice: "The left one", reason: "Easier" } };
   assert.deepEqual(told(happened([spec, ticketRun()], steps, results)), [
-    ["", "Run started", []], ["#1", "Building", []], ["#1", "Coordinator's note", ["Changed: #2: body changed", "Off track: It drifts"]],
+    ["", "Run started", []], ["#1", "Building", []],
     ["#1", "Question asked", [": Which one?"]], ["#1", "Question answered", [": The left one", ": Easier"]],
   ]);
 });

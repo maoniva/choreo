@@ -12,7 +12,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { LiveProvider, useLive, useSpec } from "@/lib/live"
 import { useRoute } from "@/lib/route"
-import { useFitToScreen } from "@/lib/screen"
 import { stateOf } from "@/lib/words"
 
 export function App() {
@@ -29,24 +28,22 @@ function Shell() {
   const { state, error } = useLive()
   const route = useRoute()
   const threadUrl = useThreadUrl()
-  const chat = route.everything || route.tab === "messages"
-  useFitToScreen(chat)
   const [small, setSmall] = useState(false)
   const key = route.spec ?? (route.everything ? null : (state.specs.find((spec) => spec.status !== "next")?.key ?? null))
   const { spec, missing } = useSpec(key)
   const title = route.everything ? "All messages" : (spec?.title ?? "Choreo")
   useEffect(() => { document.title = spec ? `${spec.label} ${spec.title}` : title }, [spec, title])
   return (
-    <SidebarProvider className={chat ? "h-(--seen-height,100svh) min-h-0 overflow-hidden" : ""}>
+    <SidebarProvider>
       <AppSidebar current={route.everything ? "messages" : key} />
-      <SidebarInset className="min-h-0 min-w-0 pr-[env(safe-area-inset-right)]">
+      <SidebarInset className="min-w-0 pr-[env(safe-area-inset-right)]">
         <header className="sticky top-0 z-20 flex h-(--header) shrink-0 items-center gap-2 border-b bg-background px-4 select-none pt-[env(safe-area-inset-top)]">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
           {spec && !route.everything ? (
             <>
               <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{spec.project} {spec.label}{small ? <span className="font-medium text-foreground"> {spec.title}</span> : ` · ${stateOf(spec)}`}</p>
-              {spec.coordinator && <ButtonLink href={threadUrl(spec.coordinator.threadId)}><MessageSquareIcon />Orchestrator</ButtonLink>}
+              {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadUrl(spec.coordinator.threadId)}><MessageSquareIcon className="size-5" /></ButtonLink>}
             </>
           ) : <h1 className="truncate text-sm font-medium">{title}</h1>}
         </header>

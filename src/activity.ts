@@ -1,5 +1,5 @@
-// What happened on a spec, newest first: each change of a ticket's stage with what brought it about, and what
-// the coordinator noted after each ticket. All of it is read back from the steps T3 Code keeps.
+// What happened on a spec, newest first: each change of a ticket's stage with what brought it about.
+// All of it is read back from the steps T3 Code keeps.
 import {
   groupRuns, isLive, kindOf, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type Project, type RunRow, type Sources, type Stage, type StepRow,
 } from "./model.ts";
@@ -7,7 +7,7 @@ import {
 export type Note = { text: string; label: string };
 export type Activity = {
   id: string; at: string; ticket: { id: string; label: string } | null; stage: Stage | null;
-  kind: "stage" | "stopped" | "question" | "coordinator" | "run"; title: string; notes: Note[];
+  kind: "stage" | "stopped" | "question" | "run"; title: string; notes: Note[];
   link: { label: string; url: string } | null; now: boolean;
 };
 export type ActivityPage = { total: number; events: Activity[] };
@@ -117,17 +117,6 @@ const specActivity = (run: RunRow, attempt: number, project: Project, from: From
   const push = (key: string, at: string, title: string, notes: Note[] = [], more: Partial<Activity> = {}) =>
     events.push({ id: `${run.run_id} ${key}`, at, ticket: null, stage: null, kind: "run", title, notes, link: null, now: false, ...more });
   push("start", run.started_at, attempt > 1 ? `Run started again (${attempt})` : "Run started");
-  for (const step of steps) {
-    const turn = /^coordinate\/(\d+)$/.exec(step.name)?.[1];
-    if (turn && step.kind === "agent" && step.status === "completed" && step.ended_at) {
-      const said = from.result(run.run_id, step.name);
-      const notes = [...((said?.actions ?? []) as unknown[]).flatMap((each) => note(each, "Changed")), ...note(said?.concern, said?.healthy === false ? "Off track" : "")];
-      const about = from.result(run.run_id, `turn/${turn}`);
-      const id = about === null ? "" : String(about);
-      const ticket = project.valid(id) ? { id, label: project.label(id) } : null;
-      if (notes.length > 0) push(step.name, step.ended_at, "Coordinator's note", notes, { kind: "coordinator", ticket });
-    }
-  }
   // It looks again and again, which is one wait for as long as it waits for the same.
   let waiting = "";
   for (const step of steps) {
