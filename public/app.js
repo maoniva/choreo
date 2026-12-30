@@ -176,7 +176,7 @@ const ticketSheet = (spec, ticket) => `<div class="sheet" data-stage="${ticket.s
   <h2>${esc(ticket.title || ticket.label)}</h2>
   <p class="note">${STAGES[ticket.stage]}${ticket.note && ticket.note !== STAGES[ticket.stage] ? ` · ${esc(ticket.note)}` : ""}${ticket.since ? ` · ${ago(ticket.since)}` : ""}</p>
   ${ticket.stopped ? `<p class="alert">${esc(ticket.stopped)}</p>` : ""}${ticket.question ? `<p class="alert">${esc(ticket.question)}</p>` : ""}
-  <p class="small soft">${[ticket.round ? `${ticket.round} review round${ticket.round === 1 ? "" : "s"}` : "", ticket.runs > 1 ? `attempt ${ticket.runs}` : "", ticket.failedChecks ? `checks failed ${ticket.failedChecks === 1 ? "once" : `${ticket.failedChecks} times`}` : "", checksText(ticket.pr)].filter(Boolean).join(" · ")}</p>
+  <p class="small soft">${[ticket.round ? `${ticket.round} review round${ticket.round === 1 ? "" : "s"}` : "", ticket.runs > 1 ? `attempt ${ticket.runs}` : "", ticket.failedChecks ? `checks failed ${ticket.failedChecks === 1 ? "once" : `${ticket.failedChecks} times`}` : "", checksText(ticket.pr) && `checks: ${checksText(ticket.pr)}`].filter(Boolean).join(" · ")}</p>
   <div class="actions">${link(ticket.url, "button", `${ICONS.issue}Ticket ${esc(ticket.label)}`)}${ticket.pr ? link(ticket.pr.url, "button", `${ICONS.pr}${esc(ticket.pr.label)}`) : ""}</div>
   <h3>Agents</h3>${ticket.agents.length ? `<ul class="lines">${ticket.agents.map((agent) => `<li>${agentLine(agent)}</li>`).join("")}</ul>` : '<p class="soft">No agent has started on this ticket.</p>'}</div>`;
 
