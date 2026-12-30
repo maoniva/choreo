@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { ArtifactsTab } from "@/components/artifacts-tab"
 import { Conversation } from "@/components/conversation"
 import { Age } from "@/components/links"
+import { useAlerts } from "@/components/needs"
 import { Pane } from "@/components/pane"
 import { StageBar, StageCounts } from "@/components/stage-bar"
 import { Tickets } from "@/components/tickets"
@@ -26,6 +27,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
   const said = conversation(state, spec)
   const unread = useUnread(spec.key, said)
   const open = said.filter(waitsForAnswer).length
+  const alerts = useAlerts(spec).length
   // The back gesture closes a ticket, so closing it otherwise goes back too.
   const before = useRef(route)
   const canGoBack = useRef(false)
@@ -62,17 +64,17 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
         {small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}
         <div className="px-4">
           <TabsList variant="line" className="w-full justify-between gap-0 p-0 group-data-horizontal/tabs:h-10 sm:justify-start sm:gap-7">
+            <TabsTrigger className={tab} value="chat" onClick={() => press("chat")}>Chat{open + alerts + unread > 0 && <Badge variant={alerts > 0 ? "destructive" : open > 0 ? "default" : "secondary"} className="px-1.5" aria-label={open + alerts > 0 ? `${open + alerts} open` : `${unread} new`}>{open + alerts || unread}</Badge>}</TabsTrigger>
             <TabsTrigger className={tab} value="tickets" onClick={() => press("tickets")}>Tickets</TabsTrigger>
-            <TabsTrigger className={tab} value="messages" onClick={() => press("messages")}>Messages{open + unread > 0 && <Badge variant={open > 0 ? "default" : "secondary"} className="px-1.5" aria-label={open > 0 ? `${open} open questions` : `${unread} new`}>{open || unread}</Badge>}</TabsTrigger>
             <TabsTrigger className={tab} value="timeline" onClick={() => press("timeline")}>Timeline</TabsTrigger>
             <TabsTrigger className={tab} value="artifacts" onClick={() => press("artifacts")}>Artifacts</TabsTrigger>
           </TabsList>
         </div>
       </div>
       </div>
+      <TabsContent data-panel="chat" value="chat" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
       <TabsContent data-panel="tickets" value="tickets" className={cn(still ? "min-h-0" : "flex-none", panel)}><div className={cn(wide, "max-w-none", still && "h-full pb-0 sm:gap-0 sm:px-0 sm:pt-0")}><Tickets spec={spec} board={board} /></div></TabsContent>
       <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
-      <TabsContent data-panel="messages" value="messages" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
       <TabsContent data-panel="timeline" value="timeline" className={cn("flex flex-col", panel)}><Timeline spec={spec} /></TabsContent>
       <Pane spec={spec} subject={subject} onClose={closeTicket} />
     </Tabs>

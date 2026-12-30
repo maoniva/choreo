@@ -1,6 +1,5 @@
 import { BotIcon, CloudIcon, GitPullRequestIcon, HourglassIcon } from "lucide-react"
 import { Age, ButtonLink, OutLink, useAgentUrl } from "@/components/links"
-import { useNeeds } from "@/components/needs"
 import { Row, Rows, Section, StageSection } from "@/components/section"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
@@ -13,37 +12,31 @@ import { checksText, lasting, modelName, STAGE_GROUPS, stageText, ticketsIn, tim
 // As a board where its columns fit, and otherwise as a list of the same groups.
 export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
   const { state } = useLive()
-  const needs = useNeeds(spec)
   const known = (label: string) => { const other = [...state.specs, ...state.past].find((each) => each.label === label && each.project === spec.project); return other && other.status !== "next" ? hrefTo(other.key) : null }
   const groups = STAGE_GROUPS.map((group) => ({ group, tickets: ticketsIn(spec, group) }))
   const landed = groups.at(-1)!
   const moving = groups.slice(0, -1).filter(({ tickets }) => tickets.length > 0).reverse()
-  const asides = (
-    <>
-      {spec.waitsFor.length > 0 && (
-        <Section title="Waiting for" count={spec.waitsFor.length}>
-          <Rows>
-            {spec.waitsFor.map((each) => (
-              <Row key={each.label} render={<OutLink href={known(each.label) ?? each.url} />}>
-                <ItemMedia variant="icon"><HourglassIcon /></ItemMedia>
-                <ItemContent><ItemTitle className="line-clamp-2">{each.label} {each.title}</ItemTitle><ItemDescription>This run goes on by itself once it is done.</ItemDescription></ItemContent>
-              </Row>
-            ))}
-          </Rows>
-        </Section>
-      )}
-      {needs.length > 0 && <Section title="Needs you" count={needs.length} forget><div className="flex flex-col gap-3 px-4 py-3">{needs.map((need) => <div key={need.id}>{need.show}</div>)}</div></Section>}
-    </>
+  const waits = spec.waitsFor.length > 0 && (
+    <Section title="Waiting for" count={spec.waitsFor.length}>
+      <Rows>
+        {spec.waitsFor.map((each) => (
+          <Row key={each.label} render={<OutLink href={known(each.label) ?? each.url} />}>
+            <ItemMedia variant="icon"><HourglassIcon /></ItemMedia>
+            <ItemContent><ItemTitle className="line-clamp-2">{each.label} {each.title}</ItemTitle><ItemDescription>This run goes on by itself once it is done.</ItemDescription></ItemContent>
+          </Row>
+        ))}
+      </Rows>
+    </Section>
   )
   if (board && spec.tickets.length > 0) return (
     <>
-      {(spec.waitsFor.length > 0 || needs.length > 0) && <div className="flex max-h-2/5 shrink-0 flex-col gap-1 overflow-y-auto px-4 py-3">{asides}</div>}
+      {waits && <div className="flex max-h-2/5 shrink-0 flex-col gap-1 overflow-y-auto px-4 py-3">{waits}</div>}
       <Board spec={spec} groups={groups} />
     </>
   )
   return (
     <>
-      {asides}
+      {waits}
       {moving.map(({ group, tickets }) => (
         <StageSection key={group.name} group={group} count={tickets.length}>
           <Rows>{tickets.map((ticket) => <TicketRow key={ticket.id} spec={spec} ticket={ticket} />)}</Rows>

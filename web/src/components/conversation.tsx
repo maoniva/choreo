@@ -1,5 +1,6 @@
 import { ArrowDownIcon, ArrowUpIcon, MessagesSquareIcon, ReplyIcon, XIcon } from "lucide-react"
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useAlerts } from "@/components/needs"
 import { SaidRow } from "@/components/said"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -29,6 +30,7 @@ export function Conversation({ spec, project = null }: { spec: Spec | null; proj
   const all = useMemo(() => conversation(state, spec, project), [state, spec, project])
   const shown = all.filter(FILTERS[filter].takes)
   const open = shown.filter(waitsForAnswer)
+  const alerts = useAlerts(spec)
   useSeen(spec?.key ?? "messages", all)
   const reply = (post: Post) => { setReplyTo(post); composer.current?.focus() }
   return (
@@ -38,7 +40,7 @@ export function Conversation({ spec, project = null }: { spec: Spec | null; proj
           {Object.entries(FILTERS).map(([value, { name }]) => <ToggleGroupItem key={value} value={value}>{name}</ToggleGroupItem>)}
         </ToggleGroup>
       )}
-      {shown.length === 0 ? (
+      {shown.length + alerts.length === 0 ? (
         <Empty><EmptyHeader><EmptyMedia variant="icon"><MessagesSquareIcon /></EmptyMedia><EmptyTitle>{filter === "all" ? "No messages yet" : `No ${filter} yet`}</EmptyTitle>
           <EmptyDescription>What agents post shows here as it comes in.</EmptyDescription></EmptyHeader></Empty>
       ) : (
@@ -53,6 +55,8 @@ export function Conversation({ spec, project = null }: { spec: Spec | null; proj
               </div>
             )
           })}
+          {/* They hold now, so they come after all that was said. */}
+          {alerts.map(({ id, show }) => <div key={id}>{show}</div>)}
         </div>
       )}
       <div className="sticky bottom-0 z-10 bg-background pb-[max(env(safe-area-inset-bottom),0.75rem)]">

@@ -45,8 +45,8 @@ function PostRow({ post, showSpec, onReply }: { post: Post; showSpec: boolean; o
       <MessageContent>
         <MessageHeader className="flex-wrap gap-x-1.5">
           <span>{post.from || (post.kind === "attachment" ? "Files" : "Agent")}</span>
-          {key && title && <a className={link} href={hrefTo(key, "messages")}>{title}</a>}
-          {post.ticket && (key ? <a className={link} href={hrefTo(key, "messages", post.ticket)}>{/^\d+$/.test(post.ticket) ? `#${post.ticket}` : post.ticket}</a> : post.ticket)}
+          {key && title && <a className={link} href={hrefTo(key, "chat")}>{title}</a>}
+          {post.ticket && (key ? <a className={link} href={hrefTo(key, "chat", post.ticket)}>{/^\d+$/.test(post.ticket) ? `#${post.ticket}` : post.ticket}</a> : post.ticket)}
           <span>{clock(post.postedAt)}</span>
           {post.replaced && <Badge variant="outline">Replaced by a newer build</Badge>}
         </MessageHeader>

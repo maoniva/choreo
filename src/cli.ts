@@ -34,7 +34,7 @@ The JSON of post, for a question. Put anything else in a message beside it, with
   recommendation  The label of one option. The work goes on with it, unless there is a "waits".
   why             Why you recommend it
   waits?          {"run", "wait"}: the run that stands still until this is answered, and its wait, as in
-                  \`t3 workflow questions\`. The owner sees it under "Needs you".
+                  \`t3 workflow questions\`. The spec says it needs the owner until then.
 Every answer from the page goes to the thread that hears from the run, also when it is the recommendation.
 That thread signals the run of a "waits".
 

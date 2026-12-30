@@ -104,7 +104,7 @@ function SpecItem({ spec, active }: { spec: Spec; active: boolean }) {
             {spec.label} · {stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length} landed`}{live && unread > 0 && ` · ${unread} new`}
           </span>
           {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-1.5" />}
-          {live && needs.length > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs.length} need{needs.length === 1 ? "s" : ""} you</span>}
+          {live && needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
         </span>
       </SidebarMenuButton>
     </SidebarMenuItem>

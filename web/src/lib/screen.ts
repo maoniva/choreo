@@ -48,11 +48,11 @@ export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObje
   const [hidden, setHidden] = useState(false)
   // Short content then fills the screen, or there would be nothing to scroll and the summary would come back.
   const [fills, setFills] = useState(false)
-  const pinned = stays || (!mobile && tab === "messages" && !hidden)
+  const pinned = stays || (!mobile && tab === "chat" && !hidden)
   const next = useRef<{ slidesFrom: number | null; to: number } | null>(null)
   const topOf = (of: RefObject<HTMLElement | null>) => of.current!.getBoundingClientRect().top
   const go = (to: number, shown: string, behavior: ScrollBehavior = "instant") =>
-    window.scrollTo({ top: shown === "messages" ? document.documentElement.scrollHeight : to, behavior })
+    window.scrollTo({ top: shown === "chat" ? document.documentElement.scrollHeight : to, behavior })
   const slide = useCallback((from: number, shown: string) => {
     const height = summary.current!.offsetHeight
     go(height, shown)
@@ -63,13 +63,13 @@ export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObje
     const content = [{ translate: `0 ${moved}px` }, { translate: "0 0" }]
     tabs.current!.animate(content, SLIDE)
     // What a chat shows at its foot is already in its place.
-    if (shown !== "messages") document.querySelector(`[data-panel=${shown}]`)?.animate(content, SLIDE)
+    if (shown !== "chat") document.querySelector(`[data-panel=${shown}]`)?.animate(content, SLIDE)
   }, [summary, tabs])
   useLayoutEffect(() => {
     const { slidesFrom = null, to = Math.min(window.scrollY, summary.current!.offsetHeight) } = next.current ?? {}
     next.current = null
     if (slidesFrom !== null) slide(slidesFrom, tab)
-    else if (tab !== "messages") go(to, tab)
+    else if (tab !== "chat") go(to, tab)
   }, [tab, slide, summary])
   const press = (pressed: string) => {
     const from = topOf(tabs)
@@ -79,7 +79,7 @@ export function useSummary(summary: RefObject<HTMLElement | null>, tabs: RefObje
     flushSync(() => { setHidden(isHidden); setFills(mobile || scrolled > 0) })
     if (pressed !== tab) next.current = { slidesFrom: mobile ? from : null, to: scrolled }
     else if (mobile && !isHidden) slide(from, tab)
-    else if (isHidden || tab === "messages") go(height, tab, "smooth")
+    else if (isHidden || tab === "chat") go(height, tab, "smooth")
   }
   return { fills, pinned, press }
 }
