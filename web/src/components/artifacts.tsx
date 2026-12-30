@@ -26,7 +26,9 @@ export function Artifacts({ of }: { of: Artifact[] }) {
   return (
     <>
       {pictures.length > 0 && (
-        <AttachmentGroup className="w-full">
+        // It starts where the text does and scrolls from one edge to the other, out over the list's margins (`--gutter`).
+        <div className="relative -mx-(--gutter)">
+        <AttachmentGroup className="scroll-fade-none scroll-px-(--gutter) px-(--gutter)">
           {pictures.map((each) => (
             <figure key={each.id} className="flex-none snap-start">
               <a href={src(each)} {...pictureLink(each)} aria-label={`Open ${each.caption || each.name}`} className="relative block h-52 min-w-24 overflow-hidden rounded-xl outline-none [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset has-[span]:bg-muted [&_img]:h-full [&_img]:w-auto [&_img]:max-w-72 [&_img]:object-cover">
@@ -37,6 +39,9 @@ export function Artifacts({ of }: { of: Artifact[] }) {
             </figure>
           ))}
         </AttachmentGroup>
+        {/* The edge of the screen stays the page's, for the swipe to the list of runs. */}
+        <span aria-hidden className="absolute inset-y-0 left-0 w-(--gutter) touch-pan-y md:hidden" />
+        </div>
       )}
       {videos.map((each) => (
         <figure key={each.id} className="w-full max-w-sm">

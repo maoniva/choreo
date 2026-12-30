@@ -22,12 +22,13 @@ type OnReply = (post: Post) => void
 
 // What was said, as in any messaging app: an agent's on the left and the owner's on the right, close together where one goes
 // on, and a time only after a pause. The time of each shows on hover, in its menu, or when all of it is pulled to the left.
+// `className` gives the margins at its sides, and `--gutter` says how wide they are.
 export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec | null; onReply?: OnReply; className?: string; children?: ReactNode }) {
   const now = useNow()
   const list = useRef<HTMLDivElement>(null)
   useSwipeAside(list)
   return (
-    <div data-pictures className="flex flex-1 touch-pan-y flex-col overflow-x-clip">
+    <div data-pictures className="@container flex flex-1 touch-pan-y flex-col overflow-x-clip">
       <div ref={list} role="log" aria-label="Messages" className={cn("group/log flex w-full flex-1 flex-col transition-[translate] duration-200 ease-out data-pulled:transition-none", className)}>
         {placed(inSets(said)).map(({ said, pause, starts, name }, index) => (
           <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-4" : "mt-1"))}>

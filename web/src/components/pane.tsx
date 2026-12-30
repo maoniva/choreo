@@ -75,7 +75,7 @@ function TicketBody({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
       {ticket.stopped && <Alert variant="destructive"><AlertTitle>Stopped</AlertTitle><AlertDescription className="wrap-anywhere">{ticket.stopped}</AlertDescription></Alert>}
       {ticket.paused && <Alert variant="destructive"><AlertTitle>Paused</AlertTitle><AlertDescription className="wrap-anywhere">{ticket.paused}</AlertDescription></Alert>}
       <Part title="Agents">{ticket.agents.length > 0 ? <Agents of={ticket.agents} /> : <p className="text-muted-foreground">No agent has started on this ticket.</p>}</Part>
-      {said.length > 0 && <Part title="Messages"><SaidList said={said} spec={spec} /></Part>}
+      {said.length > 0 && <Part title="Messages"><div className="-mx-4"><SaidList said={said} spec={spec} className="px-4 [--gutter:1rem]" /></div></Part>}
       <Part title="Activity"><ActivityFeed spec={spec} ticket={ticket} /></Part>
     </>
   )
