@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLive, type Spec } from "@/lib/live"
 import { conversation, waitsForAnswer } from "@/lib/posts"
 import { hrefTo, replaceWith, SPEC, type Route, type Tab } from "@/lib/route"
-import { useFoldsAway } from "@/lib/screen"
+import { useSummary } from "@/lib/screen"
 import { cn } from "@/lib/utils"
 import { useUnread } from "@/lib/unread"
 
@@ -36,12 +36,13 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
     seen.observe(summary.current!)
     return () => seen.disconnect()
   }, [setSmall])
-  const { fills, press } = useFoldsAway(summary, tabs, route.tab)
+  const { fills, pinned, press } = useSummary(summary, tabs, route.tab)
   const panel = fills ? "min-h-[calc(100lvh-var(--header)-2.5rem-1px)]" : ""
   const ticket = spec.tickets.find((each) => each.id === route.ticket) ?? null
   const subject = ticket || (route.ticket === SPEC && spec.url) ? { ticket, event: null, view: route.pull ? "pull" as const : "issue" as const } : null
   return (
-    <Tabs value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className="flex-1 gap-0">
+    <Tabs value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className={cn("flex-1 gap-0", pinned && "[--pinned:6rem]")}>
+      <div className={pinned ? "sticky top-(--header) z-10" : "contents"}>
       <div ref={summary} className="relative z-10 shrink-0 bg-background"><div className="mx-auto flex max-w-4xl flex-col gap-2 px-4 pt-3">
         <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, route.tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
         {spec.tickets.length > 0 && <StageBar spec={spec} />}
@@ -60,6 +61,7 @@ export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: 
             <TabsTrigger className={tab} value="artifacts" onClick={() => press("artifacts")}>Artifacts</TabsTrigger>
           </TabsList>
         </div>
+      </div>
       </div>
       <TabsContent data-panel="tickets" value="tickets" className={cn("flex-none", panel)}><div className={wide}><Tickets spec={spec} /></div></TabsContent>
       <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>

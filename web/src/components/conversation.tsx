@@ -47,7 +47,7 @@ export function Conversation({ spec }: { spec: Spec | null }) {
             const day = dayOf(said.at, now)
             const first = index === 0 || dayOf(shown[index - 1]!.at, now) !== day
             return (
-              <div key={said.id} data-said={said.id} className="flex scroll-mt-[calc(var(--header)+4.5rem)] flex-col gap-6">
+              <div key={said.id} data-said={said.id} className="flex scroll-mt-[calc(var(--header)+4.5rem+var(--pinned,0px))] flex-col gap-6">
                 {first && <Marker variant="separator"><MarkerContent>{day}</MarkerContent></Marker>}
                 <SaidRow said={said} spec={spec} onReply={reply} />
               </div>
