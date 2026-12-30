@@ -35,7 +35,7 @@ export function Artifacts({ of }: { of: Artifact[] }) {
                 <Picture src={src(each)} alt={each.caption || each.name} />
               </a>
               {/* As wide as the picture, however long it is. */}
-              {each.caption && <figcaption className="line-clamp-2 w-0 min-w-full px-1 pt-1 text-xs text-muted-foreground">{each.caption}</figcaption>}
+              {each.caption && <figcaption className="line-clamp-2 w-0 min-w-full px-1 pt-1 text-[13px] text-muted-foreground">{each.caption}</figcaption>}
             </figure>
           ))}
         </AttachmentGroup>
@@ -46,7 +46,7 @@ export function Artifacts({ of }: { of: Artifact[] }) {
       {videos.map((each) => (
         <figure key={each.id} className="w-full max-w-sm">
           <video className="max-h-96 w-full rounded-xl border bg-muted" src={src(each)} controls playsInline preload="metadata" />
-          {each.caption && <figcaption className="px-1 pt-1 text-xs text-muted-foreground">{each.caption}</figcaption>}
+          {each.caption && <figcaption className="px-1 pt-1 text-[13px] text-muted-foreground">{each.caption}</figcaption>}
         </figure>
       ))}
       {files.map((each) => { // The app leaves a download to the browser too.

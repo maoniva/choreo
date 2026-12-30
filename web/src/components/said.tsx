@@ -20,7 +20,7 @@ import { clock, dayOf } from "@/lib/words"
 const PLACE = "scroll-mt-[calc(var(--top)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
 
-// What was said, as in any messaging app: an agent's on the left and the owner's on the right, close together where one goes
+// What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, close together where one goes
 // on, and a time only after a pause. The time of each shows on hover, in its menu, or when all of it is pulled to the left.
 // `className` gives the margins at its sides, and `--gutter` says how wide they are.
 export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec | null; onReply?: OnReply; className?: string; children?: ReactNode }) {
@@ -31,7 +31,7 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
     <div data-pictures className="@container flex flex-1 touch-pan-y flex-col overflow-x-clip">
       <div ref={list} role="log" aria-label="Messages" className={cn("group/log flex w-full flex-1 flex-col transition-[translate] duration-200 ease-out data-pulled:transition-none", className)}>
         {placed(inSets(said)).map(({ said, pause, starts, name }, index) => (
-          <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-4" : "mt-1"))}>
+          <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-6" : said.kind === "reply" ? "mt-1" : "mt-4"))}>
             {pause && <Marker className={cn("justify-center pb-3 text-xs", index > 0 && "pt-2")}><MarkerContent><span className="font-medium">{dayOf(said.at, now)}</span> {clock(said.at)}</MarkerContent></Marker>}
             {/* Each question of a set can still be gone to. */}
             {said.kind === "set" && said.posts.map((post) => <i key={post.key} data-said={`${post.kind} ${post.key}`} className={cn(PLACE, "absolute top-0")} />)}
@@ -52,7 +52,7 @@ function SaidRow({ said, spec, starts, name, onReply }: { said: Asked; spec: Spe
       <Message align="end">
         <MessageContent className="gap-1">
           <WithMenu align="end" at={said.at} text={reply.text} className="max-w-[92%] sm:max-w-[80%]">
-            <Bubble align="end" className="max-w-full"><BubbleContent className="squircle">
+            <Bubble align="end" className="max-w-full"><BubbleContent className="squircle text-[15px]">
               {to && <span className="mb-1 block border-l-2 border-primary-foreground/40 pl-2 text-xs opacity-80">{to.title}</span>}
               <span className="whitespace-pre-line">{reply.text}</span>
             </BubbleContent></Bubble>
@@ -82,18 +82,18 @@ function PostRow({ post, showSpec, starts, name, onReply }: { post: Post; showSp
   ].filter(Boolean) : []
   return (
     <Message>
-      <MessageContent className="gap-1">
-        {about.length > 0 && <MessageHeader className="flex-wrap gap-x-1.5">{about}</MessageHeader>}
+      <MessageContent className="gap-2">
+        {about.length > 0 && <MessageHeader className="flex-wrap gap-x-1.5 px-0">{about}</MessageHeader>}
         {(post.kind === "message" || post.title) && (
-          <WithMenu at={post.postedAt} text={[post.title, post.text].filter(Boolean).join("\n\n")} onReply={onReply && post.kind === "message" ? () => onReply(post) : undefined} className="max-w-[92%] sm:max-w-[80%]">
-            <Bubble variant="muted" className="max-w-full"><BubbleContent className="squircle">
+          <WithMenu at={post.postedAt} text={[post.title, post.text].filter(Boolean).join("\n\n")} onReply={onReply && post.kind === "message" ? () => onReply(post) : undefined} className="max-w-full sm:max-w-[80%]">
+            <Bubble variant="ghost"><BubbleContent className="border-0 text-[15px]">
               <p className="font-medium">{post.title}</p>
               {post.text && <Prose className="mt-1" text={post.text} />}
             </BubbleContent></Bubble>
           </WithMenu>
         )}
         {post.links.map((each, index) => (
-          <Bubble key={index} variant="muted" className="max-w-[92%] sm:max-w-[80%]"><BubbleContent className="squircle">
+          <Bubble key={index} variant="ghost" className="sm:max-w-[80%]"><BubbleContent className="border-0 text-[15px]">
             <OutLink className="font-medium underline underline-offset-4 wrap-anywhere" href={each.url}>{each.label}</OutLink>
           </BubbleContent></Bubble>
         ))}

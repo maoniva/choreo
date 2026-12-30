@@ -19,8 +19,8 @@ type Choice = { value: string; description: string; requireReason: boolean }
 // Not an option to pick: writing an answer picks it.
 const OTHER: Choice = { value: "Something else", description: "", requireReason: true }
 
-// A question looks like the message it is, with the options in its bubble.
-const Frame = ({ children }: { children: ReactNode }) => <div className="squircle flex w-full max-w-md flex-col gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm">{children}</div>
+// A question has a card of its own, which holds the options too.
+const Frame = ({ children }: { children: ReactNode }) => <div className="squircle flex w-full max-w-md flex-col gap-2 rounded-xl bg-muted px-3 py-2.5 text-[15px] leading-normal">{children}</div>
 const Title = ({ children, about }: { children: string; about: ReactNode }) => <p className="font-medium wrap-anywhere whitespace-pre-line">{children}{about && <span className="font-normal text-muted-foreground"> {about}</span>}</p>
 const ticketOf = (post: Post) => { const spec = specKeyOf(post); return post.ticket && (spec ? <TicketLink spec={spec} id={post.ticket} /> : post.ticket) }
 
@@ -90,14 +90,14 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
         <CheckIcon className="size-4" />{open.length === 0 && <span className="font-medium text-foreground">{name}</span>}{plural(answered.length, "question")} answered<ChevronRightIcon className="ml-auto size-4 transition-transform group-data-open/done:rotate-90" />
       </CollapsibleTrigger>
       <CollapsibleContent className="flex flex-col gap-2 pt-2 pl-6">
-        {answered.map((post) => <div key={post.key} className="flex flex-col"><span className="text-xs text-muted-foreground wrap-anywhere">{post.title}</span><Chosen {...post.answer!} /></div>)}
+        {answered.map((post) => <div key={post.key} className="flex flex-col"><span className="text-[13px] text-muted-foreground wrap-anywhere">{post.title}</span><Chosen {...post.answer!} /></div>)}
       </CollapsibleContent>
     </Collapsible>
   )
   if (open.length === 0) return <Frame>{done || <p className="text-muted-foreground">{name}: no longer waiting for an answer</p>}{delivery}</Frame>
   return (
     <Frame>
-      <div className="-my-1 flex items-center text-xs text-muted-foreground">
+      <div className="-my-1 flex items-center text-[13px] text-muted-foreground">
         <span className="min-w-0 flex-1 truncate">{name}</span>
         <Button variant="ghost" size="icon-xs" aria-label="The question before" disabled={index === 0} onClick={() => go(index - 1)}><ChevronLeftIcon /></Button>
         <span className="min-w-14 text-center tabular-nums" aria-live="polite">{current ? `${index + 1} of ${open.length}` : "Answers"}</span>
@@ -114,7 +114,7 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
           <div className="flex flex-col">
             {drafts.map(({ post, chosen, reason }, each) => (
               <button key={post.key} type="button" onClick={() => go(each)} className="-mx-1.5 flex flex-col rounded-md px-1.5 py-1 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5">
-                <span className="text-xs text-muted-foreground wrap-anywhere">{post.title}</span>
+                <span className="text-[13px] text-muted-foreground wrap-anywhere">{post.title}</span>
                 {chosen ? <Chosen choice={chosen.value} reason={reason.trim()} /> : <span className="text-muted-foreground italic">Not answered</span>}
               </button>
             ))}
@@ -191,15 +191,15 @@ function AnswerForm({ id, choices, recommendation, advice = "", why, waits, ...t
           }} className="-mx-1.5 flex cursor-pointer gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-foreground/5 has-data-checked:bg-foreground/8">
             <RadioGroupItem value={choice.value} id={`${field}-${index}`} className="mt-0.5 border-foreground/25" />
             <span className="min-w-0 flex-1 wrap-anywhere">
-              {choice.value}{choice.value === recommendation && <span className="text-xs text-muted-foreground"> · {waits ? "recommended" : "going with this"}</span>}
-              {choice.description && <span className="block text-xs text-muted-foreground">{choice.description}</span>}
+              {choice.value}{choice.value === recommendation && <span className="text-[13px] text-muted-foreground"> · {waits ? "recommended" : "going with this"}</span>}
+              {choice.description && <span className="block text-[13px] text-muted-foreground">{choice.description}</span>}
             </span>
           </label>
         ))}
       </RadioGroup>
       <InputGroup className="rounded-2xl border-foreground/10 bg-background/50 dark:bg-background/40">
         <InputGroupTextarea aria-label="Your own words" placeholder={!option ? "Or your own answer" : option.requireReason ? "Say why" : "Add a note"} rows={1} maxLength={4000}
-          className="max-h-40 min-h-0 px-3 py-1.5 text-base leading-5 md:text-sm" value={reason} onChange={(event) => { setReason(event.target.value); setError(null) }}
+          className="max-h-40 min-h-0 px-3 py-1.5 text-base leading-5 md:text-[15px]" value={reason} onChange={(event) => { setReason(event.target.value); setError(null) }}
           onKeyDown={sendsWith(() => void submit())} />
         <InputGroupAddon align="inline-end" className="self-end py-1 pr-2.5">
           <InputGroupButton type="submit" size="icon-xs" aria-label={to.next ? "Next" : "Send answer"} disabled={busy || !chosen} className="rounded-full bg-blue-600 text-white hover:bg-blue-600/90 hover:text-white disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100 dark:hover:bg-blue-600/90">{busy ? <Spinner /> : to.next ? <ArrowRightIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}</InputGroupButton>
