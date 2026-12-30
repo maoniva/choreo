@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { activity } from "../src/activity.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
 
 const NOW = Date.parse("2026-12-30T12:00:00.000Z");
@@ -106,4 +107,80 @@ test("a chain lists the specs it has yet to start", () => {
 test("Ecos's own gate is the checks stage", () => {
   assert.equal(stageOfStep(false, "gate/checks/1")!.stage, "checks");
   assert.equal(stageOfStep(false, "gate/fix/1")!.stage, "fixing");
+});
+
+// --- Activity
+
+const happened = (runs: RunRow[], steps: Record<string, StepRow[]>, results: Record<string, unknown> = {}, ticket: string | null = null) =>
+  activity({ ...sources(runs, steps), result: (id, name) => results[`${id} ${name}`] ?? null, asked: () => "Which one?" }, "notebook-9", ticket, 100).events.reverse();
+const told = (events: ReturnType<typeof happened>) => events.map((each) => [each.ticket?.label ?? "", each.title, each.notes.map((note) => `${note.label}: ${note.text}`)]);
+const agent = (name: string, minute: number, more: Partial<StepRow> = {}) => step(name, minute, { kind: "agent", thread_id: name, ...more });
+
+test("a ticket's stage changes say what brought them about", () => {
+  const steps = { t: [
+    agent("implement", 1), step("implement/check/1", 4), agent("review-fable/1", 5), agent("review-opus/1", 5), step("review/1/moved", 6),
+    step("@pool:heavy#2", 7, { kind: "queue" }), agent("fix/1", 7), step("fix/1/check/1", 9), agent("review-fable/2", 10),
+    step("built-beyond-base", 12), step("open-pr", 13, { result_json: '"https://github.com/maoniva/notebook/pull/12"' }), step("pr-checks/1", 14),
+    agent("checks-fix/1", 20), step("push/2", 24), step("pr-checks/2", 25)], m: [step("find-pr", 31, { result_json: '"https://github.com/maoniva/notebook/pull/12"' }), step("merge", 32)] };
+  const results = {
+    "t implement": { left: "The Mac's part" }, "t review-fable/1": { findings: [{ summary: "A name", blocking: false }] }, "t review-opus/1": { findings: [{ summary: "Blocking: A bug", blocking: true }] },
+    "t fix/1": { answers: [{ accepted: true, reason: "Mended" }, { accepted: false, reason: "As the ticket says" }], left: "" },
+    "t pr-checks/1": "### end-to-end (https://github.com/x)\nSECRET LOG\n### drive (https://github.com/x)",
+  };
+  const built = ticketRun({ status: "completed", result_json: "{}", ended_at: at(30) });
+  const merge = run("m", "merge-ticket", { ticket: 1, base: "spec-x" }, { parent_run_id: "s", status: "completed", started_at: at(30), ended_at: at(33) });
+  const events = happened([spec, built, merge], steps, results, "1");
+  assert.deepEqual(told(events), [
+    ["#1", "Building", []], ["#1", "Review round 1", ["Left: The Mac's part"]],
+    ["#1", "Fixing round 1's findings", ["Blocking: A bug", "Suggestion: A name"]],
+    ["#1", "Review round 2", ["Fixed: Mended", "Not changed: As the ticket says"]],
+    ["#1", "Review passed, running checks", []], ["#1", "Fixing failed checks", ["Failed: end-to-end, drive"]], ["#1", "Running checks", []],
+    ["#1", "Merging", []], ["#1", "Landed", []],
+  ]);
+  assert.equal(events.at(-1)!.link!.label, "PR #12");
+  assert.ok(!events.some((each) => each.now));
+});
+
+test("a running stage is marked, and a stopped ticket says why", () => {
+  const live = happened([spec, ticketRun()], { t: [agent("implement", 1), agent("review-fable/1", 5, { status: "running", ended_at: null })] }, {}, "1");
+  assert.deepEqual(live.map((each) => [each.title, each.now]), [["Building", false], ["Review round 1", true]]);
+  const stopped = happened([spec, ticketRun({ status: "stopped", detail: "three rounds failed", ended_at: at(9) })], { t: [agent("implement", 1)] }, {}, "1").at(-1)!;
+  assert.deepEqual([stopped.kind, stopped.title, stopped.notes[0]!.text], ["stopped", "Stopped", "three rounds failed"]);
+});
+
+test("the coordinator's notes and a question's answer are part of the activity", () => {
+  const steps = { s: [step("turn/1", 3), agent("coordinate/1", 4)], t: [agent("implement", 1), step("question/1/implement/1", 5, { kind: "ask", ended_at: at(8) })] };
+  const results = { "s turn/1": 1, "s coordinate/1": { healthy: false, actions: ["#2: body changed"], concern: "It drifts" }, "t question/1/implement/1": { choice: "The left one", reason: "Easier" } };
+  assert.deepEqual(told(happened([spec, ticketRun()], steps, results)), [
+    ["", "Run started", []], ["#1", "Building", []], ["#1", "Coordinator's note", ["Changed: #2: body changed", "Off track: It drifts"]],
+    ["#1", "Question asked", [": Which one?"]], ["#1", "Question answered", [": The left one", ": Easier"]],
+  ]);
+});
+
+test("only the newest of the activity comes, with how much there is", () => {
+  const from = { ...sources([spec, ticketRun()], { t: [agent("implement", 1), agent("review-fable/1", 5)] }), result: () => null, asked: () => "" };
+  const page = activity(from, "notebook-9", null, 1);
+  assert.deepEqual([page.total, page.events.map((each) => each.title)], [3, ["Review round 1"]]);
+  assert.deepEqual(activity(from, "notebook-404", null, 1), { total: 0, events: [] });
+});
+
+test("a run that waits for another spec says for which, and needs nobody", () => {
+  const issue = (key: string) => (key === "Notebook/940" ? { title: "Native menus", closed: false } : undefined);
+  const wait = (name: string) => build(sources([spec], { s: [step("waits-for/3", 1), step(name, 2, { kind: "wait", status: "running", ended_at: null })] }, { issue }), NOW).specs[0]!;
+  assert.deepEqual([wait("waits-for/940/3").status, wait("waits-for/940/3").phase, wait("waits-for/940/3").waitsFor], ["running", "Waiting for #940", [{ label: "#940", title: "Native menus", url: "https://github.com/maoniva/notebook/issues/940" }]]);
+  assert.equal(wait("waits-for/940-1052/end/2").phase, "Waiting for #940, #1052");
+  // The step that looks only counts.
+  assert.deepEqual([wait("waits-for/3").phase, wait("waits-for/3").waitsFor, wait("waits-for/end/3").phase], ["Starting", [], "Building tickets"]);
+  const ecos = build(sources([run("e", "ecos-implement-spec", { spec: "AVH-26", branch: "b" })], { e: [step("waits-for/AVH-25-AVH-7/1", 1, { status: "running" })] }), NOW).specs[0]!;
+  assert.deepEqual(ecos.waitsFor.map((each) => each.label), ["AVH-25", "AVH-7"]);
+});
+
+test("looking again for the same is one wait in the activity", () => {
+  const steps = { s: [step("waits-for/1", 1), step("waits-for/940/1", 2), step("waits-for/2", 3), step("waits-for/940/2", 4, { status: "running", ended_at: null })] };
+  assert.deepEqual(happened([spec], steps).map((each) => [each.title, each.now]), [["Run started", false], ["Waiting for #940", true]]);
+});
+
+test("a spec that only waits comes after those at work", () => {
+  const waiting = run("w", "implement-spec", { spec: 10, branch: "spec-y" }, { started_at: at(20) });
+  assert.deepEqual(build(sources([spec, waiting], { w: [step("waits-for/9/1", 21, { status: "running" })] }), NOW).specs.map((each) => each.label), ["#9", "#10"]);
 });

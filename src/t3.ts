@@ -51,6 +51,28 @@ export const openT3 = (folder: string) => {
       recommendation: String(asked.recommendation ?? "").trim(), why: String(asked.why ?? ""), askedAt: String(row.opened_at),
     };
   };
+  const resultQuery = db.prepare("select result_json, status from workflow_steps where run_id = ? and name = ?");
+  const waitQuery = db.prepare("select request_json from workflow_waits where run_id = ? and name = ?");
+  const results = new Map<string, unknown>(); // A completed step's result never changes.
+  // What a step returned. Some agents hand their object back as text, so that is read once more.
+  const result = (run: string, step: string): any => {
+    const key = `${run} ${step}`;
+    if (results.has(key)) return results.get(key);
+    const row = resultQuery.get(run, step);
+    let value: unknown = null;
+    try {
+      value = JSON.parse(String(row?.result_json ?? "null"));
+      if (typeof value === "string" && /^\s*[{"]/.test(value)) { try { value = JSON.parse(value); } catch { /* Text that only looks like it. */ } }
+    } catch { /* As if it returned nothing. */ }
+    if (row?.status === "completed") results.set(key, value);
+    return value;
+  };
+  // What a question asked, also once it is answered.
+  const asked = (run: string, wait: string): string => {
+    const own = askedBy(run, wait).question;
+    if (own) return own;
+    try { return String(JSON.parse(String(waitQuery.get(run, wait)?.request_json))?.title ?? ""); } catch { return ""; }
+  };
   const endedSteps = new Map<string, StepRow[]>(); // An ended run's steps never change.
 
   return {
@@ -82,6 +104,8 @@ export const openT3 = (folder: string) => {
           return threads.get(id);
         },
         question,
+        result,
+        asked,
       };
     },
   };

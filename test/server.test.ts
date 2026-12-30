@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,14 +34,17 @@ before(async () => {
   // Writes down each argument on its own line, so a split or run by a shell would show.
   writeFileSync(t3, `#!/bin/sh\nfor each in "$@"; do printf '%s\\n' "$each" >> ${calls}; done\n`);
   chmodSync(t3, 0o755);
+  mkdirSync(join(root, "page/assets"), { recursive: true });
+  writeFileSync(join(root, "page/index.html"), "<!doctype html>page"); writeFileSync(join(root, "page/assets/index-Ab_1.js"), "1"); writeFileSync(join(root, "page/secret.json"), "{}");
   server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../src/server.ts")], {
-    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: String(PORT), T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: "/nonexistent" }, stdio: "ignore" });
+    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: String(PORT), T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: "/nonexistent", PAGE_FOLDER: join(root, "page") }, stdio: "ignore" });
   for (let tries = 0; tries < 100; tries += 1) { try { await ask("GET", "/"); return; } catch { await new Promise((done) => setTimeout(done, 50)); } }
   throw new Error("the server did not start");
 });
 after(() => { server.kill(); rmSync(root, { recursive: true, force: true }); });
 beforeEach(() => rmSync(calls, { force: true }));
 
+const pageAnswer = (key: string) => { const { answer } = store.find(key)!; assert.ok(answer?.by === "page"); return answer; };
 const later = () => new Promise((done) => setTimeout(done, 2050));
 const askedAgo = (minutes: number) => db.prepare("update workflow_waits set opened_at = ?").run(new Date(Date.now() - minutes * 60_000).toISOString());
 const rawQuestions = async () => (await state()).specs[0].tickets.find((each: any) => each.id === "1200").questions.length;
@@ -118,6 +121,24 @@ test("html and svg are sandboxed without this page's origin, and other files dow
   assert.equal((await ask("GET", await serveFile("empty.txt", ""))).status, 200);
 });
 
+test("the built page is served, its assets for good, and nothing else beside it", async () => {
+  const page = await ask("GET", "/");
+  assert.deepEqual([page.status, page.body, page.headers["cache-control"]], [200, "<!doctype html>page", "no-cache"]);
+  assert.match(page.headers["content-security-policy"], /script-src 'self'; style-src 'self';/);
+  const asset = await ask("GET", "/assets/index-Ab_1.js");
+  assert.deepEqual([asset.status, asset.headers["cache-control"]], [200, "public, max-age=31536000, immutable"]);
+  for (const other of ["/secret.json", "/assets/../secret.json", "/assets/%2e%2e/secret.json", "/assets/gone.js"]) assert.equal((await ask("GET", other)).status, 404, other);
+});
+
+test("the activity of a spec or of one ticket comes by its key", async () => {
+  const read = async (query: string) => JSON.parse(Buffer.from((await ask("GET", `/api/activity?${query}`)).body, "latin1").toString("utf8"));
+  const all = await read("spec=notebook-940");
+  assert.deepEqual(all.events.map((each: any) => each.title), ["Question asked", "Building", "Run started"]);
+  assert.equal(all.events[0].notes[0].text, "The menu can open above or below the word. Which should it be?");
+  assert.equal((await read("spec=notebook-940&ticket=1200&limit=1")).events.length, 1);
+  assert.deepEqual(await read("spec=nope&limit=x"), { total: 0, events: [] });
+});
+
 // --- Posted questions
 
 const posted = (key: string, more: object = {}) => store.post(checkPost({ key, project: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
@@ -135,7 +156,7 @@ test("the default is sent too", async () => {
 test("another choice goes to the thread that follows the run", async () => {
   posted("p2"); store.follow("first", "second");
   assert.equal((await reply({ post: "p2", choice: "Below", reason: "It's `easier` $(x)" })).status, 200);
-  assert.deepEqual([store.find("p2")!.answer!.delivery, store.find("p2")!.answer!.thread], ["sent", "second"]);
+  assert.deepEqual([pageAnswer("p2").delivery, pageAnswer("p2").thread], ["sent", "second"]);
   assert.equal(readFileSync(calls, "utf8"), `thread
 send
 second
@@ -162,16 +183,16 @@ test("a default with a note is sent, and own words need words", async () => {
 test("an answer that cannot be delivered is kept, and can be sent again", async () => {
   posted("p4", { run: undefined, spec: "77", ticket: undefined });
   assert.equal((await reply({ post: "p4", choice: "Below" })).status, 200);
-  assert.deepEqual([store.find("p4")!.answer!.choice, store.find("p4")!.answer!.delivery, store.find("p4")!.answer!.problem], ["Below", "failed", "no thread hears from this run"]);
+  assert.deepEqual([pageAnswer("p4").choice, pageAnswer("p4").delivery, pageAnswer("p4").problem], ["Below", "failed", "no thread hears from this run"]);
 
   posted("p5");
   db.exec("insert into orchestration_v2_projection_runtime_requests values ('first', 'pending')");
   await reply({ post: "p5", choice: "Below" });
-  assert.match(store.find("p5")!.answer!.problem, /waiting for an answer/);
+  assert.match(pageAnswer("p5").problem, /waiting for an answer/);
   assert.equal(existsSync(calls), false);
   db.exec("delete from orchestration_v2_projection_runtime_requests");
   assert.equal((await reply({ post: "p5", again: true })).status, 200);
-  assert.equal(store.find("p5")!.answer!.delivery, "sent");
+  assert.equal(pageAnswer("p5").delivery, "sent");
   assert.equal((await reply({ post: "p5", again: true })).status, 409);
 });
 

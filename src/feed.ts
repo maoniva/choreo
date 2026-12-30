@@ -1,5 +1,5 @@
 // Puts what is posted beside what T3 Code says.
-import type { Question, Spec } from "./model.ts";
+import type { Question, Spec, Ticket } from "./model.ts";
 import type { Post } from "./store.ts";
 
 const UNANSWERED_MS = 15 * 60_000;
@@ -13,7 +13,7 @@ export const feed = (posts: Post[], stillOpen: (run: string, wait: string) => bo
     if (name !== null) seen.add(name);
     // Its run goes on: the question was answered elsewhere.
     const over = post.waits !== null && !post.answer && !stillOpen(post.waits.run, post.waits.wait);
-    return { ...post, replaced, over, links: replaced ? post.links.map(({ label }) => ({ label })) : post.links };
+    return { ...post, replaced, over, links: post.links.map(({ label, url }): { label: string; url?: string } => (replaced ? { label } : { label, url })) };
   });
 };
 
@@ -26,7 +26,9 @@ export const isLeftToOwner = (question: Question, heard: boolean, posts: Post[],
   return now - Date.parse(post?.answer?.at ?? question.askedAt) > UNANSWERED_MS;
 };
 
-export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): Spec => {
+// `asks`: a question of it is open, also one that shows only as its orchestrator put it.
+export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boolean })[] };
+export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): ShownSpec => {
   const left = (question: Question) => isLeftToOwner(question, spec.coordinator !== null, posts, now);
   return { ...spec, questions: spec.questions.filter(left), tickets: spec.tickets.map((ticket) => ({ ...ticket, asks: ticket.questions.length > 0, questions: ticket.questions.filter(left) })) };
 };

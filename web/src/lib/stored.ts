@@ -1,0 +1,23 @@
+import { useSyncExternalStore } from "react"
+
+// Small values this browser keeps, such as a draft: they outlast a refresh, and iOS closing the tab.
+const listeners = new Set<() => void>()
+const memory = new Map<string, string>() // Stands in where a private window keeps nothing.
+
+const read = (key: string) => {
+  const own = memory.get(key)
+  if (own !== undefined) return own
+  try { return localStorage.getItem(key) ?? "" } catch { return "" }
+}
+export const store = (key: string, value: string) => {
+  memory.set(key, value)
+  try { if (value === "") localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { /* Kept until the page closes. */ }
+  for (const listener of listeners) listener()
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+export function useStored(key: string): [string, (value: string) => void] {
+  return [useSyncExternalStore(subscribe, () => read(key)), (value) => store(key, value)]
+}

@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
+import { activity } from "./activity.ts";
 import { answer, answerPost, replyFromPage, sameOrigin } from "./answer.ts";
 import { feed, withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
@@ -20,29 +21,42 @@ let t3 = openT3(T3_FOLDER);
 let opened = statSync(`${T3_FOLDER}/statev2.sqlite`).ino;
 const github = openGitHub();
 const store = openStore();
-const file = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url));
+// The page as `npm run build` leaves it.
+const PAGE = process.env.PAGE_FOLDER ?? new URL("../dist", import.meta.url).pathname;
 const TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
-  svg: "image/svg+xml", png: "image/png", webmanifest: "application/manifest+json",
+  svg: "image/svg+xml", png: "image/png", webmanifest: "application/manifest+json", woff2: "font/woff2",
 };
-const PAGES = ["index.html", "app.js", "markdown.js", "style.css", "icon.svg", "icon.png", "app.webmanifest"];
+const PAGE_FILE = /^(index\.html|icon\.svg|icon\.png|app\.webmanifest|assets\/\w[\w.-]*\.(js|css|woff2))$/;
+const ACTIVITY_SHOWN = 60;
+const ACTIVITY_LIMIT = 5000;
 
 const cache = new Map<string, { at: number; body: string }>();
-const state = (only?: string) => {
-  const key = only ?? "";
+const cached = (key: string, make: () => object) => {
   const known = cache.get(key);
   if (known && Date.now() - known.at < SNAPSHOT_MS) return known.body;
   // An update of T3 Code can put another file in the database's place.
   const now = statSync(`${T3_FOLDER}/statev2.sqlite`).ino;
   if (now !== opened) { t3 = openT3(T3_FOLDER); opened = now; }
+  const body = JSON.stringify(make());
+  if (cache.size > 50) cache.clear();
+  cache.set(key, { at: Date.now(), body });
+  return body;
+};
+export type State = ReturnType<typeof stateNow>;
+const stateNow = (only?: string) => {
   const from = { ...t3.snapshot(), issue: github.issue, pr: github.pr, heardBy: heardBy(store) };
   const posts = store.posts();
   const { specs, past } = build(from, Date.now(), only);
   const left = (each: (typeof specs)[number]) => withQuestionsLeft(each, posts, Date.now());
-  const body = JSON.stringify({ environmentId: t3.environmentId, t3Port: T3_PORT, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) });
-  if (cache.size > 50) cache.clear();
-  cache.set(key, { at: Date.now(), body });
-  return body;
+  return { environmentId: t3.environmentId, t3Port: T3_PORT, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
+};
+const state = (only?: string) => cached(`state ${only ?? ""}`, () => stateNow(only));
+const activityOf = (query: URLSearchParams) => {
+  const spec = query.get("spec") ?? "";
+  const ticket = query.get("ticket");
+  const limit = Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
+  return cached(JSON.stringify([spec, ticket, limit]), () => activity(t3.snapshot(), spec, ticket, limit));
 };
 
 const readBody = async (request: IncomingMessage) => {
@@ -63,12 +77,12 @@ for (let pass = 0; pass < 2; pass += 1) {
 }
 
 const serve = async (request: IncomingMessage, response: ServerResponse) => {
-  const send = (status: number, type: string, body: string | Buffer) => {
+  const send = (status: number, type: string, body: string | Buffer, lasts = "no-cache") => {
     const tag = `"${createHash("sha1").update(body).digest("base64url")}"`;
     const headers = {
-      "content-type": type, etag: tag, "cache-control": "no-cache", "x-content-type-options": "nosniff",
+      "content-type": type, etag: tag, "cache-control": lasts, "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer", "x-frame-options": "DENY",
-      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'",
+      "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'",
     };
     if (request.headers["if-none-match"] === tag || request.headers["if-none-match"] === `W/${tag}`) return void response.writeHead(304, headers).end();
     if (!String(request.headers["accept-encoding"]).includes("gzip")) return void response.writeHead(status, headers).end(body);
@@ -80,22 +94,26 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     if (request.method === "POST" && ["/api/answer", "/api/answer-post", "/api/reply"].includes(url.pathname)) {
       if (!sameOrigin(request.headers)) return send(403, "application/json", '{"error":"Answers are taken only from Choreo\'s own page."}');
       const body = await readBody(request);
-      const done = body === null ? { status: 413, error: "The answer is too long." }
-        : url.pathname === "/api/answer" ? await answer(body, t3.question)
-        : await (url.pathname === "/api/reply" ? replyFromPage : answerPost)(body, store, () => t3.snapshot());
+      const going = body === null ? { status: 413, error: "The answer is too long." }
+        : url.pathname === "/api/answer" ? answer(body, t3.question)
+        : (url.pathname === "/api/reply" ? replyFromPage : answerPost)(body, store, () => t3.snapshot());
+      cache.clear(); // What was written shows as being sent at once, while it is on its way.
+      const done = await going;
       cache.clear();
       return send(done.status, "application/json", JSON.stringify(done.error ? { error: done.error } : {}));
     }
     if (request.method !== "GET" && request.method !== "HEAD") return send(405, "text/plain", "Not allowed");
     if (url.pathname === "/api/state") return send(200, "application/json", state(url.searchParams.get("spec") ?? undefined));
+    if (url.pathname === "/api/activity") return send(200, "application/json", activityOf(url.searchParams));
     const media = /^\/media\/([0-9a-f]{32})$/.exec(url.pathname);
     if (media) {
       const artifact = store.artifact(media[1]!);
       return artifact ? sendMedia(request, response, artifact) : send(404, "text/plain", "Not found");
     }
     const page = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-    if (!PAGES.includes(page)) return send(404, "text/plain", "Not found");
-    send(200, TYPES[page.split(".").at(-1)!]!, file(page));
+    if (!PAGE_FILE.test(page) || !existsSync(`${PAGE}/${page}`)) return send(404, "text/plain", page === "index.html" ? "Run `npm run build` first" : "Not found");
+    // An asset's name holds a hash of what is in it.
+    send(200, TYPES[page.split(".").at(-1)!]!, readFileSync(`${PAGE}/${page}`), page.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache");
   } catch (error) {
     console.error(error);
     send(500, "application/json", JSON.stringify({ error: String((error as Error).message) }));

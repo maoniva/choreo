@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-// @ts-ignore: a page script without types
-import { markdown } from "../public/markdown.js";
+import { markdown } from "../web/src/lib/markdown.ts";
 
 test("headings, lists, bold, code and links", () => {
   assert.equal(markdown("## What's new\nA **bold** `x<y>` word\n\n- one\n  - inner\n- two\n\n1. first"),

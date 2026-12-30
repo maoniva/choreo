@@ -1,23 +1,23 @@
 // Markdown to html for text that agents write. Every character of theirs is escaped, so no html of theirs
 // gets through, and only web addresses become links.
-export const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const esc = (text: unknown) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const INLINE = /`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]+)\]\(([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(https?:\/\/[^\s<>()\[\]`"]*[^\s<>()\[\]`".,;:!?'*])/g;
-const isWebAddress = (url) => { try { return ["https:", "http:"].includes(new URL(url).protocol); } catch { return false; } };
+const isWebAddress = (url: string) => { try { return ["https:", "http:"].includes(new URL(url).protocol); } catch { return false; } };
 
-const inline = (text, links) => {
+const inline = (text: string, links: boolean): string => {
   let out = "";
   let at = 0;
   for (const found of text.matchAll(INLINE)) {
-    const [whole, code, bold, label, url, italic, bare] = found;
+    const [whole, code, bold, label, url, italic, bare] = [...found] as [string, ...(string | undefined)[]];
     out += esc(text.slice(at, found.index));
     at = found.index + whole.length;
     if (code !== undefined) out += `<code>${esc(code)}</code>`;
     else if (bold !== undefined) out += `<strong>${inline(bold, links)}</strong>`;
     else if (italic !== undefined) out += `<em>${inline(italic, links)}</em>`;
     else {
-      const to = url ?? bare;
-      const inner = bare === undefined ? inline(label, false) : esc(bare);
+      const to = (url ?? bare)!;
+      const inner = bare === undefined ? inline(label!, false) : esc(bare);
       if (links && isWebAddress(to)) out += `<a class="link" href="${esc(to)}" target="_blank" rel="noopener">${inner}</a>`;
       else out += links && bare === undefined ? esc(whole) : inner;
     }
@@ -26,29 +26,30 @@ const inline = (text, links) => {
 };
 
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
-const depthOf = (line) => /^\s*/.exec(line)[0].replace(/\t/g, "    ").length;
+const depthOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, "    ").length;
 
 // With `links` false, as on a replaced build, a link shows as its words.
-export const markdown = (source, { links = true } = {}) => {
+export const markdown = (source: string, { links = true } = {}) => {
   const lines = String(source ?? "").replace(/\r\n?/g, "\n").split("\n");
-  const say = (text) => inline(text, links);
+  const say = (text: string) => inline(text, links);
   let at = 0;
 
-  const list = () => {
-    const [, , mark] = ITEM.exec(lines[at]);
-    const depth = depthOf(lines[at]);
+  const list = (): string => {
+    const mark = ITEM.exec(lines[at]!)![2]!;
+    const depth = depthOf(lines[at]!);
     const tag = /\d/.test(mark) ? "ol" : "ul";
     const start = tag === "ol" && parseInt(mark, 10) !== 1 ? ` start="${parseInt(mark, 10)}"` : "";
     let items = "";
     while (at < lines.length) {
-      const item = ITEM.exec(lines[at]);
-      if (!item || depthOf(lines[at]) !== depth || /\d/.test(item[2]) !== (tag === "ol")) break;
-      let body = say(item[3]);
+      const item = ITEM.exec(lines[at]!);
+      if (!item || depthOf(lines[at]!) !== depth || /\d/.test(item[2]!) !== (tag === "ol")) break;
+      let body = say(item[3]!);
       at += 1;
       while (at < lines.length) {
-        if (ITEM.test(lines[at])) { if (depthOf(lines[at]) <= depth) break; body += list(); }
-        else if (lines[at].trim() !== "" && depthOf(lines[at]) > depth) { body += ` ${say(lines[at].trim())}`; at += 1; }
-        else if (lines[at].trim() === "" && ITEM.test(lines[at + 1] ?? "") && depthOf(lines[at + 1]) >= depth) at += 1;
+        const next = lines[at]!;
+        if (ITEM.test(next)) { if (depthOf(next) <= depth) break; body += list(); }
+        else if (next.trim() !== "" && depthOf(next) > depth) { body += ` ${say(next.trim())}`; at += 1; }
+        else if (next.trim() === "" && ITEM.test(lines[at + 1] ?? "") && depthOf(lines[at + 1]!) >= depth) at += 1;
         else break;
       }
       items += `<li>${body}</li>`;
@@ -58,26 +59,26 @@ export const markdown = (source, { links = true } = {}) => {
 
   let out = "";
   while (at < lines.length) {
-    const line = lines[at];
+    const line = lines[at]!;
     const fence = /^\s*(```+|~~~+)/.exec(line);
     const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
     if (line.trim() === "") at += 1;
     else if (fence) {
-      const code = [];
-      for (at += 1; at < lines.length && !lines[at].trim().startsWith(fence[1]); at += 1) code.push(lines[at]);
+      const code: string[] = [];
+      for (at += 1; at < lines.length && !lines[at]!.trim().startsWith(fence[1]!); at += 1) code.push(lines[at]!);
       at += 1;
       out += `<pre><code>${esc(code.join("\n"))}</code></pre>`;
-    } else if (heading) { const level = heading[1].length <= 2 ? 4 : 5; out += `<h${level}>${say(heading[2])}</h${level}>`; at += 1; }
+    } else if (heading) { const level = heading[1]!.length <= 2 ? 4 : 5; out += `<h${level}>${say(heading[2]!)}</h${level}>`; at += 1; }
     else if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { out += "<hr>"; at += 1; }
     else if (ITEM.test(line)) out += list();
     else if (/^\s{0,3}>/.test(line)) {
-      const quote = [];
-      for (; at < lines.length && /^\s{0,3}>/.test(lines[at]); at += 1) quote.push(say(lines[at].replace(/^\s{0,3}>\s?/, "")));
+      const quote: string[] = [];
+      for (; at < lines.length && /^\s{0,3}>/.test(lines[at]!); at += 1) quote.push(say(lines[at]!.replace(/^\s{0,3}>\s?/, "")));
       out += `<blockquote>${quote.join("<br>")}</blockquote>`;
     } else {
-      const words = [];
-      do { words.push(say(lines[at].trim())); at += 1; }
-      while (at < lines.length && lines[at].trim() !== "" && !ITEM.test(lines[at]) && !/^\s*(```|~~~|#{1,6}\s|>)/.test(lines[at]));
+      const words: string[] = [];
+      do { words.push(say(lines[at]!.trim())); at += 1; }
+      while (at < lines.length && lines[at]!.trim() !== "" && !ITEM.test(lines[at]!) && !/^\s*(```|~~~|#{1,6}\s|>)/.test(lines[at]!));
       out += `<p>${words.join("<br>")}</p>`;
     }
   }

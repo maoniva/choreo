@@ -33,7 +33,11 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   `~/.t3/workflows/implement.ts` and `ecos-implement.ts`; a new step name belongs in `stageOfStep`. An unknown one
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
-- `public/` is the page, with no build step. It asks `/api/state` every 4 seconds.
+- `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
+  brought it about (review findings, what a fix answered, which checks failed) and the coordinator's notes.
+- `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
+  which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
+  `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
 The database is T3 Code's own and undocumented, so an update can change it.
 
@@ -45,4 +49,5 @@ The database is T3 Code's own and undocumented, so an update can change it.
     systemctl --user enable --now choreo
     tailscale serve --bg --https=4747 4747
 
-After a change to `src/`: `systemctl --user restart choreo`. Its log: `journalctl --user -u choreo`.
+`npm run dev` shows the page as you change it, over the running service. After a change to `web/`: `npm run build`.
+`npm run check` checks types, builds and tests. After a change to `src/`: `systemctl --user restart choreo`. Its log: `journalctl --user -u choreo`.

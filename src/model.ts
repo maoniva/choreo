@@ -45,32 +45,35 @@ export type Spec = {
   startedAt: string; endedAt: string | null; questions: Question[]; paused: string | null;
   coordinator: { threadId: string; title: string } | null;
   pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
+  // Issues outside the spec that its run waits for, with nothing for anyone to do here.
+  waitsFor: { label: string; title: string; url: string }[];
 };
 
 const LIVE = new Set(["running", "waiting", "paused"]);
 export const isLive = (run: RunRow) => LIVE.has(run.status);
 
-const parse = (text: string | null | undefined): any => {
+export const parse = (text: string | null | undefined): any => {
   if (text == null) return null;
   try { return JSON.parse(text); } catch { return null; }
 };
 const minute = (time: string) => `${time.slice(0, 16)}:00.000Z`;
-const kindOf = (run: RunRow) => run.workflow.replace(/^ecos-/, "");
+export const kindOf = (run: RunRow) => run.workflow.replace(/^ecos-/, "");
 const byStart = (a: { started_at: string }, b: { started_at: string }) =>
   a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0;
 
-type Project = { name: string; label: (id: string) => string; url: (id: string) => string };
+export type Project = { name: string; label: (id: string) => string; url: (id: string) => string; valid: (id: string) => boolean };
 const NOTEBOOK: Project = {
   name: "Notebook", label: (id) => `#${id}`, url: (id) => `https://github.com/maoniva/notebook/issues/${id}`,
+  valid: (id) => /^\d+$/.test(id),
 };
 const ECOS: Project = {
   name: "Ecos", label: (id) => id, url: (id) => `https://linear.app/avhenig-ecos/issue/${id}`,
+  valid: (id) => /^[A-Z]+-\d+$/.test(id),
 };
 const projectOf = (run: RunRow) => (run.workflow.startsWith("ecos-") ? ECOS : NOTEBOOK);
-const validId = (project: Project, id: string) => (project === ECOS ? /^[A-Z]+-\d+$/ : /^\d+$/).test(id);
 
 const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/;
-const pullRequestIn = (text: string | null | undefined) => {
+export const pullRequestIn = (text: string | null | undefined) => {
   const found = PULL_REQUEST.exec(text ?? "");
   return found === null ? null : { url: found[0], label: `PR #${found[1]}` };
 };
@@ -95,7 +98,7 @@ export const stageOfStep = (merging: boolean, name: string): At | null => {
   if (failed) return { stage: "fixing", note: "Fixing failed checks", round: 0 };
   const fix = /^fix\/(\d+)/.exec(step);
   if (fix) return { stage: "fixing", note: `Fixing round ${fix[1]}'s findings`, round: Number(fix[1]) };
-  if (/^(built-beyond-base|base-in|push|open-pr|pr-checks|gate)(\/|$)/.test(step)) return { stage: "checks", note: "Checks", round: 0 };
+  if (/^(built-beyond-base|base-in|push|open-pr|pr-checks|gate)(\/|$)/.test(step)) return { stage: "checks", note: "Running checks", round: 0 };
   if (/^split\//.test(step)) return { stage: "building", note: "Splitting into smaller tickets", round: 0 };
   if (/^(implement|follow-up|cloud-session|started)(\/|$)/.test(step)) return { stage: "building", note: "Building", round: 0 };
   return null;
@@ -121,6 +124,10 @@ export const stageOfRun = (run: RunRow, steps: StepRow[]): At & { since: string 
   }
   return { ...at, round: rounds, since };
 };
+
+// The tickets a run split its own into.
+export const slicesOf = (run: RunRow, stepsOf: Sources["stepsOf"], result: (run: string, step: string) => unknown): string[] =>
+  stepsOf(run.run_id).filter((step) => /^split\/slice\/\d+$/.test(step.name)).map((step) => String(result(run.run_id, step.name) ?? "")).filter((id) => /^([A-Z]+-)?\d+$/.test(id));
 
 // --- Agents -------------------------------------------------------------------------------------
 
@@ -282,7 +289,7 @@ export const groupRuns = (runs: RunRow[]): Group[] => {
     if (kindOf(run) !== "implement-spec") continue;
     const input = parse(run.input_json);
     const project = projectOf(run);
-    if (!validId(project, String(input?.spec))) continue;
+    if (!project.valid(String(input?.spec))) continue;
     const found = group(project, String(input.spec), String(input.branch));
     found.branch = String(input.branch);
     found.specRuns.push(run);
@@ -299,7 +306,7 @@ export const groupRuns = (runs: RunRow[]): Group[] => {
     const found = parent
       ?? (isTicket ? named.find((each) => each.branch === input?.base) : named.find((each) => each.id === String(input?.spec)));
     if (isTicket) {
-      if (!validId(project, String(input?.ticket))) continue;
+      if (!project.valid(String(input?.ticket))) continue;
       (found ?? group(project, `on:${input.base}`, String(input.base))).ticketRuns.push(run);
     } else found?.others.push(run);
   }
@@ -315,12 +322,22 @@ const statusOf = (group: Group, from: Sources, now: number): Spec["status"] => {
   return now - Date.parse(last.ended_at ?? last.started_at) > STOPPED_SHOWN_MS ? "past" : "stopped";
 };
 
+// The issues a step waits for: `waits-for/940-941/2`, or `waits-for/940/end/2` for the last tickets. The step
+// that looks for them, `waits-for/2` or `waits-for/end/2`, only counts.
+export const waitedFor = (name: string): string[] => {
+  const ids = /^waits-for\/((?:[A-Z]+-)?\d+(?:-(?:[A-Z]+-)?\d+)*)(?:\/end)?\/\d+$/.exec(name)?.[1];
+  return ids?.match(/(?:[A-Z]+-)?\d+/g) ?? [];
+};
+
 const phaseOf = (group: Group, from: Sources): string => {
   const run = group.specRuns.at(-1);
   if (!run || !isLive(run)) return "";
   const steps = from.stepsOf(run.run_id).filter((step) => !step.name.startsWith("notify/"));
   const now = steps.filter((step) => step.status === "running").at(-1) ?? steps.at(-1);
   const name = now?.name ?? "";
+  const waited = waitedFor(name);
+  if (waited.length > 0 && now?.status === "running") return `Waiting for ${waited.map(group.project.label).join(", ")}`;
+  if (/^waits-for\//.test(name)) return name.includes("/end/") ? "Building tickets" : "Starting";
   if (/^(ticket|merge)\//.test(name) || /^(turn|coordinate|graph)\//.test(name))
     return steps.some((step) => step.kind === "agent" && step.status === "running" && /^coordinate/.test(step.name)) ? "Coordinating" : "Building tickets";
   if (/^(question\/[^/]+\/)?final-review/.test(name)) return "Final review";
@@ -346,7 +363,7 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
     status, ended: from.issue(`${project.name}/${id}`)?.closed ? "finished" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, questions: [], paused: null,
     coordinator: hearer === null ? null : { threadId: hearer, title: from.thread(hearer)?.title ?? "Coordinator" },
-    pr: null, agents: [], tickets: [],
+    pr: null, agents: [], tickets: [], waitsFor: [],
   };
   if (!full) return spec;
 
@@ -354,6 +371,8 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
   spec.questions = openQuestions(own, from);
   spec.paused = pausedReason(own);
   spec.agents = agentsOf(own, from);
+  const waited = own.filter(isLive).flatMap((run) => from.stepsOf(run.run_id).filter((step) => step.status === "running").flatMap((step) => waitedFor(step.name)));
+  spec.waitsFor = [...new Set(waited)].map((each) => ({ label: project.label(each), title: from.issue(`${project.name}/${each}`)?.title ?? "", url: project.url(each) }));
   let graph: Graph | null = null;
   const titles = new Map<string, string>();
   for (const run of group.specRuns)
@@ -393,7 +412,7 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
         key: `${project.name.toLowerCase()}-${each.spec}`, id: String(each.spec), label: project.label(String(each.spec)),
         title: from.issue(`${project.name}/${each.spec}`)?.title ?? each.branch, url: project.url(String(each.spec)),
         branch: each.branch, project: project.name, status: "next", ended: "", phase: "Up next", reason: null,
-        startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [],
+        startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [],
       }));
   });
 
@@ -421,7 +440,8 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
   }
   if (only === undefined) specs.push(...upNext(from.runs, groups, from));
   const rank = { running: 0, stopped: 1, next: 2, past: 3 };
-  specs.sort((a, b) => rank[a.status] - rank[b.status] || (a.startedAt < b.startedAt ? 1 : -1));
+  const idle = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
+  specs.sort((a, b) => rank[a.status] - rank[b.status] || idle(a) - idle(b) || (a.startedAt < b.startedAt ? 1 : -1));
   past.sort((a, b) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1));
   return { specs, past };
 };
