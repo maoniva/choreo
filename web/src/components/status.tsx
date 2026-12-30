@@ -1,5 +1,5 @@
 import { RotateCwIcon, TriangleAlertIcon } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -42,3 +42,8 @@ export function Status() {
     </div>
   )
 }
+
+// The name of a step or an agent, which a light passes over while it runs.
+export const Title = ({ running, children }: { running: boolean; children: ReactNode }) => (
+  running ? <span><span className="shimmer">{children}</span><span className="sr-only"> (running)</span></span> : <>{children}</>
+)

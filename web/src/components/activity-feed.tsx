@@ -2,7 +2,7 @@ import { BanIcon, CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon 
 import { useEffect, useRef, useState } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Pane, type View } from "@/components/pane"
-import { Failed } from "@/components/status"
+import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -73,7 +73,7 @@ export function EventRow({ event, inTicket, of, onOpen, beside = false }: { even
       {onOpen && <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
       <ItemMedia variant="icon" className={cn("pt-0.5 text-muted-foreground", alarms && "text-destructive")}>{event.stage && event.kind === "stage" ? <StageIcon stage={event.stage} /> : <Icon aria-hidden />}</ItemMedia>
       <ItemContent className={cn("min-w-0", beside && "flex-initial")}>
-        <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}>{name}{event.now && <Badge variant="secondary" className="ml-1.5 align-bottom">Now</Badge>}</ItemTitle>
+        <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}><Title running={event.now}>{name}</Title></ItemTitle>
         {of && <p className="truncate text-xs text-muted-foreground">{of}</p>}
         {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{hasFindings(event.notes) ? <Findings of={event.notes} /> : inShort(event.notes)}</ItemDescription>}
       </ItemContent>

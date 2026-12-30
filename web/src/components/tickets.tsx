@@ -1,6 +1,7 @@
 import { BotIcon, CloudIcon, GitPullRequestIcon, HourglassIcon } from "lucide-react"
 import { Age, ButtonLink, OutLink, useAgentUrl } from "@/components/links"
 import { Row, Rows, Section, StageSection } from "@/components/section"
+import { Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
@@ -134,7 +135,7 @@ export function Agents({ of }: { of: Agent[] }) {
         <Item key={`${agent.threadId ?? agent.url}`} size="xs" render={<OutLink href={agentUrl(agent)} />}>
           <ItemMedia variant="icon">{agent.cloud ? <CloudIcon /> : <BotIcon />}</ItemMedia>
           <ItemContent>
-            <ItemTitle>{agent.role}{agent.running && <Badge variant="secondary">Running</Badge>}</ItemTitle>
+            <ItemTitle><Title running={agent.running}>{agent.role}</Title></ItemTitle>
             <ItemDescription>{agent.cloud ? "Claude cloud session" : (modelName(agent.model) ?? "T3 Code thread")} · started <Age since={agent.startedAt} past />{agent.asking && " · waiting for an answer"}</ItemDescription>
           </ItemContent>
         </Item>

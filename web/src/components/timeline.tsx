@@ -3,10 +3,9 @@ import { useRef, useState, type ReactNode } from "react"
 import { EventPane, EventRow, Findings, hasFindings, Notes, useOpened, type Opened } from "@/components/activity-feed"
 import { DetailSheet } from "@/components/detail-sheet"
 import { ButtonLink, useAgentUrl } from "@/components/links"
-import { Failed } from "@/components/status"
+import { Failed, Title } from "@/components/status"
 import { CloudMark } from "@/components/tickets"
 import { StageIcon } from "@/components/stage-icon"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
@@ -137,7 +136,7 @@ function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () 
       <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{turn.stage ? <StageIcon stage={turn.stage} /> : <BotIcon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none font-normal">{name}{agent.running && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
+        <ItemTitle className="line-clamp-none font-normal"><Title running={agent.running}>{name}</Title></ItemTitle>
         <ItemDescription className="text-xs">{agent.cloud && <CloudMark className="mr-1.5 inline size-3.5 align-[-0.1875em]" />}{[!agent.cloud && modelOf(turn), lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</ItemDescription>
       </ItemContent>
     </Item>
@@ -154,7 +153,7 @@ function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity;
       <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage)"><StageIcon stage="merging" /></ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none font-normal">{name}{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}{event.now && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
+        <ItemTitle className="line-clamp-none font-normal"><Title running={event.now}>{name}</Title>{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}</ItemTitle>
         <ItemDescription className="text-xs wrap-anywhere">{[lasting({ from: event.at, to: merge.endedAt ?? new Date(now).toISOString() }), mergeText(merge, checks)].filter(Boolean).join(" · ")}</ItemDescription>
       </ItemContent>
     </Item>

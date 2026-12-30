@@ -1,4 +1,4 @@
-import { DownloadIcon, FileTextIcon, FilmIcon, GitPullRequestIcon, LinkIcon, PackageIcon } from "lucide-react"
+import { DownloadIcon, FileTextIcon, FilmIcon, LinkIcon, PackageIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Picture } from "@/components/artifacts"
 import { Age, OutLink } from "@/components/links"
@@ -9,28 +9,25 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { useLive, type Artifact, type Post, type Spec } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
-import { hrefTo, SPEC } from "@/lib/route"
 
 const FILE_ICONS = { video: FilmIcon, download: DownloadIcon } as Record<string, typeof FileTextIcon | undefined>
 
-// Everything of a spec that can be opened: its builds, its links and the files agents attached.
+// Everything of a spec that can be opened: its builds, and the links and files agents posted. Its pull request is in its own pane.
 export function ArtifactsTab({ spec }: { spec: Spec }) {
   const { state } = useLive()
   const posts = postsOf(state, spec)
   const builds = posts.filter((post) => post.replaces !== null)
   const files = posts.flatMap((post) => post.artifacts.map((file) => ({ post, file })))
   const linked = posts.filter((post) => post.replaces === null).flatMap((post) => post.links.flatMap(({ label, url }) => (url ? [{ post, label, url }] : [])))
-  const links = (spec.pr ? 1 : 0) + linked.length
-  if (builds.length + files.length + links === 0) return (
+  if (builds.length + files.length + linked.length === 0) return (
     <Empty><EmptyHeader><EmptyMedia variant="icon"><PackageIcon /></EmptyMedia><EmptyTitle>No artifacts yet</EmptyTitle><EmptyDescription>Builds, links and files show here as agents post them.</EmptyDescription></EmptyHeader></Empty>
   )
   return (
     <>
       {builds.length > 0 && <Section title="Builds" count={builds.length}><Rows>{builds.map((post) => <Build key={post.key} post={post} />)}</Rows></Section>}
-      {links > 0 && (
-        <Section title="Links" count={links}>
+      {linked.length > 0 && (
+        <Section title="Links" count={linked.length}>
           <Rows>
-            {spec.pr && <LinkRow href={hrefTo(spec.key, "artifacts", SPEC, true)} icon={<GitPullRequestIcon />} title={spec.pr.label}>The spec's pull request</LinkRow>}
             {linked.map(({ post, label, url }, index) => <LinkRow key={index} href={url} icon={<LinkIcon />} title={label}>{post.title && `${post.title} · `}<From post={post} /></LinkRow>)}
           </Rows>
         </Section>
