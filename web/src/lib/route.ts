@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react"
 
 export const TABS = ["chat", "tickets", "timeline", "artifacts"] as const
 export type Tab = (typeof TABS)[number]
-export type Route = { spec: string | null; tab: Tab; ticket: string | null; pull: boolean; all: "feed" | "messages" | null }
+export type Route = { spec: string | null; tab: Tab; ticket: string | null; pull: boolean }
 
 const isTab = (part: string | undefined): part is Tab => TABS.includes(part as Tab)
 const decode = (part: string) => { try { return decodeURIComponent(part) } catch { return part } }
@@ -13,15 +13,15 @@ const renamed = (part: string, index: number) => (index === 1 && Object.hasOwn(R
 // In place of a ticket: the spec itself.
 export const SPEC = "spec"
 
-// #/<spec>[/<tab>[/<ticket>[/pull]]], or #/feed and #/messages for those of every spec.
+// #/<spec>[/<tab>[/<ticket>[/pull]]]
 export const parseRoute = (hash: string): Route => {
   const [first, ...rest] = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decode).map(renamed)
-  if (first === undefined) return { spec: null, tab: "chat", ticket: null, pull: false, all: null }
-  if (first === "messages" || first === "feed") return { spec: null, tab: "chat", ticket: null, pull: false, all: first }
+  // The last two were pages of every spec before.
+  if (first === undefined || first === "messages" || first === "feed") return { spec: null, tab: "chat", ticket: null, pull: false }
   // Addresses from before the tabs have a ticket right after the spec.
   const tab = isTab(rest[0]) ? rest[0] : rest.length > 0 ? "tickets" : "chat"
   const [ticket = null, view] = isTab(rest[0]) ? rest.slice(1) : rest
-  return { spec: first, tab, ticket, pull: view === "pull", all: null }
+  return { spec: first, tab, ticket, pull: view === "pull" }
 }
 export const hrefTo = (spec: string, tab: Tab = "chat", ticket?: string | null, pull = false) =>
   `#/${[spec, ...(tab === "chat" && !ticket ? [] : [tab]), ...(ticket ? [ticket] : []), ...(ticket && pull ? ["pull"] : [])].map(encodeURIComponent).join("/")}`

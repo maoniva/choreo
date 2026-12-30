@@ -25,7 +25,7 @@ const BOARD_WIDTH = 1000
 export function SpecPage({ spec, route, small, setSmall }: { spec: Spec; route: Route; small: boolean; setSmall: (to: boolean) => void }) {
   const { state } = useLive()
   const said = conversation(state, spec)
-  const unread = useUnread(spec.key, said)
+  const unread = useUnread([spec])[0]!
   const open = said.filter(waitsForAnswer).length
   const alerts = useAlerts(spec).length
   // The back gesture closes a ticket, so closing it otherwise goes back too.

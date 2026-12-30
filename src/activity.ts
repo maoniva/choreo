@@ -10,7 +10,7 @@ export type Activity = {
   kind: "stage" | "stopped" | "question" | "warning" | "run"; title: string; notes: Note[];
   link: { label: string; url: string } | null; now: boolean;
 };
-// Of every spec at once, each event says which one it is of.
+// Each event says which spec it is of.
 export type SpecActivity = Activity & { spec: string };
 export type ActivityPage = { total: number; events: SpecActivity[] };
 export type From = Pick<Sources, "runs" | "stepsOf"> & {
@@ -138,7 +138,7 @@ const specActivity = (run: RunRow, attempt: number, project: Project, from: From
   if (fix) push(fix.name, fix.started_at, "Final fixes", findingsOf(run, steps, [...new Set(steps.filter((step) => step.kind === "agent" && /^final-review\/\w+$/.test(step.name)).map((step) => step.name))], from), { now: fix.status === "running" });
   const ship = steps.filter((step) => /^ship/.test(step.name) && step.status === "completed" && step.ended_at).at(-1);
   if (ship) push(ship.name, ship.ended_at!, "Pull request opened", [], { link: pullRequestIn(ship.result_json) });
-  if (!isLive(run) && run.ended_at) push("end", run.ended_at, run.status === "completed" ? "Run finished" : run.status === "cancelled" ? "Run cancelled" : "Run stopped", note(run.detail), { kind: run.status === "completed" ? "run" : "stopped" });
+  if (!isLive(run) && run.ended_at) push("end", run.ended_at, run.status === "completed" ? "Run done" : run.status === "cancelled" ? "Run cancelled" : "Run stopped", note(run.detail), { kind: run.status === "completed" ? "run" : "stopped" });
   else if (run.status === "paused") push("paused", steps.at(-1)?.started_at ?? run.started_at, "Run paused", note(run.detail ?? "a step failed"), { kind: "stopped" });
   return [...events, ...questionsOf(run, steps, from, { ticket: null, link: null })];
 };
@@ -164,19 +164,3 @@ export const groupActivity = (from: From, group: Group, ticket: string | null): 
 
 export const activity = (from: From, spec: string, ticket: string | null, limit: number): ActivityPage =>
   newestFirst(groupRuns(from.runs).filter((each) => each.key === spec).flatMap((group) => groupActivity(from, group, ticket)), limit);
-
-// Of every spec, or of those of one project. What is over no longer changes, so it is worked out once.
-export const openFeed = () => {
-  const over = new Map<string, { runs: string; events: SpecActivity[] }>();
-  return (from: From, project: string | null, limit: number): ActivityPage =>
-    newestFirst(groupRuns(from.runs).filter((group) => project === null || group.project.name === project).flatMap((group) => {
-      const all = [...group.specRuns, ...group.ticketRuns];
-      if (all.some(isLive)) return groupActivity(from, group, null);
-      const runs = all.map((run) => `${run.run_id} ${run.ended_at}`).join(" ");
-      const known = over.get(group.key);
-      if (known?.runs === runs) return known.events;
-      const events = groupActivity(from, group, null);
-      over.set(group.key, { runs, events });
-      return events;
-    }), limit);
-};

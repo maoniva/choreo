@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuLabel, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Message, MessageContent, MessageFooter, MessageHeader } from "@/components/ui/message"
-import { send, useLive, useNow, type Post, type Spec } from "@/lib/live"
+import { send, useNow, type Post, type Spec } from "@/lib/live"
 import { inSets, placed, specKeyOf, type Asked, type Said } from "@/lib/posts"
 import { hrefTo } from "@/lib/route"
 import { useSwipeAside } from "@/lib/swipe"
@@ -23,7 +23,7 @@ type OnReply = (post: Post) => void
 // What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, close together where one goes
 // on, and a time only after a pause. The time of each shows on hover, in its menu, or when all of it is pulled to the left.
 // `className` gives the margins at its sides, and `--gutter` says how wide they are.
-export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec | null; onReply?: OnReply; className?: string; children?: ReactNode }) {
+export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply?: OnReply; className?: string; children?: ReactNode }) {
   const now = useNow()
   const list = useRef<HTMLDivElement>(null)
   useSwipeAside(list)
@@ -45,7 +45,7 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
   )
 }
 
-function SaidRow({ said, spec, starts, name, onReply }: { said: Asked; spec: Spec | null; starts: boolean; name: string | null; onReply?: OnReply }) {
+function SaidRow({ said, spec, starts, name, onReply }: { said: Asked; spec: Spec; starts: boolean; name: string | null; onReply?: OnReply }) {
   if (said.kind === "reply") {
     const { reply, to } = said
     return (
@@ -63,21 +63,18 @@ function SaidRow({ said, spec, starts, name, onReply }: { said: Asked; spec: Spe
     )
   }
   if (said.kind === "set") return <QuestionSet posts={said.posts} />
-  if (said.kind === "question") return spec && <RunQuestion question={said.question} ticket={said.ticket} spec={spec} />
+  if (said.kind === "question") return <RunQuestion question={said.question} ticket={said.ticket} spec={spec} />
   const { post } = said
   if (post.kind === "question") return <PostedQuestion post={post} />
-  return <PostRow post={post} showSpec={spec === null} starts={starts} name={name} onReply={onReply} />
+  return <PostRow post={post} starts={starts} name={name} onReply={onReply} />
 }
 
-function PostRow({ post, showSpec, starts, name, onReply }: { post: Post; showSpec: boolean; starts: boolean; name: string | null; onReply?: OnReply }) {
-  const { state } = useLive()
+function PostRow({ post, starts, name, onReply }: { post: Post; starts: boolean; name: string | null; onReply?: OnReply }) {
   const key = specKeyOf(post)
-  const title = showSpec && key ? ([...state.specs, ...state.past].find((spec) => spec.key === key)?.title ?? post.spec) : null
   const link = "underline underline-offset-4"
   // Whom or what it is about is said once, where someone starts.
   const about = starts ? [
     name && <span key="name">{name}</span>,
-    key && title && <a key="spec" className={link} href={hrefTo(key, "chat")}>{title}</a>,
     post.ticket && (key ? <a key="ticket" className={link} href={hrefTo(key, "chat", post.ticket)}>{/^\d+$/.test(post.ticket) ? `#${post.ticket}` : post.ticket}</a> : <span key="ticket">{post.ticket}</span>),
   ].filter(Boolean) : []
   return (

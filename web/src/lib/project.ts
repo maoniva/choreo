@@ -1,7 +1,7 @@
 import { useLive } from "./live"
 import { useStored } from "./stored"
 
-// The project the sidebar, the feed and the messages keep to, or null for all of them.
+// The project the list of specs keeps to, or null for all of them.
 export function useProject() {
   const { state } = useLive()
   const [stored, setStored] = useStored("project")

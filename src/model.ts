@@ -383,7 +383,7 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
     key: group.key, id, label: loose ? group.branch : project.label(id),
     title: loose ? "Tickets started on their own" : (from.issue(`${project.name}/${id}`)?.title ?? group.branch),
     url: loose ? null : project.url(id), branch: group.branch, project: project.name,
-    status, ended: from.issue(`${project.name}/${id}`)?.closed ? "finished" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
+    status, ended: from.issue(`${project.name}/${id}`)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, questions: [], paused: null,
     coordinator: hearer === null ? null : { threadId: hearer, title: from.thread(hearer)?.title ?? "Coordinator" },
     pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,

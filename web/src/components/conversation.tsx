@@ -6,18 +6,15 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { FieldError } from "@/components/ui/field"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useSidebar } from "@/components/ui/sidebar"
 import { sendsWith } from "@/lib/keys"
 import { send, useLive, type Post, type Spec } from "@/lib/live"
-import { conversation, hasArtifacts, waitsForAnswer, type Said } from "@/lib/posts"
+import { conversation, waitsForAnswer } from "@/lib/posts"
 import { cn } from "@/lib/utils"
 import { glide, scroller, useStaysAtFoot } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import { useSeen } from "@/lib/unread"
 import { plural } from "@/lib/words"
-
-const FILTERS = { all: { name: "All", takes: () => true }, questions: { name: "Questions", takes: (said: Said) => said.kind === "question" || (said.kind === "post" && said.post.kind === "question") }, artifacts: { name: "Artifacts", takes: hasArtifacts } }
-type Filter = keyof typeof FILTERS
 
 const goTo = (id: string) => {
   const said = document.querySelector(`[data-said="${CSS.escape(id)}"]`)
@@ -27,31 +24,26 @@ const goTo = (id: string) => {
   if (said) glide(page.scrollTop + said.getBoundingClientRect().top - start - parseFloat(getComputedStyle(said).scrollMarginTop))
 }
 
-// What agents and the owner said on a spec, as a chat. Without a spec: on all of them.
-export function Conversation({ spec, project = null }: { spec: Spec | null; project?: string | null }) {
+// What agents and the owner said on a spec, as a chat.
+export function Conversation({ spec }: { spec: Spec }) {
   const { state } = useLive()
-  const [filter, setFilter] = useState<Filter>("all")
   const { page, box, atFoot, toFoot } = useStaysAtFoot()
   const [replyTo, setReplyTo] = useState<Post | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const all = useMemo(() => conversation(state, spec, project), [state, spec, project])
-  const shown = all.filter(FILTERS[filter].takes)
-  const open = shown.filter(waitsForAnswer)
+  const said = useMemo(() => conversation(state, spec), [state, spec])
+  const open = said.filter(waitsForAnswer)
   const alerts = useAlerts(spec)
-  useSeen(spec?.key ?? "messages", all)
+  // On a phone the list of specs can lie over it.
+  const { isMobile, openMobile } = useSidebar()
+  useSeen(spec.key, said, !(isMobile && openMobile))
   const reply = (post: Post) => { setReplyTo(post); composer.current?.focus() }
   return (
     <div ref={page} className="flex flex-1 flex-col">
-      {!spec && (
-        <ToggleGroup aria-label="Show" size="sm" variant="outline" className="mx-auto w-full max-w-3xl px-4 pt-3" value={[filter]} onValueChange={([to]) => { if (to) setFilter(to as Filter) }}>
-          {Object.entries(FILTERS).map(([value, { name }]) => <ToggleGroupItem key={value} value={value}>{name}</ToggleGroupItem>)}
-        </ToggleGroup>
-      )}
-      {shown.length + alerts.length === 0 ? (
-        <Empty><EmptyHeader><EmptyMedia variant="icon"><MessagesSquareIcon /></EmptyMedia><EmptyTitle>{filter === "all" ? "No messages yet" : `No ${filter} yet`}</EmptyTitle>
+      {said.length + alerts.length === 0 ? (
+        <Empty><EmptyHeader><EmptyMedia variant="icon"><MessagesSquareIcon /></EmptyMedia><EmptyTitle>No messages yet</EmptyTitle>
           <EmptyDescription>What agents post shows here as it comes in.</EmptyDescription></EmptyHeader></Empty>
       ) : (
-        <SaidList said={shown} spec={spec} onReply={reply} className="mx-auto max-w-3xl px-4 pt-4 pb-6 [--gutter:max(1rem,calc(50cqw-23rem))]">
+        <SaidList said={said} spec={spec} onReply={reply} className="mx-auto max-w-3xl px-4 pt-4 pb-6 [--gutter:max(1rem,calc(50cqw-23rem))]">
           {/* They hold now, so they come after all that was said. */}
           {alerts.map(({ id, show }) => <div key={id} className="not-first:mt-6">{show}</div>)}
         </SaidList>
@@ -64,7 +56,7 @@ export function Conversation({ spec, project = null }: { spec: Spec | null; proj
             <Button variant="outline" size="sm" className="dark:bg-secondary" onClick={() => goTo(open[0]!.id)}>{plural(open.length, "open question")}</Button>
           </div>
         )}
-        {(spec || replyTo) && <Composer input={composer} spec={spec} replyTo={replyTo} setReplyTo={setReplyTo} onSent={toFoot} />}
+        <Composer input={composer} spec={spec} replyTo={replyTo} setReplyTo={setReplyTo} onSent={toFoot} />
       </div>
       </div>
     </div>
@@ -72,21 +64,21 @@ export function Conversation({ spec, project = null }: { spec: Spec | null; proj
 }
 
 function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
-  input: React.RefObject<HTMLTextAreaElement | null>; spec: Spec | null; replyTo: Post | null; setReplyTo: (to: Post | null) => void; onSent: () => void
+  input: React.RefObject<HTMLTextAreaElement | null>; spec: Spec; replyTo: Post | null; setReplyTo: (to: Post | null) => void; onSent: () => void
 }) {
   const { refresh } = useLive()
-  const [text, setText] = useStored(`draft spec ${spec?.key ?? "messages"}`)
+  const [text, setText] = useStored(`draft spec ${spec.key}`)
   const [error, setError] = useState<string | null>(null)
   // From the length at which one line no longer holds it, the text has the whole width and the button goes below it.
   const [wrapsAt, setWrapsAt] = useState(Infinity)
   const tall = replyTo !== null || text.includes("\n") || text.length >= wrapsAt
   useLayoutEffect(() => { if (text === "") setWrapsAt(Infinity); else if (!tall && input.current && input.current.scrollHeight > 50) setWrapsAt(text.length) }, [text, tall, input])
-  const heard = replyTo !== null || spec?.coordinator !== null
+  const heard = replyTo !== null || spec.coordinator !== null
   const submit = async () => {
     const said = text.trim()
     if (!said || !heard) return
     const to = replyTo
-    const going = send("reply", to ? { to: to.key, text: said } : { project: spec!.project.toLowerCase(), spec: spec!.id, text: said })
+    const going = send("reply", to ? { to: to.key, text: said } : { project: spec.project.toLowerCase(), spec: spec.id, text: said })
     setText(""); setReplyTo(null); setError(null)
     // It shows as being sent as soon as Choreo has it, which is well before the orchestrator does.
     setTimeout(() => void refresh().then(onSent), 150)

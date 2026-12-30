@@ -16,13 +16,13 @@ const undelivered = (post: Post) => post.answer?.by === "page" && post.answer.de
 export const isOpen = (post: Post) => post.kind === "question" && !post.over && (!post.answer || undelivered(post))
 export const blockingIn = (posts: Post[]) => posts.filter((post) => isOpen(post) && post.waits !== null)
 
-// Everything said on a spec, on all of a project, or on all of them, oldest first as in any chat.
-export const conversation = (state: State, spec: Spec | null, project: string | null = null): Said[] => {
-  const isOf = (each: { project: string; spec: string | null }) => (spec ? keyOf(each) === spec.key : project === null || each.project === project.toLowerCase())
+// Everything said on a spec, oldest first as in any chat.
+export const conversation = (state: State, spec: Spec): Said[] => {
+  const isOf = (each: { project: string; spec: string | null }) => keyOf(each) === spec.key
   const posts = state.posts.filter(isOf)
   const byKey = new Map(state.posts.map((post) => [post.key, post]))
   const replies = state.replies.filter(isOf)
-  const asked = !spec ? [] : [
+  const asked = [
     ...spec.questions.map((question) => ({ question, ticket: null })),
     ...spec.tickets.flatMap((ticket) => ticket.questions.map((question) => ({ question, ticket }))),
   ]
@@ -63,5 +63,4 @@ export const placed = (all: Asked[]): Placed[] => {
   })
 }
 export const waitsForAnswer = (said: Said) => said.kind === "question" || (said.kind === "post" && isOpen(said.post))
-export const hasArtifacts = (said: Said) => said.kind === "post" && said.post.artifacts.length > 0
 export const isTheirs = (said: Said) => said.kind !== "reply"

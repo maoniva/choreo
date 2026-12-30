@@ -61,7 +61,7 @@ export function Timeline({ spec }: { spec: Spec }) {
                   {row.turn
                     ? <TurnRow turn={row.turn} name={name} onOpen={() => setOpened({ event: null, turn: row.turn })} />
                     : row.merge ? <MergeRow spec={spec} event={row.event} merge={row.merge} onOpen={() => setOpened({ event: { event: row.event, view: row.event.link ? "pull" : "issue" }, turn: null })} />
-                    : <EventRow event={row.event} inTicket={false} of={null} beside onOpen={(view) => setOpened({ event: { event: row.event, view }, turn: null })} />}
+                    : <EventRow event={row.event} beside onOpen={(view) => setOpened({ event: { event: row.event, view }, turn: null })} />}
                 </div>
               </div>
             </div>

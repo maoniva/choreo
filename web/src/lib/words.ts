@@ -42,7 +42,8 @@ export const dayOf = (time: string, now: number) => {
 }
 export const times = (count: number) => (count === 1 ? "once" : `${count} times`)
 export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
-export const stateOf = (spec: Spec) => (spec.status === "past" ? spec.ended : spec.status === "stopped" ? "Stopped" : spec.phase || "Running")
+const capital = (word: string) => word.replace(/^[a-z]/, (first) => first.toUpperCase())
+export const stateOf = (spec: Spec) => (spec.status === "past" ? capital(spec.ended) : spec.status === "stopped" ? "Stopped" : spec.phase || "Running")
 export const landedIn = (spec: Spec) => spec.tickets.filter((ticket) => ticket.stage === "landed").length
 // How many tickets landed, and what the run is at unless that is building them.
 export const progressOf = (spec: Spec) => {
@@ -58,7 +59,7 @@ export const checksText = (pr: Ticket["pr"]) => {
 export const mergeText = ({ checks, outcome, endedAt }: Merge, now: string) => {
   const names = [...new Set(checks?.failed.filter(Boolean))].join(", ")
   const failed = checks && checks.failed.length > 0 && `failed ${times(checks.failed.length)}${names && ` (${names})`}`
-  const said = checks && (checks.passed ? `checks ${failed ? `${failed}, then passed` : "passed"}` : failed ? `checks ${failed}` : endedAt ? "checks not finished" : `checks: ${now || "running"}`)
+  const said = checks && (checks.passed ? `checks ${failed ? `${failed}, then passed` : "passed"}` : failed ? `checks ${failed}` : endedAt ? "checks not done" : `checks: ${now || "running"}`)
   const ended = { landed: "landed", part: "a part of it landed", stopped: "stopped", waiting: "waits to merge", nothing: "nothing to merge" }
   return [said, outcome && ended[outcome]].filter(Boolean).join(" · ")
 }

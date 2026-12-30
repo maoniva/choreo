@@ -18,10 +18,10 @@ export function useNeeds(spec: Spec): number {
 }
 
 // Of that, what is not a question, which the chat has where it was asked.
-export function useAlerts(spec: Spec | null): Need[] {
+export function useAlerts(spec: Spec): Need[] {
   const now = useNow()
   const agentUrl = useAgentUrl()
-  if (!spec || spec.status === "past" || spec.status === "next") return []
+  if (spec.status === "past" || spec.status === "next") return []
   const say = (id: string, title: string, words: string | null, action?: ReactNode): Need => ({
     id, show: (
       <Alert className="gap-x-3! border-none bg-transparent px-0 py-0"><TriangleAlertIcon className="text-destructive!" /><AlertTitle>{title}</AlertTitle>
