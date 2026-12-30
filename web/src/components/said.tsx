@@ -51,7 +51,7 @@ function PostRow({ post, showSpec, onReply }: { post: Post; showSpec: boolean; o
           {post.replaced && <Badge variant="outline">Replaced by a newer build</Badge>}
         </MessageHeader>
         {(post.kind === "message" || post.title) && (
-          <Bubble variant="ghost"><BubbleContent className={post.replaced ? "text-muted-foreground" : ""}>
+          <Bubble variant="muted" className="max-w-[92%] sm:max-w-[80%]"><BubbleContent className={post.replaced ? "text-muted-foreground" : ""}>
             <p className="font-medium">{post.title}</p>
             {post.text && <Prose className="mt-1" text={post.text} links={!post.replaced} />}
           </BubbleContent></Bubble>

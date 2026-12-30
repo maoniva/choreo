@@ -1,6 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react"
 import type { ReactNode } from "react"
-import { ButtonLink, useAgentUrl, useThreadUrl } from "@/components/links"
+import { ButtonLink, useAgentUrl } from "@/components/links"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { useLive, useNow, type Agent, type Spec, type Ticket } from "@/lib/live"
 import { blockingIn, postsOf } from "@/lib/posts"
@@ -20,14 +20,12 @@ export function useNeeds(spec: Spec): number {
 // Of that, what is not a question, which the chat has where it was asked.
 export function useAlerts(spec: Spec | null): Need[] {
   const now = useNow()
-  const threadUrl = useThreadUrl()
   const agentUrl = useAgentUrl()
   if (!spec || spec.status === "past" || spec.status === "next") return []
-  const orchestrator = spec.coordinator && <ButtonLink size="xs" href={threadUrl(spec.coordinator.threadId)}>Orchestrator</ButtonLink>
-  const say = (id: string, title: string, words: string | null, action: ReactNode): Need => ({
+  const say = (id: string, title: string, words: string | null, action?: ReactNode): Need => ({
     id, show: (
-      <Alert variant="destructive"><TriangleAlertIcon /><AlertTitle>{title}</AlertTitle>
-        {words && <AlertDescription className="wrap-anywhere">{words}</AlertDescription>}{action && <AlertAction>{action}</AlertAction>}</Alert>
+      <Alert variant="destructive" className="border-none bg-transparent px-0 py-0"><TriangleAlertIcon /><AlertTitle>{title}</AlertTitle>
+        {words && <AlertDescription className="wrap-anywhere">{words}</AlertDescription>}{action && <AlertAction className="top-0 right-0">{action}</AlertAction>}</Alert>
     ),
   })
   const agents = (list: Agent[], of: string) => list.flatMap((agent) => {
@@ -35,14 +33,14 @@ export function useAlerts(spec: Spec | null): Need[] {
     return concern ? [say(`agent ${agent.threadId ?? agent.url}`, `${of}${agent.role} ${concern}`, null, <ButtonLink size="xs" href={agentUrl(agent)}>Open</ButtonLink>)] : []
   })
   const ticketNeeds = (ticket: Ticket) => [
-    ...(ticket.paused ? [say(`paused ${ticket.id}`, `${ticket.label} is paused`, ticket.paused, orchestrator)] : []),
+    ...(ticket.paused ? [say(`paused ${ticket.id}`, `${ticket.label} is paused`, ticket.paused)] : []),
     ...(ticket.stopped ? [say(`stopped ${ticket.id}`, `${ticket.label} stopped`, ticket.stopped, <a className="text-xs font-medium underline" href={hrefTo(spec.key, "chat", ticket.id)}>Details</a>)] : []),
     ...agents(ticket.agents, `${ticket.label} `),
   ]
   return [
-    ...(spec.offTrack ? [say(`off track ${spec.offTrack.at}`, "Off track", spec.offTrack.text, orchestrator)] : []),
-    ...(spec.paused ? [say("paused", "The run is paused", spec.paused, orchestrator)] : []),
-    ...(spec.status === "stopped" && spec.reason ? [say("stopped", "The run stopped", spec.reason, orchestrator)] : []),
+    ...(spec.offTrack ? [say(`off track ${spec.offTrack.at}`, "Off track", spec.offTrack.text)] : []),
+    ...(spec.paused ? [say("paused", "The run is paused", spec.paused)] : []),
+    ...(spec.status === "stopped" && spec.reason ? [say("stopped", "The run stopped", spec.reason)] : []),
     ...spec.tickets.flatMap(ticketNeeds),
     ...agents(spec.agents, ""),
   ]
