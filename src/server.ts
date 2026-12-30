@@ -14,7 +14,6 @@ import { openT3 } from "./t3.ts";
 
 const PORT = Number(process.env.PORT ?? 4747);
 const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
-const T3_PORT = Number(process.env.T3_PORT ?? 3773);
 const SNAPSHOT_MS = 2000;
 
 let t3 = openT3(T3_FOLDER);
@@ -49,7 +48,7 @@ const stateNow = (only?: string) => {
   const posts = store.posts();
   const { specs, past } = build(from, Date.now(), only);
   const left = (each: (typeof specs)[number]) => withQuestionsLeft(each, posts, Date.now());
-  return { environmentId: t3.environmentId, t3Port: T3_PORT, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
+  return { environmentId: t3.environmentId, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
 };
 const state = (only?: string) => cached(`state ${only ?? ""}`, () => stateNow(only));
 const activityOf = (query: URLSearchParams) => {

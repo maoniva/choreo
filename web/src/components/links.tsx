@@ -1,21 +1,11 @@
 import type { ComponentProps, ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { useLive, useNow, type Agent } from "@/lib/live"
-import { useStored } from "@/lib/stored"
 import { age, ago } from "@/lib/words"
 
-const touch = /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-export function useOpensIn(): ["app" | "browser", (to: string) => void] {
-  const [stored, setStored] = useStored("opens-in")
-  return [stored === "app" || stored === "browser" ? stored : touch ? "app" : "browser", setStored]
-}
 export function useThreadUrl() {
   const { state } = useLive()
-  const [opensIn] = useOpensIn()
-  return (thread: string) => {
-    const path = `${encodeURIComponent(state.environmentId)}/${encodeURIComponent(thread)}`
-    return opensIn === "app" ? `t3code://threads/${path}` : `http://${location.hostname}:${state.t3Port}/${path}`
-  }
+  return (thread: string) => `t3code://threads/${encodeURIComponent(state.environmentId)}/${encodeURIComponent(thread)}`
 }
 export function useAgentUrl() {
   const threadUrl = useThreadUrl()

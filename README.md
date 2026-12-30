@@ -43,7 +43,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 The database is T3 Code's own and undocumented, so an update can change it.
 
 `npm test` runs the tests, on a stand-in for T3's database and command. Never test on a real question.
-`npm start` serves http://127.0.0.1:4747 (`PORT`, `T3_FOLDER`, `T3_PORT`,
+`npm start` serves http://127.0.0.1:4747 (`PORT`, `T3_FOLDER`,
 `CHOREO_FOLDER`, `T3_CLI` and `GH_CLI` change the defaults). It runs as the user service `choreo`, and Tailscale serves it to the tailnet:
 
     systemctl --user link ~/code/choreo/choreo.service

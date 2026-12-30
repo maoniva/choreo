@@ -1,13 +1,11 @@
 import { ChevronRightIcon, CircleHelpIcon, MessagesSquareIcon } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { Field, FieldLabel } from "@/components/ui/field"
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
   SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { StageBar } from "@/components/stage-bar"
-import { OutLink, useOpensIn } from "@/components/links"
+import { OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
 import { useUnread } from "@/lib/unread"
 import { useLive, type Spec } from "@/lib/live"
@@ -18,7 +16,6 @@ import { landedIn, stateOf } from "@/lib/words"
 export function AppSidebar({ current }: { current: string | null }) {
   const { state } = useLive()
   const { setOpenMobile } = useSidebar()
-  const [opensIn, setOpensIn] = useOpensIn()
   const questions = state.posts.filter(isOpen).length
   const group = (title: string, status: Spec["status"]) => {
     const specs = state.specs.filter((spec) => spec.status === status)
@@ -53,16 +50,7 @@ export function AppSidebar({ current }: { current: string | null }) {
           </SidebarGroup>
         </Collapsible>
       </SidebarContent>
-      <SidebarFooter className="pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
-        {state.problem && <p className="px-2 text-xs text-muted-foreground">{state.problem}. Titles and checks may be old.</p>}
-        <Field className="gap-1.5 p-2">
-          <FieldLabel id="opens-in" className="text-xs text-muted-foreground">Open T3 Code threads in</FieldLabel>
-          <ToggleGroup aria-labelledby="opens-in" variant="outline" size="sm" className="w-full" value={[opensIn]} onValueChange={([to]) => { if (to) setOpensIn(to) }}>
-            <ToggleGroupItem value="app" className="flex-1">The app</ToggleGroupItem>
-            <ToggleGroupItem value="browser" className="flex-1">The browser</ToggleGroupItem>
-          </ToggleGroup>
-        </Field>
-      </SidebarFooter>
+      {state.problem && <SidebarFooter className="pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"><p className="px-2 text-xs text-muted-foreground">{state.problem}. Titles and checks may be old.</p></SidebarFooter>}
     </Sidebar>
   )
 }

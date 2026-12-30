@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
@@ -10,7 +11,9 @@ import { checkPost, openStore } from "../src/store.ts";
 import { askingT3, WAIT } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-server-"));
-const PORT = 47470 + (process.pid % 400);
+const PORT = await new Promise<number>((done) => {
+  const free = createServer().listen(0, "127.0.0.1", () => { const { port } = free.address() as AddressInfo; free.close(() => done(port)); });
+});
 const HOST = `127.0.0.1:${PORT}`;
 const calls = join(root, "calls");
 let server: ChildProcess;
