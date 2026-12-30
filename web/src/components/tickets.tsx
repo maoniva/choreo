@@ -49,20 +49,18 @@ export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
 }
 
 const CARD = "rounded-lg border-border bg-card"
-// Each column scrolls by itself. An empty one only keeps its place.
+// Each column scrolls by itself, and an empty one is left out.
 function Board({ spec, groups }: { spec: Spec; groups: { group: StageGroup; tickets: Ticket[] }[] }) {
   return (
     <div className="flex items-start gap-3 pt-1">
-      {groups.map(({ group, tickets }) => (
-        <section key={group.name} data-stage={group.as} aria-label={group.name} className={cn("flex max-h-[calc(100svh-var(--header)-4.5rem)] flex-col rounded-xl bg-muted/50", tickets.length > 0 ? "min-w-0 flex-1" : "w-28 shrink-0")}>
+      {groups.filter(({ tickets }) => tickets.length > 0).map(({ group, tickets }) => (
+        <section key={group.name} data-stage={group.as} aria-label={group.name} className="flex max-h-[calc(100svh-var(--header)-4.5rem)] max-w-md min-w-0 flex-1 flex-col rounded-xl bg-muted/50">
           <h2 className="flex h-9 shrink-0 items-center gap-2 rounded-t-xl bg-(--stage)/12 px-3 text-sm font-medium text-(--stage)">
             <StageIcon stage={group.as} className="size-4" />{group.name}<span className="font-normal text-muted-foreground tabular-nums">{tickets.length}</span>
           </h2>
-          {tickets.length > 0 && (
-            <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-auto rounded-b-xl p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
-              {tickets.map((ticket) => (group.as === "landed" ? <LandedRow key={ticket.id} spec={spec} ticket={ticket} card /> : <TicketRow key={ticket.id} spec={spec} ticket={ticket} card />))}
-            </div>
-          )}
+          <div role="list" tabIndex={0} aria-label={`${group.name} tickets`} className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-auto rounded-b-xl p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
+            {tickets.map((ticket) => (group.as === "landed" ? <LandedRow key={ticket.id} spec={spec} ticket={ticket} card /> : <TicketRow key={ticket.id} spec={spec} ticket={ticket} card />))}
+          </div>
         </section>
       ))}
     </div>
