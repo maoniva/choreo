@@ -30,6 +30,10 @@ export const checksText = (pr: Ticket["pr"]) => {
   return [passed && `${passed} passed`, failed && `${failed} failed`, pending && `${pending} running`].filter(Boolean).join(", ")
 }
 
+// The stages that hold tickets, from landed back to blocked.
+export const stageCounts = (spec: Pick<Spec, "tickets">) =>
+  STAGE_ORDER.toReversed().map((stage) => ({ stage, name: STAGES[stage], count: spec.tickets.filter((ticket) => ticket.stage === stage).length })).filter(({ count }) => count > 0)
+
 const QUIET_MS = 20 * 60_000
 const CLOUD_QUIET_MS = 2 * 3_600_000
 // Why a running agent may need a look, or null.

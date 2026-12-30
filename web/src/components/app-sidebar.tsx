@@ -1,12 +1,12 @@
 import { ChevronRightIcon, CircleHelpIcon, MessagesSquareIcon } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { Progress } from "@/components/ui/progress"
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
   SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { StageBar } from "@/components/stage-bar"
 import { OutLink, useOpensIn } from "@/components/links"
 import { useNeeds } from "@/components/needs"
 import { useUnread } from "@/lib/unread"
@@ -81,7 +81,7 @@ function SpecItem({ spec, active }: { spec: Spec; active: boolean }) {
           <span className="truncate text-xs text-muted-foreground">
             {spec.label} · {stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length} landed`}{live && unread > 0 && ` · ${unread} new`}
           </span>
-          {live && spec.tickets.length > 0 && <Progress value={(landedIn(spec) / spec.tickets.length) * 100} aria-label="Tickets landed" />}
+          {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-1.5" />}
           {live && needs.length > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs.length} need{needs.length === 1 ? "s" : ""} you</span>}
         </span>
       </SidebarMenuButton>

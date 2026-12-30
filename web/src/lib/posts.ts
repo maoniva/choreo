@@ -12,7 +12,6 @@ export const specKeyOf = keyOf
 const undelivered = (post: Post) => post.answer?.by === "page" && post.answer.delivery !== "sent"
 export const isOpen = (post: Post) => post.kind === "question" && !post.over && (!post.answer || undelivered(post))
 export const blockingIn = (posts: Post[]) => posts.filter((post) => isOpen(post) && post.waits !== null)
-export const newestBuild = (posts: Post[]) => posts.find((post) => post.replaces !== null && !post.replaced) ?? null
 
 // Everything said on a spec, or on all of them, oldest first as in any chat.
 export const conversation = (state: State, spec: Spec | null): Said[] => {

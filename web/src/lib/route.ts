@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
 
-export const TABS = ["tickets", "messages", "activity"] as const
+export const TABS = ["tickets", "messages", "activity", "artifacts"] as const
 export type Tab = (typeof TABS)[number]
 export type Route = { spec: string | null; tab: Tab; ticket: string | null; everything: boolean }
 
@@ -17,6 +17,9 @@ export const parseRoute = (hash: string): Route => {
 }
 export const hrefTo = (spec: string, tab: Tab = "tickets", ticket?: string | null) =>
   `#/${[spec, ...(tab === "tickets" ? [] : [tab]), ...(ticket ? [ticket] : [])].map(encodeURIComponent).join("/")}`
+
+// Going between tabs, or back out of a ticket opened by its address, leaves no step for the back gesture to undo.
+export const replaceWith = (hash: string) => location.replace(hash)
 
 const subscribe = (changed: () => void) => {
   addEventListener("hashchange", changed)

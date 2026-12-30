@@ -1,10 +1,11 @@
 import { CircleDotIcon, GitPullRequestIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { ActivityFeed } from "@/components/activity-feed"
 import { Age, ButtonLink } from "@/components/links"
 import { SaidRow } from "@/components/said"
 import { Agents, CloudMark } from "@/components/tickets"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Drawer, DrawerContent } from "@/components/ui/drawer"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useLive, type Spec, type Ticket } from "@/lib/live"
@@ -13,10 +14,21 @@ import { checksText, plural, STAGES, times } from "@/lib/words"
 
 export function TicketSheet({ spec, ticket, onClose }: { spec: Spec; ticket: Ticket | null; onClose: () => void }) {
   const mobile = useIsMobile()
+  // What it showed stays while it slides away.
+  const [shown, setShown] = useState(ticket)
+  if (ticket && ticket !== shown) setShown(ticket)
+  const onOpenChange = (open: boolean) => { if (!open) onClose() }
+  if (mobile) return (
+    <Drawer open={ticket !== null} onOpenChange={onOpenChange} showSwipeHandle>
+      <DrawerContent className="data-[swipe-axis=y]:[--drawer-content-height:90dvh] data-[swipe-axis=y]:[--drawer-content-max-height:90dvh]">
+        {shown && <Body spec={spec} ticket={shown} />}
+      </DrawerContent>
+    </Drawer>
+  )
   return (
-    <Sheet open={ticket !== null} onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetContent side={mobile ? "bottom" : "right"} className="gap-0 data-[side=bottom]:h-[90svh] data-[side=bottom]:rounded-t-xl data-[side=right]:sm:max-w-lg">
-        {ticket && <Body spec={spec} ticket={ticket} />}
+    <Sheet open={ticket !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="gap-0 data-[side=right]:sm:max-w-lg">
+        {shown && <Body spec={spec} ticket={shown} />}
       </SheetContent>
     </Sheet>
   )

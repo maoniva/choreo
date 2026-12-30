@@ -51,6 +51,8 @@
 }
 
 :root {
+    color-scheme: light;
+    --header: calc(env(safe-area-inset-top) + 3rem);
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -86,6 +88,7 @@
 }
 
 .dark {
+    color-scheme: dark;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -119,6 +122,18 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* A stage's colour, for whatever is inside something that names its stage. */
+@layer base {
+  [data-stage=blocked] { --stage: light-dark(oklch(0.5 0.02 260), oklch(0.72 0.02 260)); }
+  [data-stage=queued] { --stage: light-dark(oklch(0.5 0.07 230), oklch(0.75 0.07 230)); }
+  [data-stage=building] { --stage: light-dark(oklch(0.52 0.19 260), oklch(0.7 0.15 260)); }
+  [data-stage=review] { --stage: light-dark(oklch(0.52 0.21 300), oklch(0.73 0.15 300)); }
+  [data-stage=fixing] { --stage: light-dark(oklch(0.53 0.13 60), oklch(0.77 0.15 70)); }
+  [data-stage=checks] { --stage: light-dark(oklch(0.51 0.1 205), oklch(0.76 0.11 205)); }
+  [data-stage=merging] { --stage: light-dark(oklch(0.52 0.18 345), oklch(0.74 0.15 345)); }
+  [data-stage=landed] { --stage: light-dark(oklch(0.52 0.15 145), oklch(0.73 0.16 145)); }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -127,6 +142,8 @@
     @apply bg-background text-foreground;
     }
   html {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation; /* No zoom, and no wait for it, on a second tap. */
     @apply font-sans;
     }
 }

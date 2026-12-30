@@ -7,7 +7,7 @@ import { FieldError } from "@/components/ui/field"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import {
-  MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller,
+  MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller, useMessageScrollerVisibility,
 } from "@/components/ui/message-scroller"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { send, useLive, useNow, type Post, type Spec } from "@/lib/live"
@@ -33,6 +33,7 @@ function Transcript({ spec, filter, setFilter }: { spec: Spec | null; filter: Fi
   const { state } = useLive()
   const now = useNow()
   const { scrollToMessage, scrollToEnd } = useMessageScroller()
+  const { visibleMessageIds } = useMessageScrollerVisibility()
   const [replyTo, setReplyTo] = useState<Post | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const all = useMemo(() => conversation(state, spec), [state, spec])
@@ -42,24 +43,23 @@ function Transcript({ spec, filter, setFilter }: { spec: Spec | null; filter: Fi
   const reply = (post: Post) => { setReplyTo(post); composer.current?.focus() }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 px-4 py-2">
-        <ToggleGroup aria-label="Show" size="sm" variant="outline" value={[filter]} onValueChange={([to]) => { if (to) setFilter(to as Filter) }}>
+      {!spec && (
+        <ToggleGroup aria-label="Show" size="sm" variant="outline" className="mx-auto w-full max-w-3xl px-4 py-2" value={[filter]} onValueChange={([to]) => { if (to) setFilter(to as Filter) }}>
           {Object.entries(FILTERS).map(([value, { name }]) => <ToggleGroupItem key={value} value={value}>{name}</ToggleGroupItem>)}
         </ToggleGroup>
-        {open.length > 0 && <Button variant="secondary" size="sm" className="ml-auto" onClick={() => scrollToMessage(open[0]!.id, { align: "start" })}>{plural(open.length, "open question")}</Button>}
-      </div>
+      )}
       {shown.length === 0 ? (
         <Empty><EmptyHeader><EmptyMedia variant="icon"><MessagesSquareIcon /></EmptyMedia><EmptyTitle>{filter === "all" ? "No messages yet" : `No ${filter} yet`}</EmptyTitle>
           <EmptyDescription>What agents post shows here as it comes in.</EmptyDescription></EmptyHeader></Empty>
       ) : (
         <MessageScroller className="flex-1">
           <MessageScrollerViewport aria-label="Messages">
-            <MessageScrollerContent className="mx-auto w-full max-w-3xl px-4 pt-2 pb-6">
+            <MessageScrollerContent className="mx-auto w-full max-w-3xl px-4 pt-4 pb-6">
               {shown.map((said, index) => {
                 const day = dayOf(said.at, now)
                 const first = index === 0 || dayOf(shown[index - 1]!.at, now) !== day
                 return (
-                  <MessageScrollerItem key={said.id} messageId={said.id} className="flex flex-col gap-6 p-px">
+                  <MessageScrollerItem key={said.id} messageId={said.id} className="flex flex-col gap-6 p-px [content-visibility:visible]">
                     {first && <Marker variant="separator"><MarkerContent>{day}</MarkerContent></Marker>}
                     <SaidRow said={said} spec={spec} onReply={reply} />
                   </MessageScrollerItem>
@@ -68,6 +68,7 @@ function Transcript({ spec, filter, setFilter }: { spec: Spec | null; filter: Fi
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton />
+          {open.length > 0 && !open.some((said) => visibleMessageIds.includes(said.id)) && <Button variant="secondary" size="sm" className="absolute top-2 left-1/2 -translate-x-1/2 border-border shadow-sm" onClick={() => scrollToMessage(open[0]!.id, { align: "start" })}>{plural(open.length, "open question")}</Button>}
         </MessageScroller>
       )}
       {(spec || replyTo) && <Composer input={composer} spec={spec} replyTo={replyTo} setReplyTo={setReplyTo} onSent={() => scrollToEnd()} />}

@@ -5,6 +5,7 @@ import { hrefTo, parseRoute } from "../web/src/lib/route.ts";
 test("an address names a spec, a tab and a ticket, and is read back the same", () => {
   assert.deepEqual(parseRoute(hrefTo("notebook-940", "activity", "1200")), { spec: "notebook-940", tab: "activity", ticket: "1200", everything: false });
   assert.deepEqual(parseRoute(hrefTo("notebook-on:a/b", "messages")), { spec: "notebook-on:a/b", tab: "messages", ticket: null, everything: false });
+  assert.equal(parseRoute(hrefTo("notebook-940", "artifacts")).tab, "artifacts");
   assert.deepEqual(parseRoute(""), { spec: null, tab: "tickets", ticket: null, everything: false });
 });
 

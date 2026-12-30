@@ -37,6 +37,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   brought it about (review findings, what a fix answered, which checks failed) and the coordinator's notes.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
+  A spec's page scrolls as a whole, so that Safari shrinks its bar; only a chat scrolls inside the screen (`lib/screen.ts`).
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
 The database is T3 Code's own and undocumented, so an update can change it.

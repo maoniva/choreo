@@ -8,14 +8,7 @@ const applyTheme = () => document.documentElement.classList.toggle("dark", dark.
 applyTheme()
 dark.addEventListener("change", applyTheme)
 
-// On iOS the keyboard covers the page without making it smaller, so the page follows what is left to see.
-const seen = window.visualViewport
-const fitToScreen = () => {
-  if (!seen || seen.scale > 1.01) return // Zoomed in: let it be.
-  document.documentElement.style.setProperty("--seen-height", `${seen.height}px`)
-  if (window.scrollY !== 0) window.scrollTo(0, 0)
-}
-fitToScreen()
-seen?.addEventListener("resize", fitToScreen)
+// Without a listener for touches, iOS shows nothing on what is being pressed.
+document.addEventListener("touchstart", () => {}, { passive: true })
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>)
