@@ -25,8 +25,11 @@ export const pictureLink = ({ id, name, caption }: Artifact) => ({
   },
 })
 
-// The parts of the screen that the clock and the home bar are on, as `style.css` knows them.
-const unsafe = () => {
+const CONTROLS = 80
+// What a picture leaves free as it opens. On a wide screen that is room for the controls. On a phone, where a tap hides them,
+// it is only where the clock and the home bar are, as `style.css` knows them.
+const around = () => {
+  if (matchMedia("(min-width: 768px)").matches) return { top: CONTROLS, right: CONTROLS, bottom: CONTROLS, left: CONTROLS }
   const style = getComputedStyle(document.documentElement)
   const [top, right, bottom, left] = ["top", "right", "bottom", "left"].map((side) => parseFloat(style.getPropertyValue(`--unsafe-${side}`)) || 0)
   return { top: top!, right: right!, bottom: bottom!, left: left! }
@@ -42,7 +45,7 @@ function view(pressed: HTMLElement) {
     return { src: link.href, width: known ? image.naturalWidth : innerWidth, height: known ? image.naturalHeight : innerHeight, known, id: picture, name, caption, msrc: known ? link.href : undefined, element: link }
   })
   const viewer = new PhotoSwipe({
-    paddingFn: unsafe,
+    paddingFn: around,
     dataSource: pictures, index: links.indexOf(pressed as HTMLAnchorElement), bgOpacity: 1, loop: false, counter: false, zoom: false, close: false,
     arrowPrev: matchMedia("(pointer: fine)").matches, arrowNext: matchMedia("(pointer: fine)").matches,
     secondaryZoomLevel: (level) => Math.max(1, level.fit * 2.5), maxZoomLevel: (level) => Math.max(3, level.fit * 6),
