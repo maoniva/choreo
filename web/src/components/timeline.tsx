@@ -4,6 +4,7 @@ import { EventPane, EventRow, Findings, hasFindings, Notes, useOpened, type Open
 import { DetailSheet } from "@/components/detail-sheet"
 import { ButtonLink, useAgentUrl } from "@/components/links"
 import { Failed } from "@/components/status"
+import { CloudMark } from "@/components/tickets"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -129,10 +130,10 @@ function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () 
   return (
     <Item size="sm" data-stage={turn.stage} className="relative items-start rounded-none pr-4 pl-2 hover:bg-muted/50 has-[>button:active]:bg-muted">
       <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
-      <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{agent.cloud ? <CloudIcon aria-hidden /> : <BotIcon aria-hidden />}</ItemMedia>
+      <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{turn.stage ? <StageIcon stage={turn.stage} /> : <BotIcon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none font-normal">{name}{agent.running && <Badge variant="secondary" className="ml-1.5 align-bottom">Running</Badge>}</ItemTitle>
-        <ItemDescription className="text-xs">{[!agent.cloud && modelOf(turn), lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</ItemDescription>
+        <ItemDescription className="text-xs">{agent.cloud && <CloudMark className="mr-1.5 inline size-3.5 align-[-0.1875em]" />}{[!agent.cloud && modelOf(turn), lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</ItemDescription>
       </ItemContent>
     </Item>
   )
