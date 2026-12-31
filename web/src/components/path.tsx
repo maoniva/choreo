@@ -6,14 +6,11 @@ import { cn } from "@/lib/utils"
 export function Path({ workspace, label, children, className }: { workspace: string | null; label?: string; children?: ReactNode; className?: string }) {
   const part = "min-w-0 overflow-hidden text-ellipsis" // Not `truncate`, which drops the spaces beside the signs.
   return (
-    <span className={cn("@container flex min-w-0 whitespace-pre", className)}>
-      {workspace && <span className={part}>{workspace}</span>}
-      {(label || children) && (
-        <span className={cn("flex shrink-0", workspace ? "max-w-[calc(100cqw-3rem)]" : "max-w-full")}>
-          {label && <span className={cn(part, "max-w-[40cqw] shrink-0")}>{workspace && " / "}{label}</span>}
-          {children && <span className={part}>{(workspace || label) && " · "}{children}</span>}
-        </span>
-      )}
+    <span className={cn("flex min-w-0 whitespace-pre", className)}>
+      {/* A short one is not as wide as 3rem, and gets no gap after it. */}
+      {workspace && <span className="shrink-[999999] overflow-hidden text-ellipsis" style={{ minWidth: `min(3rem, ${workspace.length * 0.4}em)` }}>{workspace}</span>}
+      {label && <span className={cn(part, "max-w-[max(40%,6rem)] shrink-0")}>{workspace && " / "}{label}</span>}
+      {children && <span className={part}>{(workspace || label) && " · "}{children}</span>}
     </span>
   )
 }

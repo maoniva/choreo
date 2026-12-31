@@ -55,11 +55,8 @@ export const projectState = (project: Pick<Project, "agent" | "leadThread" | "do
 // Nobody has to give a project a title.
 export const titleOf = ({ title }: Pick<Project, "title">) => title || "New project"
 export const landedIn = (spec: Spec) => spec.tickets.filter((ticket) => ticket.stage === "landed").length
-// How many tickets landed, and what the run is at unless that is building them.
-export const progressOf = (spec: Spec) => {
-  const landed = landedIn(spec), all = spec.tickets.length
-  return [(spec.status !== "running" || landed === all) && stateOf(spec), all > 0 && `${landed}/${all}`].filter(Boolean).join(" · ")
-}
+// What a run is at, or null while it builds its tickets, which the bar beside it says.
+export const headerState = (spec: Spec) => (spec.status === "running" && landedIn(spec) < spec.tickets.length ? null : stateOf(spec))
 export const checksText = (pr: Ticket["pr"]) => {
   const { passed = 0, failed = 0, pending = 0 } = pr?.info ?? {}
   return [passed && `${passed} passed`, failed && `${failed} failed`, pending && `${pending} running`].filter(Boolean).join(", ")

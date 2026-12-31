@@ -16,13 +16,14 @@ const withState = (page: Page, change: (state: any) => void) => page.route("**/a
 });
 const LINES = Array.from({ length: 80 }, (_, at) => `Line ${at}`).join("\n\n");
 
-test("the header is a path with the state after it, and the top part repeats neither the number nor, on a wide screen, the time", async ({ page, choreo }) => {
+test("the header is a path, and the top part has the time and the counts but not the number", async ({ page, choreo }) => {
   await page.goto(`${choreo.url}/${PAGE}`);
-  await expect(header(page).getByText(/^Notebook \/ #940 · /)).toBeVisible();
+  await expect(header(page).getByText(/^Notebook \/ #940$/)).toBeVisible();
+  for (const part of ["Notebook", "/ #940"]) expect(await header(page).getByText(part, { exact: true }).evaluate((each) => each.scrollWidth - each.clientWidth), part).toBeLessThanOrEqual(0);
   await expect(head(page).getByRole("heading", { level: 1 })).toBeVisible();
   await expect(head(page)).not.toContainText("#940");
-  await expect(header(page).locator("time")).toBeVisible({ visible: !isPhone(page) });
-  await expect(head(page).locator("time")).toBeVisible({ visible: isPhone(page) });
+  await expect(header(page).locator("time")).toHaveCount(0);
+  await expect(head(page).locator("time")).toBeVisible();
   await head(page).getByRole("heading", { level: 1 }).getByRole("link").click();
   await expect(page).toHaveURL(/#\/notebook-940\/.*spec$/);
 });
@@ -33,8 +34,8 @@ test("the header of a project without a run says its workspace and state, and it
   await page.goto(`${choreo.url}/#/${id}/notes`);
   await expect(header(page).getByText(/^Notebook · \S/)).toBeVisible();
   await expect(head(page)).not.toContainText("Notebook");
-  await expect(header(page).locator("time")).toBeVisible({ visible: !isPhone(page) });
-  await expect(head(page).locator("time")).toBeVisible({ visible: isPhone(page) });
+  await expect(header(page).locator("time")).toHaveCount(0);
+  await expect(head(page).locator("time")).toBeVisible();
   if (!isPhone(page)) return; // In the dock the top part stays.
   await expect(page.getByText("Line 79")).toBeAttached();
   await page.evaluate(() => scrollTo({ top: 1500, behavior: "instant" }));
@@ -57,7 +58,7 @@ test("the sidebar opens and closes in 120 ms, and at once with reduced motion", 
 test("a long title and a long workspace leave the number and the state in sight, also in a narrow window", async ({ page, choreo }) => {
   await withState(page, (state) => {
     for (const each of state.workspaces) if (each.id === "notebook") each.name = "Notebook of everything that was ever written ".repeat(4).trim();
-    for (const each of state.specs) each.title = "Unbreakable".repeat(30);
+    for (const each of state.specs) Object.assign(each, { title: "Unbreakable".repeat(30), status: "stopped" });
   });
   if (!isPhone(page)) await page.setViewportSize({ width: 800, height: 700 });
   await page.goto(`${choreo.url}/${PAGE}`);
@@ -73,6 +74,7 @@ test("a long title and a long workspace leave the number and the state in sight,
       expect(box.x + box.width).toBeLessThanOrEqual(right.x + right.width);
     }
     expect(await number.evaluate((each) => each.scrollWidth - each.clientWidth)).toBeLessThanOrEqual(0);
+    expect((await header(page).getByRole("button", { name: /^0\/2/ }).boundingBox())!.width).toBeGreaterThan(60);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     if (width < 768) await page.getByRole("button", { name: "All projects" }).click();
     const entry = inList(page, /#940/);

@@ -38,6 +38,8 @@ test("a spec has its lead thread and its notes as tabs, each with an address", a
   await tab(page, "Thread").click();
   await expect(page).toHaveURL(/#\/notebook-940\/thread$/);
   await expect(page.getByText("I started the run")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open in T3 Code" })).toHaveAttribute("href", "t3code://threads/env/first"); // Only there, and no longer in the header.
+  await expect(page.locator("[data-panel=thread]").getByRole("button", { name: "Open in T3 Code" })).toBeInViewport();
   await box(page).fill("Hold the closing checks");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(choreo.sent).toContain("thread\nsend\n--json\nfirst\n-\nHold the closing checks\n");

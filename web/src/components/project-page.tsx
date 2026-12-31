@@ -55,7 +55,7 @@ function Head({ project }: { project: Project }) {
         <Delete project={project} can={canDelete} />
       </div>
       {done.error && <FieldError>{done.error}</FieldError>}
-      <div className="self-end text-xs text-muted-foreground md:hidden"><Age since={project.madeAt} /></div>
+      <div className="self-end text-xs text-muted-foreground"><Age since={project.madeAt} /></div>
     </div>
   )
 }
