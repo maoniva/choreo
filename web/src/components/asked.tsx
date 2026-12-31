@@ -4,13 +4,14 @@ import { MessageBox } from "@/components/message-box"
 import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { send, type Thread } from "@/lib/live"
-import { append, read, store, swap, useStored } from "@/lib/stored"
+import { ANSWER, append, read, store, swap, useStored } from "@/lib/stored"
 import { answerTo, MAX_MESSAGE, type AnswerDraft, type QuestionPart, type ThreadQuestion } from "../../../src/shared.ts"
 
-// What was picked and written for a question so far, by its parts. `sent`: a page has it on its way, and holds the lock of the
-// same name until it has heard how it went. The browser frees that where the page is gone. `problem`: why it did not get there the last time.
-type Kept = { question: string; drafts: Record<string, AnswerDraft>; sent: boolean; problem: string }
-const keyOf = (project: string) => `answer project ${project}`
+// What was picked and written for a question so far, by its parts. `onItsWay`: a page sends it, and holds the lock of the
+// question until it has heard how it went. The browser frees that where the page is gone. `problem`: why it did not get there the last time.
+type Kept = { question: string; drafts: Record<string, AnswerDraft>; onItsWay: boolean; problem: string }
+const keyOf = (project: string) => `${ANSWER}${project}`
+const lockOf = (question: string) => `answer to ${question}` // Not of the project, whose agent can ask again before the last answer was heard of.
 const readKept = (kept: string) => (kept === "" ? null : (JSON.parse(kept) as Kept))
 
 // Says so when a question that the owner was answering is no longer open. What they wrote goes into the message box, whose text is kept under `draft`.
@@ -20,19 +21,19 @@ export function useLeftUnsent({ project, thread, draft, say }: { project: string
   useEffect(() => {
     const kept = readKept(text)
     if (!thread || !kept || kept.question === thread.question?.id) return
-    const { drafts, problem, sent } = kept
+    const { drafts, problem, onItsWay } = kept
     const giveBack = () => {
       const all = Object.values(drafts)
       const words = all.map((each) => each.words.trim()).filter(Boolean)
       if (words.length > 0) append(draft, words.join("\n\n"))
       if (words.length > 0 || all.some((each) => each.picked.length > 0))
-        say(`${problem || `The question is no longer open, ${sent ? "and your answer may not have arrived" : "so your answer was not sent"}.`}${words.length > 0 ? " What you wrote is in the message box." : ""}`)
+        say(`${problem || `The question is no longer open, ${onItsWay ? "and your answer may not have arrived" : "so your answer was not sent"}.`}${words.length > 0 ? " What you wrote is in the message box." : ""}`)
       setText("")
     }
-    if (!sent) return giveBack()
+    if (!onItsWay) return giveBack()
     // Whoever sends it, here or in another tab, changes what is kept once it has heard. Where that did not happen, nobody will.
     let left = false
-    void navigator.locks.request(key, () => { if (!left && read(key) === text) giveBack() })
+    void navigator.locks.request(lockOf(kept.question), () => { if (!left && read(key) === text) giveBack() })
     return () => { left = true }
   }, [thread, text])
 }
@@ -49,7 +50,7 @@ export function Asked({ project, question, refresh, beside }: { project: string;
   const isAnswered = (part: QuestionPart) => answerTo(part, draftOf(part)) !== null
   const part = parts[at]!
   const draft = draftOf(part)
-  const change = (to: Partial<AnswerDraft>) => setText(JSON.stringify({ question: question.id, drafts: { ...kept?.drafts, [part.id]: { ...draft, ...to } }, sent: false, problem: "" } satisfies Kept))
+  const change = (to: Partial<AnswerDraft>) => setText(JSON.stringify({ question: question.id, drafts: { ...kept?.drafts, [part.id]: { ...draft, ...to } }, onItsWay: false, problem: "" } satisfies Kept))
   const left = parts.findIndex((each) => !isAnswered(each))
   const next = at < parts.length - 1 ? at + 1 : left >= 0 && left !== at ? left : null // Null once it can be sent.
   const submit = async () => {
@@ -57,9 +58,10 @@ export function Asked({ project, question, refresh, beside }: { project: string;
     if (next !== null) return setAt(next)
     setSending(true)
     const drafts = Object.fromEntries(parts.map((each) => [each.id, draftOf(each)]))
-    const as = (sent: boolean, problem: string) => JSON.stringify({ question: question.id, drafts, sent, problem } satisfies Kept)
+    const as = (onItsWay: boolean, problem: string) => JSON.stringify({ question: question.id, drafts, onItsWay, problem } satisfies Kept)
     const going = as(true, "")
-    await navigator.locks.request(key, async () => {
+    await navigator.locks.request(lockOf(question.id), async () => {
+      if (read(key) !== text) return refresh() // Another tab sent it meanwhile, or something later is kept.
       store(key, going)
       const wrong = await send("project/answer", { project, question: question.id, answers: drafts })
       if (wrong) swap(key, going, as(false, wrong))

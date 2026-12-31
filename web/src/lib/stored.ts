@@ -25,6 +25,13 @@ export const move = (from: string, to: string) => {
   if (read(to) === "") store(to, value)
   store(from, "")
 }
+// Another tab can answer the same question. What it keeps of that holds here too, over what was typed here before.
+export const ANSWER = "answer project "
+if (typeof window !== "undefined") window.addEventListener("storage", ({ key }) => {
+  if (!key?.startsWith(ANSWER)) return
+  memory.delete(key)
+  for (const listener of listeners) listener()
+})
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => { listeners.delete(listener) }

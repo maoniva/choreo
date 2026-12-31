@@ -165,25 +165,73 @@ test("an answer that was on its way when the page was closed gives its words bac
   await expect(box(next)).toHaveValue("Neither");
 });
 
-test("a second tab does not take an answer for lost while the first still waits to hear that it arrived", async ({ page, choreo }) => {
-  await open(page, choreo);
-  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+// Holds back what the page hears of its first answer until the given function is called.
+const hearsLate = async (page: Page) => {
   let hear = () => {};
   const slow = new Promise<void>((done) => { hear = done; });
-  await page.route("**/api/project/answer", async (route) => { const response = await route.fetch(); await slow; await route.fulfill({ response }); });
+  await page.route("**/api/project/answer", async (route) => { const response = await route.fetch(); await slow; await route.fulfill({ response }); }, { times: 1 });
+  return hear;
+};
+const threadRead = (page: Page) => page.waitForResponse("**/api/thread?*");
+
+test("the next question is answered while the answer to the one before has not been heard of", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  const hear = await hearsLate(page);
   await own(page).fill("Neither");
-  const second = await page.context().newPage();
-  await second.goto(page.url());
-  await expect(own(second)).toHaveValue("Neither");
   await answer(page).click();
-  await expect(box(second)).toBeVisible();
-  await second.waitForTimeout(2500); // It reads the thread once more meanwhile.
-  hear();
   await expect(box(page)).toBeVisible();
-  await second.waitForTimeout(300);
-  for (const each of [page, second]) {
+  addQuestion(choreo.db, "first", "q2", 3, [NAME], { run: "run-1" });
+  await own(page).fill("Aside");
+  await answer(page).click();
+  await expect.poll(() => choreo.asked.map((each) => each.answers)).toEqual([{ side: "Neither" }, { name: "Aside" }]);
+  hear();
+  await expect(box(page)).toHaveValue("");
+  await expect(page.getByText("no longer open")).toHaveCount(0);
+});
+
+test("a second tab does not take an answer for lost while the first still waits to hear that it arrived", async ({ page: typed, choreo }) => {
+  test.slow();
+  await open(typed, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(typed).fill("Neither");
+  const sends = await typed.context().newPage();
+  await sends.goto(typed.url());
+  await expect(own(sends)).toHaveValue("Neither");
+  const hear = await hearsLate(sends);
+  await answer(sends).click();
+  await expect(box(typed)).toBeVisible();
+  await threadRead(typed);
+  hear();
+  await expect(box(sends)).toBeVisible();
+  await threadRead(typed);
+  for (const each of [typed, sends]) {
     await expect(box(each)).toHaveValue("");
-    await expect(each.getByText("may not have arrived")).toHaveCount(0);
+    await expect(each.getByText("no longer open")).toHaveCount(0);
+  }
+  expect(choreo.asked).toHaveLength(1);
+});
+
+test("an answer sent from two tabs at once goes once, and comes back in neither", async ({ page: other, choreo }) => {
+  test.slow();
+  await open(other, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(other).fill("Neither");
+  const first = await other.context().newPage();
+  await first.goto(other.url());
+  await expect(own(first)).toHaveValue("Neither");
+  const hear = await hearsLate(first);
+  // The other still shows the question.
+  const stale = await (await other.request.get(`${choreo.url}/api/thread?thread=first`)).text();
+  await other.route("**/api/thread?*", (route) => route.fulfill({ body: stale, contentType: "application/json" }));
+  await answer(first).click();
+  await expect.poll(() => choreo.asked.length).toBe(1);
+  await answer(other).click();
+  await other.unroute("**/api/thread?*");
+  hear();
+  for (const each of [first, other]) {
+    await expect(box(each)).toHaveValue("");
+    await expect(each.getByText(/no longer open|already answered/)).toHaveCount(0);
   }
   expect(choreo.asked).toHaveLength(1);
 });
