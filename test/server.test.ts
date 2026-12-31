@@ -82,7 +82,9 @@ test("a run's own question shows once the orchestrator has let it lie for 15 min
 test("a question comes with its options and the agent's recommendation", async () => {
   const [question] = (await state()).specs[0].tickets.find((each: any) => each.id === "1200").questions;
   assert.deepEqual([question.text, question.recommendation, question.why], ["The menu can open above or below the word. Which should it be?", "Above the word", "A finger covers what is below it."]);
-  assert.deepEqual(question.choices.map((each: any) => [each.value, each.requireReason]), [["Above the word", false], ["Below the word", false], ["Something else", true]]);
+  assert.deepEqual(question.choices.map((each: any) => [each.value, each.description, each.requireReason]), [
+    ["Above the word", "As the iPhone's own menus do", false], ["Below the word", "Nearer the next line", false], ["Neither", "", false], ["Something else", "Put the answer in your own words in the reason", true],
+  ]);
 });
 
 test("an answer to a run's own question reaches T3 Code as it was written, whatever is in it, and no command's arguments", async () => {
