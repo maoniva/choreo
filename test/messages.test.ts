@@ -181,6 +181,47 @@ test("a thread that was started by a command that then failed is found, and its 
   assert.deepEqual(await ask("delete", { id }), [409, "This project has a thread or a spec, so it cannot be deleted."]);
 });
 
+const shows = (thread: string, text: string) => {
+  const db = new DatabaseSync(join(root, "t3/statev2.sqlite"), { timeout: 2000 });
+  db.prepare("insert into orchestration_v2_projection_threads values (?, 'x', ?, '{}', 'project')").run(thread, new Date().toISOString());
+  db.prepare("insert into orchestration_v2_projection_turn_items values (?, ?, 1, '', ?)").run(`${thread}-1`, thread, JSON.stringify({ type: "user_message", text }));
+  db.close();
+};
+
+for (const ends of ["die", "refuse"] as const) test(`a delete asked for while the first message is on its way changes nothing of it, also where its command then ends with ${ends}`, async () => {
+  const id = project();
+  flag("hold");
+  await ask("message", { id: newId(), project: id, text: "Do it" });
+  shows(`during-${ends}`, firstMessage(id, "Do it"));
+  assert.deepEqual(await ask("delete", { id }), [409, "The first message is on its way, so this project cannot be deleted."]);
+  assert.deepEqual((await unsent(id)).map((each) => [each.text, each.delivery]), [["Do it", "sending"]]);
+  flag(ends);
+  unflag("hold");
+  await begun(id);
+  assert.deepEqual(await unsent(id), []);
+  assert.equal(now(id).leadThread, `during-${ends}`);
+});
+
+test("a message that was sent stays so, whatever is said of it later", () => {
+  const { projects } = served.store;
+  const id = project();
+  const message = { id: newId(), project: id, text: "Do it", at: new Date().toISOString(), thread: null, problem: "" };
+  projects.take({ ...message, delivery: "sending" });
+  projects.told(message.id, { delivery: "sent", thread: "x", problem: "" });
+  projects.told(message.id, { delivery: "unsure", thread: null, problem: "cut off" });
+  assert.deepEqual(projects.unsent().filter((each) => each.project === id), []);
+});
+
+test("a thread that an earlier Choreo started, with other words after the owner's, has the message", async () => {
+  const id = project();
+  flag("die");
+  await ask("message", { id: newId(), project: id, text: "Do it" });
+  await ended(id, "unsure");
+  shows("other-words", `${firstMessage(id, "Do it").split(" The owner reads it")[0]} Said otherwise.`);
+  assert.deepEqual(await unsent(id), []);
+  assert.equal(now(id).leadThread, "other-words");
+});
+
 // A message that failed, whose thread shows in T3 Code only now.
 const failedYetBegun = async (id: string, text: string, thread: string) => {
   flag("refuse");
@@ -188,10 +229,7 @@ const failedYetBegun = async (id: string, text: string, thread: string) => {
   await ended(id, "failed");
   unflag("refuse");
   sql((db) => db.prepare("update messages set at = '2026-12-30T10:00:00.000Z' where project = ?").run(id)); // So long ago that only what needs to know looks.
-  const db = new DatabaseSync(join(root, "t3/statev2.sqlite"), { timeout: 2000 });
-  db.prepare("insert into orchestration_v2_projection_threads values (?, 'x', ?, '{}', 'project')").run(thread, new Date().toISOString());
-  db.prepare("insert into orchestration_v2_projection_turn_items values (?, ?, 1, '', ?)").run(`${thread}-1`, thread, JSON.stringify({ type: "user_message", text: firstMessage(id, text) }));
-  db.close();
+  shows(thread, firstMessage(id, text));
 };
 
 test("before a project whose first message failed is deleted, its thread is looked for, and without T3 Code nothing is deleted", async () => {

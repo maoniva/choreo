@@ -35,7 +35,7 @@ export const makeServer = ({
   const answering = openAnswering(store, runner);
   const messages = openMessages(store, runner, lateMs);
   const board = openBoard({ runner, store, github, page, problems, answering, messages, details, preview, freshMs });
-  const parts: AnswersFrom = { board, answering, messages, projects: openProjectRequests(store.projects, messages.unsureOf), store, page, problems };
+  const parts: AnswersFrom = { board, answering, messages, projects: openProjectRequests(store.projects, messages.adoptBeforeDelete), store, page, problems };
 
   // Without this, a spec whose issue is closed would show as stopped until GitHub is first read.
   // The page is served meanwhile, and what it asks for waits, so a restart looks like a slow answer and not a failure.

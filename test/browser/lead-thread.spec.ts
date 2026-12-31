@@ -117,6 +117,21 @@ test("what is typed while an earlier message is still on its way to Choreo stays
   await expect(box(page)).toHaveValue("My next long thought");
 });
 
+test("a message that turns out to have arrived is not left in the box where only a space was added to it", async ({ page, choreo }) => {
+  await open(page, choreo);
+  writeFileSync(join(choreo.root, "refuse"), ""); // So that it stays above the box.
+  const before = await (await page.request.get(`${choreo.url}/api/state`)).text();
+  await page.route("**/api/state", (route) => route.fulfill({ body: before, contentType: "application/json" }));
+  await page.evaluate(() => { const real = window.fetch; window.fetch = async (...asked) => { const answer = await real(...asked); if (String(asked[0]).endsWith("/api/project/message")) throw new TypeError("lost"); return answer; }; });
+  await box(page).fill("Do it");
+  await sendButton(page).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await box(page).fill("Do it \n");
+  await page.unroute("**/api/state");
+  await expect(log(page).getByText("Do it")).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+});
+
 test("why a message did not reach Choreo still shows after the page is loaded again, until the text changes", async ({ page, choreo }) => {
   await open(page, choreo);
   await page.evaluate(() => { const real = window.fetch; window.fetch = async (...asked) => { if (String(asked[0]).endsWith("/api/project/message")) throw new TypeError("lost"); return real(...asked); }; });

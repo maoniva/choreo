@@ -45,8 +45,8 @@ export function LeadThread({ project }: { project: Project }) {
   )
 }
 
-// How the text last went: under which id, as it was sent and as it was typed, and why that failed. What may have arrived goes again under the same id, so it arrives once.
-type Tried = { id: string; said: string; text: string; problem: string }
+// How the text last went: under which id, what it said, and why that failed. What may have arrived goes again under the same id, so it arrives once.
+type Tried = { id: string; said: string; problem: string }
 // `arrived`: the messages that Choreo has and T3 Code does not yet.
 function Composer({ project, arrived, canSend, onSent }: { project: string; arrived: string[]; canSend: boolean; onSent: () => void }) {
   const { refresh } = useLive()
@@ -60,19 +60,19 @@ function Composer({ project, arrived, canSend, onSent }: { project: string; arri
   const isSending = useRef(false) // A second tap can come before the page shows the first.
   // It did arrive, though its answer was lost, and now shows above.
   const isThere = !sending && tried !== null && arrived.includes(tried.id)
-  useEffect(() => { if (isThere) { drop(draft, tried!.text); setKept("") } }, [isThere]) // Only as it comes to be there.
+  useEffect(() => { if (isThere) { drop(draft, tried!.said); setKept("") } }, [isThere]) // Only as it comes to be there.
   const submit = async () => {
     const said = text.trim()
     if (!said || !canSend || isSending.current) return
     isSending.current = true
     setSending(true)
     const id = tried?.said === said ? tried.id : crypto.randomUUID().replaceAll("-", "")
-    const keep = (problem: string) => JSON.stringify({ id, said, text, problem } satisfies Tried)
+    const keep = (problem: string) => JSON.stringify({ id, said, problem } satisfies Tried)
     const going = keep("")
     setKept(going)
     const wrong = await send("project/message", { id, project, text: said })
     // The page can have been left and opened again meanwhile, with something else written or sent since.
-    if (wrong) swap(sent, going, keep(wrong)); else { drop(draft, text); drop(sent, going) }
+    if (wrong) swap(sent, going, keep(wrong)); else { drop(draft, said); drop(sent, going) }
     isSending.current = false
     setSending(false)
     await refresh()

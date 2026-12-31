@@ -23,7 +23,7 @@ ${markOf(project)} The owner reads it and writes to you there. They also keep no
 const LEFT_MS = 120_000;
 const LATE_MS = 30_000; // How long a thread can take to show after the command that starts it was cut off.
 const LOOK_MS = 250;
-const FAILED_MS = 600_000;
+const FAILED_MS = 600_000; // How long a thread is looked for by itself after the command that starts it failed.
 
 export type Messages = ReturnType<typeof openMessages>;
 export const openMessages = (store: Store, runner: Pick<Runner, "start" | "started" | "send">, lateMs = LATE_MS) => {
@@ -36,22 +36,27 @@ export const openMessages = (store: Store, runner: Pick<Runner, "start" | "start
 
   type Told = Pick<Delivery, "delivery" | "thread" | "problem">;
   const sendTo = async (thread: string, text: string): Promise<Told> => { const to = heardBy(store)(thread); return { thread: to, ...await runner.send(to, text) }; };
+  // Whether a message of the project is being sent. What comes of that is for the sending to say, so nothing else looks for its thread meanwhile.
+  const isUnderway = (project: string) => projects.unsent().some((each) => each.project === project && underway.has(each.id));
   // Looks for the thread that a first message started without anyone hearing of it. Where there is one it is the project's from then on, and the message
   // that it begins with has arrived. Throws while the runner cannot be read.
-  const look = (project: string): { thread: string; arrived: string[] } | null => {
+  const adoptThread = (project: string): { thread: string; arrived: string[] } | null => {
     const waiting = projects.unsent().filter((each) => each.project === project);
     const [oldest] = waiting;
     const found = oldest ? runner.started(markOf(project), oldest.triedSince ?? oldest.madeAt) : null;
     if (!found) return null;
     projects.begin(project, found.thread, found.said);
-    const arrived = waiting.filter(({ text }) => found.said.trim() === firstMessage(project, text)).map(({ id }) => id);
+    // Only as far as the owner's own words go, since another version of Choreo can have said the rest otherwise.
+    const [words] = firstMessage(project, "").split(markOf(project));
+    const ownWords = found.said.slice(0, found.said.lastIndexOf(markOf(project)));
+    const arrived = waiting.filter(({ text }) => ownWords === `${text}${words}`).map(({ id }) => id);
     for (const id of arrived) projects.told(id, { delivery: "sent", thread: found.thread, problem: "" });
     return { thread: found.thread, arrived };
   };
   const start = async ({ id: project, workspace }: Project, { id, text, delivery, triedSince }: Kept): Promise<Told> => {
     if (triedSince !== null) {
       try {
-        const found = look(project);
+        const found = adoptThread(project);
         // It can have begun with another message, which was thought to have been refused.
         if (found) return found.arrived.includes(id) ? { delivery: "sent", thread: found.thread, problem: "" } : await sendTo(found.thread, text);
       } catch (error) { return { delivery: delivery === "unsure" ? "unsure" : "failed", thread: null, problem: lineOf(error) }; } // It may be there, so none is started.
@@ -61,7 +66,7 @@ export const openMessages = (store: Store, runner: Pick<Runner, "start" | "start
     // The runner may only be slow, so until it has had its time the message is still on its way, and cannot go again.
     for (const until = Date.now() + lateMs; done.delivery === "unsure" && Date.now() < until;) {
       await new Promise((next) => setTimeout(next, LOOK_MS).unref());
-      try { const found = look(project); if (found?.arrived.includes(id)) return { delivery: "sent", thread: found.thread, problem: "" }; } catch { /* It can be read later. */ }
+      try { const found = adoptThread(project); if (found?.arrived.includes(id)) return { delivery: "sent", thread: found.thread, problem: "" }; } catch { /* It can be read later. */ }
     }
     return done;
   };
@@ -86,16 +91,17 @@ export const openMessages = (store: Store, runner: Pick<Runner, "start" | "start
   const settle = () => {
     const waiting = projects.unsent().filter((each) => each.delivery !== "failed" || Date.now() - Date.parse(each.at) < FAILED_MS);
     for (const id of new Set(waiting.map((each) => each.project))) {
-      if (projects.byId(id)?.leadThread !== null || waiting.some((each) => each.project === id && underway.has(each.id))) continue;
-      try { look(id); } catch { /* The state says that the runner or the file cannot be read. */ }
+      if (projects.byId(id)?.leadThread !== null || isUnderway(id)) continue;
+      try { adoptThread(id); } catch { /* The state says that the runner or the file cannot be read. */ }
     }
   };
 
   return {
     settle,
-    // Null once it is sure that no thread was started for a project whose first message did not get through, or else why it is not.
-    unsureOf: (project: string): string | null => {
-      try { if (projects.byId(project)?.leadThread === null) look(project); return null; } catch (error) { return lineOf(error); }
+    // Gives a project the thread that its first message started after all, if there is one, before the project is deleted. Null once that is settled, or
+    // else why it could not be. Not while a message is on its way, which is refused as it is.
+    adoptBeforeDelete: (project: string): string | null => {
+      try { if (projects.byId(project)?.leadThread === null && !isUnderway(project)) adoptThread(project); return null; } catch (error) { return lineOf(error); }
     },
     // Those that the runner does not have yet, as they stand now.
     unsent: (): Message[] => projects.unsent().map(nowOf).map(({ madeAt, triedSince, ...message }) => message),

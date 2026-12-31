@@ -108,7 +108,8 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       return done;
     })),
     // Takes a message to be sent, in one step with what decides whether it may be, and gives it. `known`: it was taken before. `starting`: another one
-    // is starting the thread. `deaf`: its spec has no thread. The first gives the project its title, unless the owner did.
+    // is starting the thread. `deaf`: its spec has no thread. Each that would start the thread gives the project its title, unless the owner did, also when it goes again, and so
+    // does what the thread then begins with.
     take: (message: Message): Kept | "known" | "missing" | "deaf" | "starting" => using("write", (db) => atOnce(db, () => {
       const { id, project: of, text, at, delivery, thread, problem } = message;
       if (db.prepare("select 1 from messages where id = ?").get(id)) return "known";
@@ -131,9 +132,9 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       db.prepare("update messages set at = ?, delivery = ?, thread = ?, problem = ? where id = ?").run(at, delivery, thread, problem, id);
       return true;
     })),
-    // How it went. The runner has the text of one that was sent, so only its id is kept.
+    // How it went. The runner has the text of one that was sent, so only its id is kept, and it stays sent whatever is said of it later.
     told: (id: string, { delivery, thread, problem }: Pick<Delivery, "delivery" | "thread" | "problem">) => using("write", (db) =>
-      void db.prepare("update messages set delivery = ?1, thread = ?2, problem = ?3, text = case when ?1 = 'sent' then '' else text end where id = ?4").run(delivery, thread, problem, id)),
+      void db.prepare("update messages set delivery = ?1, thread = ?2, problem = ?3, text = case when ?1 = 'sent' then '' else text end where id = ?4 and delivery <> 'sent'").run(delivery, thread, problem, id)),
     // With what the thread begins with, since another message can have given the title meanwhile.
     begin: (id: string, thread: string, said: string) => using("write", (db) => atOnce(db, () => {
       const { changes } = db.prepare("update projects set lead_thread = ? where id = ? and lead_thread is null").run(thread, id);
