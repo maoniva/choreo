@@ -106,6 +106,8 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
   const [first] = useState(() => layoutFrom(stored, tabs, open))
   const dock = useWorkspaceRef()
   const shown = useRef(shownIn(first))
+  // The tab the address names. `open` follows it only later, and would bring a tab back that was left meanwhile.
+  const named = useRef(open)
   // The group the reader is in, by a press or the focus. The dock itself only knows of those in a header.
   const [active, setActive] = useState(() => groupOf(first, open))
   useKeys(dock, active)
@@ -122,6 +124,7 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
   }, [])
   const classes = useMemo((): WorkspaceClassNames => ({ ...CLASSES, header: ({ id }, { isRoot }) => cn(HEADER, id === active && !isRoot && "active") }), [active])
   useEffect(() => {
+    named.current = open
     const now = dock.current!.getModel()
     const next = withShown(now, open)
     if (next !== now) dock.current!.setModel(next)
@@ -132,7 +135,7 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
     shown.current = shownIn(model)
     const news = shown.current.find((tab) => !before.includes(tab)) ?? shown.current[0]!
     if (!groupsIn(model).some(({ id }) => id === active)) setActive(groupOf(model, news))
-    if (!shown.current.includes(open)) replaceWith(hrefOf(news))
+    if (!shown.current.includes(named.current)) { named.current = news; replaceWith(hrefOf(news)) }
   }
   const panel = useCallback(({ id }: { id: string }) => <Panel tab={id as Tab}>{show(id as Tab)}</Panel>, [show])
   return (

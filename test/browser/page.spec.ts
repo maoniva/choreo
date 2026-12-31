@@ -208,7 +208,8 @@ test("a project that is over counts what is new in the sidebar, and has its post
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("log").getByText("Thanks")).toBeVisible();
   await tab(page, "Artifacts").click();
-  await expect(page.getByRole("link", { name: /The result/ })).toBeVisible();
+  // Only there: the chat, which has the link too, can still be on the page for a moment.
+  await expect(page.locator("[data-panel=artifacts]").getByRole("link", { name: /The result/ })).toBeVisible();
   if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
   await expect(page.getByLabel("1 unread")).toHaveCount(0);
 });

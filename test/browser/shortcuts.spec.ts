@@ -43,6 +43,14 @@ test("with Shift they stay in one panel", async ({ page, choreo }) => {
   await isUp(page, "Tickets");
 });
 
+test("keys pressed faster than the address follows lead to the last tab, and it stays", async ({ page, choreo }) => {
+  await open(page, `${choreo.url}/${SPEC}`);
+  await page.evaluate(() => { for (let press = 0; press < 3; press += 1) document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "]", code: "BracketRight", ctrlKey: true, shiftKey: true })); });
+  await page.waitForTimeout(300); // The address is told of later.
+  await isIn(page, "Chat");
+  await expect(page).toHaveURL(/#\/notebook-940$/);
+});
+
 test("the browser does not go back with Cmd [, not even while a dialog is open, in which nothing happens", async ({ page, choreo }) => {
   await open(page, `${choreo.url}/${SPEC}`);
   expect(await pressed(page, { key: "[", code: "BracketLeft", metaKey: true })).toBe(true);
