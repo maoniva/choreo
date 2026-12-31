@@ -12,7 +12,7 @@ import type { Page } from "./page.ts";
 import type { Problems } from "./problems.ts";
 import type { Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
-import type { Post, Reply, Row, ShownPost, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
+import type { Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, postName, type Store } from "./store.ts";
 import { timeline } from "./timeline.ts";
 import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
@@ -54,6 +54,8 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     });
     try { store.projects.learn(seen, isAll); } catch { /* The state says why, and so does the log. */ }
   };
+  // Another message than the runner's could quote what a thread holds.
+  const problemOf = (error: unknown) => (error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why");
   const said = () => store.posts().map(answering.postNow);
   // The runs, beside the posts, which are read once the projects are known. Whatever goes wrong with reading the runs, what was posted still shows.
   const runsWith = (only?: string) => {
@@ -61,8 +63,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     let runnerProblem: string | null = null;
     const attempt = <A>(read: () => A): A | null => {
       try { return read(); } catch (error) {
-        // Another message than the runner's could quote what a thread holds.
-        runnerProblem = error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why";
+        runnerProblem = problemOf(error);
         problems.logOnce(asked, error);
         return null;
       }
@@ -79,6 +80,23 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     const last = lastRuns.last(posts, store.projects.all().flatMap((each) => specFromRow(each, heard, github.issue)), only);
     return { specs: last.specs, past: last.past, posts, fed: last.posts, runnerProblem };
   };
+  // The projects with what the agents of those without a spec do, which is not asked for where the runner has a problem already.
+  const withAgents = (projects: Project[], known: string | null): { projects: ShownProject[]; runnerProblem: string | null } => {
+    const unknown = projects.map((each): ShownProject => ({ ...each, agent: null, news: null }));
+    if (known) return { projects: unknown, runnerProblem: known };
+    try {
+      const shown = projects.map((each): ShownProject => {
+        const doing = each.spec === null && each.leadThread !== null ? runner.doing(each.leadThread) : null;
+        const newsAt = doing?.newsAt ?? null;
+        return { ...each, agent: doing?.state ?? null, news: newsAt !== null && newsAt > (each.seenAt ?? "") ? newsAt : null };
+      });
+      problems.clear("the agents of the projects");
+      return { projects: shown, runnerProblem: null };
+    } catch (error) {
+      problems.logOnce("the agents of the projects", error);
+      return { projects: unknown, runnerProblem: problemOf(error) };
+    }
+  };
   // Of the posts and replies, those of the specs that `isShown` names. With them come the posts that the page needs to tell what these
   // are about: the one that a reply names, and each question with the key of one of theirs, since the oldest has what was written under the key alone.
   const shownOf = (posts: ShownPost[], replies: Reply[], isShown: (spec: string) => boolean) => {
@@ -90,11 +108,11 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
   };
   const stateNow = (only?: string): State => {
-    const { specs, past, posts, fed, runnerProblem } = runsWith(only);
+    const { specs, past, posts, fed, runnerProblem: runsProblem } = runsWith(only);
     const replies = store.replies().map(answering.replyNow);
     const heard = heardBy(store);
     messages.settle();
-    const projects = store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) }));
+    const { projects, runnerProblem } = withAgents(store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) })), runsProblem);
     const projectsProblem = store.projects.problem();
     if (projectsProblem) problems.logOnce("the projects", projectsProblem); else problems.clear("the projects");
     // The sidebar still counts what is new on those that are over, by when it was said.

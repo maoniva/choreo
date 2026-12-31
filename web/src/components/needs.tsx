@@ -4,7 +4,7 @@ import { ButtonLink, agentUrl } from "@/components/links"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { useLive, useNow, type Agent, type Spec, type Ticket } from "@/lib/live"
-import { blockingIn, conversation, postsOf, waitsForAnswer } from "@/lib/posts"
+import { blockingIn, conversation, postsOf, waitsForAnswer, type Groups } from "@/lib/posts"
 import { hrefTo } from "@/lib/route"
 import { useUnread } from "@/lib/unread"
 import { concernOf } from "@/lib/words"
@@ -12,16 +12,19 @@ import { concernOf } from "@/lib/words"
 type Need = { id: string; show: ReactNode }
 
 // How much stands still, or may do so, until the owner looks at it.
-export function useNeeds(spec: Spec): number {
+export function useNeeds(specs: Spec[]): number[] {
   const { groups } = useLive()
-  const alerts = useAlerts(spec)
+  const now = useNow()
+  return specs.map((spec) => needsIn(groups, spec, now))
+}
+const needsIn = (groups: Groups, spec: Spec, now: number): number => {
   if (spec.status === "past" || spec.status === "next") return 0
-  return alerts.length + blockingIn(postsOf(groups, spec)).length + spec.questions.length + spec.tickets.reduce((sum, { questions }) => sum + questions.length, 0)
+  return alertsIn(spec, now).length + blockingIn(postsOf(groups, spec)).length + spec.questions.length + spec.tickets.reduce((sum, { questions }) => sum + questions.length, 0)
 }
 
 // Of that, what is not a question, which the chat has where it was asked.
-export function useAlerts(spec: Spec): Need[] {
-  const now = useNow()
+export const useAlerts = (spec: Spec): Need[] => alertsIn(spec, useNow())
+const alertsIn = (spec: Spec, now: number): Need[] => {
   if (spec.status === "past" || spec.status === "next") return []
   const say = (id: string, title: string, words: string | null, action?: ReactNode): Need => ({
     id, show: (

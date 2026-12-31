@@ -11,6 +11,7 @@ import { byName, useWorkspace } from "@/lib/workspace"
 import type { ShownWorkspace } from "../../../src/shared.ts"
 
 const DOUBLE_TAP_MS = 500
+
 // Makes a project in the workspace that is tapped, and opens it.
 export function NewProject() {
   const { state, refresh } = useLive()

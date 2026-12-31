@@ -8,7 +8,7 @@ export type Item = { id: string; type: string; status: string; runId: string | n
 export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null };
 type Kept = Row extends infer Each ? (Each extends Row ? Omit<Each, "in"> : never) : never;
 
-const ACTIVE = new Set(["preparing", "starting", "running", "waiting"]);
+export const ACTIVE = new Set(["preparing", "starting", "running", "waiting"]);
 const LIVE = new Set(["pending", "running", "waiting"]);
 const TOOLS = new Set(["command_execution", "file_change", "file_search", "web_search", "dynamic_tool", "thread_created", "user_input_request", "approval_request"]);
 const CARDS = new Set(["fork", "handoff", "run_interrupt_request", "run_interrupt_result", "secret_request", "link_request", "subagent"]);

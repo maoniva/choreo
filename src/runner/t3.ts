@@ -11,9 +11,9 @@ import { workflowNames } from "../workspaces.ts";
 import { t3Cli } from "./command.ts";
 import { t3Folder } from "./folder.ts";
 import { RunnerProblem, type Check, type ReadThread, type Runner } from "./runner.ts";
-import { partsOf, rowsOf, type Item, type Run } from "./thread.ts";
+import { ACTIVE, partsOf, rowsOf, type Item, type Run } from "./thread.ts";
 import { openWriter } from "./write.ts";
-import type { Question } from "../shared.ts";
+import type { Doing, Question } from "../shared.ts";
 
 // `named` has a ? for each workflow of a workspace. Results can be long, so of the steps only those the board reads are loaded.
 const queriesFor = (named: string) => ({
@@ -39,6 +39,9 @@ const queriesFor = (named: string) => ({
   "turns that go on": "select run_id, status from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')",
   "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
     from orchestration_v2_projection_runs where thread_id = ? order by ordinal`,
+  "turns and their ends": "select status, completed_at from orchestration_v2_projection_runs where thread_id = ?",
+  "last question of a thread": `select json_extract(payload_json, '$.startedAt') as at from orchestration_v2_projection_turn_items
+    where thread_id = ? and json_extract(payload_json, '$.type') in ('user_input_request', 'approval_request') order by ordinal desc limit 1`,
   "version of a thread": "select count(*) as count, max(updated_at) as at from orchestration_v2_projection_turn_items where thread_id = ?",
   "times of the items": "select turn_item_id, updated_at from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
   "items of a thread": "select turn_item_id, updated_at, payload_json from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
@@ -222,6 +225,16 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     };
   };
 
+  const doing = (id: string): Doing | null => {
+    const thread = get("state of a thread", id);
+    if (!thread) return null;
+    if (isAsking(id)) return { state: "waits", newsAt: String(get("last question of a thread", id)?.at ?? thread.updated_at) };
+    const turns = all("turns and their ends", id).filter((turn) => turn.status !== "cancelled"); // Such a message was taken back before its turn.
+    const newsAt = turns.reduce<string | null>((last, { completed_at: at }) => (at !== null && (last === null || String(at) > last) ? String(at) : last), null);
+    // A thread begins with a message, so one without a turn is about to have it.
+    const works = turns.length === 0 || turns.some(({ status }) => status === "queued" || ACTIVE.has(String(status)));
+    return { state: works ? "works" : "finished", newsAt };
+  };
   const isAsking = (thread: string) => all("threads that ask").some((row) => row.thread_id === thread);
   const turns = (thread: string) => {
     const rows = all("turns that go on", thread);
@@ -247,6 +260,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     question,
     isShown,
     thread,
+    doing,
     started: (words, since) => { const row = get("thread that begins with", since, words); return row ? { thread: String(row.thread_id), said: String(row.said) } : null; },
     ...openWriter(folder, cli, { isAsking, turns }),
     check,

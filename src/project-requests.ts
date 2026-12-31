@@ -1,4 +1,4 @@
-// Takes what the page asks of a project that no workflow builds: to make one, to give it a title, and to delete it.
+// Takes what the page asks of a project that no workflow builds: to make one, to give it a title, to mark it seen or done, and to delete it.
 import type { Outcome } from "./answer.ts";
 import type { Projects } from "./projects.ts";
 import { MAX_TITLE } from "./shared.ts";
@@ -7,6 +7,7 @@ import { WORKSPACES } from "./workspaces.ts";
 export const wrong = (status: number, error: string): Outcome => ({ status, error });
 // As the page makes them.
 export const isId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
+const isTime = (at: unknown): at is string => typeof at === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(at);
 const DONE: Outcome = { status: 200 };
 
 // Reads the fields of a request for `work`. One that is not known is refused, so that nobody takes it to do something.
@@ -33,6 +34,15 @@ export const openProjectRequests = (projects: Projects, adoptBeforeDelete: (proj
     if (title.length > MAX_TITLE) return wrong(400, `Keep the title to ${MAX_TITLE} characters.`);
     const done = projects.rename(String(id), title);
     return done === "refused" ? wrong(409, "This project has the title of its spec.") : done === "missing" ? wrong(404, "There is no such project.") : DONE;
+  }),
+  // `at` is that of the news which the page showed, so what came since stays new.
+  seen: taking(["id", "at"], ({ id, at }) => {
+    if (!isTime(at)) return wrong(400, "The time is not one.");
+    return projects.see(String(id), at) === "missing" ? wrong(404, "There is no such project.") : DONE;
+  }),
+  done: taking(["id"], ({ id }) => {
+    const done = projects.finish(String(id));
+    return done === "refused" ? wrong(409, "This project is done once its run is.") : done === "missing" ? wrong(404, "There is no such project.") : DONE;
   }),
   // One that is not there was deleted before, by a request whose answer was not heard or on another page.
   delete: taking(["id"], ({ id }) => {

@@ -181,7 +181,7 @@ test("a thread that was started by a command that then failed is found, and its 
   assert.deepEqual(await ask("delete", { id }), [409, "This project has a thread or a spec, so it cannot be deleted."]);
 });
 
-const shows = (thread: string, text: string) => {
+const addThread = (thread: string, text: string) => {
   const db = new DatabaseSync(join(root, "t3/statev2.sqlite"), { timeout: 2000 });
   db.prepare("insert into orchestration_v2_projection_threads values (?, 'x', ?, '{}', 'project')").run(thread, new Date().toISOString());
   db.prepare("insert into orchestration_v2_projection_turn_items values (?, ?, 1, '', ?)").run(`${thread}-1`, thread, JSON.stringify({ type: "user_message", text }));
@@ -192,7 +192,7 @@ for (const ends of ["die", "refuse"] as const) test(`a delete asked for while th
   const id = project();
   flag("hold");
   await ask("message", { id: newId(), project: id, text: "Do it" });
-  shows(`during-${ends}`, firstMessage(id, "Do it"));
+  addThread(`during-${ends}`, firstMessage(id, "Do it"));
   assert.deepEqual(await ask("delete", { id }), [409, "The first message is on its way, so this project cannot be deleted."]);
   assert.deepEqual((await unsent(id)).map((each) => [each.text, each.delivery]), [["Do it", "sending"]]);
   flag(ends);
@@ -217,7 +217,7 @@ test("a thread that an earlier Choreo started, with other words after the owner'
   flag("die");
   await ask("message", { id: newId(), project: id, text: "Do it" });
   await ended(id, "unsure");
-  shows("other-words", `${firstMessage(id, "Do it").split(" The owner reads it")[0]} Said otherwise.`);
+  addThread("other-words", `${firstMessage(id, "Do it").split(" The owner reads it")[0]} Said otherwise.`);
   assert.deepEqual(await unsent(id), []);
   assert.equal(now(id).leadThread, "other-words");
 });
@@ -229,7 +229,7 @@ const failedYetBegun = async (id: string, text: string, thread: string) => {
   await ended(id, "failed");
   unflag("refuse");
   sql((db) => db.prepare("update messages set at = '2026-12-30T10:00:00.000Z' where project = ?").run(id)); // So long ago that only what needs to know looks.
-  shows(thread, firstMessage(id, text));
+  addThread(thread, firstMessage(id, text));
 };
 
 test("before a project whose first message failed is deleted, its thread is looked for, and without T3 Code nothing is deleted", async () => {
@@ -305,6 +305,30 @@ test("a message after the first goes into the thread as it was written, once, an
   await until(async () => (await unsent(id)).length === 0);
   assert.equal(starts(), 0);
   assert.equal(now(id).title, "Do it");
+});
+
+test("a message brings a project back from Done, also one that goes again, and one that comes twice does not do so later", async () => {
+  const id = project();
+  const isDone = () => [now(id).doneAt !== null, now(id).ended];
+  const message = { id: newId(), project: id, text: "Do it" };
+  await ask("done", { id });
+  assert.deepEqual(isDone(), [true, "done"]);
+  await ask("message", message);
+  assert.deepEqual(isDone(), [false, null]);
+  await begun(id);
+  await until(async () => (await unsent(id)).length === 0);
+  await ask("done", { id });
+  assert.deepEqual(await ask("message", message), OK);
+  assert.deepEqual(isDone(), [true, "done"]);
+  flag("die");
+  const next = { id: newId(), project: id, text: "More" };
+  await ask("message", next);
+  assert.deepEqual(isDone(), [false, null]);
+  await ended(id, "unsure");
+  await ask("done", { id });
+  unflag("die");
+  await ask("message-again", { id: next.id });
+  assert.deepEqual(isDone(), [false, null]);
 });
 
 test("messages arrive in the order in which they were written", async () => {
