@@ -7,7 +7,7 @@ import { Age } from "@/components/links"
 import { ChatCount } from "@/components/needs"
 import { Notes } from "@/components/notes"
 import { Pane } from "@/components/pane"
-import { StageBar, StageCounts } from "@/components/stage-bar"
+import { StageCounts } from "@/components/stage-bar"
 import { TabRow } from "@/components/tab-row"
 import { Tickets } from "@/components/tickets"
 import { Timeline } from "@/components/timeline"
@@ -17,6 +17,8 @@ import { projectOf, useLive, type Project, type Spec } from "@/lib/live"
 import { hrefTo, replaceWith, SPEC, TABS, type Route, type Tab } from "@/lib/route"
 import { innerScroller, useFits, useSummary } from "@/lib/screen"
 import { cn } from "@/lib/utils"
+import { EdgeBar, TicketsCount } from "@/prototype/progress"
+import { useVariant } from "@/prototype/variants"
 
 const BOARD_WIDTH = 1000 // Five columns of tickets that can still be read.
 const wide = "mx-auto flex max-w-4xl flex-col pb-[calc(env(safe-area-inset-bottom)+2.5rem)] sm:gap-1 sm:px-4 sm:pt-3"
@@ -37,6 +39,7 @@ export function SpecPage(props: Props) {
 }
 
 function DockedPage({ spec, route, setSmall }: Props) {
+  const bar = useVariant("bar")
   useEffect(() => setSmall(false), [setSmall])
   const show = useCallback((tab: Tab) => {
     switch (tab) {
@@ -51,7 +54,8 @@ function DockedPage({ spec, route, setSmall }: Props) {
   return (
     <div className="flex h-[calc(100svh-var(--header))] flex-none flex-col">
       <div className="shrink-0"><Summary spec={spec} tab={route.tab} /></div>
-      <Dock tabs={TABS} tab={route.tab} hrefOf={(tab) => hrefTo(spec.key, tab)} kept="layout" show={show} count={<ChatCount spec={spec} />} />
+      {bar === "b" && spec.tickets.length > 0 && <EdgeBar spec={spec} className="shrink-0" />}
+      <Dock tabs={TABS} tab={route.tab} hrefOf={(tab) => hrefTo(spec.key, tab)} kept="layout" show={show} count={<ChatCount spec={spec} />} landed={<TicketsCount spec={spec} />} />
       <OpenTicket spec={spec} route={route} docked />
     </div>
   )
@@ -66,14 +70,15 @@ function TicketsPanel({ spec }: { spec: Spec }) {
 }
 
 function Summary({ spec, tab }: { spec: Spec; tab: Tab }) {
+  const bar = useVariant("bar")
+  // A: the counts under the title. B: right on the bar, beside the title where there is room. C: no counts, which the header has.
   return (
-    <div className="flex flex-col gap-2 px-4 pt-3">
-      <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
-      {spec.tickets.length > 0 && <StageBar spec={spec} />}
-      <div className="flex gap-3 text-xs text-muted-foreground">
+    <div className={cn("flex gap-x-6 gap-y-2 px-4 pt-3", bar === "a" ? "flex-col pb-1" : bar === "b" ? "flex-col pb-2 md:flex-row md:items-end md:justify-between" : "items-baseline justify-between pb-1")}>
+      <h1 className="min-w-0 font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
+      {bar === "c" ? <span className="shrink-0 text-xs text-muted-foreground"><Age since={spec.startedAt} /></span> : <div className="flex shrink-0 gap-3 text-xs text-muted-foreground">
         <p className="flex flex-1 flex-wrap gap-x-3">{spec.url && <span>{spec.label}</span>}<StageCounts spec={spec} /></p>
         <Age since={spec.startedAt} />
-      </div>
+      </div>}
     </div>
   )
 }
@@ -90,7 +95,8 @@ function OpenTicket({ spec, route, docked = false }: { spec: Spec; route: Route;
   return <Pane spec={spec} subject={subject} onClose={closeTicket} />
 }
 
-function TabbedPage({ spec, route, small, setSmall }: Props) {
+function TabbedPage({ spec, route, setSmall }: Props) {
+  const bar = useVariant("bar")
   // Once its title and counts are scrolled away, only a small version stays.
   const summary = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
@@ -120,8 +126,8 @@ function TabbedPage({ spec, route, small, setSmall }: Props) {
       <div className={pinned ? "sticky top-(--top) z-10 shrink-0" : "contents"}>
       <div ref={summary} className="relative z-10 shrink-0 bg-background"><Summary spec={spec} tab={route.tab} /></div>
       <div ref={tabs} className="sticky top-(--top) z-10 shrink-0 border-b bg-background">
-        {small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}
-        <TabRow tabs={TABS} open={route.tab} onPress={press} count={<ChatCount spec={spec} />} className="justify-between gap-5 sm:justify-start sm:gap-7" />
+        {bar === "b" && spec.tickets.length > 0 && <EdgeBar spec={spec} className="absolute inset-x-0 top-0" />}
+        <TabRow tabs={TABS} open={route.tab} onPress={press} count={<ChatCount spec={spec} />} landed={<TicketsCount spec={spec} />} className="justify-between gap-5 sm:justify-start sm:gap-7" />
       </div>
       </div>
       <TabsContent data-panel="chat" value="chat" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>

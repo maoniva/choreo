@@ -17,6 +17,9 @@ import { useNewestPage } from "@/lib/app"
 import { LiveProvider, OpenSpec, projectOf, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
 import { hrefTo, projectHref, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
+import { HeaderEdge, HeaderProgress, shareOf } from "@/prototype/progress"
+import { Switcher } from "@/prototype/switcher"
+import { useVariant } from "@/prototype/variants"
 import { progressOf, titleOf } from "@/lib/words"
 import { nameIn, useWorkspace } from "@/lib/workspace"
 
@@ -37,6 +40,7 @@ function Shell() {
   const { workspace } = useWorkspace()
   const sidebar = useSidebarWidth()
   const [small, setSmall] = useState(false)
+  const bar = useVariant("bar")
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
   // The key of a spec or the id of a project without one.
@@ -63,7 +67,8 @@ function Shell() {
           <Separator orientation="vertical" className="mr-2 max-md:hidden data-vertical:h-4 data-vertical:self-center" />
           {spec ? (
             <>
-              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>
+              {bar === "c" && spec.tickets.length > 0 ? <HeaderProgress spec={spec} small={small} /> : <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{bar === "a" && spec.tickets.length > 0 && `${shareOf(spec)} · `}{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>}
+              <HeaderEdge spec={spec} />
               <Status runnerProblem={runnerProblem} />
               {lead && <InT3 thread={lead} />}
             </>
@@ -81,6 +86,7 @@ function Shell() {
         </div>
       </SidebarInset>
       <ThreadPane lead={lead} />
+      <Switcher />
     </SidebarProvider>
     </OpenSpec>
   )

@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.ts",
     "test:browser": "npm run --silent build && playwright test",
     "dev": "vite",
+    "prototype": "vite build && node --disable-warning=ExperimentalWarning test/browser/prototype.ts",
     "build": "vite build",
     "types": "tsc -p tsconfig.json",
     "check": "npm run types && npm run build && npm test"

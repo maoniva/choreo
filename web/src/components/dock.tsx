@@ -81,10 +81,11 @@ type Props = {
   kept: "layout" | "layout project" // Under which name the browser keeps the arrangement.
   show: (tab: Tab) => ReactNode // The same function until what it shows changes.
   count?: ReactNode // On the chat's tab.
+  landed?: ReactNode // On the tab of the tickets.
 }
 // The tabs of a page on a wide screen: any of them can be dragged beside, above or below another. The arrangement is the same for every spec, and
 // another for every project without one, and stays in this browser. The address names one that shows.
-export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
+export function Dock({ tabs, tab: open, hrefOf, kept, show, count, landed }: Props) {
   const [stored, setStored] = useStored(kept)
   const [first] = useState(() => layoutFrom(stored, tabs, open))
   const dock = useWorkspaceRef()
@@ -127,7 +128,7 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
           if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel) glide(OPENS_AT_FOOT.includes(id as Tab) ? scroller(panel).scrollHeight : 0, panel) }
           flushSync(() => props.onClick?.(event))
           focus(id)
-        }}>{TITLES[id as Tab]}{id === "chat" && count}</div>
+        }}>{TITLES[id as Tab]}{id === "chat" && count}{id === "tickets" && landed}</div>
       )} />
   )
 }
