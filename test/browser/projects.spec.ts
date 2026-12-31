@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { expect, test } from "./stand-in.ts";
+import { addQuestion, clock, setTurn, WAIT } from "../fixture.ts";
+import { addThread, checkPost, expect, test } from "./stand-in.ts";
 
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const toList = async (page: Page) => { if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click(); };
@@ -10,10 +11,11 @@ const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const inList = (page: Page, name: RegExp) => page.getByRole("link", { name });
 type Store = { projects: { all: () => { id: string; spec: string | null; title: string }[] } };
 const made = (store: Store) => store.projects.all().filter((each) => each.spec === null);
-// Lets the next request reach the server, and has the page hear nothing of its answer or the same. Either way the browser sees one that
+// Lets the next request reach the server, and has the page hear nothing of its answer or the same. One that is `refused` does not get there. In each case the browser sees one that
 // went well, since it writes an error in the console for any other, which no test may have.
-const instead = async (page: Page, what: string, heard: "lost" | "same") => {
+const instead = async (page: Page, what: string, heard: "lost" | "same" | { refused: string }) => {
   await page.route(`**/api/project/${what}`, async (route) => {
+    if (typeof heard === "object") return route.fulfill({ status: 200, headers: { "x-status": "409" }, body: JSON.stringify({ error: heard.refused }) });
     const answer = await route.fetch();
     await route.fulfill({ status: 200, headers: { "x-status": heard === "lost" ? "lost" : String(answer.status()) }, body: await answer.text() });
   }, { times: 1 });
@@ -76,6 +78,21 @@ test("a workspace pressed twice makes one project, and so does pressing it again
   await page.unroute("**/api/state");
   await expect(page.locator("header").getByText("Choreo")).toBeVisible();
   expect(made(choreo.store)).toHaveLength(2);
+});
+
+test("a double tap on a workspace whose project is refused stays on the page and shows why", async ({ page, choreo }) => {
+  await page.goto(`${choreo.url}/`);
+  await toList(page);
+  await instead(page, "add", { refused: "It cannot be made now." });
+  await newProject(page).click();
+  const { x, y, width, height } = (await page.getByRole("menuitem", { name: "Notebook" }).boundingBox())!;
+  const before = page.url();
+  for (const wait of [120, 0]) { await page.mouse.click(x + width / 2, y + height / 2); await page.waitForTimeout(wait); }
+  await expect(page.getByRole("alert")).toHaveText("It cannot be made now.");
+  await page.waitForTimeout(600); // Until what keeps the second press from the page is gone.
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(page.url()).toBe(before);
+  expect(made(choreo.store)).toHaveLength(0);
 });
 
 test("once a project whose answer was lost shows in the list, the next one is another", async ({ page, choreo }) => {
@@ -163,6 +180,24 @@ test("after a new title whose answer was lost, the old one can be given back", a
   expect(choreo.store.projects.byId(id)!.title).toBe("An idea");
 });
 
+test("a new title whose answer was lost is what the field opens on next", async ({ page, choreo }) => {
+  await page.clock.install(); // So the page does not read the state again by itself.
+  const { id } = choreo.store.projects.add({ workspace: "notebook", title: "An idea" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  const box = page.getByRole("textbox", { name: "Title" });
+  const change = page.getByRole("button", { name: "Change the title" });
+  await change.click();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await instead(page, "rename", "lost");
+  await box.fill("Arrived");
+  await box.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Choreo is out of reach, so this may not have been sent.");
+  await expect(page).toHaveTitle("Arrived");
+  await box.press("Escape");
+  await change.click();
+  await expect(box).toHaveValue("Arrived");
+});
+
 test("deleting asks first, and then the project is gone on every page", async ({ page, choreo, context }) => {
   const { id } = choreo.store.projects.add({ workspace: "notebook", title: "A slip" });
   const other = await context.newPage();
@@ -199,4 +234,110 @@ test("a project that got a thread meanwhile is not deleted, and the page says wh
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("button", { name: "Delete the project" })).toHaveCount(0);
   expect(choreo.store.projects.byId(id)?.title).toBe("Begun");
+});
+
+// --- What the agent of each does
+
+type Choreo = { store: any; db: DatabaseSync };
+const withThread = ({ store, db }: Choreo, title: string): string => { addThread(db, title); return store.projects.add({ workspace: "notebook", title, leadThread: title }).id; };
+// On the spec, whose run waits for the answer.
+const postQuestion = ({ store }: { store: { post: (post: ReturnType<typeof checkPost>) => unknown } }) => store.post(checkPost({ key: "q", workspace: "notebook", spec: "940", kind: "question", title: "Above or below?", options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", waits: { run: "ticket", wait: WAIT } }));
+const entry = (page: Page, title: string) => page.getByRole("link", { name: new RegExp(title) });
+const titles = async (page: Page) => (await page.locator("[data-slot=sidebar-content]").getByRole("link").allInnerTexts()).map((each) => each.split("\n")[0]);
+
+test("the list says what each agent does, and has what waits for the owner first", async ({ page, choreo }) => {
+  for (const title of ["Asks", "Works", "Ended"]) withThread(choreo, title);
+  choreo.store.projects.add({ workspace: "notebook", title: "Only an idea" });
+  addQuestion(choreo.db, "Asks", 1);
+  setTurn(choreo.db, "Works", 1, "running");
+  setTurn(choreo.db, "Ended", 1, "completed", clock(2));
+  postQuestion(choreo);
+  await page.goto(`${choreo.url}/#/notebook-940`);
+  await toList(page);
+  await expect(entry(page, "Asks")).toHaveAccessibleName(/Waits for you.*Notebook.*new/);
+  await expect(entry(page, "Works")).toHaveAccessibleName("Works Working · Notebook");
+  await expect(entry(page, "Ended")).toHaveAccessibleName(/Finished.*Notebook.*new/);
+  await expect(entry(page, "Only an idea")).toHaveAccessibleName("Only an idea Notebook");
+  const [first, second, ...rest] = await titles(page);
+  expect([first, second]).toEqual(["Asks", "spec-native"]); // Whose run waits for an answer.
+  expect(rest).toEqual(["Only an idea", "Ended", "Works"]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("a run whose state is not known says that it needs the owner where that puts it first", async ({ page, choreo }) => {
+  choreo.store.projects.add({ workspace: "notebook", title: "Only an idea" });
+  postQuestion(choreo);
+  const state = await (await page.request.get(`${choreo.url}/api/state`)).json();
+  // As the server gives one that it has only a row of.
+  Object.assign(state.specs[0], { status: "unknown", phase: "", questions: [], paused: null, agents: [], tickets: [] });
+  await page.route("**/api/state", (route) => route.fulfill({ json: state }));
+  await page.goto(`${choreo.url}/#/notebook-940`);
+  await toList(page);
+  await expect(page.locator("[data-slot=sidebar-content]").getByRole("link", { name: /spec-native/ })).toHaveAccessibleName(/State not known.*1 needs you/);
+  expect(await titles(page)).toEqual(["spec-native", "Only an idea"]);
+});
+
+test("the dot comes when the agent finishes, and goes on another device too once the project is opened", async ({ page, choreo, browser }) => {
+  withThread(choreo, "Margins");
+  setTurn(choreo.db, "Margins", 1, "running");
+  const device = await browser.newContext({ viewport: page.viewportSize() }); // It keeps nothing of what the other does.
+  const other = await device.newPage();
+  for (const each of [page, other]) { await each.goto(`${choreo.url}/#/notebook-940`); await toList(each); await expect(entry(each, "Margins")).toHaveAccessibleName(/Working/); }
+  const dots = (on: Page) => entry(on, "Margins").locator("[data-news]");
+  await expect(dots(page)).toHaveCount(0);
+  setTurn(choreo.db, "Margins", 1, "completed", clock(2));
+  for (const each of [page, other]) await expect(dots(each)).toHaveCount(1);
+  await entry(page, "Margins").click();
+  await expect(heading(page)).toHaveText("Margins");
+  await expect(dots(other)).toHaveCount(0);
+  await device.close();
+});
+
+test("the dot comes when the agent asks while its project is not on the screen, and goes once it is", async ({ page, choreo }) => {
+  const id = withThread(choreo, "Margins");
+  setTurn(choreo.db, "Margins", 1, "running");
+  await page.goto(`${choreo.url}/#/${id}`);
+  await expect(heading(page)).toHaveText("Margins");
+  // On a phone the list then lies over the project, which nobody sees there.
+  if (isPhone(page)) await toList(page); else await page.goto(`${choreo.url}/#/notebook-940`);
+  addQuestion(choreo.db, "Margins", 3);
+  await expect(entry(page, "Margins").locator("[data-news]")).toHaveCount(1);
+  await entry(page, "Margins").click();
+  await toList(page);
+  await expect(entry(page, "Margins")).toHaveAccessibleName("Margins Waits for you · Notebook");
+});
+
+test("a project that is marked done goes to Done, and a message brings it back", async ({ page, choreo }) => {
+  const id = withThread(choreo, "Margins");
+  setTurn(choreo.db, "Margins", 1, "completed", clock(2));
+  await page.goto(`${choreo.url}/#/${id}`);
+  await page.getByRole("button", { name: "Mark as done" }).click();
+  await expect(page.getByText("Notebook · Done")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark as done" })).toHaveCount(0);
+  expect(choreo.store.projects.byId(id)!.doneAt).not.toBeNull();
+  await toList(page);
+  const inWork = page.locator("[data-slot=sidebar-content]").getByRole("link", { name: /Margins/ });
+  await expect(page.getByRole("button", { name: "Done (1)" })).toBeVisible();
+  await expect(inWork).toHaveCount(0);
+  await page.goto(`${choreo.url}/#/notebook-940`);
+  await page.reload();
+  await toList(page);
+  await page.getByRole("button", { name: "Done (1)" }).click();
+  await entry(page, "Margins").click();
+  await expect(heading(page)).toHaveText("Margins");
+  await page.getByRole("textbox", { name: "Message to the agent" }).fill("One more thing");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Mark as done" })).toBeVisible();
+  await toList(page);
+  await expect(inWork).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Done/ })).toHaveCount(0);
+});
+
+test("when a project cannot be marked done, its page says why", async ({ page, choreo }) => {
+  const id = withThread(choreo, "Margins");
+  await page.goto(`${choreo.url}/#/${id}`);
+  await instead(page, "done", { refused: "Not now." });
+  await page.getByRole("button", { name: "Mark as done" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Not now.");
+  await expect(page.getByRole("button", { name: "Mark as done" })).toBeEnabled();
 });

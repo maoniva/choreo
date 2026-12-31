@@ -1,4 +1,4 @@
-import { PencilIcon, Trash2Icon } from "lucide-react"
+import { CircleCheckIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { useRef, useState } from "react"
 import { Confirm } from "@/components/confirm"
 import { LeadThread } from "@/components/lead-thread"
@@ -11,6 +11,7 @@ import { useSidebar } from "@/components/ui/sidebar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { send, useLive, type Project } from "@/lib/live"
 import { projectHref, replaceWith, useProjectTab, type ProjectTab } from "@/lib/route"
+import { useNewsSeen } from "@/lib/unread"
 import { titleOf } from "@/lib/words"
 import { nameIn } from "@/lib/workspace"
 import { MAX_TITLE } from "../../../src/shared.ts"
@@ -20,15 +21,21 @@ const tab = "h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px
 // A project that no workflow builds.
 export function ProjectPage({ project }: { project: Project }) {
   const { state } = useLive()
+  // On a phone the list can lie over it.
+  const { isMobile, openMobile } = useSidebar()
+  useNewsSeen(project, !(isMobile && openMobile))
+  const done = useDone(project)
   const canDelete = project.leadThread === null && !state.messages.some((each) => each.project === project.id && each.delivery !== "failed")
   return (
     <Tabs value={useProjectTab()} onValueChange={(to) => replaceWith(projectHref(project.id, to as ProjectTab))} className="flex-1 gap-0">
       <div className="flex flex-col gap-2 px-4 pt-3">
         <div className="flex items-start gap-1">
           <Title project={project} />
+          {project.doneAt === null && <Button variant="ghost" size="icon" aria-label="Mark as done" title="Mark as done" disabled={done.busy} onClick={done.mark}><CircleCheckIcon /></Button>}
           {canDelete && <Delete project={project} />}
         </div>
-        <div className="flex justify-between gap-3 text-xs text-muted-foreground"><p>{nameIn(state.workspaces, project.workspace)}</p><Age since={project.madeAt} /></div>
+        {done.error && <FieldError>{done.error}</FieldError>}
+        <div className="flex justify-between gap-3 text-xs text-muted-foreground"><p>{nameIn(state.workspaces, project.workspace)}{project.doneAt !== null && " · Done"}</p><Age since={project.madeAt} /></div>
       </div>
       <div className="sticky top-(--top) z-10 shrink-0 border-b bg-background px-4">
         <TabsList variant="line" className="w-full justify-start gap-7 p-0 group-data-horizontal/tabs:h-10">
@@ -40,6 +47,20 @@ export function ProjectPage({ project }: { project: Project }) {
       <TabsContent value="notes" className="flex flex-col"><Notes key={project.id} project={project.id} /></TabsContent>
     </Tabs>
   )
+}
+
+// Moves the project to Done. A message in it brings it back, so nothing asks first.
+function useDone({ id }: Project) {
+  const { refresh } = useLive()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const mark = async () => {
+    setBusy(true); setError(null)
+    const wrong = await send("project/done", { id })
+    if (wrong) setError(wrong); else await refresh()
+    setBusy(false)
+  }
+  return { busy, error, mark: () => void mark() }
 }
 
 // The title, which becomes a field once it is pressed. Enter and leaving the field keep what is in it, and Escape does not.
@@ -58,7 +79,8 @@ function Title({ project }: { project: Project }) {
     isSaving.current = true
     before.current = null
     const wrong = await send("project/rename", { id: project.id, title })
-    if (wrong) setError(wrong)
+    // One that failed may have arrived. It can be sent again before the page knows.
+    if (wrong) { setError(wrong); void refresh() }
     else { await refresh(); close() }
     isSaving.current = false
   }

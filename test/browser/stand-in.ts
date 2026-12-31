@@ -5,10 +5,10 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkPost, openStore } from "../../src/store.ts";
-import { addItem, askingT3, t3Command } from "../fixture.ts";
+import { addItem, addThread, askingT3, t3Command } from "../fixture.ts";
 
 type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string };
-export { addItem, checkPost, expect };
+export { addItem, addThread, checkPost, expect };
 export const test = base.extend<{ choreo: Choreo; quiet: void }>({
   choreo: async ({}, use) => {
     const root = mkdtempSync(join(tmpdir(), "choreo-browser-"));

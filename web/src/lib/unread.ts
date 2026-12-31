@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { useLive, type Spec } from "./live"
+import { send, useLive, type Project, type Spec } from "./live"
 import { conversation, isTheirs, questionsIn, type Said } from "./posts"
 import { store, useAllStored, useStored } from "./stored"
 
@@ -29,4 +29,26 @@ export function useSeen(of: string, all: Said[], on: boolean) {
     document.addEventListener("visibilitychange", mark)
     return () => document.removeEventListener("visibilitychange", mark)
   }, [of, newest, on])
+}
+
+const AGAIN_MS = 4000
+// The same for what the agent of a project without a run finished or asked. Choreo keeps that, so it is seen on every device.
+export function useNewsSeen({ id, news }: Project, on: boolean) {
+  const { refresh } = useLive()
+  useEffect(() => {
+    if (!on || news === null) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let isOver = false
+    const mark = async () => {
+      clearTimeout(timer)
+      if (document.hidden) return
+      const wrong = await send("project/seen", { id, at: news })
+      if (isOver) return
+      if (wrong) timer = setTimeout(() => void mark(), AGAIN_MS); else await refresh()
+    }
+    const look = () => void mark()
+    look()
+    document.addEventListener("visibilitychange", look)
+    return () => { isOver = true; clearTimeout(timer); document.removeEventListener("visibilitychange", look) }
+  }, [id, news, on, refresh])
 }

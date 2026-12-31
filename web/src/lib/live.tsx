@@ -2,7 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import type { Heard } from "./notes-keeper"
 import { grouped, withOpen, type Groups } from "./posts"
 import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
-export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Project, Reply, Row, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
@@ -156,7 +156,7 @@ export async function saveNotes(notes: { project: string; save: SaveName } & Not
 }
 
 // Null once it went through, and otherwise what went wrong, in words for the page.
-export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/delete" | "project/message" | "project/message-again", body: object): Promise<string | null> {
+export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/seen" | "project/done" | "project/delete" | "project/message" | "project/message-again", body: object): Promise<string | null> {
   try {
     const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
     if (response.ok) return null

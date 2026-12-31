@@ -34,6 +34,17 @@ export const addItem = (db: DatabaseSync, thread: string, ordinal: number, item:
 };
 export const addThread = (db: DatabaseSync, id: string, { title = "x", updatedAt = "", payload = {}, project = "project" } = {}) =>
   void db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, ?, ?)").run(id, title, updatedAt, JSON.stringify(payload), project);
+export const clock = (minute: number) => `2026-12-30T10:${String(minute).padStart(2, "0")}:00.000Z`;
+// A turn of a thread, in the place of the one that had its number.
+export const setTurn = (db: DatabaseSync, thread: string, ordinal: number, status: string, completedAt: string | null = null) => {
+  db.prepare("delete from orchestration_v2_projection_runs where thread_id = ? and ordinal = ?").run(thread, ordinal);
+  db.prepare("insert into orchestration_v2_projection_runs values (?, ?, ?, ?, ?, ?, '{}')").run(`${thread}-turn-${ordinal}`, thread, status, ordinal, clock(0), completedAt);
+};
+// A question of the thread's own agent, asked in that minute, which waits for its answer.
+export const addQuestion = (db: DatabaseSync, thread: string, minute: number) => {
+  db.prepare("insert into orchestration_v2_projection_runtime_requests values (?, 'pending')").run(thread);
+  addItem(db, thread, minute, { type: "user_input_request", status: "waiting", startedAt: clock(minute) });
+};
 export const askingT3 = (folder: string) => {
   const db = emptyT3(folder);
   const time = new Date(Date.now() - 12 * 60_000).toISOString();
