@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 import { ArtifactsTab } from "@/components/artifacts-tab"
 import { Conversation } from "@/components/conversation"
-import { Dock } from "@/components/dock"
+import { Dock, useHasDock } from "@/components/dock"
 import { LeadThread } from "@/components/lead-thread"
 import { Age } from "@/components/links"
 import { ChatCount } from "@/components/needs"
@@ -13,9 +13,7 @@ import { Tickets } from "@/components/tickets"
 import { Timeline } from "@/components/timeline"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { useIsMobile } from "@/hooks/use-mobile"
-import { app } from "@/lib/app"
-import { useLive, type Project, type Spec } from "@/lib/live"
+import { projectOf, useLive, type Project, type Spec } from "@/lib/live"
 import { hrefTo, replaceWith, SPEC, TABS, type Route, type Tab } from "@/lib/route"
 import { innerScroller, useFits, useSummary } from "@/lib/screen"
 import { cn } from "@/lib/utils"
@@ -28,17 +26,14 @@ type Props = { spec: Spec; route: Route; small: boolean; setSmall: (to: boolean)
 // Thread and Notes are of the spec's project, which has its own row. That is missing only where the file of the projects cannot be read.
 function OfProject({ spec, show }: { spec: Spec; show: (project: Project) => React.ReactNode }) {
   const { state } = useLive()
-  const project = state.projects.find((each) => each.workspace === spec.workspace && each.spec === spec.id)
+  const project = projectOf(state, spec.key)
   return project ? show(project) : <Empty><EmptyHeader><EmptyTitle>This cannot be shown</EmptyTitle><EmptyDescription>{state.projectsProblem ?? "Choreo does not know this project yet"}.</EmptyDescription></EmptyHeader></Empty>
 }
 const threadOf = (spec: Spec) => <OfProject spec={spec} show={(project) => <LeadThread key={project.id} project={project} />} />
 const notesOf = (spec: Spec) => <OfProject spec={spec} show={(project) => <Notes key={project.id} project={project.id} />} />
 
-// On a wide screen its tabs can be arranged beside each other. A phone has them in one row, and so has the iPad's app, whose keyboard needs
-// the page to scroll as a whole.
 export function SpecPage(props: Props) {
-  const mobile = useIsMobile()
-  return mobile || app?.keyboard ? <TabbedPage {...props} /> : <DockedPage {...props} />
+  return useHasDock() ? <DockedPage {...props} /> : <TabbedPage {...props} />
 }
 
 function DockedPage({ spec, route, setSmall }: Props) {

@@ -13,6 +13,8 @@ export function TabRow({ tabs, open, onPress, count, className }: { tabs: readon
   useLayoutEffect(() => {
     const own = row.current!
     const look = () => {
+      // Only then is a sideways swipe the row's. Else it goes back to the list, as elsewhere on the page.
+      own.toggleAttribute("data-sideways", own.scrollWidth > own.clientWidth)
       const tab = own.querySelector(`[data-tab=${open}]`)!.getBoundingClientRect()
       const { left, right } = own.getBoundingClientRect()
       // Not `scrollIntoView`, which would scroll the page too.
@@ -26,7 +28,7 @@ export function TabRow({ tabs, open, onPress, count, className }: { tabs: readon
   }, [open])
   return (
     // One pixel over the line below it, on which the mark of the open tab is.
-    <TabsList ref={row} variant="line" data-sideways className={cn("-mb-px flex w-full justify-start gap-7 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pt-0 pb-px [scrollbar-width:none] group-data-horizontal/tabs:h-[calc(2.5rem+1px)]", className)}>
+    <TabsList ref={row} variant="line" className={cn("not-data-sideways:touch-pan-y -mb-px flex w-full justify-start gap-7 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pt-0 pb-px [scrollbar-width:none] group-data-horizontal/tabs:h-[calc(2.5rem+1px)]", className)}>
       {tabs.map((tab) => (
         <TabsTrigger key={tab} data-tab={tab} value={tab} onClick={() => onPress?.(tab)} className="h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]">{TITLES[tab]}{tab === "chat" && count}</TabsTrigger>
       ))}

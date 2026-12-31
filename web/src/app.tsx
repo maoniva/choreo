@@ -14,7 +14,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
-import { LiveProvider, OpenSpec, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
+import { LiveProvider, OpenSpec, projectOf, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
 import { hrefTo, projectHref, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
 import { progressOf, titleOf } from "@/lib/words"
@@ -44,7 +44,7 @@ function Shell() {
   const project = projects.find((each) => each.id === key) ?? null
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
   // The lead thread is read in its tab, also where a link or an address from before names it as any other thread.
-  const lead = (project ?? state.projects.find((each) => each.spec !== null && each.workspace === spec?.workspace && each.spec === spec.id))?.leadThread ?? null
+  const lead = (project ?? projectOf(state, key))?.leadThread ?? null
   const isLeadNamed = useThreadRoute() === lead && lead !== null
   useLayoutEffect(() => { if (isLeadNamed) replaceWith(project ? projectHref(project.id) : hrefTo(key!, "thread")) }, [isLeadNamed, project, key])
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.

@@ -5,6 +5,8 @@ import { flushSync } from "react-dom"
 import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type Orientation, type WorkspaceClassNames, type WorkspaceImperativeHandle, type WorkspaceModel } from "react-resizable-panels"
 import { buttonVariants } from "@/components/ui/button"
 import { isViewing } from "@/components/viewer"
+import { useIsMobile } from "@/hooks/use-mobile"
+import { app } from "@/lib/app"
 import { groupOf, groupsIn, layoutFrom, shownIn, TITLES, withShown } from "@/lib/layout"
 import { replaceWith, type Tab } from "@/lib/route"
 import { glide, OPENS_AT_FOOT, scroller } from "@/lib/screen"
@@ -65,6 +67,13 @@ function useKeys(dock: RefObject<WorkspaceImperativeHandle | null>, active: stri
     addEventListener("keydown", press)
     return () => removeEventListener("keydown", press)
   }, [dock, active])
+}
+
+// On a wide screen the tabs of a page can be arranged beside each other. A phone has them in one row, and so has the iPad's app, whose keyboard
+// needs the page to scroll as a whole.
+export function useHasDock() {
+  const mobile = useIsMobile()
+  return !mobile && !app?.keyboard
 }
 
 type Props = {

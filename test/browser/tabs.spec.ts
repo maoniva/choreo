@@ -96,8 +96,54 @@ test("on a phone the row of tabs scrolls sideways, with the open one in view", a
   await page.evaluate(() => { location.hash = "#/notebook-940/thread"; });
   await expect(tab(page, "Thread")).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  // A finger that pulls the row to the right moves the row and not the page.
-  await expect(page.getByRole("tablist")).toHaveAttribute("data-sideways");
+});
+
+// A finger that goes right over the row. Chromium takes real touches, and says itself whether they scroll. WebKit has no way to send them, so there the page is told of a pointer.
+const pullRow = async (page: Page, browserName: string) => {
+  const { x, y, width, height } = (await page.getByRole("tablist").boundingBox())!;
+  const at = (step: number) => ({ x: x + width * (0.1 + step * 0.08), y: y + height / 2 });
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(0)] });
+    for (let step = 1; step <= 10; step += 1) await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(step)] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    return;
+  }
+  await page.evaluate((points) => {
+    const say = (type: string, { x, y }: { x: number; y: number }) => document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true }));
+    say("pointerdown", points[0]!);
+    for (const point of points.slice(1)) say("pointermove", point);
+    say("pointerup", points.at(-1)!);
+  }, Array.from({ length: 11 }, (_, step) => at(step)));
+};
+
+test("a pull to the right on the row goes back to the list where the tabs fit, and only moves the row where they do not", async ({ page, choreo, browserName }) => {
+  test.skip(!isPhone(page), "only a phone has the list below the page");
+  const list = page.getByRole("navigation", { name: "Projects" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`${choreo.url}/${SPEC}/notes`);
+  await expect(tab(page, "Notes")).toBeInViewport({ ratio: 1 });
+  await pullRow(page, browserName);
+  if (browserName === "chromium") await expect(tab(page, "Chat")).toBeInViewport();
+  await page.waitForTimeout(500); // As long as the page would take to go aside.
+  await expect(list).toBeHidden();
+  const { id } = choreo.store.projects.add({ workspace: "choreo", title: "An idea" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await pullRow(page, browserName);
+  await expect(list).toBeVisible();
+});
+
+test("an address that names the lead thread of a spec that is over does not open the pane while that is loading", async ({ page, choreo }) => {
+  choreo.db.prepare("insert into workflow_runs values ('old', 'implement-spec', 'x', 'completed', null, ?, null, null, null, '2026-12-29T10:00:00Z', '2026-12-29T11:00:00Z')").run('{"spec":930,"branch":"spec-old","notify":"first"}');
+  let go = () => {};
+  const held = new Promise<void>((done) => { go = done; });
+  await page.route("**/api/state?spec=*", async (route) => { await held; await route.continue(); });
+  await page.goto(`${choreo.url}/#/notebook-930?thread=first`);
+  await expect(page).toHaveURL(/#\/notebook-930\/thread$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  go();
+  await isUp(page, "Thread");
 });
 
 for (const at of ["a spec's page", "the page of a project without a run"]) test(`notes on ${at} keep the toolbar in view, and the line being written below it`, async ({ page, choreo }) => {

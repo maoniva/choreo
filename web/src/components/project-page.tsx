@@ -1,7 +1,7 @@
 import { CircleCheckIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import { Confirm } from "@/components/confirm"
-import { Dock } from "@/components/dock"
+import { Dock, useHasDock } from "@/components/dock"
 import { LeadThread } from "@/components/lead-thread"
 import { Age } from "@/components/links"
 import { Notes } from "@/components/notes"
@@ -11,7 +11,6 @@ import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useSidebar } from "@/components/ui/sidebar"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { app } from "@/lib/app"
 import { send, useLive, type Project } from "@/lib/live"
 import { PROJECT_TABS, projectHref, replaceWith, useProjectTab, type ProjectTab, type Tab } from "@/lib/route"
 import { useNewsSeen } from "@/lib/unread"
@@ -24,11 +23,11 @@ export function ProjectPage({ project }: { project: Project }) {
   // On a phone the list can lie over it.
   const { isMobile, openMobile } = useSidebar()
   useNewsSeen(project, !(isMobile && openMobile))
+  const hasDock = useHasDock()
   const tab = useProjectTab()
   const hrefOf = (to: Tab) => projectHref(project.id, to as ProjectTab)
   const show = useCallback((tab: Tab) => (tab === "notes" ? <Notes key={project.id} project={project.id} /> : <LeadThread project={project} />), [project])
-  // As a spec's page has it.
-  if (!isMobile && !app?.keyboard) return (
+  if (hasDock) return (
     <div className="flex h-[calc(100svh-var(--header))] flex-none flex-col">
       <div className="shrink-0"><Head project={project} /></div>
       <Dock tabs={PROJECT_TABS} tab={tab} hrefOf={hrefOf} kept="layout project" show={show} />
