@@ -1,21 +1,20 @@
 import { join } from "node:path";
 import { rmSync, writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { addItem, checkPost, expect, overflow, test } from "./stand-in.ts";
+import { addItem, checkPost, expect, overflow, PIXEL, test } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
 const ask = { key: "q1", workspace: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
   options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "A finger covers what is below" };
-const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 test("the sidebar leads to a run, and each of its tabs shows something", async ({ page, choreo }) => {
   await page.goto(`${choreo.url}/`);
   if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
   await page.getByRole("link", { name: /940/ }).first().click();
   await expect(page).toHaveURL(/#\/notebook-940/);
-  await expect(page.getByText(/^Notebook #940/)).toBeVisible();
+  await expect(page.locator("header").getByText(/^Notebook \/ #940/)).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message to the orchestrator" })).toBeVisible();
   await tab(page, "Tickets").click();
   await expect(page.getByText("The iPhone's menus once more").first()).toBeVisible();
@@ -39,7 +38,12 @@ test("while T3 Code is away, the sidebar has the projects from their own rows", 
   await expect(page.getByRole("link", { name: /Without a spec.*Notebook/ })).toBeVisible();
   await page.getByRole("link", { name: /Went on before/ }).click();
   await expect(page).toHaveURL(/#\/notebook-938/);
-  await expect(page.getByText(/^Notebook #938 · State not known/)).toBeVisible();
+  await expect(page.locator("header").getByText(/^Notebook \/ #938 · State not known/)).toBeVisible();
+});
+
+test("a reload that cuts off what the page reads is no error", async ({ page, choreo }) => {
+  await page.goto(choreo.url);
+  for (let again = 0; again < 8; again += 1) await page.reload();
 });
 
 test("nothing is wider than the screen", async ({ page, choreo }) => {
@@ -209,7 +213,8 @@ test("a project that is over counts what is new in the sidebar, and has its post
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("log").getByText("Thanks")).toBeVisible();
   await tab(page, "Artifacts").click();
-  await expect(page.getByRole("link", { name: /The result/ })).toBeVisible();
+  // Only there: the chat, which has the link too, can still be on the page for a moment.
+  await expect(page.locator("[data-panel=artifacts]").getByRole("link", { name: /The result/ })).toBeVisible();
   if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
   await expect(page.getByLabel("1 unread")).toHaveCount(0);
 });

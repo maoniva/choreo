@@ -15,6 +15,8 @@ const usual = (all: readonly Tab[]): WorkspaceModel => ({ version: 1, root: { ty
 // Which tabs are on the screen: the selected one of each group, or only of the group that covers the others.
 export const shownIn = ({ root, maximizedTabsetId: over }: WorkspaceModel) =>
   tabsets(root).filter(({ id }) => !over || id === over).map(({ selectedId, tabs }) => (selectedId ?? tabs[0]?.id) as Tab)
+// The selected tab of each group, also of those that are covered.
+export const selectedIn = (model: WorkspaceModel) => shownIn({ ...model, maximizedTabsetId: undefined })
 
 const showing = (node: Node, tab: Tab): Node =>
   node.type === "split" ? { ...node, children: node.children.map((each) => showing(each, tab)) }
@@ -25,6 +27,16 @@ export function withShown(model: WorkspaceModel, tab: Tab): WorkspaceModel {
   const root = showing(model.root, tab)
   const over = tabsets(root).find(({ id }) => id === model.maximizedTabsetId)
   return { ...model, root, maximizedTabsetId: over?.tabs.some(({ id }) => id === tab) ? over.id : undefined }
+}
+
+// Where going on leads from a group, or from the one that covers the others: to its next tab (or, with -1, the one before), and after its last to the
+// first of the next group, unless it `staysInGroup`. Around at the end.
+export function goingFrom(model: WorkspaceModel, group: string, step: 1 | -1, staysInGroup: boolean): { group: string; tab: Tab } {
+  const groups = groupsIn(model)
+  const own = groups.find(({ id }) => id === (model.maximizedTabsetId ?? group)) ?? groups[0]!
+  const tabs = (staysInGroup ? [own] : groups).flatMap(({ id, tabs }) => tabs.map((tab) => ({ group: id, tab: tab.id as Tab })))
+  const at = tabs.findIndex(({ tab }) => tab === (own.selectedId ?? own.tabs[0]?.id))
+  return tabs.at((at + step) % tabs.length)!
 }
 
 const added = (node: Node, group: string, tabs: Tab[]): Node =>

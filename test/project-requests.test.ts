@@ -26,7 +26,7 @@ const make = async (letter: string) => { assert.deepEqual(await ask("add", { id:
 test("a project is made in a workspace, without a title or a thread, and asking twice makes one", async () => {
   const [first, second] = await Promise.all([0, 1].map(() => ask("add", { id: idOf("a"), workspace: "choreo" })));
   assert.deepEqual([first, second], [[200, undefined], [200, undefined]]);
-  assert.deepEqual((await added()).map(({ madeAt, ...rest }: any) => rest), [{ id: idOf("a"), workspace: "choreo", title: "", titleFrom: null, spec: null, leadThread: null, doneAt: null, ended: null, seenAt: null, isGone: false, agent: null, news: null }]);
+  assert.deepEqual((await added()).map(({ madeAt, ...rest }: any) => rest), [{ id: idOf("a"), workspace: "choreo", title: "", titleFrom: null, specTitle: null, spec: null, leadThread: null, doneAt: null, ended: null, seenAt: null, isGone: false, agent: null, news: null }]);
   assert.deepEqual(await ask("add", { id: idOf("a"), workspace: "notebook" }), [409, "This project is already in another workspace."]);
 });
 
@@ -51,7 +51,15 @@ test("a title is changed, kept on one line, and never empty", async () => {
   assert.deepEqual(await ask("rename", { id, title: "x".repeat(201) }), [400, "Keep the title to 200 characters."]);
   assert.equal(await title(), "Notes in the margin");
   assert.deepEqual(await ask("rename", { id: idOf("d"), title: "x" }), [404, "There is no such project."]);
-  assert.deepEqual(await ask("rename", { id: "notebook-940", title: "x" }), [409, "This project has the title of its spec."]);
+});
+
+test("a project with a spec is renamed in the same way, and an empty title gives it the spec's again", async () => {
+  const titles = async (only = "") => { const { projects, specs } = await served.state(...(only ? [only] : [])); return [projects.find((each: any) => each.id === "notebook-940").title, specs.find((each: any) => each.key === "notebook-940").title]; };
+  assert.deepEqual(await ask("rename", { id: "notebook-940", title: "  By my\n words " }), [200, undefined]);
+  assert.deepEqual([await titles(), await titles("notebook-940")], Array(2).fill(["By my words", "By my words"]));
+  assert.deepEqual(await ask("rename", { id: "notebook-940" }), [400, "Give it a title."]); // Not a title at all.
+  assert.deepEqual(await ask("rename", { id: "notebook-940", title: " " }), [200, undefined]);
+  assert.deepEqual([await titles(), await titles("notebook-940")], Array(2).fill(["native", "native"]));
 });
 
 test("a project is deleted as long as it has neither a thread nor a spec", async () => {

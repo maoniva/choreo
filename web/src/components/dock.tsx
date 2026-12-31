@@ -3,13 +3,14 @@ import { Maximize2Icon, Minimize2Icon } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type Orientation, type WorkspaceClassNames, type WorkspaceImperativeHandle, type WorkspaceModel } from "react-resizable-panels"
+import { FootPlace } from "@/components/foot"
 import { buttonVariants } from "@/components/ui/button"
 import { isViewing } from "@/components/viewer"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { app } from "@/lib/app"
-import { groupOf, groupsIn, layoutFrom, shownIn, TITLES, withShown } from "@/lib/layout"
+import { app, isTyping } from "@/lib/app"
+import { goingFrom, groupOf, groupsIn, layoutFrom, selectedIn, shownIn, TITLES, withShown } from "@/lib/layout"
 import { replaceWith, type Tab } from "@/lib/route"
-import { glide, OPENS_AT_FOOT, scroller } from "@/lib/screen"
+import { glide, goToNewest, OPENS_AT_FOOT } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import { cn } from "@/lib/utils"
 
@@ -43,26 +44,44 @@ const focus = (tab: string) => {
   ;(panel?.querySelector<HTMLElement>("[data-slot=chat-foot] textarea:enabled") ?? panel)?.focus({ preventScroll: true })
 }
 
-// Cmd or Ctrl with ` goes to the next group and with Shift to the one before. With Shift and [ or ] it goes through the tabs of a group.
+// A popover has the role of a dialog too, but the page goes on beside it.
+const hasDialog = () => isViewing() || document.querySelector("[role=dialog]:not([data-slot=popover-content]), [role=alertdialog]") !== null
+
+// Where a key leads: `step` tabs on, through all groups or only those of one.
+const stepOf = ({ key, code, shiftKey, metaKey, ctrlKey, altKey }: KeyboardEvent): { step: 1 | -1; staysInGroup: boolean } | null => {
+  if (altKey || !(metaKey || ctrlKey)) return null
+  // Browsers keep Ctrl Tab to themselves.
+  if (key === "Tab") return app?.platform === "macos" && !metaKey ? { step: shiftKey ? -1 : 1, staysInGroup: true } : null
+  // By their sign, and by their place, since on many keyboards the signs need the Alt key.
+  const step = "]}".includes(key) ? 1 : "[{".includes(key) ? -1 : code === "BracketRight" ? 1 : code === "BracketLeft" ? -1 : null
+  return step && { step, staysInGroup: shiftKey }
+}
+const isFill = ({ key, code, shiftKey, metaKey, ctrlKey, altKey, isComposing }: KeyboardEvent) =>
+  !metaKey && !ctrlKey && !altKey && !isComposing && (key === "`" || (code === "Backquote" && !shiftKey))
+
+// Cmd or Ctrl with ] and [ goes through the tabs of all groups, and with Shift, or with Ctrl Tab in the Mac app, through those of one.
+// ` fills the page with the group the reader is in, and brings the others back.
 function useKeys(dock: RefObject<WorkspaceImperativeHandle | null>, active: string) {
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
-      const across = event.code === "Backquote" || event.key === "`" || event.key === "~"
-      const along = event.shiftKey ? { BracketLeft: -1, BracketRight: 1 }[event.code] : undefined
-      if ((!across && !along) || isViewing() || document.querySelector("[role=dialog]")) return
-      event.preventDefault()
+      const way = stepOf(event)
+      if (!way && (!isFill(event) || isTyping())) return
+      event.preventDefault() // Also with a dialog open, or the browser would go back with Cmd [.
+      if (hasDialog()) return
       const model = dock.current!.getModel()
-      const groups = groupsIn(model)
-      const at = Math.max(0, groups.findIndex(({ id }) => id === (model.maximizedTabsetId ?? active)))
-      const group = groups.at((at + (across ? (event.shiftKey ? -1 : 1) : 0)) % groups.length)!
-      const tab = group.tabs.findIndex(({ id }) => id === (group.selectedId ?? group.tabs[0]?.id))
-      const to = group.tabs.at((tab + (along ?? 0)) % group.tabs.length)!.id
+      if (!way) {
+        if (event.repeat) return
+        const held = document.activeElement as HTMLElement | null
+        flushSync(() => { if (model.maximizedTabsetId) dock.current!.restoreTabset(); else dock.current!.maximizeTabset(active) })
+        if (document.activeElement !== held) held?.focus({ preventScroll: true }) // Safari takes the focus from a panel that is moved.
+        return
+      }
+      const { group, tab } = goingFrom(model, active, way.step, way.staysInGroup)
       flushSync(() => {
-        if (model.maximizedTabsetId && model.maximizedTabsetId !== group.id) dock.current!.maximizeTabset(group.id)
-        dock.current!.selectTab(to)
+        if (model.maximizedTabsetId && model.maximizedTabsetId !== group) dock.current!.maximizeTabset(group)
+        dock.current!.selectTab(tab)
       })
-      focus(to)
+      focus(tab)
     }
     addEventListener("keydown", press)
     return () => removeEventListener("keydown", press)
@@ -89,6 +108,11 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
   const [first] = useState(() => layoutFrom(stored, tabs, open))
   const dock = useWorkspaceRef()
   const shown = useRef(shownIn(first))
+  const selected = useRef(selectedIn(first))
+  // Tabs that were gone to and have yet to show. One that was only covered, by a panel that filled the page, is not among them.
+  const opened = useRef(new Set<Tab>())
+  // The tab the address names. `open` follows it only later, and would bring a tab back that was left meanwhile.
+  const named = useRef(open)
   // The group the reader is in, by a press or the focus. The dock itself only knows of those in a header.
   const [active, setActive] = useState(() => groupOf(first, open))
   useKeys(dock, active)
@@ -105,26 +129,30 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
   }, [])
   const classes = useMemo((): WorkspaceClassNames => ({ ...CLASSES, header: ({ id }, { isRoot }) => cn(HEADER, id === active && !isRoot && "active") }), [active])
   useEffect(() => {
+    named.current = open
     const now = dock.current!.getModel()
     const next = withShown(now, open)
     if (next !== now) dock.current!.setModel(next)
   }, [dock, open])
   const changed = (model: WorkspaceModel) => {
     setStored(JSON.stringify(model))
+    const now = selectedIn(model)
+    for (const tab of now) if (!selected.current.includes(tab)) opened.current.add(tab)
+    selected.current = now
     const before = shown.current
     shown.current = shownIn(model)
     const news = shown.current.find((tab) => !before.includes(tab)) ?? shown.current[0]!
     if (!groupsIn(model).some(({ id }) => id === active)) setActive(groupOf(model, news))
-    if (!shown.current.includes(open)) replaceWith(hrefOf(news))
+    if (!shown.current.includes(named.current)) { named.current = news; replaceWith(hrefOf(news)) }
   }
-  const panel = useCallback(({ id }: { id: string }) => <Panel tab={id as Tab}>{show(id as Tab)}</Panel>, [show])
+  const panel = useCallback(({ id }: { id: string }) => <Panel tab={id as Tab} opened={opened.current}>{show(id as Tab)}</Panel>, [show])
   return (
     <Workspace workspaceRef={dock} defaultModel={first} onModelChanged={changed} classNames={classes} elementRef={root} className="min-h-0 flex-1" tabsetMinWidth="200px" tabsetMinHeight="80px"
       hiddenTabBehavior="activity" lazyTabContent renderSeparator={Divider} renderTabsetToolbar={Toolbar} renderTabContent={panel}
       renderTab={({ id }, props) => (
         <div {...props} onClick={(event) => {
           // A press on the tab that shows goes to its start, and in the chat or a thread to its end.
-          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel) glide(OPENS_AT_FOOT.includes(id as Tab) ? scroller(panel).scrollHeight : 0, panel) }
+          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel && OPENS_AT_FOOT.includes(id as Tab)) goToNewest(panel); else if (panel) glide(0, panel) }
           flushSync(() => props.onClick?.(event))
           focus(id)
         }}>{TITLES[id as Tab]}{id === "chat" && count}</div>
@@ -132,7 +160,7 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
   )
 }
 
-function Panel({ tab, children }: { tab: Tab; children: ReactNode }) {
+function Panel({ tab, opened, children }: { tab: Tab; opened: Set<Tab>; children: ReactNode }) {
   // Safari forgets how far a panel was scrolled once another tab hides it, or it is moved. The effect runs each time it shows again.
   const panel = useRef<HTMLDivElement>(null)
   const place = useRef(0)
@@ -140,14 +168,17 @@ function Panel({ tab, children }: { tab: Tab; children: ReactNode }) {
     const own = panel.current!
     const back = () => { own.scrollTop = place.current; own.dispatchEvent(new Event("putback")) }
     back()
+    if (opened.delete(tab)) own.dispatchEvent(new Event("opened")) // A chat or a thread then shows its newest.
     // Before the scroll that a move makes is told of, or that would count as the reader's.
     const moved = new MutationObserver((changes) => { if (changes.some(({ addedNodes }) => [...addedNodes].some((node) => node.contains(own)))) back() })
     moved.observe(own.closest("[data-workspace]")!, { childList: true, subtree: true })
     return () => moved.disconnect()
-  }, [])
+  }, [tab, opened])
   return (
-    <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
-      {children}
+    <div className="relative h-full">
+      <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
+        <FootPlace value={null}>{children}</FootPlace>
+      </div>
     </div>
   )
 }

@@ -40,7 +40,7 @@ write in a project without a run goes to its lead thread, which the first messag
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place. `folder.ts` says where T3's folder is, and `command.ts` runs its command.
 - `src/projects.ts` keeps the projects in `choreo.sqlite`, in Choreo's folder: workspace, title, lead thread, the spec it builds or none, and when it was
   made and done. A spec gets its project once a run is of it or a chain names it as next, and later runs are the same one's. That is the project
-  without a spec that the owner made and whose lead thread the run tells, which keeps its id, notes, thread and a title of the owner's, who can still change that. Where there is none, as for a second spec from the same
+  without a spec that the owner made and whose lead thread the run tells, which keeps its id, notes, thread and a title of the owner's. Where there is none, as for a second spec from the same
   thread or for tickets that were started without a spec, a new one is made, with the spec's name in addresses (`notebook-940`) as its id. They are kept as their runs are each time the state is read, which the server does each minute also while no
   page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. One that the owner made or wrote notes in
   is without a spec again instead, and still shows. The next spec that the thread of one the owner made starts is then its own, as after a chain that was cancelled before its first. No two projects are
@@ -48,7 +48,8 @@ write in a project without a run goes to its lead thread, which the first messag
   go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
   empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread and none is
-  being started. The file also says whether the owner gave a title or it came from the first message, and has what the owner writes in a project until T3 Code has it.
+  being started. The file also says whether the owner gave a title or it came from the first message.
+  The owner can give any project one, and for one with a spec it wins over the issue's, which is kept beside it, shows in the spec's details, and comes back once the owner's is cleared. The issue is never changed. The file also has what the owner writes in a project until T3 Code has it.
   The notes of each project, also of a spec, are there too, as Markdown. Each save of another text is a new version and says which one it was made from: if another was saved since, nothing
   changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
   Of one without a spec it also keeps when the owner marked it done, which a message in it or an answer to its agent takes back, and until when they saw what its agent finished or
@@ -81,6 +82,9 @@ write in a project without a run goes to its lead thread, which the first messag
   own question with `workflows.answer` there too, since `t3 workflow signal` takes it only as an argument, which other users of the machine
   can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
   After a stop T3 Code holds the messages that waited. The page shows them as held back, and they are let go (`queue.resume`) before the next one is sent.
+- `src/runner/usage.ts` reads how much of Claude's limits is used with `t3 usage limits`, which gives what T3 Code has cached and uses up nothing. It does so at most every five minutes
+  and only while a page asks (`/api/usage`, apart from the state, which never waits for it). Only the week, Fable's week and when they were checked leave it, never the account's email, plan or id.
+  Where they cannot be read, as with a T3 Code that has no such command, the page has no meter and the log says why once.
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
   then: if this fails, the log says so and the agent reads it in its next turn.
 - `src/runner/socket.ts` asks over the socket of T3's own page. The token for it lasts two minutes, is made only when needed and is never written down.
@@ -91,7 +95,8 @@ write in a project without a run goes to its lead thread, which the first messag
 - `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
   sandboxed without this page's origin, so they cannot reach the answers.
 - `src/model.ts` turns the runner's rows into specs, tickets, stages and agents. Stages come from step names in
-  `implement.ts`, `ecos-implement.ts` and `choreo-implement.ts` of `~/.t3/workflows`; a new step name belongs in `stageOfStep`. An unknown one
+  `implement.ts`, `ecos-implement.ts` and `choreo-implement.ts` of `~/.t3/workflows`; a new step name belongs in `stageOfStep`,
+  and one of a spec's own run in `phaseOfStep`, which also decides what the bar shows once every ticket has landed. An unknown one
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
 - `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key
@@ -108,15 +113,22 @@ write in a project without a run goes to its lead thread, which the first messag
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
-  In a browser a spec's page scrolls as a whole, so that Safari shrinks its bar, and nothing
+  In a browser on a phone a project's page scrolls as a whole, so that Safari shrinks its bar, and nothing
   of ours follows the keyboard: Safari moves the message box itself. In the iPhone app a part of the page scrolls below
   the header and `lib/keyboard.ts` follows the keyboard (`docs/app.md`); `scroller()` in `lib/screen.ts` is whichever scrolls.
+  The chat and every thread open at their newest and follow it until the reader scrolls up (`useStaysAtFoot` there). The message box floats outside of what scrolls,
+  so that it does not bounce with it (`components/foot.tsx`). A message's time and Reply are below it (`components/said.tsx`): with a mouse on hover or focus, and by touch
+  after a tap, and always on the last message before a pause and on the agents' newest. Where the tabs are in one row, the top part above them makes room as the reader scrolls, and comes back at the start
+  and with a press on the header (`components/tabbed.tsx`, `useTopPart`). Where there is room for the board, the top part stays on all tabs but Chat and Thread. On a wide screen the page as a whole neither scrolls nor bounces.
   On a wide screen, except in the iPad's app, a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.
   On a phone and in the iPad's app they are in one row, which scrolls sideways where they do not fit (`components/tab-row.tsx`).
-  Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
+  In the dock, Cmd or Ctrl with ] and [ goes to the next and the previous tab, through all panels in order, and with Shift through those of one panel, as Ctrl Tab
+  and Ctrl Shift Tab do in the Mac app. The key ` alone fills the page with the panel in focus and brings the others back, except while something is typed.
+  The brackets go by their place on the keyboard as well as by their sign. On a German one these are ü and +, so there Cmd or Ctrl with + changes the tab in the dock and does not zoom the browser.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
+  The ring at the foot of the sidebar (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   Once a workflow builds it, its address leads to that of the spec, where Chat opens, or Notes where those were open. A title that is being
   changed meanwhile goes on there (`components/title.tsx`).

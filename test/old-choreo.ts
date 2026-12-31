@@ -43,10 +43,10 @@ export const makeOld = (root: string) => {
   return { folder, t3: join(root, "t3") };
 };
 
-// Serves it, with a GitHub that knows one of the issues.
-export const serveOld = async (root: string, keepUpMs?: number, lateMs = 0) => {
+// Serves it, with a GitHub that knows one of the issues, by the title `menus`.
+export const serveOld = async (root: string, keepUpMs?: number, lateMs = 0, menus = "The menus") => {
   const gh = join(root, "gh");
-  writeFileSync(gh, `#!/bin/sh\nn=0; out=\nfor each in $(printf '%s' "$*" | grep -o 'issue(number: [0-9]*' | grep -o '[0-9]*$'); do\n  [ "$each" = 939 ] && out="$out,\\"q$n\\":{\\"issue\\":{\\"title\\":\\"The menus\\",\\"state\\":\\"CLOSED\\"}}"; n=$((n + 1))\ndone\necho "{\\"data\\":{\\"x\\":1$out}}"\n`);
+  writeFileSync(gh, `#!/bin/sh\nn=0; out=\nfor each in $(printf '%s' "$*" | grep -o 'issue(number: [0-9]*' | grep -o '[0-9]*$'); do\n  [ "$each" = 939 ] && out="$out,\\"q$n\\":{\\"issue\\":{\\"title\\":\\"${menus}\\",\\"state\\":\\"CLOSED\\"}}"; n=$((n + 1))\ndone\necho "{\\"data\\":{\\"x\\":1$out}}"\n`);
   chmodSync(gh, 0o755);
   const store = openStore(join(root, "store"));
   const server = makeServer({ runner: openT3(join(root, "t3"), t3Command(root)), store, github: openGitHub(gh), allowed: openGuard(join(root, "no-tailscale")), pageFolder: join(root, "no-page"), freshMs: 0, keepUpMs, lateMs });
@@ -54,5 +54,7 @@ export const serveOld = async (root: string, keepUpMs?: number, lateMs = 0) => {
   return { store, url, close: () => { server.closeAllConnections(); server.close(); }, state: async (spec?: string) => (await fetch(`${url}/api/state${spec ? `?spec=${encodeURIComponent(spec)}` : ""}`)).json() as Promise<any> };
 };
 export const OLD_KEYS = ["notebook-940", "notebook-939", "notebook-950", "ecos-AVH-26", "notebook-on:loose"];
-// What the last version without projects said. It called the lead thread of a spec its coordinator.
-export const oldState = () => JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8").replaceAll('"coordinator":', '"leadThread":'));
+// What the last version without projects said. It called the lead thread of a spec its coordinator, and did not say
+// apart from its phase whether a run was at its end.
+export const oldState = () => JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8").replaceAll('"coordinator":', '"leadThread":'),
+  (_, value) => (typeof value?.phase === "string" ? { ...value, finalStep: value.phase === "Starting" ? "before" : null } : value));

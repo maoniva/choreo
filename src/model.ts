@@ -1,6 +1,6 @@
 // Turns T3 Code's workflow rows into specs, tickets, stages and agents. Pure: no database, no clock.
 import { kindOf, workspaceOf, type Workspace } from "./workspaces.ts";
-import type { Agent, OpenQuestion, PrInfo, Question, Spec, Stage, Ticket } from "./shared.ts";
+import type { Agent, FinalStep, OpenQuestion, PrInfo, Question, Spec, Stage, Ticket } from "./shared.ts";
 
 export type RunRow = {
   run_id: string; workflow: string; title: string; status: string; detail: string | null;
@@ -321,24 +321,41 @@ export const waitedFor = (name: string): string[] => {
   return ids?.match(/(?:[A-Z]+-)?\d+/g) ?? [];
 };
 
-const phaseOf = (group: Group, from: Sources): string => {
+type Phase = { phase: string; finalStep: FinalStep | null };
+const BUILDS = /^(ticket|build|merge|turn|coordinate|graph)\//;
+// A question about a step is part of that step.
+const askedIn = (name: string) => name.replace(/^question\/[^/]+\//, "");
+// What a step of a spec's run is part of, or null for one this app has not met.
+const phaseOfStep = (step: string): Phase | null => {
+  if (/^(blockers|integration-branch)(\/|$)/.test(step)) return { phase: "Starting", finalStep: "before" };
+  if (/^waits-for\//.test(step)) return { phase: step.includes("/end/") ? "Building tickets" : "Starting", finalStep: "before" };
+  if (BUILDS.test(step)) return { phase: "Building tickets", finalStep: "before" };
+  if (/^final-review/.test(step)) return { phase: "Final review", finalStep: "review" };
+  if (/^final-fix\/left/.test(step)) return { phase: "Final checks", finalStep: "checks" }; // Told once the fixes are merged.
+  if (/^final-fix/.test(step)) return { phase: "Final fixes", finalStep: "fixes" };
+  if (/^merge-into-main/.test(step)) return { phase: "Ready to merge into main", finalStep: "checks" };
+  if (/^ship/.test(step)) return { phase: "Opening the pull request", finalStep: "checks" };
+  if (/^final|^fetch-main|^ready/.test(step)) return { phase: "Final checks", finalStep: "checks" };
+  if (/^ios/.test(step)) return { phase: "iOS check", finalStep: "checks" };
+  return null;
+};
+// Where the spec's run is or, if the spec is stopped, where it stopped.
+const phaseOf = (group: Group, status: Spec["status"], from: Sources): Phase => {
   const run = group.specRuns.at(-1);
-  if (!run || !isLive(run)) return "";
-  const steps = from.stepsOf(run.run_id).filter((step) => !step.name.startsWith("notify/"));
+  if (!run || (!isLive(run) && status !== "stopped")) return { phase: "", finalStep: null };
+  const steps = from.stepsOf(run.run_id).filter((step) => !/^(notify\/|@pool)/.test(step.name));
   const now = steps.filter((step) => step.status === "running").at(-1) ?? steps.at(-1);
-  const name = now?.name ?? "";
+  if (!now) return { phase: "Starting", finalStep: "before" };
+  const name = askedIn(now.name);
+  const known = phaseOfStep(name);
+  // One it has not met is part of what came before it, and shows its own name.
+  if (!known) return { phase: now.name, finalStep: steps.slice(0, steps.indexOf(now)).flatMap((step) => phaseOfStep(askedIn(step.name)) ?? []).at(-1)?.finalStep ?? "before" };
   const waited = waitedFor(name);
-  if (waited.length > 0 && now?.status === "running") return `Waiting for ${waited.map(group.workspace.label).join(", ")}`;
-  if (/^waits-for\//.test(name)) return name.includes("/end/") ? "Building tickets" : "Starting";
-  if (/^(ticket|merge)\//.test(name) || /^(turn|coordinate|graph)\//.test(name))
-    return steps.some((step) => step.kind === "agent" && step.status === "running" && /^coordinate/.test(step.name)) ? "Coordinating" : "Building tickets";
-  if (/^(question\/[^/]+\/)?final-review/.test(name)) return "Final review";
-  if (/^(question\/[^/]+\/)?final-fix/.test(name)) return "Final fixes";
-  if (/^merge-into-main/.test(name)) return "Ready to merge into main";
-  if (/^ship/.test(name)) return "Opening the pull request";
-  if (/^final|^fetch-main|^ready/.test(name)) return "Final checks";
-  if (/^ios/.test(name)) return "iOS check";
-  return name || "Starting";
+  if (waited.length > 0 && now.status === "running" && isLive(run)) return { ...known, phase: `Waiting for ${waited.map(group.workspace.label).join(", ")}` };
+  if (BUILDS.test(name) && steps.some((step) => (step.kind === "agent" || step.kind === "ask") && step.status === "running" && /^coordinate/.test(askedIn(step.name)))) return { ...known, phase: "Coordinating" };
+  // The owner chose to leave the pull request open, so the run ended well.
+  if (!isLive(run) && /^merge-into-main/.test(name)) return { ...known, finalStep: null };
+  return known;
 };
 
 const COORDINATED = /^coordinate\/(\d+)$/;
@@ -361,7 +378,7 @@ export const bareSpec = (workspace: Workspace, id: string, branch: string, issue
     key: keyOf(workspace.id, id), id, label: loose ? id.slice("on:".length) : workspace.label(id),
     title: loose ? "Tickets started on their own" : (issue(workspace, id)?.title ?? (branch || workspace.label(id))),
     url: loose ? null : workspace.url(id), branch, workspace: workspace.id,
-    phase: "", reason: null, questions: [], paused: null, leadThread: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+    phase: "", finalStep: null, reason: null, questions: [], paused: null, leadThread: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
   } satisfies Partial<Spec>;
 };
 
@@ -374,7 +391,7 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   const status = statusOf(group, from, now);
   const spec: Spec = {
     ...bareSpec(workspace, id, group.branch, from.issue),
-    status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
+    status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, ...phaseOf(group, status, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at,
     leadThread: leadThreadOf(group.key, groups, from),
   };

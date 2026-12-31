@@ -7,8 +7,11 @@ import { join } from "node:path";
 import { checkPost, openStore } from "../../src/store.ts";
 import { addItem, addQuestion, addRun, addThread, addWaiting, askingT3, t3Acts, t3Command, t3Socket } from "../fixture.ts";
 
-type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
+export type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
 export { addItem, addQuestion, addRun, addThread, addWaiting, checkPost, expect };
+export const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+// A panel of the dock, as the browser keeps it.
+export const group = (id: string, ...tabs: string[]) => ({ type: "tabset", id, tabs: tabs.map((each) => ({ id: each, title: each, data: null, disableClose: true })) });
 // By how many pixels the page is wider than the screen.
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp | null }>({
@@ -40,7 +43,12 @@ export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp
   // Nothing may go wrong unseen: no error in the page, and nothing that its own security policy stops.
   quiet: [async ({ page, tolerates }, use) => {
     const wrong: string[] = [];
-    const log = (text: string) => { if (!tolerates?.test(text)) wrong.push(text); };
+    // As a page is left, by a reload too, WebKit calls each read of its own that this cuts off an error. At any other time it is one.
+    let isLeaving = false;
+    page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) isLeaving = true; });
+    page.on("domcontentloaded", () => { isLeaving = false; });
+    const isCutOff = (text: string) => isLeaving && /^\/127\.0\.0\.1:\d+\/api\/\S+ due to access control checks\.$/.test(text);
+    const log = (text: string) => { if (!tolerates?.test(text) && !isCutOff(text)) wrong.push(text); };
     page.on("pageerror", (error) => log(error.message));
     page.on("console", (line) => { if (line.type() === "error") log(line.text()); });
     await use();

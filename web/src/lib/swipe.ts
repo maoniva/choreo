@@ -9,7 +9,8 @@ const FLICK = 0.3 // Pixels a millisecond.
 
 type Pulled = { starts: () => void; moves: (part: number) => void; ends: (goes: boolean) => void }
 // Follows a finger that pulls a page to the right, and says in the end whether the page goes there. Gives back what stops it.
-export function followPull(page: HTMLElement, { starts, moves, ends }: Pulled) {
+// `beside`: what goes with the page but is not in it.
+export function followPull(page: HTMLElement, { starts, moves, ends }: Pulled, beside: HTMLElement | null = null) {
   let from: { id: number; x: number; y: number } | null = null
   let pulled = false
   let last = { x: 0, at: 0, speed: 0 }
@@ -42,12 +43,12 @@ export function followPull(page: HTMLElement, { starts, moves, ends }: Pulled) {
     const speed = event.timeStamp - last.at < 80 ? last.speed : 0
     ends(event.type === "pointerup" && (speed > FLICK || (speed > -FLICK && right > page.offsetWidth / 2)))
   }
-  page.addEventListener("pointerdown", down)
+  for (const each of [page, beside]) each?.addEventListener("pointerdown", down)
   window.addEventListener("pointermove", pull)
   window.addEventListener("pointerup", end)
   window.addEventListener("pointercancel", end)
   return () => {
-    page.removeEventListener("pointerdown", down)
+    for (const each of [page, beside]) each?.removeEventListener("pointerdown", down)
     window.removeEventListener("pointermove", pull)
     window.removeEventListener("pointerup", end)
     window.removeEventListener("pointercancel", end)
@@ -69,7 +70,7 @@ export function useSwipeToList(of: RefObject<HTMLElement | null>, on: boolean, s
         if (goes) flushSync(() => shows.current())
         delete both.dataset.swiping
       },
-    })
+    }, both.querySelector<HTMLElement>(":scope > [data-slot=foot-place]"))
     return () => { delete both.dataset.swiping; stop() }
   }, [of, on])
 }

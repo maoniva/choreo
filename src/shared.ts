@@ -26,6 +26,8 @@ export type Project = {
   title: string; // Empty while nobody gave it one.
   titleFrom: "owner" | "message" | null; // Whether the owner gave it, or it came from the first message. Null for a title of neither, such as a spec's.
   spec: string | null; // The spec that it builds, or null for none.
+  specTitle: string | null; // What the spec is called by itself, also while the owner's title shows: as its issue was last read, or by its branch or number where it never was, as always in Linear. Null while neither is known.
+  // Without a spec it is null too, unless Choreo made the project: that can only get the same spec back, and keeps what it is called.
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
   // One without a spec is "done" when the owner says so, until they write in it again.
@@ -71,10 +73,12 @@ export type Ticket = {
   // From the start of its first run to the end of its merge, once it landed.
   took: { from: string; to: string } | null;
 };
+// What a run does once its tickets have landed. `before`: it has not come there yet.
+export type FinalStep = "before" | "review" | "fixes" | "checks";
 // Its status is `unknown` where the runs cannot be read and its project is not done.
 export type Spec = {
   key: string; id: string; label: string; title: string; url: string | null; branch: string; workspace: string;
-  status: "running" | "stopped" | "past" | "next" | "unknown"; ended: string; phase: string; reason: string | null;
+  status: "running" | "stopped" | "past" | "next" | "unknown"; ended: string; phase: string; finalStep: FinalStep | null; reason: string | null;
   startedAt: string; endedAt: string | null; questions: OpenQuestion[]; paused: string | null;
   leadThread: { threadId: string; title: string } | null;
   pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
@@ -190,6 +194,13 @@ export const answerTo = ({ options, several, least, most, takesWords, required }
 // `run` is the one that goes on and can be stopped. `question` is the oldest open one, or null where only T3 Code can take what it is `asking` for.
 export type Thread = { title: string; model: string | null; running: boolean; asking: boolean; run: string | null; question: ThreadQuestion | null; rows: Row[] };
 export type StepParts = { parts: Part[] };
+
+// --- How much of Claude's limits is used
+
+// `used` is in percent, and `minutes` is how long the window lasts, up to `resetsAt`.
+export type UsageWindow = { used: number; resetsAt: string; minutes: number };
+// The week for all models and the one for Fable, each null where it is not known. `checkedAt`: when the runner itself heard of them.
+export type Usage = { checkedAt: string; week: UsageWindow | null; fable: UsageWindow | null };
 
 // --- All of it at once
 

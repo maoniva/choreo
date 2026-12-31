@@ -1,7 +1,9 @@
 import { SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
-import { ButtonLink, useThreadUrl } from "@/components/links"
+import { FootPlace } from "@/components/foot"
+import { Age, ButtonLink, useThreadUrl } from "@/components/links"
+import { Path } from "@/components/path"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
 import { ProjectPage } from "@/components/project-page"
 import { SpecPage } from "@/components/spec-page"
@@ -13,11 +15,11 @@ import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { useNewestPage } from "@/lib/app"
+import { app, useNewestPage } from "@/lib/app"
 import { hasPage, LiveProvider, OpenSpec, keySince, projectOf, projectsIn, useLive, useSpec, type Failure, type Project } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
 import { hrefTo, projectHref, renameTo, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
-import { progressOf, titleOf } from "@/lib/words"
+import { progressOf, projectState, titleOf } from "@/lib/words"
 import { nameIn, useWorkspace } from "@/lib/workspace"
 
 export function App() {
@@ -75,34 +77,46 @@ function Shell() {
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.
   useEffect(() => { keepDrafts(state.posts); if (own) keepDrafts(own.state.posts) }, [state.posts, own])
   useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : project ? titleOf(project) : "Choreo"}` }, [spec, project, state.preview])
+  const shown = spec ? { title: spec.title, workspace: spec.workspace, label: spec.label, state: progressOf(spec), since: spec.startedAt }
+    : project && { title: titleOf(project), workspace: project.workspace, state: projectState(project), since: project.madeAt }
+  // In the iPhone app it is in the page, which does not scroll itself. In a browser that would move it with the page, so it is beside that.
+  const isInner = app?.keyboard === true
+  const [place, setPlace] = useState<HTMLElement | null>(null)
+  const foot = useMemo(() => ({ place }), [place])
+  const footPlace = <div ref={setPlace} data-slot="foot-place" className="pointer-events-none pr-[env(safe-area-inset-right)]" />
   return (
     <OpenSpec own={own}>
     <SidebarProvider style={sidebar.style} className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none">
       <AppSidebar current={key} />
       <SidebarInset className="min-w-0 pr-[env(safe-area-inset-right)]">
-        <header data-tauri-drag-region="deep" className="sticky top-0 z-20 flex h-(--header) shrink-0 items-center gap-2 border-b bg-background px-4 select-none pt-[env(safe-area-inset-top)]">
+        <header data-slot="page-header" data-tauri-drag-region="deep" className="sticky top-0 z-20 flex h-(--header) shrink-0 items-center gap-2 border-b bg-background px-4 select-none pt-[env(safe-area-inset-top)]">
           <ToList />
           {state.preview && <Badge variant="destructive" title="A second Choreo, with work that is not finished. What you send from it does reach the agents.">Preview</Badge>}
           <Separator orientation="vertical" className="mr-2 max-md:hidden data-vertical:h-4 data-vertical:self-center" />
-          {spec ? (
+          {shown ? (
             <>
-              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>
+              <div className="min-w-0 flex-1 text-sm text-muted-foreground">
+                {small ? <button type="button" data-shows-top title="Show the top part" className="block max-w-full truncate rounded-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{shown.title}</button> : <Path workspace={nameIn(state.workspaces, shown.workspace)} label={shown.label}>{shown.state}</Path>}
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground max-md:hidden"><Age since={shown.since} /></span>
               <Status runnerProblem={runnerProblem} />
               {lead && <InT3 thread={lead} />}
             </>
-          ) : project ? <><p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{nameIn(state.workspaces, project.workspace)}</p><Status runnerProblem={runnerProblem} />
-              {lead && <InT3 thread={lead} />}</>
-          : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
+          ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
         </header>
+        <FootPlace value={foot}>
         <div data-slot="page-scroll" className="flex flex-1 flex-col">
         {spec ? <SpecPage key={spec.key} spec={spec} route={route} small={small} setSmall={setSmall} />
-          : project ? <ProjectPage key={project.id} project={project} />
+          : project ? <ProjectPage key={project.id} project={project} setSmall={setSmall} />
           : key && !missing ? <Loading failure={failure} />
           : runnerProblem ? <Nothing title="The runs cannot be shown">{runnerProblem}. The projects that Choreo knows are still in the sidebar.</Nothing>
           : missing && state.projectsProblem ? <Nothing title="This cannot be shown">{state.projectsProblem}.</Nothing>
           : <Nothing title={missing ? "There is no such project" : "Nothing goes on"}>Pick a project in the sidebar, or start a new one.</Nothing>}
         </div>
+        </FootPlace>
+        {isInner && footPlace}
       </SidebarInset>
+      {!isInner && footPlace}
       <ThreadPane lead={lead} />
     </SidebarProvider>
     </OpenSpec>

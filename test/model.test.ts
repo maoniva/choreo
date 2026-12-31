@@ -5,6 +5,7 @@ import { hearersIn } from "../src/delivery.ts";
 import { withQuestionsLeft } from "../src/feed.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
 import type { Workspace } from "../src/workspaces.ts";
+import { barOf } from "../web/src/lib/words.ts";
 
 const NOW = Date.parse("2026-12-30T12:00:00.000Z");
 const at = (minute: number) => `2026-12-30T11:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -167,7 +168,7 @@ test("an answer goes to the thread of the run that asks, before that of its spec
 });
 
 test("a project hears by its lead thread where no run is of it, and a spec that has a run by what that says", () => {
-  const project = (spec: string | null) => ({ id: "p", workspace: "notebook", title: "x", titleFrom: null, spec, leadThread: "lead", madeAt: at(0), doneAt: null, ended: null, seenAt: null, isGone: false });
+  const project = (spec: string | null) => ({ id: "p", workspace: "notebook", title: "x", titleFrom: null, specTitle: null, spec, leadThread: "lead", madeAt: at(0), doneAt: null, ended: null, seenAt: null, isGone: false });
   const hears = (runs: RunRow[], spec: string | null) => hearersIn(runs, (thread) => `${thread} now`, () => project(spec))({ workspace: "notebook", spec, run: null, project: "p" });
   assert.deepEqual([hears([], null), hears([], "9"), hears([own("running", "own")], "9"), hears([own("running")], "9")], ["lead now", "lead now", "own now", null]);
 });
@@ -281,4 +282,45 @@ test("looking again for the same is one wait in the activity", () => {
 test("a spec that only waits comes after those at work", () => {
   const waiting = run("w", "implement-spec", { spec: 10, branch: "spec-y" }, { started_at: at(20) });
   assert.deepEqual(build(sources([spec, waiting], { w: [step("waits-for/9/1", 21, { status: "running" })] }), NOW).specs.map((each) => each.label), ["#9", "#10"]);
+});
+
+test("a stopped run keeps the phase it stopped in, and one that is over has none", () => {
+  const phase = (more: Partial<RunRow>, steps = [step("final-review/spec", 3, { status: "failed" }), step("notify/final", 4)]) => build(sources([{ ...spec, ended_at: at(5), ...more }], { s: steps }), NOW);
+  assert.equal(phase({ status: "stopped" }).specs[0]!.phase, "Final review");
+  assert.equal(phase({ status: "completed" }).past[0]!.phase, "");
+  assert.equal(phase({ status: "stopped" }, [step("waits-for/940/1", 3, { status: "running" })]).specs[0]!.phase, "Starting");
+});
+
+test("the bar names the end of a run by the step it is at", () => {
+  const shown = (names: string[], more: Partial<RunRow> = {}, kind = "agent") => {
+    const steps = names.map((name, index) => step(name, 2 + index, index === names.length - 1 ? { kind, status: "running", ended_at: null } : {}));
+    const [found] = build(sources([{ ...spec, ...more }], { s: [graph(1, [one], [1]), ...steps] }), NOW).specs;
+    return [found!.phase, barOf(found as any).map(({ text }) => text).join(", ")];
+  };
+  const review = "final-review/spec", fixed = [review, "final-fix"], shipped = [...fixed, "final-land/1/pr-checks", "ship"];
+  assert.deepEqual(shown([review]), ["Final review", "1 landed, final review"]);
+  assert.deepEqual(shown([`question/spec-9/${review}/1`]), ["Final review", "1 landed, final review"]);
+  assert.deepEqual(shown(fixed), ["Final fixes", "1 landed, final fixes"]);
+  assert.deepEqual(shown([...fixed, "final-land/1/pr-checks"]), ["Final checks", "1 landed, final checks"]);
+  assert.deepEqual(shown(shipped), ["Opening the pull request", "1 landed, final checks"]);
+  assert.deepEqual(shown([...shipped, "merge-into-main/1"]), ["Ready to merge into main", "1 landed, final checks"]);
+  // What is said of what the merged fixes left over, before the next agent has its slot.
+  assert.deepEqual(shown([...fixed, "final-land/catch-up", "final-fix/left", "@pool:heavy"], {}, "queue"), ["Final checks", "1 landed, final checks"]);
+  // Also while the coordinator waits for an answer.
+  assert.equal(shown(["coordinate/2"])[0], "Coordinating");
+  assert.equal(shown(["coordinate/2", "question/spec-9/coordinate/2/1"], {}, "ask")[0], "Coordinating");
+  // A step that this app has not met is a part of what came before it.
+  assert.deepEqual(shown([...shipped, "pushed-head"]), ["pushed-head", "1 landed, final checks"]);
+  assert.deepEqual(shown([review, "tidying"]), ["tidying", "1 landed, final review"]);
+  // The wait for an agent's slot is not a step of its own.
+  assert.deepEqual(shown([review, "@pool:heavy"], {}, "queue"), ["Final review", "1 landed, final review"]);
+  // Before its end, which begins with the review.
+  for (const first of ["blockers/1", "integration-branch"]) assert.deepEqual(shown([first]), ["Starting", "1 landed, final review"]);
+  assert.deepEqual(shown(["graph/end"]), ["Building tickets", "1 landed, final review"]);
+  for (const status of ["stopped", "paused"]) {
+    assert.equal(shown(["graph/end"], { status })[1], "1 landed");
+    assert.equal(shown([review], { status })[1], "1 landed, final review");
+  }
+  // The owner left the pull request open, so nothing went wrong.
+  assert.equal(shown([...shipped, "merge-into-main/1"], { status: "stopped" })[1], "1 landed");
 });
