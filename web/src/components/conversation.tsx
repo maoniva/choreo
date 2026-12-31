@@ -73,7 +73,7 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
   const [wrapsAt, setWrapsAt] = useState(Infinity)
   const tall = replyTo !== null || text.includes("\n") || text.length >= wrapsAt
   useLayoutEffect(() => { if (text === "") setWrapsAt(Infinity); else if (!tall && input.current && input.current.scrollHeight > 50) setWrapsAt(text.length) }, [text, tall, input])
-  const heard = replyTo !== null || spec.coordinator !== null
+  const heard = replyTo !== null || spec.leadThread !== null
   // What may or may not have arrived goes again under the same name, so it arrives once.
   const unsure = useRef<{ id: string; same: string } | null>(null)
   const latest = useRef(text)

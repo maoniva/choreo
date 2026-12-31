@@ -47,11 +47,11 @@ export type Spec = {
   key: string; id: string; label: string; title: string; url: string | null; branch: string; workspace: string;
   status: "running" | "stopped" | "past" | "next" | "unknown"; ended: string; phase: string; reason: string | null;
   startedAt: string; endedAt: string | null; questions: OpenQuestion[]; paused: string | null;
-  coordinator: { threadId: string; title: string } | null;
+  leadThread: { threadId: string; title: string } | null;
   pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
   // Issues outside the spec that its run waits for, with nothing for anyone to do here.
   waitsFor: { label: string; title: string; url: string }[];
-  // What the coordinator said the last time it looked, if it found the spec off track.
+  // What the coordinator step of its run said the last time it looked, if it found the spec off track.
   offTrack: { text: string; at: string } | null;
 };
 // `asks`: a question of it is open, also one that shows only as its orchestrator put it.

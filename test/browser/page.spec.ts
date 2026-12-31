@@ -224,9 +224,17 @@ test("when what an open project that is over says can no longer be read, its pos
   // The state of all is still read. An answer that is no JSON fails without an error in the page's console, as an error's status would give.
   await page.route("**/api/state?spec=*", (route) => route.fulfill({ body: "not JSON" }));
   // A failure shows once it has lasted ten seconds, and the page reads every four. Its clock goes on faster, one read at a time.
+  const mark = page.getByRole("button", { name: "Not up to date" });
+  for (let reads = 0; reads < 2; reads += 1) {
+    const failed = page.waitForResponse(/api\/state\?spec=/);
+    await page.clock.runFor(4000);
+    await (await failed).finished();
+    await expect(page.getByRole("status")).toBeVisible(); // The read has failed by now, which so far only the spinner says.
+    await expect(mark).toHaveCount(0);
+  }
   await expect(async () => {
     await page.clock.runFor(4000);
-    await expect(page.getByRole("button", { name: "Not up to date" })).toBeVisible({ timeout: 200 });
+    await expect(mark).toBeVisible({ timeout: 200 });
   }).toPass();
   await expect(page.getByText("It is done")).toBeVisible();
 });

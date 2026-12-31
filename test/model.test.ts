@@ -104,9 +104,9 @@ test("Choreo's own spec of a number is not Notebook's", () => {
   assert.equal(specs.find((each) => each.key === "choreo-9")!.tickets[0]!.url, "https://github.com/maoniva/choreo/issues/1");
 });
 
-test("the coordinator is the thread that follows the spec", () => {
+test("the lead thread of a spec is the thread that follows it, and is called one where its title is not known", () => {
   const from = sources([spec], {}, { heardBy: (thread) => (thread === "thread-1" ? "thread-2" : thread) });
-  assert.equal(build(from, NOW).specs[0]!.coordinator!.threadId, "thread-2");
+  assert.deepEqual(build(from, NOW).specs[0]!.leadThread, { threadId: "thread-2", title: "Lead thread" });
 });
 
 test("a chain lists the specs it has yet to start", () => {
@@ -125,14 +125,14 @@ const ASKS = { c: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] };
 
 test("a chain's question before its first spec is on the spec that comes next, and heard by the chain's thread", () => {
   const from = askingChain(NINE_TEN);
-  assert.deepEqual(build(from, NOW).specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
+  assert.deepEqual(build(from, NOW).specs.map((each) => [each.label, each.status, each.questions.length, each.leadThread?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
   assert.deepEqual(build(from, NOW, "notebook-9").specs.map((each) => [each.label, each.questions.length]), [["#9", 1]]);
 });
 
 test("a chain's question before its first spec shows also where that spec had a run before", () => {
   const before = { ...spec, status: "completed", ended_at: at(3), input_json: JSON.stringify({ spec: 9, branch: "spec-x" }) };
   const { specs, past } = build(askingChain(NINE_TEN, {}, [before]), NOW);
-  assert.deepEqual(specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
+  assert.deepEqual(specs.map((each) => [each.label, each.status, each.questions.length, each.leadThread?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
   assert.equal(past.length, 0);
 });
 
@@ -152,7 +152,7 @@ test("the thread that a spec shows is the one that hears what is written on it",
     const from = sources(runs, asks ? ASKS : {}, { question: () => ASKED });
     const shown = build(from, NOW, "notebook-9").specs.concat(build(from, NOW, "notebook-9").past)[0];
     const hears = hearersIn(runs, (thread) => thread)({ workspace: "notebook", spec: "9", run: null });
-    assert.deepEqual([shown?.coordinator?.threadId ?? null, hears], [expected, expected], `${name}, ${asks ? "asking" : "quiet"}`);
+    assert.deepEqual([shown?.leadThread?.threadId ?? null, hears], [expected, expected], `${name}, ${asks ? "asking" : "quiet"}`);
   }
   assert.equal(hearersIn([chain("chain")], (thread) => thread)({ workspace: "notebook", spec: "10", run: null }), null);
 });

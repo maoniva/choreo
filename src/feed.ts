@@ -29,6 +29,6 @@ export const specFromRow = ({ workspace: name, spec, title, leadThread, madeAt, 
   if (!workspace || spec === null || isGone) return [];
   return [{
     ...bareSpec(workspace, spec, "", issue), title, status: doneAt === null ? "unknown" : "past", ended: ended ?? "", startedAt: madeAt, endedAt: doneAt,
-    coordinator: leadThread === null ? null : { threadId: heard(leadThread), title: LEAD_THREAD },
+    leadThread: leadThread === null ? null : { threadId: heard(leadThread), title: LEAD_THREAD },
   }];
 };

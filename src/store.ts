@@ -143,6 +143,13 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       return value.workspace === undefined ? { ...value, workspace: project, project: null } : { ...value, project };
     } catch { return null; }
   };
+  // The one place where a damaged post gets the lists that it lacks, which the page counts on, and no `waits` where it has none that can be read.
+  // `sweep` reads the file without this, to see that a list is missing.
+  const readPost = (path: string): Post | null => {
+    const post = readFrom<Post>(path);
+    const listOf = <A>(value: A[]): A[] => (Array.isArray(value) ? value : []);
+    return post && { ...post, links: listOf(post.links), artifacts: listOf(post.artifacts), waits: typeof post.waits === "object" ? post.waits : null };
+  };
   const projects = openProjects(folder);
   // With the id of its project, also where the file is from before that was made.
   type Placed = Pick<Post, "workspace" | "spec" | "project">;
@@ -162,8 +169,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     const old = hashed(isAttachment ? `attachment\n${key}` : key);
     return !existsSync(path) && readFrom<Post>(old)?.workspace === workspace ? old : path;
   };
-  const readPlaced = <A extends Placed>(path: string): A | null => { const value = readFrom<A>(path); return value && withProject(value); };
-  const find = (name: PostName, kind = "") => readPlaced<Post>(fileOf(name, kind));
+  const placedOrNull = <A extends Placed>(value: A | null): A | null => value && withProject(value);
+  const find = (name: PostName, kind = "") => placedOrNull(readPost(fileOf(name, kind)));
   const mediaPath = (artifact: { id: string }) => join(media, artifact.id);
 
   const keepArtifact = ({ path, caption }: { path: string; caption: string }): Artifact => {
@@ -241,7 +248,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     && JSON.stringify(a.waits) === JSON.stringify(b.waits);
 
   // Reads a folder again only where a file changed, and gives the same list while none did.
-  const reader = <A>(of: string) => {
+  const reader = <A>(of: string, read: (path: string) => A | null) => {
     let known = new Map<string, { at: number; value: A | null }>();
     let values: A[] = [];
     return (): A[] => {
@@ -253,22 +260,22 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         if (at === undefined) continue;
         const before = known.get(name);
         if (before?.at !== at) isSame = false;
-        next.set(name, before?.at === at ? before : { at, value: readFrom<A>(join(of, name)) });
+        next.set(name, before?.at === at ? before : { at, value: read(join(of, name)) });
       }
       if (!isSame || next.size !== known.size) values = [...next.values()].flatMap(({ value }) => (value ? [value] : []));
       known = next;
       return values;
     };
   };
-  const postsNow = reader<Post>(posts);
+  const postsNow = reader(posts, readPost);
   // The files of the posts as they were last read, by their id.
   let files: { of: Post[]; byId: Map<string, Artifact> } = { of: [], byId: new Map() };
   const readPosts = (): Post[] => {
     const all = postsNow();
-    if (files.of !== all) files = { of: all, byId: new Map(all.flatMap((post) => (post.artifacts ?? []).map((each) => [each.id, each]))) };
+    if (files.of !== all) files = { of: all, byId: new Map(all.flatMap((post) => post.artifacts.map((each) => [each.id, each]))) };
     return all;
   };
-  const readReplies = reader<Reply>(replies);
+  const readReplies = reader(replies, readFrom<Reply>);
   const readThreads = (): Record<string, string> => {
     if (!existsSync(threads)) return {};
     const value = JSON.parse(readFileSync(threads, "utf8"));
@@ -286,7 +293,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         for (const artifact of input.artifacts) kept.push(keepArtifact(artifact));
         return inTurn(() => {
           const path = fileOf(input, input.kind);
-          const before = readFrom<Post>(path);
+          const before = readPost(path);
           const post: Post = { ...withProject({ ...input, project: null }), artifacts: kept, postedAt: now.toISOString(), answer: before && sameQuestion(input, before) ? before.answer : null };
           write(path, post);
           for (const artifact of before?.artifacts ?? []) rmSync(mediaPath(artifact), { force: true });
@@ -304,7 +311,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // Changes a question's answer from what it is at that moment; null from `change` leaves it alone.
     answer: (name: PostName, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
       const path = fileOf(name);
-      const post = readPlaced<Post>(path);
+      const post = placedOrNull(readPost(path));
       if (post?.kind !== "question") return null;
       const answer = change(post);
       if (answer === null) return null;
@@ -312,8 +319,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       write(path, next);
       return next;
     }),
-    // Newest first. A damaged file can lack the lists, which the page counts on.
-    posts: () => allWithProject(readPosts()).map((post) => ({ ...post, links: post.links ?? [], artifacts: post.artifacts ?? [] })).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
+    // Newest first.
+    posts: () => allWithProject(readPosts()).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
     artifact(id: string): (Artifact & { path: string }) | null {
       // Its file goes with its post, and is there before it. So the posts are looked at only for one that was posted since they last were.
       // Where a post was removed by hand and its file was not, that is still given until the posts are next read.
@@ -332,7 +339,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // As `answer`, for a reply.
     changeReply: (id: string, change: (reply: Reply) => Reply | null): Reply | null => inTurn(() => {
       const path = join(replies, `${id}.json`);
-      const reply = /^[0-9a-f]{32}$/.test(id) ? readPlaced<Reply>(path) : null;
+      const reply = /^[0-9a-f]{32}$/.test(id) ? placedOrNull(readFrom<Reply>(path)) : null;
       const next = reply && change(reply);
       if (next) write(path, next);
       return next;

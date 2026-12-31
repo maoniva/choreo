@@ -63,6 +63,15 @@ test("while GitHub is first read the page is served, and what it asks for waits"
   } finally { slow.closeAllConnections(); slow.close(); }
 });
 
+test("a damaged post, without its lists or what waits for it, does not keep the others from the page", async () => {
+  const path = join(store.folder, "posts/damaged.json");
+  writeFileSync(path, JSON.stringify({ key: "damaged", workspace: "notebook", spec: "940", kind: "message", title: "Damaged", postedAt: "2026-12-30T10:00:00.000Z" }));
+  try {
+    const { posts } = await state();
+    assert.deepEqual(posts.filter((each: any) => each.key === "damaged").map((each: any) => [each.links, each.artifacts, each.waits, each.over]), [[[], [], null, false]]);
+  } finally { rmSync(path); }
+});
+
 test("a run's own question shows once the orchestrator has let it lie for 15 minutes", async () => {
   askedAgo(14);
   assert.equal(await rawQuestions(), 0);

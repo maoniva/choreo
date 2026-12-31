@@ -1,11 +1,13 @@
 // What the store reads of its folder, and how often.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs, { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, mock, test } from "node:test";
 import { checkPost, openStore } from "../src/store.ts";
+import type { Post } from "../src/shared.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-store-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -44,10 +46,36 @@ test("a file that another process posted is found, and one whose post was replac
   assert.equal(store.artifact(second), null);
 });
 
-test("a post stored without its lists of links and artifacts is read with empty ones, beside the others", () => {
+test("a post stored without its lists or what waits for it, or with something else there, is read whole however it is found", () => {
   const store = openStore(join(root, "damaged"));
   const { id } = store.post(withFile("whole")).artifacts[0]!;
-  writeFileSync(join(store.folder, "posts", "damaged.json"), JSON.stringify({ key: "damaged", workspace: "notebook", spec: "940", kind: "message", title: "damaged", postedAt: "2026-12-30T10:00:00.000Z" }));
-  assert.deepEqual(store.posts().map((post) => [post.key, post.links.length, post.artifacts.length]).sort(), [["damaged", 0, 0], ["whole", 0, 1]]);
+  const damaged = (key: string, more: object) => {
+    const question = { key, workspace: "notebook", spec: "940", kind: "question", title: key, options: [{ label: "A", description: "" }], recommendation: "A", postedAt: "2026-12-30T10:00:00.000Z", answer: null };
+    writeFileSync(join(store.folder, "posts", `${createHash("sha256").update(JSON.stringify(["notebook", "", key])).digest("hex")}.json`), JSON.stringify({ ...question, ...more }));
+  };
+  damaged("without", {});
+  damaged("other", { links: "x", artifacts: {}, waits: "x" });
+  const lists = ({ key, links, artifacts, waits }: Post) => [key, links, artifacts.length, waits];
+  assert.deepEqual(store.posts().map(lists).sort(), [["other", [], 0, null], ["whole", [], 1, null], ["without", [], 0, null]]);
   assert.equal(store.artifact(id)?.name, "a.log");
+  assert.deepEqual(lists(store.find({ workspace: "notebook", key: "without" })!), ["without", [], 0, null]);
+  assert.deepEqual(lists(store.answer({ workspace: "notebook", key: "other" }, () => ({ choice: "A", reason: "", by: "chat", at: "2026-12-30T11:00:00.000Z" }))!), ["other", [], 0, null]);
+  damaged("other", { artifacts: {} });
+  assert.equal(store.post(withFile("other")).artifacts.length, 1); // Posted again, it takes the damaged one's place.
+});
+
+test("no file is removed while a post lacks its list of files, though it is read with an empty one", () => {
+  const store = openStore(join(root, "unswept"));
+  const unnamed = join(store.folder, "media", "f".repeat(32));
+  writeFileSync(unnamed, "x"); fs.utimesSync(unnamed, new Date(0), new Date(0));
+  const said = mock.method(console, "error", () => {});
+  const post = { key: "m", workspace: "notebook", spec: "940", kind: "message", title: "m", postedAt: "2026-12-30T10:00:00.000Z" };
+  for (const more of [{}, { artifacts: {} }]) {
+    writeFileSync(join(store.folder, "posts", "damaged.json"), JSON.stringify({ ...post, ...more }));
+    assert.equal(store.posts()[0]!.artifacts.length, 0);
+    assert.equal(store.sweep(), 0);
+  }
+  assert.equal(said.mock.callCount(), 2);
+  rmSync(join(store.folder, "posts", "damaged.json"));
+  assert.equal(store.sweep(), 1);
 });

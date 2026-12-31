@@ -1,7 +1,6 @@
 // A made-up folder and T3 Code as they were before Choreo had projects of its own, and what the server says of them.
-// `old-state.json` is what the last version without projects said.
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openGitHub } from "../src/github.ts";
 import { openGuard } from "../src/guard.ts";
@@ -55,3 +54,5 @@ export const serveOld = async (root: string, keepUpMs?: number) => {
   return { store, url, close: () => { server.closeAllConnections(); server.close(); }, state: async (spec?: string) => (await fetch(`${url}/api/state${spec ? `?spec=${encodeURIComponent(spec)}` : ""}`)).json() as Promise<any> };
 };
 export const OLD_KEYS = ["notebook-940", "notebook-939", "notebook-950", "ecos-AVH-26", "notebook-on:loose"];
+// What the last version without projects said. It called the lead thread of a spec its coordinator.
+export const oldState = () => JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8").replaceAll('"coordinator":', '"leadThread":'));

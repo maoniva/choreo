@@ -342,7 +342,7 @@ const phaseOf = (group: Group, from: Sources): string => {
 };
 
 const COORDINATED = /^coordinate\/(\d+)$/;
-// What the coordinator warned of at each turn, or null for a turn that found all well.
+// What the coordinator step warned of at each turn, or null for a turn that found all well.
 export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result">) =>
   from.stepsOf(run.run_id).flatMap((step) => {
     const turn = COORDINATED.exec(step.name)?.[1];
@@ -359,7 +359,7 @@ export const bareSpec = (workspace: Workspace, id: string, branch: string, issue
     key: keyOf(workspace.id, id), id, label: loose ? id.slice("on:".length) : workspace.label(id),
     title: loose ? "Tickets started on their own" : (issue(workspace, id)?.title ?? (branch || workspace.label(id))),
     url: loose ? null : workspace.url(id), branch, workspace: workspace.id,
-    phase: "", reason: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+    phase: "", reason: null, questions: [], paused: null, leadThread: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
   } satisfies Partial<Spec>;
 };
 
@@ -374,7 +374,7 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
     ...bareSpec(workspace, id, group.branch, from.issue),
     status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at,
-    coordinator: leadThreadOf(group.key, groups, from),
+    leadThread: leadThreadOf(group.key, groups, from),
   };
   if (!full) return spec;
 
@@ -428,7 +428,7 @@ const nextKeyOf = (chain: RunRow, runs: RunRow[]) => {
 };
 
 // What a lead thread is called where its own title is not known.
-export const LEAD_THREAD = "Coordinator";
+export const LEAD_THREAD = "Lead thread";
 // The lead thread of a spec, as its runs name it, both for what the page shows and for what the owner writes: that of its last
 // run while it is live, or else of a chain that is about to start the spec, or else of that last run. `kept` is what its project
 // has, for one that no run here is of.
@@ -439,7 +439,7 @@ export const leadNotifyOf = (key: string, groups: Group[], runs: RunRow[], kept:
   if (last && isLive(last) && own !== null) return own;
   return chainsIn(runs).filter((chain) => nextKeyOf(chain, runs) === key).map(notifyOf).find((notify) => notify !== null) ?? (group ? own : kept);
 };
-const leadThreadOf = (key: string, groups: Group[], from: Sources): Spec["coordinator"] => {
+const leadThreadOf = (key: string, groups: Group[], from: Sources): Spec["leadThread"] => {
   const notify = leadNotifyOf(key, groups, from.runs);
   if (notify === null) return null;
   const threadId = from.heardBy(notify);
@@ -458,7 +458,7 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
         const key = keyOf(workspace.id, id);
         return {
           ...bareSpec(workspace, id, each.branch, from.issue), status: "next", ended: "", phase: "Up next",
-          startedAt: run.started_at, endedAt: null, coordinator: leadThreadOf(key, groups, from),
+          startedAt: run.started_at, endedAt: null, leadThread: leadThreadOf(key, groups, from),
         };
       });
   });
