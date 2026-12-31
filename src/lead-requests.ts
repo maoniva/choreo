@@ -1,12 +1,11 @@
 // Takes what the owner does with the agent of a project's lead thread besides writing to it: answering its question, and stopping it.
 // Both go to the thread that hears from the project, as messages do, and only for what that thread asks or does at that moment.
-import { STILL_UNDERWAY, type Outcome } from "./answer.ts";
+import { answered, DONE, openOnce, type Outcome } from "./answer.ts";
 import { taking, wrong } from "./project-requests.ts";
 import type { Runner } from "./runner/runner.ts";
 import { answerTo, MAX_MESSAGE, type AnswerDraft, type PartAnswer, type ThreadQuestion } from "./shared.ts";
 import { heardBy, type Store } from "./store.ts";
 
-const DONE: Outcome = { status: 200 };
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isDraft = (value: unknown): value is AnswerDraft =>
   isRecord(value) && typeof value.words === "string" && Array.isArray(value.picked) && value.picked.every((each) => typeof each === "string");
@@ -31,7 +30,7 @@ const answersIn = (question: ThreadQuestion, given: unknown): { answers: Record<
 
 export type LeadRequests = ReturnType<typeof openLeadRequests>;
 export const openLeadRequests = (store: Store, runner: Pick<Runner, "thread" | "questionState" | "respond" | "interrupt">) => {
-  const underway = new Set<string>();
+  const once = openOnce();
   const hearerOf = (id: unknown): string | Outcome => {
     const project = store.projects.byId(String(id));
     if (!project) return wrong(404, "There is no such project.");
@@ -51,14 +50,10 @@ export const openLeadRequests = (store: Store, runner: Pick<Runner, "thread" | "
       if (!question || question.id !== id) return wrong(409, "Another question comes before this one.");
       const read = answersIn(question, given);
       if ("refused" in read) return read.refused;
-      if (underway.has(question.id)) return STILL_UNDERWAY;
-      underway.add(question.id);
-      try {
-        const { delivery, problem } = await runner.respond(thread, question.id, read.answers);
-        if (delivery === "sent") return DONE;
-        if (delivery === "unsure") return wrong(502, `The answer may have arrived: ${problem}`);
-        return closed(thread, question.id) ?? wrong(502, `T3 Code did not take the answer: ${problem}`);
-      } finally { underway.delete(question.id); }
+      return once(question.id, async () => {
+        const sent = await runner.respond(thread, question.id, read.answers);
+        return (sent.delivery === "failed" ? closed(thread, question.id) : null) ?? answered(sent);
+      });
     }),
     // `run` is the one that the page shows. Where another one runs by now, or none, there is nothing to stop.
     stop: taking(["project", "run"], async ({ project, run }): Promise<Outcome> => {

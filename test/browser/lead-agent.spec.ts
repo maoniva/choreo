@@ -1,6 +1,6 @@
 // What the owner does with a lead thread's agent besides writing to it: answering its question, and stopping it.
 import type { Page } from "@playwright/test";
-import { addItem, addQuestion, addRun, expect, test } from "./stand-in.ts";
+import { addItem, addQuestion, addRun, expect, overflow, test } from "./stand-in.ts";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "Message to the agent" });
 const card = (page: Page) => page.getByRole("form", { name: "The agent's question" });
@@ -21,7 +21,6 @@ const open = async (page: Page, { url, store, db }: { url: string; store: any; d
   return id as string;
 };
 const KEYBOARD = 336; // How high an iPhone's is.
-const isWithin = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 test("an option answers the question, which takes the place of the composer until then", async ({ page, choreo }) => {
   await open(page, choreo);
@@ -52,7 +51,7 @@ test("own words answer it with the keyboard open, and are kept when the page is 
   await card(page).getByText("Way 8").scrollIntoViewIfNeeded();
   await expect(card(page).getByText("Way 8")).toBeInViewport();
   await expect(own(page)).toBeInViewport({ ratio: 1 });
-  expect(await isWithin(page)).toBeLessThanOrEqual(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
   await answer(page).click();
   await expect(box(page)).toBeVisible();
   expect(choreo.asked[0].answers).toEqual({ side: "Both, one for each hand" });
@@ -133,6 +132,37 @@ test("the agent can be stopped while it works, the thread shows it, and the next
   expect(choreo.asked.map(({ commandId, ...each }) => each)).toEqual([{ type: "run.interrupt", threadId: "first", runId: "run-1", holdQueue: true }]);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(choreo.sent).toContain("thread\nsend\n--json\nfirst\n-\nRather this\n");
+});
+
+test("a message that was still waiting when the agent was stopped shows as held back, and goes with the next one", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addRun(choreo.db, "first", "run-2", "queued", 2);
+  addItem(choreo.db, "first", 2, { type: "user_message", runId: "run-2", text: "Also the footer", inputIntent: "queued_turn", status: "pending" });
+  await stop(page).click();
+  await expect(log(page).getByText("Also the footer")).toBeVisible();
+  const held = log(page).getByText("Held back. It goes with the next message.");
+  await expect(held).toBeVisible();
+  await box(page).fill("Go on");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(choreo.sent).toContain("-\nGo on\n");
+  await expect(held).toHaveCount(0);
+  expect(choreo.asked.map((each) => each.type)).toEqual(["run.interrupt", "queue.resume"]);
+});
+
+test("an answer that was on its way when the page was closed gives its words back once the question is gone", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await page.route("**/api/project/answer", () => {}); // Never answered.
+  await own(page).fill("Neither");
+  await answer(page).click();
+  await expect(own(page)).not.toBeEditable();
+  choreo.db.exec("update orchestration_v2_projection_runtime_requests set status = 'resolved'");
+  const next = await page.context().newPage();
+  const address = page.url();
+  await page.close(); // As iOS does, without a word to the page.
+  await next.goto(address);
+  await expect(next.getByText("The question is no longer open, and your answer may not have arrived.")).toBeVisible();
+  await expect(box(next)).toHaveValue("Neither");
 });
 
 test("a stop does not reach a run that began since, and can be pressed while the agent asks", async ({ page, choreo }) => {

@@ -51,6 +51,14 @@ test("what says nothing to the reader is left out", () => {
   assert.deepEqual(rows([asks(), says("Gone")], [run("rolled_back")]), []);
 });
 
+test("a message that T3 Code holds back stands at the end and says so, and one that only waits its turn is left out", () => {
+  const waits = (text: string, runId: string) => asks(text, { inputIntent: "queued_turn", status: "pending", runId });
+  const items = [asks(), waits("Held", "r2"), waits("Next", "r3"), item("run_interrupt_result", { message: "Stopped by user" })];
+  const shown = rows(items, [run("interrupted"), { ...run("queued", "r2"), held: true }, run("queued", "r3")]);
+  assert.deepEqual(shown.map(inShort), ["user: Do it", "mark: Stopped by user", "user: Held"]);
+  assert.deepEqual(shown.map((row) => row.kind === "message" && row.held), [false, false, true]);
+});
+
 test("subagents started together are one group, and a compaction stays outside of a fold", () => {
   const child = (title: string) => item("subagent", { title, childThreadId: `t-${title}`, providerTurnId: "p", origin: "provider" });
   const items = [asks(), child("a"), child("b"), item("compaction", { beforeTokenCount: 180_000, afterTokenCount: 12_000 }), says("Done")];

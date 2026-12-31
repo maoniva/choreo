@@ -42,8 +42,11 @@ const queriesFor = (named: string) => ({
   "state of a question": "select status from orchestration_v2_projection_runtime_requests where thread_id = ? and runtime_request_id = ?",
   "item of a question": `select payload_json from orchestration_v2_projection_turn_items where thread_id = ? and json_extract(payload_json, '$.type') = 'user_input_request'
     and json_extract(payload_json, '$.requestId') = ? order by ordinal desc limit 1`,
-  "turns that go on": "select run_id, status from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')",
-  "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
+  "turns that go on": `select run_id, status, coalesce(json_extract(payload_json, '$.queueHeld'), 0) as held from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')`,
+  "stop of a turn": `select 1 from orchestration_v2_projection_turn_items where thread_id = ? and json_extract(payload_json, '$.type') = 'run_interrupt_request'
+    and json_extract(payload_json, '$.runId') = ? limit 1`,
+  "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at,
+    coalesce(json_extract(payload_json, '$.queueHeld'), 0) as held
     from orchestration_v2_projection_runs where thread_id = ? order by ordinal`,
   "version of a thread": "select count(*) as count, max(updated_at) as at from orchestration_v2_projection_turn_items where thread_id = ?",
   "times of the items": "select turn_item_id, updated_at from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
@@ -213,7 +216,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
   const thread = (id: string): ReadThread | null => {
     const found = about(id);
     if (!found) return null;
-    const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null }));
+    const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null, held: row.held === 1 && row.status === "queued" }));
     // One without a worktree works in the checkout of its workspace.
     const workedIn = (found.payload.worktreePath || get("checkout of a thread", id)?.workspace_root || null) as string | null;
     const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
@@ -243,7 +246,8 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
   const turns = (thread: string) => {
     const rows = all("turns that go on", thread);
     const of = (status: string) => rows.filter((row) => row.status === status).map((row) => String(row.run_id));
-    return { running: of("running").at(-1) ?? null, queued: of("queued") };
+    const running = of("running").at(-1) ?? null;
+    return { running: running !== null && get("stop of a turn", thread, running) ? null : running, queued: of("queued"), isHeld: rows.some((row) => row.status === "queued" && row.held === 1) };
   };
 
   const environmentId = () => readFileSync(join(folder, "environment-id"), "utf8").trim();

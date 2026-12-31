@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { RequestProblem, type Ask } from "./socket.ts";
 
+// `running` is null also for a turn that is being stopped: T3 Code holds back a message that such a one no longer takes.
 export type Turns = (thread: string) => { running: string | null; queued: string[] };
 
 const TRIES = 5;

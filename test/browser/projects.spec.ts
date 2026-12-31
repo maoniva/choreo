@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { expect, test } from "./stand-in.ts";
+import { expect, overflow, test } from "./stand-in.ts";
 
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const toList = async (page: Page) => { if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click(); };
@@ -46,7 +46,7 @@ test("one tap on a workspace makes a project and opens it, with an empty thread 
   await expect(page.getByRole("tabpanel").getByText("No notes yet")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("tabpanel").getByText("No notes yet")).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
   await expect(inList(other, /New project.*Ecos/)).toBeVisible();
   await toList(page);
   await inList(page, /New project.*Ecos/).click();

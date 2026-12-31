@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { rmSync, writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { addItem, checkPost, expect, test } from "./stand-in.ts";
+import { addItem, checkPost, expect, overflow, test } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
@@ -47,7 +47,7 @@ test("nothing is wider than the screen", async ({ page, choreo }) => {
   for (const each of ["", "/tickets", "/timeline", "/artifacts"]) {
     await page.goto(`${choreo.url}/${SPEC}${each}`);
     await expect(page.getByRole("tab").first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), each).toBeLessThanOrEqual(0);
+    expect(await overflow(page), each).toBeLessThanOrEqual(0);
   }
 });
 

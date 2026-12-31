@@ -12,7 +12,8 @@ const notSent = (error: unknown, cutOff: boolean): Sent => ({ delivery: cutOff ?
 // It went well, so there is one.
 const NOT_NAMED: Sent = { delivery: "unsure", problem: "T3 Code did not say which thread it started" };
 
-type Reads = { isAsking: (thread: string) => boolean; turns: Turns };
+// `isHeld`: a message waits that T3 Code will not begin a turn with by itself, as after a stop.
+type Reads = { isAsking: (thread: string) => boolean; turns: (thread: string) => ReturnType<Turns> & { isHeld: boolean } };
 export const openWriter = (folder: string, cli: string, { isAsking, turns }: Reads): Pick<Runner, "start" | "send" | "answer" | "respond" | "interrupt"> => {
   const runT3 = openCommand(cli);
   // `label` is what T3 Code calls whoever asks. One that was cut off while the token was made never left.
@@ -34,6 +35,11 @@ export const openWriter = (folder: string, cli: string, { isAsking, turns }: Rea
       try {
         // T3 would take the message as the answer to that thread's own question.
         if (isAsking(thread)) return { delivery: "failed", problem: "its thread is waiting for an answer to a question of its own; answer that first" };
+        // T3's own page lets what is held go with the next message, but its command does not, and a message sent beside one that is held can be held too.
+        if (turns(thread).isHeld) {
+          const { delivery, problem } = await dispatch("Choreo, go on", { type: "queue.resume", threadId: thread });
+          if (delivery !== "sent" && turns(thread).isHeld) return { delivery: "failed", problem: `T3 Code holds back a message before this one: ${problem}` };
+        }
         const sent = await runT3(["thread", "send", "--json", thread, "-"], message);
         // It is delivered by now. What fails from here on only makes the agent read it later.
         sendNow(thread, sent, { ask: openSocket(folder, runT3, "Choreo, send now", STEER_MS), turns })
@@ -45,7 +51,7 @@ export const openWriter = (folder: string, cli: string, { isAsking, turns }: Rea
     answer: (run, wait, { choice, reason }) => ask("Choreo", "workflows.answer", { runId: run, name: wait, choice, ...(reason ? { reason } : {}) }),
     // Not with `t3 thread send`, which answers only a question with one part.
     respond: (thread, question, answers) => dispatch("Choreo, answer", { type: "runtime-request.respond", threadId: thread, requestId: question, answers }),
-    // `holdQueue` as T3's own stop button has it: it also ends work in the background, and a message that waits begins no new run.
+    // `holdQueue` as T3's own stop button has it: it also ends work in the background, and a message that waits is held until the next one is sent.
     interrupt: (thread, run) => dispatch("Choreo, stop", { type: "run.interrupt", threadId: thread, runId: run, holdQueue: true }),
   };
 };

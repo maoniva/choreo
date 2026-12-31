@@ -180,7 +180,8 @@ function Told({ row }: { row: Of<"message"> }) {
         {isLong && <Button variant="link" size="sm" className="h-auto p-0 pt-1" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show more"}</Button>}
         <Attached row={row} />
       </BubbleContent>
-      <time dateTime={row.at} className="self-end px-1 text-xs text-muted-foreground tabular-nums">{clock(row.at)}</time>
+      {row.held ? <span className="self-end px-1 text-xs text-muted-foreground">Held back. It goes with the next message.</span>
+        : <time dateTime={row.at} className="self-end px-1 text-xs text-muted-foreground tabular-nums">{clock(row.at)}</time>}
     </Bubble>
   )
 }

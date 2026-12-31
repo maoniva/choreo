@@ -1,5 +1,5 @@
 // Takes what the page asks of a project that no workflow builds: to make one, to give it a title, and to delete it.
-import type { Outcome } from "./answer.ts";
+import { DONE, type Outcome } from "./answer.ts";
 import type { Projects } from "./projects.ts";
 import { MAX_TITLE } from "./shared.ts";
 import { WORKSPACES } from "./workspaces.ts";
@@ -7,7 +7,6 @@ import { WORKSPACES } from "./workspaces.ts";
 export const wrong = (status: number, error: string): Outcome => ({ status, error });
 // As the page makes them.
 export const isId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
-const DONE: Outcome = { status: 200 };
 
 // Reads the fields of a request for `work`. One that is not known is refused, so that nobody takes it to do something.
 export const taking = <A extends Outcome | Promise<Outcome>>(fields: string[], work: (input: Record<string, unknown>) => A) => (body: string): A | Outcome => {

@@ -1,5 +1,5 @@
 // Each test gets a Choreo of its own, over a stand-in for T3 Code, so one that answers a question does not change another's page.
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +9,8 @@ import { addItem, addQuestion, addRun, askingT3, t3Acts, t3Command, t3Socket } f
 
 type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
 export { addItem, addQuestion, addRun, checkPost, expect };
+// By how many pixels the page is wider than the screen.
+export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp | null }>({
   tolerates: [null, { option: true }], // What a test expects the browser to log as an error.
   choreo: async ({}, use) => {

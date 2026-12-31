@@ -126,9 +126,10 @@ export const t3Socket = async (folder: string, exit: (seen: Dispatched) => objec
   return server;
 };
 
-// What T3 Code does with an answer to a thread's question and with a stop, as its Orchestrator.ts has it. It refuses an answer to a question that is no longer open.
+// What T3 Code does with an answer to a thread's question, a stop and what goes on after one, as its Orchestrator.ts has it. It refuses an answer to a question that
+// is no longer open. A stop with `holdQueue` holds the messages that wait, until `queue.resume` lets them go.
 export const t3Acts = (db: DatabaseSync, { message: { payload } }: Dispatched): object => {
-  const { type, threadId, requestId, runId } = payload;
+  const { type, threadId, requestId, runId, holdQueue } = payload;
   if (type === "runtime-request.respond") {
     const { changes } = db.prepare("update orchestration_v2_projection_runtime_requests set status = 'resolved' where runtime_request_id = ? and thread_id = ? and status = 'pending'").run(requestId, threadId);
     return changes === 1 ? SOCKET_DONE : { _tag: "Failure", cause: [{ _tag: "Fail", error: { message: `Runtime request ${requestId} is resolved.` } }] };
@@ -136,7 +137,13 @@ export const t3Acts = (db: DatabaseSync, { message: { payload } }: Dispatched): 
   if (type === "run.interrupt") {
     db.prepare("update orchestration_v2_projection_runs set status = 'interrupted', completed_at = '2026-12-30T10:05:00.000Z' where run_id = ? and thread_id = ?").run(runId, threadId);
     db.prepare("update orchestration_v2_projection_runtime_requests set status = 'cancelled' where thread_id = ? and status = 'pending'").run(threadId);
+    if (holdQueue) db.prepare("update orchestration_v2_projection_runs set payload_json = json_set(payload_json, '$.queueHeld', json('true')) where thread_id = ? and status = 'queued'").run(threadId);
     addItem(db, threadId, 98, { type: "run_interrupt_result", status: "interrupted", runId, message: "Stopped by user" });
+  }
+  if (type === "queue.resume") {
+    db.prepare("update orchestration_v2_projection_runs set payload_json = json_set(payload_json, '$.queueHeld', json('false')) where thread_id = ? and status = 'queued'").run(threadId);
+    db.prepare(`update orchestration_v2_projection_runs set status = 'running' where run_id = (select run_id from orchestration_v2_projection_runs where thread_id = ?1 and status = 'queued' order by ordinal limit 1)
+      and not exists (select 1 from orchestration_v2_projection_runs where thread_id = ?1 and status = 'running')`).run(threadId);
   }
   return SOCKET_DONE;
 };

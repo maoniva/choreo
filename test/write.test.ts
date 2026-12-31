@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { openT3 } from "../src/runner/t3.ts";
-import { askingT3, SOCKET_DONE, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
+import { addItem, addRun, askingT3, SOCKET_DONE, t3Acts, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-write-"));
 const folder = join(root, "t3");
@@ -14,13 +14,15 @@ const runner = openT3(folder, t3Command(root));
 const callsFile = join(root, "calls");
 const calls = () => (existsSync(callsFile) ? readFileSync(callsFile, "utf8") : "");
 const REASON = "It's $(touch /tmp/x) `id` \"fine\"";
+const refusal = (message: string) => ({ _tag: "Failure", cause: [{ _tag: "Fail", error: { _tag: "WorkflowRequestError", message } }] });
 let socket: Server;
 let seen: Dispatched[] = [];
 let exit: object | "hangs up" = SOCKET_DONE;
+let acts: ((each: Dispatched) => object) | null = null;
 
-before(async () => { socket = await t3Socket(folder, (each) => { seen.push(each); return exit; }); });
+before(async () => { socket = await t3Socket(folder, (each) => { seen.push(each); return acts ? acts(each) : exit; }); });
 after(() => { socket.closeAllConnections(); socket.close(); db.close(); rmSync(root, { recursive: true, force: true }); });
-beforeEach(() => { seen = []; exit = SOCKET_DONE; rmSync(callsFile, { force: true }); });
+beforeEach(() => { acts = null; seen = []; exit = SOCKET_DONE; rmSync(callsFile, { force: true }); });
 
 test("a message that T3 Code begins a turn with is sent, over stdin and with no token", async () => {
   assert.deepEqual(await runner.send("first", "Hello"), { delivery: "sent", problem: "" });
@@ -45,6 +47,45 @@ test("a message that waits is moved into the turn that runs, without the caller'
     for (let tries = 0; tries < 150 && seen.length === 0; tries += 1) await new Promise((next) => setTimeout(next, 20));
     assert.deepEqual([seen[0]?.message.payload.queuedRunId, seen[0]?.message.payload.targetRunId], ["waiting", "current"]);
   } finally { rmSync(join(root, "queued")); db.exec("delete from orchestration_v2_projection_runs"); }
+});
+
+const clear = () => db.exec("delete from orchestration_v2_projection_runs; delete from orchestration_v2_projection_turn_items");
+const hold = () => { addRun(db, "first", "held", "queued", 2); db.exec("update orchestration_v2_projection_runs set payload_json = '{\"queueHeld\":true}' where run_id = 'held'"); };
+
+test("messages that a stop held back go before the next one", async () => {
+  hold();
+  let sentBefore = "";
+  acts = (each) => { sentBefore = calls(); return t3Acts(db, each); };
+  try {
+    assert.deepEqual(await runner.send("first", "Hello"), { delivery: "sent", problem: "" });
+    assert.deepEqual(seen.map(({ message: { payload: { type, threadId } } }) => [type, threadId]), [["queue.resume", "first"]]);
+    assert.doesNotMatch(sentBefore, /Hello/);
+    assert.match(calls(), /thread\nsend\n--json\nfirst\n-\nHello\n$/);
+    assert.equal(db.prepare("select status from orchestration_v2_projection_runs where run_id = 'held'").get()!.status, "running");
+  } finally { clear(); }
+});
+
+test("where T3 Code does not let them go, the next message is not sent either and says why", async () => {
+  hold();
+  exit = refusal("Continue the limited thread before resuming its queue.");
+  try {
+    assert.deepEqual(await runner.send("first", "Hello"), { delivery: "failed", problem: "T3 Code holds back a message before this one: Continue the limited thread before resuming its queue." });
+    assert.doesNotMatch(calls(), /Hello/);
+    // Someone else let them go meanwhile.
+    acts = (each) => { t3Acts(db, each); return refusal("Command produced no domain events."); };
+    assert.equal((await runner.send("first", "Hello")).delivery, "sent");
+  } finally { clear(); }
+});
+
+test("a message is not moved into a run that is being stopped, since T3 Code would hold it back", async () => {
+  addRun(db, "first", "current", "running", 1); addRun(db, "first", "waiting", "queued", 2);
+  addItem(db, "first", 1, { type: "run_interrupt_request", runId: "current" });
+  writeFileSync(join(root, "queued"), "");
+  try {
+    assert.equal((await runner.send("first", "Hello")).delivery, "sent");
+    await new Promise((next) => setTimeout(next, 300));
+    assert.deepEqual(seen, []);
+  } finally { rmSync(join(root, "queued")); clear(); }
 });
 
 test("a thread that asks something is sent no message", async () => {
@@ -75,7 +116,6 @@ test("an answer without a reason has none", async () => {
   assert.deepEqual(seen[0]!.message.payload, { runId: "ticket", name: WAIT, choice: "Above the word" });
 });
 
-const refusal = (message: string) => ({ _tag: "Failure", cause: [{ _tag: "Fail", error: { _tag: "WorkflowRequestError", message } }] });
 test("an answer that T3 Code refuses says why in its words, in one line", async () => {
   exit = refusal("The question was already answered.");
   const answer = () => runner.answer("ticket", WAIT, { choice: "Above the word", reason: "" });

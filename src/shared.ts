@@ -128,9 +128,9 @@ export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }
 export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
 export type Step = { id: string; at: string; label: string; icon: Icon; failed: boolean; running: boolean; opens: boolean };
 export type Subagent = { id: string; title: string; status: string; thread: string | null; startedAt: string | null; endedAt: string | null };
-// `pictures` has the id under which each picture the text names is served.
+// `pictures` has the id under which each picture the text names is served. One that is `held` has not reached the agent, and goes with the next message.
 export type Row = { id: string; at: string; in: string | null } & (
-  | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean }
+  | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean; held: boolean }
   | { kind: "fold"; label: string }
   | { kind: "group"; label: string; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
   | { kind: "step"; step: Step }

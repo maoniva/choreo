@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addItem, expect, test } from "./stand-in.ts";
+import { addItem, expect, overflow, test } from "./stand-in.ts";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "Message to the agent" });
 const sendButton = (page: Page) => page.getByRole("button", { name: "Send", exact: true });
@@ -38,7 +38,7 @@ test("the first message starts an agent, and the thread then shows live with the
   await sendButton(page).click();
   await expect(box(page)).toHaveValue("");
   await expect.poll(choreo.sent).toContain(`thread\nsend\n--json\n${thread}\n-\nThe left one\n`);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test("when T3 Code refuses, the page says why and keeps the text, and it can be sent again", async ({ page, choreo }) => {

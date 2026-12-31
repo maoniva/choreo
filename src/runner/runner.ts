@@ -40,7 +40,7 @@ export type Runner = {
   // remembered, and `hearers` is not asked for again.
   isShown: (thread: string, hearers: () => Set<string>) => boolean;
   thread: (id: string) => ReadThread | null;
-  // Gives a thread a message, which its agent reads as soon as it can, also in the middle of a turn. Never throws.
+  // Gives a thread a message, which its agent reads as soon as it can, also in the middle of a turn. What T3 Code holds back goes before it. Never throws.
   send: (thread: string, message: string) => Promise<Sent>;
   // Starts a thread in a folder, without a worktree and with the model that is set for it. `thread` is null where none is known to have begun. Never throws.
   start: (folder: string, message: string) => Promise<Sent & { thread: string | null }>;
@@ -51,6 +51,6 @@ export type Runner = {
   questionState: (thread: string, question: string) => "open" | "answered" | "closed";
   // Answers such a question, with what each of its parts gets, by the part's id. Never throws.
   respond: (thread: string, question: string, answers: Record<string, PartAnswer>) => Promise<Sent>;
-  interrupt: (thread: string, run: string) => Promise<Sent>; // Stops a run and what it started, and lets nothing that waits begin by itself. Never throws.
+  interrupt: (thread: string, run: string) => Promise<Sent>; // Stops a run and what it started, and holds the messages that wait until the next one is sent. Never throws.
   check: () => Check[]; // Whether each thing that Choreo reads can be read, without reading any of it.
 };
