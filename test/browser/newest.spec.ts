@@ -175,11 +175,13 @@ for (const app of [false, true]) test(`the message box${app ? " in the app" : ""
   const last = page.locator('[data-said="message m30"]');
   const isClear = async () => {
     await isAtNewest(page);
-    if (isPhone(page)) await expect(last.locator("[data-slot=said-foot]")).toHaveCSS("opacity", "1"); else await last.getByText("Title 30.").hover();
     await expect.poll(async () => {
       const [time, reply, form] = [(await last.locator("time").boundingBox())!, (await last.getByRole("button", { name: "Reply" }).boundingBox())!, (await page.locator("form").filter({ has: composer(page) }).boundingBox())!];
       return Math.max(time.y + time.height, reply.y + reply.height) <= form.y && form.y + form.height <= page.viewportSize()!.height;
     }).toBe(true);
+    // Only now: where the box still covers it, Playwright would scroll for it.
+    if (!isPhone(page)) await last.getByText("Title 30.").hover();
+    await expect(last.locator("[data-slot=said-foot]")).toHaveCSS("opacity", "1");
   };
   await isClear();
   await composer(page).fill("One\nTwo\nThree\nFour");
