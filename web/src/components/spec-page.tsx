@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { ArtifactsTab } from "@/components/artifacts-tab"
 import { Conversation } from "@/components/conversation"
 import { Dock, useHasDock } from "@/components/dock"
@@ -8,15 +8,15 @@ import { ChatCount } from "@/components/needs"
 import { Notes } from "@/components/notes"
 import { Pane } from "@/components/pane"
 import { StageBar, StageCounts } from "@/components/stage-bar"
-import { TabRow } from "@/components/tab-row"
+import { Tabbed } from "@/components/tabbed"
 import { Tickets } from "@/components/tickets"
 import { Timeline } from "@/components/timeline"
 import { Title } from "@/components/title"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
 import { projectOf, useLive, type Project, type Spec } from "@/lib/live"
 import { hrefTo, replaceWith, SPEC, TABS, type Route, type Tab } from "@/lib/route"
-import { useFits, useScrolledAway, useSummary } from "@/lib/screen"
+import { useFits } from "@/lib/screen"
 import { cn } from "@/lib/utils"
 import { isOwners } from "../../../src/shared.ts"
 
@@ -98,40 +98,23 @@ function OpenTicket({ spec, route, docked = false }: { spec: Spec; route: Route;
 }
 
 function TabbedPage({ spec, route, small, setSmall }: Props) {
-  // Once its title and counts are scrolled away, only a small version stays.
-  const summary = useRef<HTMLDivElement>(null)
-  const tabs = useRef<HTMLDivElement>(null)
-  useScrolledAway(summary, tabs, setSmall)
-  const page = useRef<HTMLDivElement>(null)
-  const board = useFits(page, BOARD_WIDTH)
-  const { fills, pinned, press } = useSummary(summary, route.tab, board)
-  // What sticks at the top, for what sticks below it, as the toolbar of the notes does.
-  useLayoutEffect(() => {
-    const measure = () => page.current!.style.setProperty("--stuck", `${tabs.current!.offsetHeight + (pinned ? summary.current!.offsetHeight : 0)}px`)
-    const resized = new ResizeObserver(measure)
-    for (const each of [tabs, summary]) resized.observe(each.current!)
-    measure()
-    return () => resized.disconnect()
-  }, [pinned])
+  const room = useRef<HTMLDivElement>(null)
+  const board = useFits(room, BOARD_WIDTH)
   // The board takes what the screen has left, so its columns scroll and the page does not.
   const still = board && route.tab === "tickets" && spec.tickets.length > 0
-  const panel = fills && !board ? "min-h-[calc(100lvh-var(--header)-2.5rem-1px)]" : ""
   return (
-    <Tabs ref={page} value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className={cn("gap-0", still ? "h-[calc(100svh-var(--header))] flex-none" : "flex-1", pinned && "[--pinned:6rem]")}>
-      <div className={pinned ? "sticky top-(--top) z-10 shrink-0" : "contents"}>
-      <div ref={summary} className="relative z-10 shrink-0 bg-background"><Summary spec={spec} tab={route.tab} /></div>
-      <div ref={tabs} className="sticky top-(--top) z-10 shrink-0 border-b bg-background">
-        {small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}
-        <TabRow tabs={TABS} open={route.tab} onPress={press} count={<ChatCount spec={spec} />} className="justify-between gap-5 sm:justify-start sm:gap-7" />
-      </div>
-      </div>
-      <TabsContent data-panel="chat" value="chat" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
-      <TabsContent data-panel="tickets" value="tickets" className={cn("@container", still ? "min-h-0" : "flex-none", panel)}><div className={still ? "flex h-full flex-col" : list}><Tickets spec={spec} board={board} /></div></TabsContent>
-      <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
-      <TabsContent data-panel="timeline" value="timeline" className={cn("flex flex-col", panel)}><Timeline spec={spec} /></TabsContent>
-      <TabsContent data-panel="thread" value="thread" className={cn("flex flex-col", panel)}>{threadOf(spec)}</TabsContent>
-      <TabsContent data-panel="notes" value="notes" className={cn("flex flex-col", panel)}>{notesOf(spec)}</TabsContent>
-      <OpenTicket spec={spec} route={route} />
-    </Tabs>
+    <Tabbed tabs={TABS} tab={route.tab} hrefOf={(tab) => hrefTo(spec.key, tab)} stays={board} still={still} setSmall={setSmall} count={<ChatCount spec={spec} />} rowClass="justify-between gap-5 sm:justify-start sm:gap-7"
+      top={<div ref={room}><Summary spec={spec} tab={route.tab} /></div>}
+      line={small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}>
+      {(panel) => <>
+        <TabsContent data-panel="chat" value="chat" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
+        <TabsContent data-panel="tickets" value="tickets" className={cn("@container", still ? "min-h-0" : "flex-none", panel)}><div className={still ? "flex h-full flex-col" : list}><Tickets spec={spec} board={board} /></div></TabsContent>
+        <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
+        <TabsContent data-panel="timeline" value="timeline" className={cn("flex flex-col", panel)}><Timeline spec={spec} /></TabsContent>
+        <TabsContent data-panel="thread" value="thread" className={cn("flex flex-col", panel)}>{threadOf(spec)}</TabsContent>
+        <TabsContent data-panel="notes" value="notes" className={cn("flex flex-col", panel)}>{notesOf(spec)}</TabsContent>
+        <OpenTicket spec={spec} route={route} />
+      </>}
+    </Tabbed>
   )
 }

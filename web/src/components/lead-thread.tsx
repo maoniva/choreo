@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Asked, useLeftUnsent } from "@/components/asked"
 import { DeliveryLine } from "@/components/delivery"
 import { Lines } from "@/components/description"
+import { Foot } from "@/components/foot"
 import { MessageBox } from "@/components/message-box"
 import { Failed } from "@/components/status"
 import { AsksInT3, Rows } from "@/components/thread"
@@ -51,14 +52,12 @@ function Talk({ project }: { project: Project }) {
           ))}
         </div>
       )}
-      <div data-slot="chat-room">
-        <div ref={box} data-slot="chat-foot" className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-          {notice && <FieldError className="mx-auto w-full max-w-3xl px-4 pt-1">{notice}</FieldError>}
-          {value?.question
-            ? <Asked key={value.question.id} project={id} question={value.question} refresh={refresh} onFailed={onFailed} beside={stop} />
-            : <Composer project={id} arrived={unsent.map((each) => each.id)} canSend={!isStarting} beside={stop} onWrite={() => setNotice(null)} onSent={toFoot} />}
-        </div>
-      </div>
+      <Foot box={box}>
+        {notice && <FieldError className="mx-auto w-full max-w-3xl px-4 pt-1">{notice}</FieldError>}
+        {value?.question
+          ? <Asked key={value.question.id} project={id} question={value.question} refresh={refresh} onFailed={onFailed} beside={stop} />
+          : <Composer project={id} arrived={unsent.map((each) => each.id)} canSend={!isStarting} beside={stop} onWrite={() => setNotice(null)} onSent={toFoot} />}
+      </Foot>
     </div>
   )
 }

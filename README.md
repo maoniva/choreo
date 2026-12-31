@@ -115,6 +115,9 @@ write in a project without a run goes to its lead thread, which the first messag
   In a browser a spec's page scrolls as a whole, so that Safari shrinks its bar, and nothing
   of ours follows the keyboard: Safari moves the message box itself. In the iPhone app a part of the page scrolls below
   the header and `lib/keyboard.ts` follows the keyboard (`docs/app.md`); `scroller()` in `lib/screen.ts` is whichever scrolls.
+  The chat and every thread open at their newest and follow it until the reader scrolls up (`useStaysAtFoot` there). The message box floats outside of what scrolls,
+  so that it does not bounce with it (`components/foot.tsx`). Where the tabs are in one row, the top part above them makes room as the reader scrolls, and comes back at the start
+  and with a press on the header (`components/tabbed.tsx`, `useTopPart`). On a wide screen the page as a whole neither scrolls nor bounces.
   On a wide screen, except in the iPad's app, a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.

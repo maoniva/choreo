@@ -59,8 +59,6 @@ test("own words answer it with the keyboard open, and are kept when the page is 
 });
 
 test.describe("in the app", () => {
-// As the box grows, WebKit says that the room left for it follows a frame later.
-test.use({ tolerates: /ResizeObserver loop/ });
 test("in the iPhone app the question moves up with the keyboard", async ({ page, choreo, isMobile }) => {
   test.skip(!isMobile);
   await page.addInitScript(() => { (window as any).choreoApp = { keyboard: true }; });

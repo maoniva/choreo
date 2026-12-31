@@ -15,6 +15,8 @@ const usual = (all: readonly Tab[]): WorkspaceModel => ({ version: 1, root: { ty
 // Which tabs are on the screen: the selected one of each group, or only of the group that covers the others.
 export const shownIn = ({ root, maximizedTabsetId: over }: WorkspaceModel) =>
   tabsets(root).filter(({ id }) => !over || id === over).map(({ selectedId, tabs }) => (selectedId ?? tabs[0]?.id) as Tab)
+// The selected tab of each group, also of those that are covered.
+export const selectedIn = (model: WorkspaceModel) => shownIn({ ...model, maximizedTabsetId: undefined })
 
 const showing = (node: Node, tab: Tab): Node =>
   node.type === "split" ? { ...node, children: node.children.map((each) => showing(each, tab)) }

@@ -6,6 +6,7 @@ import { followKeyboard } from "./lib/keyboard"
 import { keepNotesSaved } from "./lib/notes"
 import "./style.css"
 
+history.scrollRestoration = "manual" // Each page says itself where it opens.
 if (app) document.documentElement.dataset.app = app.platform
 if (app?.keyboard) followKeyboard()
 keepNotesSaved()

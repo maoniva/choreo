@@ -20,7 +20,7 @@ export function MessageBox({ input, label, placeholder, text, onText, maxLength,
   const tall = Boolean(above) || text.includes("\n") || text.length >= wrapsAt
   useLayoutEffect(() => { if (text === "") setWrapsAt(Infinity); else if (!tall && box.current && box.current.scrollHeight > 50) setWrapsAt(text.length) }, [text, tall, box])
   return (
-    <form aria-label={name} className="mx-auto w-full max-w-3xl px-4 pt-1" onSubmit={(event) => { event.preventDefault(); onSubmit() }}>
+    <form aria-label={name} className="pointer-events-none! mx-auto w-full max-w-3xl px-4 pt-1 *:pointer-events-auto" onSubmit={(event) => { event.preventDefault(); onSubmit() }}>
       {error && <FieldError className="pb-1">{error}</FieldError>}
       <InputGroup className="composer min-h-[50px]" data-tall={tall || undefined}>
         {above}

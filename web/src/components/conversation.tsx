@@ -1,5 +1,6 @@
 import { MessagesSquareIcon, ReplyIcon, XIcon } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
+import { Foot } from "@/components/foot"
 import { MessageBox } from "@/components/message-box"
 import { useAlerts } from "@/components/needs"
 import { SaidList } from "@/components/said"
@@ -46,17 +47,14 @@ export function Conversation({ spec }: { spec: Spec }) {
           {alerts.map(({ id, show }) => <div key={id} className="not-first:mt-6">{show}</div>)}
         </SaidList>
       )}
-      {/* What was said goes on behind the box, down to the foot of the screen. */}
-      <div data-slot="chat-room">
-      <div ref={box} data-slot="chat-foot" className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+      <Foot box={box}>
         {!atFoot && open.length > 0 && (
           <div className="pointer-events-none! absolute inset-x-0 bottom-full flex justify-center pb-2 *:pointer-events-auto *:shadow-sm">
             <Button variant="outline" size="sm" className="dark:bg-secondary" onClick={() => goTo(open[0]!.id)}>{plural(open.length, "open question")}</Button>
           </div>
         )}
         <Composer input={composer} spec={spec} replyTo={replyTo} setReplyTo={setReplyTo} onSent={toFoot} />
-      </div>
-      </div>
+      </Foot>
     </div>
   )
 }

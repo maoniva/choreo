@@ -1,5 +1,5 @@
 import { AppWindowIcon, ArrowDownIcon, BlocksIcon, BotIcon, BrainIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, EyeIcon, GitPullRequestIcon, GlobeIcon, LayersIcon, ListTodoIcon, MessageCircleQuestionMarkIcon, SearchIcon, SmartphoneIcon, SquareArrowOutUpRightIcon, SquarePenIcon, SquareTerminalIcon, WrenchIcon, XIcon, type LucideIcon } from "lucide-react"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Lines } from "@/components/description"
 import { ButtonLink, OutLink, useThreadUrl } from "@/components/links"
 import { Prose } from "@/components/prose"
@@ -14,6 +14,7 @@ import { isViewing, viewPressed } from "@/components/viewer"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow, useStep, useThread, type Icon, type Part, type Row, type Step } from "@/lib/live"
 import { closeThread, hasThreadBelow, threadHref, useThreadRoute } from "@/lib/route"
+import { useStaysAtFoot } from "@/lib/screen"
 import { followPull } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
 import { age, clock, dayOf, lasting, modelName } from "@/lib/words"
@@ -70,7 +71,7 @@ function Thread({ thread }: { thread: string }) {
   const { value, failure } = useThread(thread)
   const threadUrl = useThreadUrl()
   const [below] = useState(hasThreadBelow)
-  const { box, inner, atFoot, toFoot, holds } = useFollows()
+  const { page, atFoot, toFoot, holds } = useStaysAtFoot()
   const about = value && [modelName(value.model), value.running ? "Running" : null].filter(Boolean).join(" · ")
   return (
     <>
@@ -84,8 +85,8 @@ function Thread({ thread }: { thread: string }) {
         <Button variant="ghost" size="icon" className="shrink-0 max-md:hidden" aria-label="Close" onClick={() => closeThread({ all: true })}><XIcon /></Button>
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={box} className="min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain">
-          <div ref={inner} data-pictures onClick={viewPressed} onClickCapture={holds} className="reading px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+        <div data-scrolls className="min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain">
+          <div ref={page} data-pictures onClick={viewPressed} onClickCapture={holds} className="reading px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
             {value ? <Rows thread={thread} rows={value.rows} /> : failure?.lasting ? <Failed of={failure} /> : <Lines />}
             {value?.asking && <div className="mt-5"><AsksInT3 thread={thread} /></div>}
           </div>
@@ -99,28 +100,6 @@ function Thread({ thread }: { thread: string }) {
 export function AsksInT3({ thread }: { thread: string }) {
   const threadUrl = useThreadUrl()
   return <Alert><AlertTitle>It waits for an answer</AlertTitle><AlertDescription className="flex flex-col items-start gap-2">It can only be given in T3 Code.<ButtonLink href={threadUrl(thread)}>Open in T3 Code</ButtonLink></AlertDescription></Alert>
-}
-
-const NEAR = 60
-// Opens at the foot and follows what comes there, until the reader scrolls up or opens something, which is then to stay in its place.
-function useFollows() {
-  const box = useRef<HTMLDivElement>(null)
-  const inner = useRef<HTMLDivElement>(null)
-  const follows = useRef(true)
-  const [atFoot, setAtFoot] = useState(true)
-  useLayoutEffect(() => {
-    const scrolls = box.current!
-    const isNear = () => scrolls.scrollHeight - scrolls.scrollTop - scrolls.clientHeight < NEAR
-    const look = () => { follows.current = isNear(); setAtFoot(follows.current) }
-    const grown = new ResizeObserver(() => { if (follows.current) scrolls.scrollTop = scrolls.scrollHeight; else setAtFoot(isNear()) })
-    grown.observe(inner.current!)
-    grown.observe(scrolls)
-    scrolls.addEventListener("scroll", look, { passive: true })
-    return () => { grown.disconnect(); scrolls.removeEventListener("scroll", look) }
-  }, [])
-  const toFoot = useCallback(() => { follows.current = true; box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: "instant" }) }, [])
-  const holds = useCallback((event: { target: EventTarget }) => { if ((event.target as Element).closest("button")) follows.current = false }, [])
-  return { box, inner, atFoot, toFoot, holds }
 }
 
 export function Rows({ thread, rows }: { thread: string; rows: Row[] }) {

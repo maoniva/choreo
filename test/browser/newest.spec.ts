@@ -1,0 +1,220 @@
+// Where the chat and the threads open, what the top part does as they are scrolled, and what floats over them.
+import type { Page } from "@playwright/test";
+import { addItem, checkPost, expect, group, test, type Choreo } from "./stand-in.ts";
+
+const SPEC = "#/notebook-940";
+const isPhone = (page: Page) => page.viewportSize()!.width < 768;
+const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
+const top = (page: Page) => page.locator("[data-slot=page-head]");
+// In a browser it goes behind the header, and in the app out of what scrolls below that.
+const isAway = (page: Page) => expect.poll(async () => { const [head, header] = [(await top(page).boundingBox())!, (await page.locator("header").first().boundingBox())!]; return head.y + head.height <= header.y + header.height + 1; }).toBe(true);
+const composer = (page: Page) => page.getByRole("textbox", { name: /^Message to the/ });
+const asApp = (page: Page) => page.addInitScript(() => { window.choreoApp = { platform: "ios", build: 1, keyboard: true }; });
+const WORDS = "Some words that go on. ".repeat(12);
+
+const say = ({ store }: Choreo, count = 30, more: (at: number) => object = () => ({})) => {
+  for (let at = 1; at <= count; at += 1) store.post(checkPost({ key: `m${at}`, workspace: "notebook", spec: "940", ticket: "1200", kind: "message", title: `Title ${at}.`, text: WORDS, ...more(at) }), new Date(Date.now() - (count + 5 - at) * 60_000));
+};
+const talk = ({ db }: Choreo, thread: string, count = 40) => {
+  db.exec("begin"); // One by one they take long.
+  for (let at = 1; at <= count; at += 1) addItem(db, thread, at, { type: at % 2 ? "user_message" : "assistant_message", text: `${thread} ${at}. ${WORDS}`, inputIntent: "turn_start" });
+  db.exec("commit");
+};
+
+// What scrolls the chat or a thread, `of` which is in it.
+const scrolls = (page: Page, of = "[role=log]:visible") => page.locator(of).first().evaluateHandle((from) => {
+  for (let each = from.parentElement; each; each = each.parentElement) if (/auto|scroll/.test(getComputedStyle(each).overflowY) && each !== document.body && each !== document.documentElement) return each;
+  return document.documentElement;
+});
+const left = async (page: Page, of?: string) => (await scrolls(page, of)).evaluate((all) => Math.round(all.scrollHeight - all.scrollTop - (all === document.documentElement ? innerHeight : all.clientHeight)));
+const isAtNewest = (page: Page, of?: string) => expect.poll(async () => { const all = await scrolls(page, of); return (await all.evaluate((each) => each.scrollHeight > each.clientHeight + 500)) && (await left(page, of)); }).toBe(0);
+const scrollBy = async (page: Page, by: number) => { await (await scrolls(page)).evaluate((all, by) => all.scrollBy({ top: by, behavior: "instant" }), by); };
+
+test("the chat and the lead thread open at their newest: from a link, a tab, another project and after a reload", async ({ page, choreo }) => {
+  say(choreo);
+  talk(choreo, "first");
+  talk(choreo, "agent-1");
+  const { id } = choreo.store.projects.add({ workspace: "choreo", title: "An idea", leadThread: "agent-1" });
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await isAtNewest(page);
+  await tab(page, "Thread").click();
+  await expect(page.getByText("first 40.")).toBeInViewport();
+  await isAtNewest(page);
+  await scrollBy(page, -1500);
+  await tab(page, "Chat").click();
+  await expect(page.getByText("Title 30.")).toBeInViewport();
+  await scrollBy(page, -1500);
+  await tab(page, "Thread").click();
+  await isAtNewest(page);
+  await tab(page, "Chat").click();
+  await expect(page.getByText("Title 30.")).toBeInViewport();
+  await isAtNewest(page);
+  await scrollBy(page, -1500);
+  await page.evaluate((to) => { location.hash = to; }, `#/${id}`);
+  await expect(page.getByText("agent-1 40.")).toBeInViewport();
+  await isAtNewest(page);
+  await scrollBy(page, -1500);
+  await page.reload();
+  await expect(page.getByText("agent-1 40.")).toBeInViewport();
+  await isAtNewest(page);
+});
+
+for (const where of ["the chat", "a thread's pane"]) test(`${where} stays at the newest while pictures load, also when a scroll is told of before the page hears that it grew`, async ({ page, choreo }) => {
+  say(choreo);
+  talk(choreo, "agent-1");
+  await page.goto(`${choreo.url}/${SPEC}${where === "the chat" ? "" : "?thread=agent-1"}`);
+  const of = where === "the chat" ? "[role=log]" : "[data-page] [data-pictures]";
+  await isAtNewest(page, of);
+  for (let more = 0; more < 3; more += 1) {
+    // As a picture does that has loaded.
+    await (await scrolls(page, of)).evaluate((all, of) => {
+      const picture = document.createElement("div");
+      picture.style.cssText = "height: 400px; flex: none";
+      document.querySelector(of)!.append(picture);
+      (all === document.documentElement ? document : all).dispatchEvent(new Event("scroll"));
+    }, of);
+    await isAtNewest(page, of);
+  }
+});
+
+test("in the dock a tab opens at the newest, and one that was only covered is where it was", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "a phone has one row");
+  say(choreo);
+  talk(choreo, "first");
+  await page.addInitScript((kept) => localStorage.setItem("layout", kept), JSON.stringify({ version: 1, root: { type: "split", id: "s", orientation: "horizontal", children: [group("left", "chat", "thread"), group("right", "tickets", "timeline", "artifacts", "notes")] } }));
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await isAtNewest(page);
+  await scrollBy(page, -1500);
+  await expect.poll(() => left(page)).toBe(1500);
+  await tab(page, "Tickets").click();
+  await page.keyboard.press("Backquote");
+  await expect(page.locator("[data-scrolls][data-panel=chat]")).toBeHidden();
+  await page.keyboard.press("Backquote");
+  await expect(page.locator("[data-scrolls][data-panel=chat]")).toBeVisible();
+  await expect.poll(() => left(page, "[data-panel=chat] [role=log]")).toBe(1500);
+  await tab(page, "Thread").click();
+  await isAtNewest(page, "[data-panel=thread] [role=log]");
+  await tab(page, "Chat").click();
+  await isAtNewest(page, "[data-panel=chat] [role=log]");
+});
+
+test("what leads to one message still opens at it", async ({ page, choreo }) => {
+  say(choreo, 30, (at) => (at === 5 ? { kind: "question", text: undefined, run: "ticket", recommendation: "Yes", why: "It is the usual way", options: [{ label: "Yes" }, { label: "No" }] } : {}));
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await isAtNewest(page);
+  await scrollBy(page, -800);
+  await page.getByRole("button", { name: /open question/ }).click();
+  const asked = page.getByText("Title 5.");
+  await expect(asked).toBeInViewport({ ratio: 1 });
+  await page.waitForTimeout(500); // As long as it takes to get there.
+  const row = (await tab(page, "Chat").boundingBox())!;
+  const at = (await asked.boundingBox())!;
+  expect(at.y).toBeGreaterThanOrEqual(row.y + row.height);
+  expect(at.y).toBeLessThan(row.y + row.height + 200);
+});
+
+for (const app of [false, true]) for (const where of ["the chat", "a project's thread"]) test(`scrolling ${where}${app ? " in the app" : ""} makes the top part small and moves nothing else, and it comes back with a press on the header and at the start`, async ({ page, choreo }) => {
+  test.skip(!isPhone(page) && !app, "in the dock it stays");
+  if (app) await asApp(page);
+  say(choreo);
+  talk(choreo, "first");
+  const { id } = choreo.store.projects.add({ workspace: "choreo", title: "An idea", leadThread: "first" });
+  await page.goto(`${choreo.url}/${where === "the chat" ? SPEC : `#/${id}`}`);
+  const newest = page.getByText(where === "the chat" ? "Title 28." : "first 39.");
+  await isAtNewest(page);
+  await expect(newest).toBeAttached();
+  await expect(top(page)).toBeInViewport({ ratio: 1 });
+  const y = async () => (await newest.boundingBox())!.y;
+  const before = await y();
+  await scrollBy(page, -100);
+  await isAway(page);
+  expect(await y()).toBeCloseTo(before + 100, 0);
+  await expect(tab(page, where === "the chat" ? "Chat" : "Thread")).toBeInViewport({ ratio: 0.9 });
+
+  await scrollBy(page, -300);
+  await page.locator("header").first().click({ position: { x: page.viewportSize()!.width / 2, y: 24 } });
+  await expect(top(page)).toBeInViewport({ ratio: 1 });
+  expect(await y()).toBeCloseTo(before + 400, 0);
+  await scrollBy(page, 50);
+  await isAway(page);
+  expect(await y()).toBeCloseTo(before + 350, 0);
+
+  await scrollBy(page, -100_000);
+  await expect(top(page)).toBeInViewport({ ratio: 1 });
+});
+
+test("what comes in at the foot leaves the top part as it is", async ({ page, choreo }) => {
+  test.skip(!isPhone(page), "in the dock it stays");
+  say(choreo);
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await isAtNewest(page);
+  choreo.store.post(checkPost({ key: "new", workspace: "notebook", spec: "940", ticket: "1200", kind: "message", title: "Just in.", text: WORDS }));
+  await expect(page.getByText("Just in.")).toBeInViewport();
+  await isAtNewest(page);
+  await expect(top(page)).toBeInViewport({ ratio: 1 });
+});
+
+for (const app of [false, true]) test(`the message box${app ? " in the app" : ""} is outside of what scrolls, and leaves room for the last message and what is below it`, async ({ page, choreo }) => {
+  if (app) await asApp(page);
+  say(choreo);
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await isAtNewest(page);
+  // What is in the page or a panel that scrolls bounces with it.
+  const floats = () => composer(page).evaluate((own) => {
+    for (let each: HTMLElement | null = own as HTMLElement; each; each = each.parentElement) {
+      const { position } = getComputedStyle(each);
+      if (position === "fixed") return true;
+      if (position === "sticky") return false;
+      if (position !== "absolute" || each.dataset.slot !== "chat-foot" && each.dataset.slot !== "foot-place") continue;
+      const around = each.offsetParent!;
+      return !/auto|scroll/.test(getComputedStyle(around).overflowY) && around.closest("[data-scrolls], [data-inner] [data-slot=page-scroll]") === null;
+    }
+    return false;
+  });
+  expect(await floats()).toBe(true);
+  const last = page.locator('[data-said="message m30"]');
+  const isClear = async () => {
+    await isAtNewest(page);
+    if (isPhone(page)) await expect(last.locator("[data-slot=said-foot]")).toHaveCSS("opacity", "1"); else await last.getByText("Title 30.").hover();
+    await expect.poll(async () => {
+      const [time, reply, form] = [(await last.locator("time").boundingBox())!, (await last.getByRole("button", { name: "Reply" }).boundingBox())!, (await page.locator("form").filter({ has: composer(page) }).boundingBox())!];
+      return Math.max(time.y + time.height, reply.y + reply.height) <= form.y && form.y + form.height <= page.viewportSize()!.height;
+    }).toBe(true);
+  };
+  await isClear();
+  await composer(page).fill("One\nTwo\nThree\nFour");
+  await isClear();
+  await last.getByRole("button", { name: "Reply" }).click();
+  await expect(page.getByRole("button", { name: "Do not reply to this message" })).toBeVisible();
+  await isClear();
+});
+
+test("on a phone the message box goes aside with the page", async ({ page, choreo }) => {
+  test.skip(!isPhone(page), "a wide screen has the list beside the page");
+  say(choreo);
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(composer(page)).toBeInViewport();
+  await page.getByRole("button", { name: "All projects" }).click();
+  await expect(composer(page)).toBeHidden();
+  await page.locator("[data-slot=sidebar-content]").getByRole("link").first().click();
+  await expect(composer(page)).toBeInViewport({ ratio: 1 });
+});
+
+test("on a wide screen the page itself neither scrolls nor bounces", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "on a phone it scrolls as a whole");
+  say(choreo);
+  const { id } = choreo.store.projects.add({ workspace: "choreo", title: "An idea" });
+  for (const address of [SPEC, `#/${id}`, "#/none-1"]) {
+    await page.goto(`${choreo.url}/${address}`);
+    await expect(page.locator("header").first()).toBeVisible();
+    await expect(page.locator("html")).toHaveCSS("overflow-y", "hidden");
+    await expect(page.locator("html")).toHaveCSS("overscroll-behavior-y", "none");
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  }
+});
+
+test("in the app the top part and the bands of stages are in the layer of what scrolls, over which its scrollbar is", async ({ page, choreo }) => {
+  await asApp(page);
+  await page.goto(`${choreo.url}/${SPEC}/tickets`);
+  await expect(page.locator("[data-slot=page-scroll]")).toHaveCSS("isolation", "isolate");
+});
