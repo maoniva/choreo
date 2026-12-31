@@ -409,10 +409,17 @@ test("a wheel that begins in a long draft does not run on into the chat", async 
   await composer(page).evaluate((own) => { own.scrollTop = own.scrollHeight; });
   await page.waitForTimeout(300);
   await composer(page).hover();
+  // The events get times of their own, 10 ms apart, since a busy machine can leave more between two of them than one movement has.
+  await page.evaluate(() => {
+    let at = performance.now();
+    addEventListener("wheel", (event) => { at += 10; Object.defineProperty(event, "timeStamp", { value: at }); }, { capture: true, passive: true });
+    addEventListener("nextmovement", () => { at += 1000; });
+  });
   for (let turn = 0; turn < 20; turn += 1) await page.mouse.wheel(0, -40);
   await expect.poll(() => composer(page).evaluate((own) => own.scrollTop)).toBe(0);
   await page.waitForTimeout(300);
   expect(await left(page)).toBeLessThanOrEqual(1);
-  await page.mouse.wheel(0, -40); // Another one.
+  await page.evaluate(() => { dispatchEvent(new Event("nextmovement")); });
+  await page.mouse.wheel(0, -40);
   await expect.poll(() => left(page)).toBeGreaterThan(30);
 });
