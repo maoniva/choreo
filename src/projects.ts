@@ -67,6 +67,9 @@ export const openProjects = (folder: string, later: Change[] = []) => {
   const rows = (db: DatabaseSync) => db.prepare(`select ${COLUMNS} from projects order by made_at, id`).all().map(projectIn);
   const insert = (db: DatabaseSync, { id, workspace, title, leadThread, spec, madeAt, doneAt, ended }: Project) =>
     void db.prepare("insert into projects (id, workspace, title, lead_thread, spec, made_at, done_at, ended) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing").run(id, workspace, title, leadThread, spec, madeAt, doneAt, ended);
+  const rowOf = (db: DatabaseSync, id: string) => db.prepare(`select ${COLUMNS} from projects where id = ?`).get(id);
+  // How a change of one row went, which only changes it where it may.
+  const changed = (db: DatabaseSync, id: string, { changes }: { changes: number | bigint }) => (Number(changes) > 0 ? "done" : rowOf(db, id) ? "refused" : "missing");
   // What is read is empty while the file cannot be, since posts, replies and answers have to go on without it. `problem` says why.
   const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using("read", work); } catch { return otherwise; } };
   const one = (where: string, ...values: string[]) =>
@@ -77,12 +80,15 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     byId: (id: string) => one("id = ?", id),
     ofSpec: (workspace: string, spec: string) => one("workspace = ? and spec = ?", workspace, spec),
     problem: () => (failed.read ? `The projects could not be read: ${lineOf(failed.read.error)}` : failed.write && `The projects could not be kept up to date: ${lineOf(failed.write.error)}`),
-    // One without a spec.
-    add: ({ workspace, title, leadThread = null }: Pick<Project, "workspace" | "title"> & { leadThread?: string | null }, now = new Date()): Project => {
-      const project = { id: randomBytes(16).toString("hex"), workspace, title, leadThread, spec: null, madeAt: now.toISOString(), doneAt: null, ended: null, isGone: false };
-      using("write", (db) => insert(db, project));
-      return project;
-    },
+    // One without a spec. The same `id` again makes no other, and gives the one that is there.
+    add: ({ id = randomBytes(16).toString("hex"), workspace, title, leadThread = null }: Pick<Project, "workspace" | "title"> & Partial<Pick<Project, "id" | "leadThread">>, now = new Date()): Project =>
+      using("write", (db) => {
+        insert(db, { id, workspace, title, leadThread, spec: null, madeAt: now.toISOString(), doneAt: null, ended: null, isGone: false });
+        return projectIn(rowOf(db, id)!);
+      }),
+    // Both are for one without a spec, and `remove` only for one that has no thread either.
+    rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ? where id = ? and spec is null").run(title, id))),
+    remove: (id: string) => using("write", (db) => changed(db, id, db.prepare("delete from projects where id = ? and spec is null and lead_thread is null").run(id))),
     // Makes the project of each spec that has none, and keeps the others as their runs now are. One made here is called what the
     // spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec is in the runs. Where
     // they have none at all, T3 Code has more likely lost them than that every project is gone.

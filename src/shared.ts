@@ -1,4 +1,4 @@
-// The types of what the server tells the page. The page imports no other file of the server, and this one imports nothing.
+// The types of what the server tells the page, and a limit that both keep to. The page imports no other file of the server, and this one imports nothing.
 
 // --- Workspaces, and what GitHub and Linear say
 
@@ -13,8 +13,12 @@ export type Details = { url: string; title: string; state: string; body: string 
 
 // --- Projects
 
+export const MAX_TITLE = 200;
+
 export type Project = {
-  id: string; workspace: string; title: string; spec: string | null; // The spec that it builds, or null for none.
+  id: string; workspace: string;
+  title: string; // Empty while nobody gave it one.
+  spec: string | null; // The spec that it builds, or null for none.
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
   doneAt: string | null; ended: string | null;

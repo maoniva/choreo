@@ -1,7 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { grouped, withOpen, type Groups } from "./posts"
 import type { ActivityPage, Details, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
-export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Project, Reply, Row, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
@@ -96,6 +96,9 @@ export function useLive() {
   return live
 }
 
+// Those that no workflow builds, the newest first.
+export const projectsIn = (state: State) => state.projects.filter((each) => each.spec === null).reverse()
+
 // A spec by its key. The state holds past ones without their tickets, so those are read on their own, which can fail by itself.
 // `own` is what was read so, which also has its posts.
 type Own = { key: string; state: State; refresh: () => Promise<void> }
@@ -139,7 +142,7 @@ export function useStep(thread: string, item: string, running: boolean) {
 }
 
 // Null once it went through, and otherwise what went wrong, in words for the page.
-export async function send(path: "answer" | "answer-posts" | "reply", body: object): Promise<string | null> {
+export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/delete", body: object): Promise<string | null> {
   try {
     const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
     if (response.ok) return null

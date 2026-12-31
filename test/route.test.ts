@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hrefTo, parseRoute, TABS, threadHref, threadIn } from "../web/src/lib/route.ts";
+import { hrefTo, parseRoute, projectHref, projectTabIn, PROJECT_TABS, TABS, threadHref, threadIn } from "../web/src/lib/route.ts";
 
 test("an address names a spec, a tab and a ticket, and is read back the same", () => {
   assert.deepEqual(parseRoute(hrefTo("notebook-940", "timeline", "1200")), { spec: "notebook-940", tab: "timeline", ticket: "1200", pull: false });
@@ -30,4 +30,13 @@ test("a thread is read over any page, which its address still names", () => {
   assert.equal(threadIn(threadHref("other", both)), "other");
   assert.equal(threadIn(threadHref("other", "")), "other");
   assert.equal(threadIn(page), null);
+});
+
+test("each tab of a project without a run has an address", () => {
+  for (const tab of PROJECT_TABS) {
+    assert.equal(projectTabIn(projectHref("abc", tab)), tab);
+    assert.equal(parseRoute(projectHref("abc", tab)).spec, "abc");
+  }
+  assert.equal(projectTabIn(threadHref("t", projectHref("abc", "notes"))), "notes");
+  for (const other of ["#/abc", "#/abc/chat", "#/abc/nothing", ""]) assert.equal(projectTabIn(other), "thread");
 });
