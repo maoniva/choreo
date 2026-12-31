@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, mock, test } from "node:test";
@@ -11,7 +11,7 @@ import { makeServer } from "../src/server.ts";
 import type { Usage } from "../src/shared.ts";
 import { openStore } from "../src/store.ts";
 import { leftIn } from "../web/src/lib/usage.ts";
-import { ACCOUNT, askingT3, EMAIL, limitsAsked, limitsWindow, listen, madeUpLimits, PLAN, setLimits, t3Command } from "./fixture.ts";
+import { ACCOUNT, askingT3, EMAIL, limitsAsked, limitsWindow, listen, madeUpLimits, PLAN, setLimits, SOCKET_DONE, t3Command, t3Socket, type Dispatched } from "./fixture.ts";
 
 const MINUTE = 60_000;
 const root = mkdtempSync(join(tmpdir(), "choreo-usage-"));
@@ -88,6 +88,29 @@ test("after a failure it is read again five minutes later, and not before", asyn
   mock.timers.tick(5 * MINUTE);
   await until(() => runner.usage().then(() => true, () => false));
   assert.equal(limitsAsked(root), 2);
+});
+
+test("numbers that are five minutes old are read again once T3 Code has asked Claude, and old ones stay where it cannot", async () => {
+  const at = (minutes: number) => new Date(Date.now() - minutes * MINUTE).toISOString();
+  const seen: Dispatched[] = [];
+  let exit: object | "hangs up" = SOCKET_DONE;
+  const socket = await t3Socket(join(root, "t3"), (each) => {
+    seen.push(each);
+    if (exit === SOCKET_DONE) setLimits(root, madeUpLimits([limitsWindow("seven_day", 40, 3)]));
+    return exit;
+  });
+  const used = async (minutes: number) => { setLimits(root, madeUpLimits(undefined, at(minutes))); return (await open().usage())!.week!.used; };
+  try {
+    assert.equal(await used(4), 38);
+    assert.equal(seen.length, 0);
+    rmSync(join(root, "calls"), { force: true });
+    assert.equal(await used(6), 40);
+    assert.deepEqual(seen.map(({ message }) => [message.tag, message.payload]), [["server.refreshProviders", { instanceId: "claudeAgent" }]]);
+    assert.match(readFileSync(join(root, "calls"), "utf8"), /--scope\norchestration:read\n/);
+    for (exit of [{ _tag: "Failure", cause: [] }, "hangs up"] as const) assert.equal(await used(6), 38);
+    assert.equal(seen.length, 3);
+  } finally { socket.closeAllConnections(); socket.close(); rmSync(join(root, "t3", "server-runtime.json")); }
+  assert.equal(await used(6), 38);
 });
 
 test("the page gets it, and no answer has the email, the plan or the id of an account", async () => {

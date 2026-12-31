@@ -82,7 +82,8 @@ write in a project without a run goes to its lead thread, which the first messag
   own question with `workflows.answer` there too, since `t3 workflow signal` takes it only as an argument, which other users of the machine
   can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
   After a stop T3 Code holds the messages that waited. The page shows them as held back, and they are let go (`queue.resume`) before the next one is sent.
-- `src/runner/usage.ts` reads how much of Claude's limits is used with `t3 usage limits`, which gives what T3 Code has cached and uses up nothing. It does so at most every five minutes
+- `src/runner/usage.ts` reads how much of Claude's limits is used with `t3 usage limits`, which gives what T3 Code has cached and uses up nothing. T3 Code asks Claude again by itself only while
+  an app of its own is open, so once that is five minutes old it is first told to, over the socket (`server.refreshProviders`). Where it cannot, the old numbers stay and the meter's details say how old they are. All this happens at most every five minutes
   and only while a page asks (`/api/usage`, apart from the state, which never waits for it). Only the week, Fable's week and when they were checked leave it, never the account's email, plan or id.
   Where they cannot be read, as with a T3 Code that has no such command, the page has no meter and the log says why once.
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by

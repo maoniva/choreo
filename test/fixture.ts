@@ -85,7 +85,7 @@ export const limitsWindow = (id: string, usedPercent: number, daysLeft: number) 
   id, label: id, usedPercent, remainingPercent: 100 - usedPercent, resetsAt: new Date(Date.now() + daysLeft * 86_400_000).toISOString(), windowDurationMins: id === "five_hour" ? 300 : WEEK_MINUTES,
 });
 export const madeUpLimits = (windows: object[] = [limitsWindow("five_hour", 12, 0.1), limitsWindow("seven_day", 38, 3), limitsWindow("seven_day_fable", 71, 3)], checkedAt = new Date().toISOString()) => {
-  const account = (driver: string, windows: object[]) => ({ id: `${ACCOUNT}-${driver}`, driver, email: EMAIL, plan: PLAN, limits: { checkedAt, windows } });
+  const account = (driver: string, windows: object[]) => ({ id: `${ACCOUNT}:${driver}`, driver, email: EMAIL, plan: PLAN, limits: { checkedAt, windows } });
   return { accounts: [account("codex", [limitsWindow("seven_day", 99, 1)]), account("claudeAgent", windows)] };
 };
 // Another answer of the stand-in in `folder` to `t3 usage limits`, or null for a T3 Code that has no such command.
