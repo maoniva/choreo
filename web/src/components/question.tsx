@@ -140,7 +140,7 @@ export function RunQuestion({ question, ticket, spec }: { question: OpenQuestion
   const threadUrl = useThreadUrl()
   const id = `${question.run} ${question.wait}`
   const [sent, setSent] = useState(false)
-  const thread = question.hearer ?? spec.coordinator?.threadId
+  const thread = question.hearer ?? spec.leadThread?.threadId
   const advised = question.choices.some((choice) => choice.value === question.recommendation)
   return (
     <Frame>

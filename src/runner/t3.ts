@@ -115,9 +115,13 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     let request: any = null;
     try { request = JSON.parse(String(row.request_json)); } catch { /* Shown without its options. */ }
     const asked = askedBy(run, wait);
-    const choices = (Array.isArray(request?.choices) ? request.choices : []).map((each: any) => ({
-      value: String(each?.value ?? each), description: String(each?.description ?? ""), requireReason: each?.requireReason === true,
-    }));
+    // T3 keeps the choices by name, and the details only of those that have any.
+    const names: unknown[] = Array.isArray(request?.choices) ? request.choices : [];
+    const details: any[] = Array.isArray(request?.choiceDetails) ? request.choiceDetails : [];
+    const choices = names.map((name) => {
+      const more = details.find((each) => each?.value === name);
+      return { value: String(name), description: String(more?.description ?? ""), requireReason: more?.requireReason === true };
+    });
     return {
       run, wait, choices, text: String(asked.question ?? request?.title ?? "A question is waiting for your answer"),
       recommendation: String(asked.recommendation ?? "").trim(), why: String(asked.why ?? ""), askedAt: String(row.opened_at),

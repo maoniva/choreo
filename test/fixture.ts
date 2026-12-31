@@ -44,7 +44,8 @@ export const askingT3 = (folder: string) => {
   step.run("spec", "graph/start", "step", "completed", null, time, JSON.stringify({ tickets: [{ number: 1200, title: "The iPhone's menus once more", blockedBy: [] }, { number: 1201, title: "Closing checks", blockedBy: [1200] }], landed: [] }));
   step.run("ticket", "implement", "agent", "completed", "agent-1", time, JSON.stringify({ owner: { question: "The menu can open above or below the word. Which should it be?", options: [], recommendation: "Above the word", why: "A finger covers what is below it." } }));
   step.run("ticket", WAIT, "ask", "running", null, time, null);
-  db.prepare("insert into workflow_waits values ('ticket', ?, ?, null, ?)").run(WAIT, JSON.stringify({ title: "For the owner: which?", choices: [
+  // As T3 Code keeps it: the names of the choices, and beside them only those with more to say.
+  db.prepare("insert into workflow_waits values ('ticket', ?, ?, null, ?)").run(WAIT, JSON.stringify({ title: "For the owner: which?", choices: ["Above the word", "Below the word", "Neither", "Something else"], choiceDetails: [
     { value: "Above the word", description: "As the iPhone's own menus do" }, { value: "Below the word", description: "Nearer the next line" },
     { value: "Something else", description: "Put the answer in your own words in the reason", requireReason: true }] }), time);
   for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) addThread(db, id!, { title, updatedAt: time });

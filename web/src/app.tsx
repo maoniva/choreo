@@ -54,7 +54,7 @@ function Shell() {
             <>
               <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>
               <Status runnerProblem={runnerProblem} />
-              {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.coordinator.threadId)}><BotIcon className="size-5" /></ButtonLink>}
+              {spec.leadThread && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.leadThread.threadId)}><BotIcon className="size-5" /></ButtonLink>}
             </>
           ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
         </header>

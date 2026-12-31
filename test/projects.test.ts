@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import { openProjects } from "../src/projects.ts";
 import { checkPost, openStore } from "../src/store.ts";
-import { makeOld, OLD_KEYS, serveOld } from "./old-choreo.ts";
+import { makeOld, OLD_KEYS, oldState, serveOld } from "./old-choreo.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-projects-"));
 const closing: (() => void)[] = [];
@@ -23,7 +23,7 @@ const seen = (more: object = {}) => ({ workspace: "notebook", spec: "940", title
 
 test("a folder of before gives the same state as before, and every spec that shows has one project", async () => {
   const { state } = await started();
-  const before = JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8"));
+  const before = oldState();
   const { projects, projectsProblem, saidAt, ...all } = await state();
   assert.equal(projectsProblem, null);
   const without = (each: any[]) => each.map(({ project, ...rest }) => rest);
@@ -107,7 +107,7 @@ test("when T3 Code is away from the start, every project shows from its own row"
     [["notebook-on:loose", "Tickets started on their own", "past", "done"], ["ecos-AVH-26", "beds", "past", "cancelled"], ["notebook-939", "The menus", "past", "done"]],
   ]);
   assert.deepEqual((await again.state("notebook-939")).past.map(shown), [["notebook-939", "The menus", "past", "done"]]);
-  assert.deepEqual((await again.state("notebook-940")).specs.map((each: any) => each.coordinator?.threadId), ["second"]);
+  assert.deepEqual((await again.state("notebook-940")).specs.map((each: any) => each.leadThread?.threadId), ["second"]);
 });
 
 test("a spec that has left the runs does not come back as one whose state is not known", async () => {
@@ -155,7 +155,7 @@ test("while the projects' file cannot be read, all that needs only its own file 
   const { folder, t3 } = makeOld(at);
   writeFileSync(join(folder, "choreo.sqlite"), "no database at all, but text that is long enough to be looked at as one".repeat(20));
   const { store, url, state } = await serve(at);
-  const before = JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8")).all;
+  const before = oldState().all;
   const now = await state();
   assert.match(now.projectsProblem, /^The projects could not be read: .*not a database/);
   assert.deepEqual([now.runnerProblem, now.projects, now.specs, now.past], [null, [], before.specs, before.past]);

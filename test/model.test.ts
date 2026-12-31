@@ -104,9 +104,9 @@ test("Choreo's own spec of a number is not Notebook's", () => {
   assert.equal(specs.find((each) => each.key === "choreo-9")!.tickets[0]!.url, "https://github.com/maoniva/choreo/issues/1");
 });
 
-test("the coordinator is the thread that follows the spec", () => {
+test("the lead thread of a spec is the thread that follows it, and is called one where its title is not known", () => {
   const from = sources([spec], {}, { heardBy: (thread) => (thread === "thread-1" ? "thread-2" : thread) });
-  assert.equal(build(from, NOW).specs[0]!.coordinator!.threadId, "thread-2");
+  assert.deepEqual(build(from, NOW).specs[0]!.leadThread, { threadId: "thread-2", title: "Lead thread" });
 });
 
 test("a chain lists the specs it has yet to start", () => {
@@ -125,14 +125,14 @@ const ASKS = { c: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] };
 
 test("a chain's question before its first spec is on the spec that comes next, and heard by the chain's thread", () => {
   const from = askingChain(NINE_TEN);
-  assert.deepEqual(build(from, NOW).specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
+  assert.deepEqual(build(from, NOW).specs.map((each) => [each.label, each.status, each.questions.length, each.leadThread?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
   assert.deepEqual(build(from, NOW, "notebook-9").specs.map((each) => [each.label, each.questions.length]), [["#9", 1]]);
 });
 
 test("a chain's question before its first spec shows also where that spec had a run before", () => {
   const before = { ...spec, status: "completed", ended_at: at(3), input_json: JSON.stringify({ spec: 9, branch: "spec-x" }) };
   const { specs, past } = build(askingChain(NINE_TEN, {}, [before]), NOW);
-  assert.deepEqual(specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
+  assert.deepEqual(specs.map((each) => [each.label, each.status, each.questions.length, each.leadThread?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
   assert.equal(past.length, 0);
 });
 
@@ -152,7 +152,7 @@ test("the thread that a spec shows is the one that hears what is written on it",
     const from = sources(runs, asks ? ASKS : {}, { question: () => ASKED });
     const shown = build(from, NOW, "notebook-9").specs.concat(build(from, NOW, "notebook-9").past)[0];
     const hears = hearersIn(runs, (thread) => thread)({ workspace: "notebook", spec: "9", run: null });
-    assert.deepEqual([shown?.coordinator?.threadId ?? null, hears], [expected, expected], `${name}, ${asks ? "asking" : "quiet"}`);
+    assert.deepEqual([shown?.leadThread?.threadId ?? null, hears], [expected, expected], `${name}, ${asks ? "asking" : "quiet"}`);
   }
   assert.equal(hearersIn([chain("chain")], (thread) => thread)({ workspace: "notebook", spec: "10", run: null }), null);
 });
@@ -239,7 +239,7 @@ test("a running stage is marked, and a stopped ticket says why", () => {
   assert.deepEqual([stopped.kind, stopped.title, stopped.notes[0]!.text], ["stopped", "Stopped", "three rounds failed"]);
 });
 
-test("a question's answer is part of the activity, and so is a warning of the coordinator, but none of its notes", () => {
+test("a question's answer is part of the activity, and so is a warning of the coordinator step, but none of its notes", () => {
   const steps = { s: [step("turn/1", 3), agent("coordinate/1", 4)], t: [agent("implement", 1), step("question/1/implement/1", 5, { kind: "ask", ended_at: at(8) })] };
   const results = { "s turn/1": 1, "s coordinate/1": { healthy: false, actions: ["#2: body changed"], concern: "It drifts" }, "t question/1/implement/1": { choice: "The left one", reason: "Easier" } };
   assert.deepEqual(told(happened([spec, ticketRun()], steps, results)), [
@@ -248,7 +248,7 @@ test("a question's answer is part of the activity, and so is a warning of the co
   ]);
 });
 
-test("a spec is off track until its coordinator finds all well", () => {
+test("a spec is off track until its coordinator step finds all well", () => {
   const turns = { "s coordinate/1": { healthy: false, concern: "It drifts" }, "s coordinate/2": { healthy: true, concern: "" } } as Record<string, unknown>;
   const after = (count: number) => build(sources([spec], { s: [agent("coordinate/1", 4), agent("coordinate/2", 6)].slice(0, count) }, { result: (id, name) => turns[`${id} ${name}`] ?? null }), NOW).specs[0]!.offTrack;
   assert.equal(after(1)!.text, "It drifts");
