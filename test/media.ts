@@ -1,4 +1,4 @@
-// Pictures and videos for the tests, made as small as their formats allow. Only those of `png` and `svg`, `DENSE` and what begins with `PLAYS` can also be shown.
+// Pictures and videos for the tests, made as small as their formats allow. Only those of `png` and `svg`, and what begins with `DENSE` or `PLAYS` can also be shown.
 import { crc32, deflateSync } from "node:zlib";
 
 const be16 = (...values: number[]) => { const out = Buffer.alloc(2 * values.length); values.forEach((each, index) => out.writeUInt16BE(each, 2 * index)); return out; };
@@ -73,3 +73,12 @@ export const PLAYS_WIDE = withMatrix(PLAYS, 0);
 export const PLAYS_UNSAID = withMatrix(PLAYS, "none");
 // A JPEG of 75 by 104 whose Exif says that it is as dense as makes it 38 by 52, which is how large Chromium says it is.
 export const DENSE = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/4QB0RXhpZgAATU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAACQAAAAAQAAAJAAAAABAAKgAgADAAAAAQAmAACgAwADAAAAAQA0AAAAAAAA/9sAQwAbEhQXFBEbFxYXHhwbIChCKyglJShROj0wQmBVZWRfVV1baniZgWpxkHNbXYW1hpCeo6utq2eAvMm6pseZqKuk/8AACwgAaABLAQERAP/EABUAAQEAAAAAAAAAAAAAAAAAAAAC/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAPwCQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/2Q==", "base64");
+// The same photo as one of 33 by 100 that Chromium says is 17 by 50, where rounding changes the shape by 3%.
+export const DENSE_NARROW = (() => {
+  const out = Buffer.from(DENSE);
+  const [exif, frame] = [out.indexOf("Exif") + 6, out.indexOf(Buffer.from([0xff, 0xc0]))];
+  for (const [tag, value] of [[0xa002, 17], [0xa003, 50]] as const) out.writeUInt16BE(value, out.indexOf(be16(tag, 3, 0, 1), exif) + 8);
+  out.writeUInt16BE(100, frame + 5);
+  out.writeUInt16BE(33, frame + 7);
+  return out;
+})();

@@ -1,50 +1,131 @@
-import { DownloadIcon, FileTextIcon, FilmIcon, LinkIcon, PackageIcon } from "lucide-react"
-import type { ReactNode } from "react"
-import { Picture } from "@/components/artifacts"
-import { pictureLink } from "@/components/viewer"
-import { Age, OutLink } from "@/components/links"
-import { Row, Rows } from "@/components/section"
+import { ImageOffIcon, LinkIcon, PackageIcon, PlayIcon, SmartphoneIcon } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { isAlike, Picture } from "@/components/artifacts"
+import { OutLink } from "@/components/links"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
-import { useLive, type Artifact, type Post, type Spec } from "@/lib/live"
+import { Marker, MarkerContent } from "@/components/ui/marker"
+import { pictureLink } from "@/components/viewer"
+import { useLive, useNow, type Artifact, type Post, type Spec } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
+import { cn } from "@/lib/utils"
+import { GAP, inRows, type Placed } from "@/lib/wall"
+import { clock, dayOf, playingTime } from "@/lib/words"
 import { useLabel } from "@/lib/workspace"
+import type { Link, Shape } from "../../../src/shared.ts"
 
-const FILE_ICONS = { video: FilmIcon, download: DownloadIcon } as Record<string, typeof FileTextIcon | undefined>
+type Entry = { id: string; ratio: number } & ({ link: Link; file: null } | { link: null; file: Artifact })
 
 // A pull request is how the work got in, not something made for the owner. The spec's own is in its pane.
-const isPull = (url: string) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)
+const isPull = ({ url }: Link) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)
+const LYING = 4 / 3, STANDING = 3 / 4
+// It stays so whatever is loaded later, so that no row changes.
+const ratioOf = (file: Artifact) => {
+  if (file.width !== null) return file.width / file.height
+  if (file.shown === "video") return 16 / 9
+  return file.shown === "image" || file.type.startsWith("text/html") ? LYING : STANDING
+}
+const entriesOf = (post: Post): Entry[] => [
+  ...post.links.filter((link) => !isPull(link)).map((link, index) => ({ id: `link ${index}`, ratio: LYING, link, file: null })),
+  ...post.artifacts.map((file) => ({ id: file.id, ratio: ratioOf(file), link: null, file })),
+]
 
-// What agents posted that can be opened, whether a link, a photo, a video or another file, newest first.
+type Shown = { post: Post; entries: Entry[] }
+
+// What agents posted that can be opened, whether a link, a photo, a video or another file. What came in one post stands together, the newest first.
 export function ArtifactsTab({ spec }: { spec: Spec }) {
   const { groups } = useLive()
-  const rows = postsOf(groups, spec).flatMap((post) => [
-    ...post.links.filter(({ url }) => !isPull(url)).map(({ label, url }, index) => <LinkRow key={`${post.kind} ${post.key} ${index}`} href={url} title={label}>{post.title && `${post.title} · `}<From post={post} /></LinkRow>),
-    ...post.artifacts.map((file) => <File key={file.id} post={post} file={file} />),
-  ])
-  if (rows.length === 0) return (
+  const posts = postsOf(groups, spec).map((post) => ({ post, entries: entriesOf(post) })).filter(({ entries }) => entries.length > 0)
+  if (posts.length === 0) return (
     <Empty><EmptyHeader><EmptyMedia variant="icon"><PackageIcon /></EmptyMedia><EmptyTitle>No artifacts yet</EmptyTitle><EmptyDescription>Links, photos, videos and other files show here as agents post them.</EmptyDescription></EmptyHeader></Empty>
   )
-  return <div data-pictures><Rows>{rows}</Rows></div>
+  return <Wall posts={posts} />
 }
 
-const From = ({ post }: { post: Post }) => { const labelOf = useLabel(); return <>{post.ticket && `${labelOf(post.workspace, post.ticket)} · `}<Age since={post.postedAt} past /></> }
-
-function LinkRow({ href, title, children }: { href: string; title: string; children: ReactNode }) {
+function Wall({ posts }: { posts: Shown[] }) {
+  const now = useNow()
+  const labelOf = useLabel()
+  const ruler = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    // Hidden, it has no width, and the wall stays as it was.
+    const look = () => { const { width } = ruler.current!.getBoundingClientRect(); if (width > 0) setWidth(width) }
+    look()
+    const resized = new ResizeObserver(look)
+    resized.observe(ruler.current!)
+    return () => resized.disconnect()
+  }, [])
+  const dayAt = (index: number) => (posts[index] ? dayOf(posts[index].post.postedAt, now) : null)
   return (
-    <Row render={<OutLink href={href} />}>
-      <ItemMedia className="size-10 rounded-sm bg-muted" variant="icon"><LinkIcon /></ItemMedia>
-      <ItemContent><ItemTitle>{title}</ItemTitle><ItemDescription>{children}</ItemDescription></ItemContent>
-    </Row>
+    <div data-pictures className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] text-sm">
+      <div ref={ruler} />
+      {width > 0 && posts.map(({ post, entries }, index) => (
+        <section key={`${post.kind} ${post.key}`} aria-label={post.title || dayAt(index)!} className="not-last:pb-9">
+          {dayAt(index) !== dayAt(index - 1) && <Marker className="justify-center pb-3 text-xs font-medium"><MarkerContent>{dayAt(index)}</MarkerContent></Marker>}
+          <div className="flex items-baseline gap-2 pb-2.5">
+            {post.title && <h2 className="min-w-0 font-semibold wrap-anywhere">{post.title}</h2>}
+            <p className="shrink-0 text-xs text-muted-foreground tabular-nums">{post.ticket && `${labelOf(post.workspace, post.ticket)} · `}<time dateTime={post.postedAt} title={new Date(post.postedAt).toLocaleString()}>{clock(post.postedAt)}</time></p>
+          </div>
+          <div className="flex flex-wrap gap-y-4" style={{ columnGap: GAP }}>{inRows(entries, width).map((each) => <Tile key={each.of.id} placed={each} />)}</div>
+        </section>
+      ))}
+    </div>
   )
 }
-function File({ post, file }: { post: Post; file: Artifact }) {
-  const Icon = FILE_ICONS[file.shown] ?? FileTextIcon
-  const src = `/media/${file.id}`
+
+function Tile({ placed: { of: { link, file }, width, row, height } }: { placed: Placed<Entry> }) {
+  const own = {
+    "data-tile": true, style: { width }, className: "group/tile flex shrink-0 flex-col gap-1.5 text-[13px] leading-snug outline-none",
+    children: <>
+      {/* One that is lower than its row stands on the same line as the others. */}
+      <span className="flex items-end" style={{ height: row }}>
+        <span data-frame style={{ height }} className="relative block w-full overflow-hidden rounded-lg ring-1 ring-black/10 transition-[filter] group-hover/tile:brightness-95 group-focus-visible/tile:ring-3 group-focus-visible/tile:ring-ring dark:ring-white/15 dark:group-hover/tile:brightness-110">
+          {link ? <Site url={link.url} /> : file.shown === "image" ? <Photo of={file} /> : file.shown === "video" ? <Film of={file} /> : <Ending of={file} />}
+        </span>
+      </span>
+      <span className="line-clamp-2 wrap-anywhere" title={link ? link.label : file.caption || file.name}>{link ? link.label : file.caption || file.name}</span>
+    </>,
+  }
+  if (link) return <OutLink href={link.url} {...own} />
+  return <a href={srcOf(file)} {...(file.shown === "image" ? pictureLink(file) : file.shown === "download" ? { download: file.name } : { target: "_blank", rel: "noopener" })} {...own} />
+}
+const srcOf = ({ id }: Artifact) => `/media/${id}`
+
+// A very tall one is cut at its foot. One whose shape was not known, or turns out to be another, is whole in the room it has.
+const fitOf = (file: Artifact, loaded: Shape | null) => (file.width !== null && (!loaded || isAlike(file, loaded)) ? "object-cover object-top" : "object-contain")
+
+function Photo({ of }: { of: Artifact }) {
+  const [loaded, setLoaded] = useState<Shape | null>(null)
+  const fit = fitOf(of, loaded)
+  return <span className={cn("absolute inset-0 has-[span]:bg-muted [&_img]:size-full", fit === "object-contain" ? "bg-muted [&_img]:object-contain" : "[&_img]:object-cover [&_img]:object-top")}><Picture src={srcOf(of)} alt="" onSize={setLoaded} /></span>
+}
+
+function Film({ of }: { of: Artifact }) {
+  const frame = useRef<HTMLVideoElement>(null)
+  const [isNear, setIsNear] = useState(false) // Browsers put off only pictures by themselves.
+  const [loaded, setLoaded] = useState<Shape | null>(null)
+  const [seconds, setSeconds] = useState<number | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const seen = new IntersectionObserver((all) => { if (all.some(({ isIntersecting }) => isIntersecting)) { setIsNear(true); seen.disconnect() } }, { rootMargin: "300px" })
+    seen.observe(frame.current!)
+    return () => seen.disconnect()
+  }, [])
   return (
-    <Row render={<a href={src} {...(file.shown === "image" ? pictureLink(file) : file.shown === "download" ? { download: file.name } : { target: "_blank", rel: "noopener" })} />}>
-      {file.shown === "image" ? <ItemMedia variant="image" className="relative bg-muted"><Picture src={src} alt="" /></ItemMedia> : <ItemMedia className="size-10 rounded-sm bg-muted" variant="icon"><Icon /></ItemMedia>}
-      <ItemContent className="min-w-0"><ItemTitle className="line-clamp-2 wrap-anywhere">{file.caption || file.name}</ItemTitle><ItemDescription className="wrap-anywhere">{file.caption && `${file.name} · `}<From post={post} /></ItemDescription></ItemContent>
-    </Row>
+    <span className="absolute inset-0 flex items-center justify-center bg-muted text-muted-foreground">
+      {/* Safari shows a frame only of a video that is to begin at a time. */}
+      <video ref={frame} src={isNear ? `${srcOf(of)}#t=0.001` : undefined} preload="metadata" muted playsInline tabIndex={-1} aria-hidden className={cn("pointer-events-none absolute inset-0 size-full", fitOf(of, loaded))} onError={() => setFailed(true)}
+        onLoadedMetadata={({ currentTarget: { duration, videoWidth: width, videoHeight: height } }) => { setSeconds(duration); if (width > 0) setLoaded({ width, height }) }} />
+      {failed ? <ImageOffIcon role="img" aria-label="Could not be loaded" className="size-4" /> : <span className="relative flex size-9 items-center justify-center rounded-full bg-black/55 text-white"><PlayIcon role="img" aria-label="Video" className="size-4 translate-x-px fill-current" /></span>}
+      {seconds !== null && Number.isFinite(seconds) && <span className="absolute right-1.5 bottom-1.5 rounded bg-black/60 px-1 text-[11px] leading-4 font-medium text-white tabular-nums">{playingTime(seconds)}</span>}
+    </span>
   )
+}
+
+const plain = "absolute inset-0 flex flex-col items-center justify-center gap-2 px-2"
+const Ending = ({ of: { name } }: { of: Artifact }) => <span className={cn(plain, "bg-muted font-mono text-xl font-semibold text-muted-foreground uppercase")}><span className="max-w-full truncate">{/\.(\w{1,8})$/.exec(name)?.[1] ?? "file"}</span></span>
+function Site({ url }: { url: string }) {
+  const { protocol, host } = new URL(url)
+  const isInstall = protocol === "itms-services:"
+  const Icon = isInstall ? SmartphoneIcon : LinkIcon
+  return <span className={cn(plain, "bg-link/10 text-xs font-medium text-link")}><Icon className="size-6" /><span className="max-w-full truncate">{isInstall ? "Install on iPhone" : host.replace(/^www\./, "")}</span></span>
 }

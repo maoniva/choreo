@@ -101,7 +101,8 @@ const lengthOf = (said = "", hasFont = false): number | null => {
   if (hasFont && /em$/i.test(unit)) return damaged();
   return number === undefined || pixels === undefined ? damaged() : Number(number) * pixels;
 };
-const svg = (head: string): Size => {
+// `isCut`: the file goes on after `head`.
+const svg = (head: string, isCut: boolean): Size => {
   const text = head.replace(PROLOGUE, "");
   const attribute = /\s+([^\s=<>"'/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
   const about = new Map<string, string>();
@@ -109,8 +110,8 @@ const svg = (head: string): Size => {
   let end = attribute.lastIndex;
   for (let found; (found = attribute.exec(text)); end = attribute.lastIndex) about.set(found[1]!, found[2] ?? found[3]!);
   if (!/^\s*\/?>/.test(text.slice(end))) return damaged();
-  // Without anything that sets a font or its size, `em` is 16 pixels. A class does so only with a style sheet.
-  const hasFont = ["font-size", "font-family", "style"].some((each) => about.has(each)) || /<(?:[\w.-]+:)?style|<\?xml-stylesheet/i.test(head);
+  // Without anything that sets a font or its size, `em` is 16 pixels. A class does so only with a style sheet, which can also be in what was not read.
+  const hasFont = isCut || ["font-size", "font-family", "style"].some((each) => about.has(each)) || /<(?:[\w.-]+:)?style|<\?xml-stylesheet/i.test(head);
   const [width, height] = [lengthOf(about.get("width"), hasFont), lengthOf(about.get("height"), hasFont)];
   if (width !== null && height !== null) return [width, height];
   const box = about.get("viewBox")?.trim().split(/[\s,]+/).map(Number);
@@ -178,7 +179,8 @@ export const shapeOf = (path: string, type: string): Shape => {
       const part = upTo(from, length);
       return part.length === length ? part : damaged();
     };
-    const [width, height] = (reader ? reader(read) : svg(upTo(0, HEAD).toString("utf8"))).map(Math.round) as Size;
+    const head = reader ? null : upTo(0, HEAD + 1);
+    const [width, height] = (head ? svg(head.toString("utf8", 0, HEAD), head.length > HEAD) : reader!(read)).map(Math.round) as Size;
     return width >= 1 && height >= 1 && width <= MOST && height <= MOST ? { width, height } : NONE;
   } catch { return NONE; } finally { if (file !== null) closeSync(file); }
 };
