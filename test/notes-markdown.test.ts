@@ -48,7 +48,7 @@ test("what was typed without meaning any formatting stays plain", () => {
 
 test("an address that is no link yet comes back as it was typed, as a link to it", () => {
   for (const address of ["https://example.com/~me", "https://example.com/_a_/b*c*", "https://example.com/?b[]=1&amp;c=2", "https://example.com/a%20b", "https://example.com/ä"]) {
-    for (const text of [address, `See ${address}, or not`, `(${address})`]) {
+    for (const text of [address, `See ${address}, or not`, `(${address})`, ...["url=", "a|", "~", "→", "_", "`", "ä"].map((before) => before + address)]) {
       const back = fromMarkdown(toMarkdown(doc(paragraph(says(text)))), schema);
       assert.equal(back.textContent, text);
       back.descendants((node) => { for (const mark of node.marks) assert.equal(mark.attrs.href, encodeURI(address).replaceAll("%2520", "%20")); });
@@ -56,6 +56,16 @@ test("an address that is no link yet comes back as it was typed, as a link to it
       assert.equal(toMarkdown(fromMarkdown(toMarkdown(back), schema)), toMarkdown(back));
     }
   }
+});
+
+test("an address right after a sign comes back as it was typed, and a line break after it is no part of it", () => {
+  for (const text of ["url=https://example.com/_next/a", "url=https://example.com/*", "url=https://example.com/a[1]", "a=https://example.com/_b_&c=(https://example.com/_d_)", "xhttps://example.com/_a_", "9https://example.com/*"]) {
+    const back = fromMarkdown(toMarkdown(doc(paragraph(says(text)))), schema);
+    assert.equal(back.textContent, text);
+    assert.equal(toMarkdown(fromMarkdown(toMarkdown(back), schema)), toMarkdown(back));
+  }
+  const back = fromMarkdown(toMarkdown(doc(paragraph(says("url=https://example.com/a"), { type: "hardBreak" }, says("next")))), schema).firstChild!;
+  assert.deepEqual([back.child(1).text, back.child(1).marks[0]?.attrs.href, back.child(2).type.name, back.child(3).text], ["https://example.com/a", "https://example.com/a", "hardBreak", "next"]);
 });
 
 test("spaces at the start of a line stay, and make no code of it", () => {

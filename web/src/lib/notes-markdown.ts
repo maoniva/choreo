@@ -146,13 +146,22 @@ const escaped = (text: string, startsLine: boolean) => {
 }
 // An address in it would be read as a link with the backslashes in it, so it is written as the link that it will be.
 const AUTOLINK = /^(?:https?|mailto):[^\s<>]*$/i
+// The reader finds addresses in two ways: `match` wants a space or some signs before one, and its rule at each `://` takes one after any sign that is not of a word, as in `a=https:`.
+const addressesIn = (text: string) => {
+  const found = (reader.linkify.match(text) ?? []).map(({ index, raw }) => ({ index, raw }))
+  for (const { index, 0: scheme } of text.matchAll(/(?<![a-z\d+.-])[a-z][a-z\d+.-]*(?=:\/\/)/gi)) {
+    const raw = reader.linkify.matchAtStart(text.slice(index))?.raw
+    if (raw && raw.length > scheme.length) found.push({ index, raw })
+  }
+  return found.filter(({ raw }) => AUTOLINK.test(raw)).sort((a, b) => a.index - b.index)
+}
 const plain = (text: string, startsLine: boolean) => {
   let out = ""
   let at = 0
-  for (const { index, lastIndex, raw } of reader.linkify.match(text) ?? []) {
-    if (!AUTOLINK.test(raw)) continue
+  for (const { index, raw } of addressesIn(text)) {
+    if (index < at) continue
     out += `${escaped(text.slice(at, index), startsLine && at === 0)}<${raw}>`
-    at = lastIndex
+    at = index + raw.length
   }
   return out + escaped(text.slice(at), startsLine && at === 0)
 }
