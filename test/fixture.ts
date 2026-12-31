@@ -20,7 +20,8 @@ export const emptyT3 = (folder: string) => {
   db.exec(`create table workflow_runs (run_id, workflow, title, status, detail, input_json, result_json, parent_run_id, parent_wait, started_at, ended_at);
     create table workflow_steps (run_id, name, kind, status, detail, thread_id, started_at, ended_at, result_json);
     create table workflow_waits (run_id, name, request_json, signalled_at, opened_at);
-    create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json);
+    create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json, project_id);
+    create table projection_projects (project_id, workspace_root);
     create table orchestration_v2_projection_runs (run_id, thread_id, status, ordinal, requested_at, completed_at, payload_json);
     create table orchestration_v2_projection_turn_items (turn_item_id, thread_id, ordinal, updated_at, payload_json);
     create table orchestration_v2_projection_runtime_requests (thread_id, status);`);
@@ -44,7 +45,7 @@ export const askingT3 = (folder: string) => {
   db.prepare("insert into workflow_waits values ('ticket', ?, ?, null, ?)").run(WAIT, JSON.stringify({ title: "For the owner: which?", choices: [
     { value: "Above the word", description: "As the iPhone's own menus do" }, { value: "Below the word", description: "Nearer the next line" },
     { value: "Something else", description: "Put the answer in your own words in the reason", requireReason: true }] }), time);
-  for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, '{}')").run(id!, title!, time);
+  for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, '{}', 'project')").run(id!, title!, time);
   return db;
 };
 

@@ -13,10 +13,10 @@ export const pageFiles = (html: string) => [...new Set(html.match(/\/assets\/[\w
 export type Page = ReturnType<typeof openPage>;
 export const openPage = (folder: string) => ({
   files: () => (existsSync(`${folder}/index.html`) ? pageFiles(readFileSync(`${folder}/index.html`, "utf8")) : []),
-  // One of its files, or null for a path that is none. An asset's name holds a hash of what is in it, so it lasts.
+  // One of its files, or null for a path that is none. An asset's name holds a hash of what is in it, so it is kept for good.
   file: (path: string) => {
     const name = path === "/" ? "index.html" : path.slice(1);
     if (!FILE.test(name) || !existsSync(`${folder}/${name}`)) return null;
-    return { type: TYPES[name.split(".").at(-1)!]!, body: readFileSync(`${folder}/${name}`), lasts: name.startsWith("assets/") };
+    return { type: TYPES[name.split(".").at(-1)!]!, body: readFileSync(`${folder}/${name}`), forGood: name.startsWith("assets/") };
   },
 });

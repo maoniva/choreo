@@ -33,6 +33,8 @@ const queriesFor = (named: string) => ({
   "state of a thread": `select title, updated_at, json_extract(payload_json, '$.modelSelection.model') as model
     from orchestration_v2_projection_threads where thread_id = ?`,
   "thread": "select title, payload_json from orchestration_v2_projection_threads where thread_id = ?",
+  "checkout of a thread": `select p.workspace_root from projection_projects p join orchestration_v2_projection_threads t on t.project_id = p.project_id
+    where t.thread_id = ?`,
   "threads that ask": "select distinct thread_id from orchestration_v2_projection_runtime_requests where status = 'pending'",
   "turns that go on": "select run_id, status from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')",
   "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
@@ -45,7 +47,7 @@ type Query = keyof ReturnType<typeof queriesFor>;
 
 const ENDINGS = ["png", "jpg", "jpeg", "webp", "gif"];
 
-export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = tmpdir()): Runner => {
+export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir(), "/var/tmp"]): Runner => {
   const names = workflowNames();
   const queries = queriesFor(names.map(() => "?").join(", "));
   const path = join(folder, "statev2.sqlite");
@@ -158,8 +160,9 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = tmpdir())
     const found = about(id);
     if (!found) return null;
     const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null }));
-    const workedIn = (found.payload.worktreePath ?? null) as string | null;
-    const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, temporary].flat()), attachment };
+    // One without a worktree works in the checkout of its project.
+    const workedIn = (found.payload.worktreePath || get("checkout of a thread", id)?.workspace_root || null) as string | null;
+    const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
     const itemIn = (row: Record<string, unknown>) => payloadIn(row) as Item;
     return {
       title: found.title, model: (found.payload.modelSelection?.model ?? null) as string | null,

@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, afterEach, mock, test } from "node:test";
 import { inspect } from "node:util";
+import { openDetails } from "../src/details.ts";
 import { openGitHub } from "../src/github.ts";
+import { openGuard } from "../src/guard.ts";
 import { openProblems } from "../src/problems.ts";
 import { openT3 } from "../src/runner/t3.ts";
 import { makeServer } from "../src/server.ts";
@@ -34,7 +36,7 @@ writeFileSync(gh, `#!/bin/sh\necho '{"data":{}}'\n`);
 chmodSync(gh, 0o755);
 const log: string[] = [];
 const server = makeServer({
-  runner: openT3(folder, t3Command(root)), store, github: openGitHub(gh), freshMs: 0,
+  runner: openT3(folder, t3Command(root)), store, github: openGitHub(gh), allowed: openGuard(join(root, "no-tailscale")), details: openDetails(store.folder, gh), freshMs: 0,
   problems: openProblems((line) => log.push(typeof line === "string" ? line : inspect(line))),
 });
 const url = `http://127.0.0.1:${await listen(server)}`;

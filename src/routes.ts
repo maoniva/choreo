@@ -1,5 +1,5 @@
 // All that the server answers. `server.ts` checks who asks before it looks here, and of a POST also that Choreo's own page sent it.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { gzipSync } from "node:zlib";
 import type { Answering, Outcome } from "./answer.ts";
@@ -26,14 +26,22 @@ export const sender = (request: IncomingMessage, response: ServerResponse): Send
 };
 export const sendError = (send: Send, status: number, error: string) => send(status, "application/json", JSON.stringify({ error }));
 
-export type Parts = { board: Board; answering: Answering; store: Store; page: Page; problems: Problems };
+export type AnswersFrom = { board: Board; answering: Answering; store: Store; page: Page; problems: Problems };
 type Asked = { request: IncomingMessage; response: ServerResponse; send: Send; path: string; query: URLSearchParams; body: string };
 // A path that ends in * is all that begins as it does. HEAD is answered as GET.
-export type Route = { method: "GET" | "POST"; path: string; answer: (asked: Asked, parts: Parts) => void | Promise<void> };
+export type Route = { method: "GET" | "POST"; path: string; answer: (asked: Asked, from: AnswersFrom) => void | Promise<void> };
 
-const read = (path: string, of: (board: Board, query: URLSearchParams) => string | null, gone = ""): Route => ({
-  method: "GET", path, answer: ({ send, query }, { board }) => {
-    const found = of(board, query);
+type Read<Found> = (board: Board, query: URLSearchParams) => Found;
+const read = (path: string, of: Read<string>): Route => ({ method: "GET", path, answer: ({ send, query }, { board }) => send(200, "application/json", of(board, query)) });
+// As `read`, for what may not be there. `unread` is said where something else than the runner is read, and fails.
+const find = (path: string, of: Read<string | null | Promise<string | null>>, gone: string, unread?: string): Route => ({
+  method: "GET", path, answer: async ({ request, send, query }, { board, problems }) => {
+    let found: string | null;
+    try { found = await of(board, query); } catch (error) {
+      if (unread === undefined) throw error;
+      problems.log(request.url!, lineOf(error)); // The rest of it can quote what was read.
+      return sendError(send, 502, unread);
+    }
     return found === null ? sendError(send, 404, gone) : send(200, "application/json", found);
   },
 });
@@ -41,7 +49,7 @@ const take = (path: string, of: (answering: Answering, body: string) => Promise<
   method: "POST", path, answer: async ({ send, body }, { answering, board, problems }) => {
     const { status, error, delivery } = await of(answering, body);
     board.refresh(); // It shows as being sent while it is on its way, and the page asks again.
-    void delivery?.then(() => problems.clear("a delivery"), (thrown) => problems.log("a delivery", thrown)).finally(board.refresh);
+    void delivery?.catch((thrown) => problems.log(`delivery ${randomUUID()}`, thrown)).finally(board.refresh); // Each is logged, since none is asked for again.
     return error ? sendError(send, status, error) : send(status, "application/json", "{}");
   },
 });
@@ -52,17 +60,9 @@ export const ROUTES: Route[] = [
   read("/api/state", (board, query) => board.state(query.get("spec") ?? undefined)),
   read("/api/activity", (board, query) => board.activity(query)),
   read("/api/timeline", (board, query) => board.timeline(query)),
-  read("/api/thread", (board, query) => board.thread(query), NO_THREAD),
-  read("/api/step", (board, query) => board.step(query), NO_THREAD),
-  { method: "GET", path: "/api/details", answer: async ({ request, send, query }, { board, problems }) => {
-    try {
-      const found = await board.details(query);
-      return found === null ? sendError(send, 404, "There is no such thing here.") : send(200, "application/json", found);
-    } catch (error) {
-      problems.log(request.url!, lineOf(error)); // The rest of it can quote what was read.
-      return sendError(send, 502, "Its description could not be read.");
-    }
-  } },
+  find("/api/thread", (board, query) => board.thread(query), NO_THREAD),
+  find("/api/step", (board, query) => board.step(query), NO_THREAD),
+  find("/api/details", (board, query) => board.details(query), "There is no such thing here.", "Its description could not be read."),
   take("/api/answer", (answering, body) => answering.answerRun(body)),
   take("/api/answer-posts", (answering, body) => answering.answerPosts(body)),
   take("/api/reply", (answering, body) => answering.reply(body)),
@@ -76,8 +76,8 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/*", answer: ({ send, path }, { page }) => {
     const file = page.file(path);
-    if (!file) return send(404, "text/plain", path === "/" ? "Run `npm run build` first" : "Not found");
-    send(200, file.type, file.body, file.lasts ? "public, max-age=31536000, immutable" : "no-cache");
+    if (!file) return send(404, "text/plain", ["/", "/index.html"].includes(path) ? "Run `npm run build` first" : "Not found");
+    send(200, file.type, file.body, file.forGood ? "public, max-age=31536000, immutable" : "no-cache");
   } },
 ];
 const fits = (route: Route, path: string) => (route.path.endsWith("*") ? path.startsWith(route.path.slice(0, -1)) : path === route.path);

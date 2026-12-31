@@ -67,8 +67,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
 - `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab.
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
-  T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from its
-  worktree, T3 Code's attachments and the temporary folder, wherever links lead. Only threads of the board are read: a workflow's agents,
+  T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
+  folder it works in (its worktree or its project's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
   the thread that hears from a run, and those that either started. To write in one, the page links to T3 Code.
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,

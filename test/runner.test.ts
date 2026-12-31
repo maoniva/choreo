@@ -110,7 +110,7 @@ test("a check prepares every query, and names those that fail", () => {
 
 test("only the runner's folder names T3 Code's database, tables, folder, command, socket, tools or attachments", () => {
   // Not covered: the columns of the rows that src/model.ts reads, and tools/deploy.sh, which copies the workflow into T3 Code's folder.
-  const NAMES = /T3_CLI|thread["', ]+send|workflows\.answer|new WebSocket|statev2|orchestration_v2|workflow_(runs|steps|waits)|\.t3\b|T3_FOLDER|environment-id["'`]|server-runtime|mcp__|t3-tools|["'`/]attachments["'`/]/;
+  const NAMES = /T3_CLI|thread["', ]+send|workflows\.answer|new WebSocket|statev2|orchestration_v2|projection_projects|workflow_(runs|steps|waits)|\.t3\b|T3_FOLDER|environment-id["'`]|server-runtime|mcp__|t3-tools|["'`/]attachments["'`/]/;
   const src = join(import.meta.dirname, "..");
   const found = ["src", "web/src"].flatMap((folder) => readdirSync(join(src, folder), { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("runner/"))

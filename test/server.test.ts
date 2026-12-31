@@ -26,9 +26,9 @@ const gh = command("fake-gh", `case "$1 $2 $3 $5" in "issue view 1200 maoniva/no
 const tailscale = command("fake-tailscale", `echo '{"Self":{"DNSName":"machine.tail.ts.net.","UserID":1},"User":{"1":{"LoginName":"owner@example.com"}}}'`);
 for (const each of ["page/assets", "tmp"]) mkdirSync(join(root, each), { recursive: true });
 writeFileSync(join(root, "page/index.html"), "<!doctype html>page"); writeFileSync(join(root, "page/assets/index-Ab_1.js"), "1"); writeFileSync(join(root, "page/secret.json"), "{}");
-const made = (ghCli: string) => makeServer({
-  runner: openT3(join(root, "t3"), t3Command(root), join(root, "tmp")), store, github: openGitHub(ghCli), allowed: openGuard(tailscale),
-  details: openDetails(store.folder, ghCli), pageFolder: join(root, "page"), freshMs: 0,
+const made = (ghCli: string, freshMs = 0) => makeServer({
+  runner: openT3(join(root, "t3"), t3Command(root), [join(root, "tmp")]), store, github: openGitHub(ghCli), allowed: openGuard(tailscale),
+  details: openDetails(store.folder, ghCli), pageFolder: join(root, "page"), freshMs,
 });
 const server = made(gh);
 const PORT = await listen(server);
@@ -486,6 +486,22 @@ test("every route goes through the one check of who asks, and what is posted thr
   }
 });
 
+test("what was read is given again for a while, but not once something was posted", async () => {
+  const kept = made(gh, 60_000);
+  const at = `http://127.0.0.1:${await listen(kept)}`;
+  const texts = async () => (await (await fetch(`${at}/api/state`)).json() as any).replies.map((each: any) => each.text);
+  const has = async (text: string) => (await texts()).includes(text);
+  try {
+    assert.equal(await has("Beside the page"), false);
+    store.reply({ to: null, workspace: "notebook", spec: "940", text: "Beside the page" });
+    assert.equal(await has("Beside the page"), false);
+    const posted = await fetch(`${at}/api/reply`, { method: "POST", headers: { origin: at, "content-type": "application/json" }, body: JSON.stringify({ workspace: "notebook", spec: "940", text: "From the page" }) });
+    assert.equal(posted.status, 200);
+    assert.deepEqual([await has("Beside the page"), await has("From the page")], [true, true]);
+    await until(() => written("From the page").delivery === "sent");
+  } finally { kept.closeAllConnections(); kept.close(); }
+});
+
 test("what a thread names as a picture, but is a pipe, does not hold the server up", async () => {
   const since = Date.now();
   const pipe = join(root, "tmp/pipe.png");
@@ -540,7 +556,7 @@ test("a thread of the board's is read with its pictures, and what a step put out
 });
 
 test("only threads that belong to the board are read: its agents, who hears from a run, and what those started", async () => {
-  const add = db.prepare("insert into orchestration_v2_projection_threads values (?, 'x', '', ?)");
+  const add = db.prepare("insert into orchestration_v2_projection_threads values (?, 'x', '', ?, 'project')");
   add.run("private", "{}"); add.run("child", '{"lineage":{"parentThreadId":"agent-1"}}'); add.run("other-child", '{"lineage":{"parentThreadId":"private"}}');
   for (const [thread, status] of [["first", 200], ["child", 200], ["private", 404], ["other-child", 404], ["none", 404], ["", 404]] as const) assert.equal((await ask("GET", `/api/thread?thread=${thread}`)).status, status, thread);
   addItem(db, "private", 1, { type: "command_execution", input: "ls", output: "secret" });

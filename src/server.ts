@@ -8,7 +8,7 @@ import { openGitHub, type GitHub } from "./github.ts";
 import { openGuard, readBody, sameOrigin, type Guard } from "./guard.ts";
 import { openPage } from "./page.ts";
 import { openProblems, type Problems } from "./problems.ts";
-import { routeFor, sendError, sender, type Parts } from "./routes.ts";
+import { routeFor, sendError, sender, type AnswersFrom } from "./routes.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
 import { openT3 } from "./runner/t3.ts";
 import { openStore, type Store } from "./store.ts";
@@ -29,7 +29,7 @@ export const makeServer = ({
   const page = openPage(pageFolder);
   const answering = openAnswering(store, runner);
   const board = openBoard({ runner, store, github, page, problems, answering, details, preview, freshMs });
-  const parts: Parts = { board, answering, store, page, problems };
+  const from: AnswersFrom = { board, answering, store, page, problems };
 
   // Without this, a spec whose issue is closed would show as stopped until GitHub is first read.
   // The page is served meanwhile, and what it asks for waits, so a restart looks like a slow answer and not a failure.
@@ -60,7 +60,7 @@ export const makeServer = ({
         body = await readBody(request);
         if (body === null) return sendError(send, 413, "The answer is too long.");
       }
-      await route.answer({ request, response, send, path, query, body }, parts);
+      await route.answer({ request, response, send, path, query, body }, from);
       if (response.statusCode < 500) problems.clear(asked); // Whatever the answer was, nothing went wrong on the way to it.
     } catch (error) {
       problems.log(asked, error);

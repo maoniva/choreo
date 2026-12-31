@@ -19,13 +19,13 @@ const LANES = 4; // How many tickets the timeline draws beside each other, unles
 const ACTIVITY_SHOWN = 60;
 const ACTIVITY_LIMIT = 5000;
 
-type Parts = {
+type ReadsFrom = {
   runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">;
   details: ReturnType<typeof openDetails>; preview: boolean;
   freshMs: number; // For how long what was read is given again.
 };
 export type Board = ReturnType<typeof openBoard>;
-export const openBoard = ({ runner, store, github, page, problems, answering, details, preview, freshMs }: Parts) => {
+export const openBoard = ({ runner, store, github, page, problems, answering, details, preview, freshMs }: ReadsFrom) => {
   const cache = new Map<string, { at: number; body: string }>();
   const cached = (key: string, make: () => object) => {
     const known = cache.get(key);

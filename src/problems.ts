@@ -1,4 +1,4 @@
-// The one way into the log for what goes wrong while the server runs. The page asks for each thing every few seconds, so what is wrong with it is
+// Logs what goes wrong with a request, and with what the server does by itself. The page asks for each thing every few seconds, so what is wrong with it is
 // logged once, until it is cleared or something else is wrong with it.
 import { inspect } from "node:util";
 import { RunnerProblem } from "./runner/runner.ts";

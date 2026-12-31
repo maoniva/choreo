@@ -35,7 +35,7 @@ before(() => {
   run.run("ticket", "implement-ticket", "#1200", "waiting", '{"ticket":1200,"base":"spec-x"}', "spec", "2026-12-30T01:01:00Z");
   run.run("old", "implement-spec", "Spec #939", "completed", '{"spec":939,"branch":"spec-y","notify":"first"}', null, "2026-12-29T01:00:00Z");
   run.run("chain", "implement-specs", "Specs", "waiting", '{"specs":[{"spec":950,"branch":"spec-z"}],"notify":"first"}', null, "2026-12-30T01:00:00Z");
-  for (const id of ["first", "second", "third"]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, '2026-12-30T01:00:00Z', '{}')").run(id, `Thread ${id}`);
+  for (const id of ["first", "second", "third"]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, '2026-12-30T01:00:00Z', '{}', 'project')").run(id, `Thread ${id}`);
   db.close();
 });
 
