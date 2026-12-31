@@ -1,15 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import type { ActivityPage } from "../../../src/activity.ts"
-import type { State, StepParts, Thread } from "../../../src/server.ts"
-import type { TimelinePage } from "../../../src/timeline.ts"
+import type { ActivityPage, Details, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
 
-export type { SpecActivity as Activity } from "../../../src/activity.ts"
-export type { Lane, TimelineRow, Turn } from "../../../src/timeline.ts"
-export type { Merge } from "../../../src/merges.ts"
-import type { Details } from "../../../src/details.ts"
-export type { Agent, OpenQuestion, Stage } from "../../../src/model.ts"
-export type { Artifact, Delivery, Reply } from "../../../src/store.ts"
-export type { Icon, Part, Row, Step } from "../../../src/runner/thread.ts"
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
 export type Post = State["posts"][number]

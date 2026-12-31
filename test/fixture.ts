@@ -6,6 +6,12 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+// Starts a server on a free port of this machine, and gives the port.
+export const listen = async (server: Server): Promise<number> => {
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return (server.address() as AddressInfo).port;
+};
+
 export const WAIT = "question/1200/implement/1";
 export const emptyT3 = (folder: string) => {
   mkdirSync(folder, { recursive: true });
@@ -14,7 +20,8 @@ export const emptyT3 = (folder: string) => {
   db.exec(`create table workflow_runs (run_id, workflow, title, status, detail, input_json, result_json, parent_run_id, parent_wait, started_at, ended_at);
     create table workflow_steps (run_id, name, kind, status, detail, thread_id, started_at, ended_at, result_json);
     create table workflow_waits (run_id, name, request_json, signalled_at, opened_at);
-    create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json);
+    create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json, project_id);
+    create table projection_projects (project_id, workspace_root);
     create table orchestration_v2_projection_runs (run_id, thread_id, status, ordinal, requested_at, completed_at, payload_json);
     create table orchestration_v2_projection_turn_items (turn_item_id, thread_id, ordinal, updated_at, payload_json);
     create table orchestration_v2_projection_runtime_requests (thread_id, status);`);
@@ -25,6 +32,8 @@ export const addItem = (db: DatabaseSync, thread: string, ordinal: number, item:
   const whole = { id: `${thread}-${ordinal}`, status: "completed", runId: null, startedAt: "2026-12-30T10:00:00.000Z", completedAt: null, updatedAt: "2026-12-30T10:00:00.000Z", title: null, ...item };
   db.prepare("insert into orchestration_v2_projection_turn_items values (?, ?, ?, ?, ?)").run(whole.id, thread, ordinal, whole.updatedAt, JSON.stringify(whole));
 };
+export const addThread = (db: DatabaseSync, id: string, { title = "x", updatedAt = "", payload = {}, project = "project" } = {}) =>
+  void db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, ?, ?)").run(id, title, updatedAt, JSON.stringify(payload), project);
 export const askingT3 = (folder: string) => {
   const db = emptyT3(folder);
   const time = new Date(Date.now() - 12 * 60_000).toISOString();
@@ -38,7 +47,7 @@ export const askingT3 = (folder: string) => {
   db.prepare("insert into workflow_waits values ('ticket', ?, ?, null, ?)").run(WAIT, JSON.stringify({ title: "For the owner: which?", choices: [
     { value: "Above the word", description: "As the iPhone's own menus do" }, { value: "Below the word", description: "Nearer the next line" },
     { value: "Something else", description: "Put the answer in your own words in the reason", requireReason: true }] }), time);
-  for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, '{}')").run(id!, title!, time);
+  for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) addThread(db, id!, { title, updatedAt: time });
   return db;
 };
 
@@ -85,7 +94,6 @@ export const t3Socket = async (folder: string, exit: (seen: Dispatched) => objec
       socket.write(Buffer.concat([Buffer.from([0x81, ...size]), answer]));
     });
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  writeFileSync(join(folder, "server-runtime.json"), JSON.stringify({ origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
+  writeFileSync(join(folder, "server-runtime.json"), JSON.stringify({ origin: `http://127.0.0.1:${await listen(server)}` }));
   return server;
 };

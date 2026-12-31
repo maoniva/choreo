@@ -7,30 +7,13 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
-import { typeOf, type Shown } from "./artifact.ts";
+import { typeOf } from "./artifact.ts";
 import { workspaceNamed, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
+import type { Answer, Artifact, Post, Reply, Waits } from "./shared.ts";
 
 export class InputError extends Error {}
 const wrong = (reason: string): never => { throw new InputError(reason); };
 
-export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
-export type Link = { label: string; url: string };
-export type Option = { label: string; description: string };
-// How far what the owner wrote has come on its way to the orchestrator thread. `unsure`: nobody heard whether it arrived.
-export type Delivery = { delivery: "sending" | "sent" | "failed" | "unsure"; at: string; thread: string | null; problem: string };
-// An answer given in chat was heard by the orchestrator itself, so it has no delivery.
-export type Answer = { choice: string; reason: string } & (({ by: "page" } & Delivery) | { by: "chat"; at: string });
-// What the owner wrote back: on a message, which `to` names by its key, or on the spec as a whole.
-export type Reply = { id: string; to: string | null; workspace: string; spec: string | null; text: string } & Delivery;
-export type Waits = { run: string; wait: string };
-export type Post = {
-  key: string; workspace: string; spec: string | null; ticket: string | null; run: string | null;
-  kind: "message" | "question" | "attachment"; title: string; text: string; from: string;
-  options: Option[]; recommendation: string; why: string;
-  // The blocking question of a run that this one puts to the owner.
-  waits: Waits | null;
-  links: Link[]; artifacts: Artifact[]; postedAt: string; answer: Answer | null;
-};
 // What tells a message or a question from every other: two workspaces can use the same key. An attachment can share both with one of them.
 export type PostName = Pick<Post, "workspace" | "key">;
 export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer"> & { artifacts: { path: string; caption: string }[] };

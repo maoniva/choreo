@@ -1,7 +1,8 @@
 // The messages to the agents: which thread hears one, what it says, and how far it is.
 import { groupRuns, inheritedNotifyOf, keyOf, leadNotifyOf, type RunRow } from "./model.ts";
 import { lineOf, type Runner } from "./runner/runner.ts";
-import { heardBy, type Answer, type Delivery, type Post, type PostName, type Reply, type Store } from "./store.ts";
+import { heardBy, type PostName, type Store } from "./store.ts";
+import type { Answer, Delivery, Post, Reply } from "./shared.ts";
 
 // --- Who hears
 

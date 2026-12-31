@@ -1,20 +1,12 @@
 // Takes what the owner answers and writes on the page: checks it, stores it and has it delivered.
-import type { IncomingHttpHeaders } from "node:http";
 import { answerName, openDeliveries, stamp, type Deliveries } from "./delivery.ts";
 import type { Runner } from "./runner/runner.ts";
-import { checkChoice, MAX_REASON, type Post, type Reply, type Store } from "./store.ts";
+import { checkChoice, MAX_REASON, type Store } from "./store.ts";
 import { workspaceNamed, workspaceOf } from "./workspaces.ts";
-
-// Another website can make a browser send a request here, but not with this page's origin and a JSON body.
-export const sameOrigin = (headers: IncomingHttpHeaders): boolean => {
-  const { origin, host } = headers;
-  const site = headers["sec-fetch-site"];
-  if (!origin || !host || !URL.canParse(origin) || new URL(origin).host !== host) return false;
-  return (site === undefined || site === "same-origin") && /^application\/json\s*(;|$)/i.test(headers["content-type"] ?? "");
-};
+import type { Post, Reply } from "./shared.ts";
 
 // `delivery` ends once the runner has the message or has refused it, which can take a minute. The page is answered before that.
-type Outcome = { status: number; error?: string; delivery?: Promise<void> };
+export type Outcome = { status: number; error?: string; delivery?: Promise<void> };
 const STILL_UNDERWAY: Outcome = { status: 409, error: "This is still being sent." };
 
 // The answer to a run's own question.
@@ -113,6 +105,7 @@ const answerPosts = async (body: string, store: Store, deliveries: Deliveries): 
   return { status: 200, delivery: deliveries.sendAnswers(taken) };
 };
 
+export type Answering = ReturnType<typeof openAnswering>;
 export const openAnswering = (store: Store, runner: Pick<Runner, "runs" | "question" | "send" | "answer">) => {
   const deliveries = openDeliveries(store, runner);
   return {

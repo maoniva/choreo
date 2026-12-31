@@ -1,7 +1,8 @@
 import { parseArgs } from "node:util";
 import { chainAt, groupRuns, isLive, type RunRow } from "./model.ts";
-import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
+import { checkAttachment, checkChoice, checkPost, InputError, openStore, type PostInput } from "./store.ts";
 import { examplesListed, fullExamplesListed, kindOf, workspaceNamed, workspaceOf, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
+import type { Post } from "./shared.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
 choreo attach                            Put files or links on a ticket or a spec: one JSON object on stdin.

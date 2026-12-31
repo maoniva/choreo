@@ -1,19 +1,11 @@
 // What happened on a spec, newest first: each change of a ticket's stage with what brought it about.
 // All of it is read back from the steps T3 Code keeps.
 import {
-  groupRuns, isLive, offTrackIn, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type RunRow, type Sources, type Stage, type StepRow,
+  groupRuns, isLive, offTrackIn, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type RunRow, type Sources, type StepRow,
 } from "./model.ts";
 import { kindOf, type Workspace } from "./workspaces.ts";
+import type { Activity, ActivityPage, Note, SpecActivity, Stage } from "./shared.ts";
 
-export type Note = { text: string; label: string };
-export type Activity = {
-  id: string; at: string; ticket: { id: string; label: string } | null; stage: Stage | null;
-  kind: "stage" | "stopped" | "question" | "warning" | "run"; title: string; notes: Note[];
-  link: { label: string; url: string } | null; now: boolean;
-};
-// Each event says which spec it is of.
-export type SpecActivity = Activity & { spec: string };
-export type ActivityPage = { total: number; events: SpecActivity[] };
 export type From = Pick<Sources, "runs" | "stepsOf"> & {
   // What a step returned, or null: a text, or an object that some agents hand back as text.
   result: (run: string, step: string) => any;

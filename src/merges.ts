@@ -1,12 +1,6 @@
 // The way of a ticket from its checks to its landing, as the one thing it is to who follows it.
-import type { SpecActivity } from "./activity.ts";
+import type { Merge, SpecActivity } from "./shared.ts";
 
-export type Merge = {
-  endedAt: string | null; // Null while it goes on.
-  outcome: "landed" | "part" | "stopped" | "waiting" | "nothing" | null;
-  // `failed` has the names of what failed, once for each time the checks did. `endedAt` is null while they run.
-  checks: { startedAt: string; endedAt: string | null; passed: boolean; failed: string[] } | null;
-};
 export type MergeEvent = SpecActivity & { merge: Merge };
 
 const FAILED = "Fixing failed checks";

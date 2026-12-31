@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keepRuns } from "../src/last-runs.ts";
-import type { Spec } from "../src/model.ts";
 import { checkPost } from "../src/store.ts";
+import type { Spec } from "../src/shared.ts";
 
 const spec = (id: string, more: Partial<Spec> = {}): Spec => ({
   key: `notebook-${id}`, id, label: `#${id}`, title: "Old title", url: null, branch: "b", workspace: "notebook", status: "past", ended: "failed", phase: "", reason: null,

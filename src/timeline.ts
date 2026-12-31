@@ -1,24 +1,11 @@
 // A spec's run as a graph, newest first: the run on one line, and each ticket on a line of its own that leaves that one
 // when work on it starts and comes back to it when it lands. What an agent's row says is not said twice.
-import { answerNotes, agentResult, findingNotes, groupActivity, note, type From, type Note, type SpecActivity } from "./activity.ts";
+import { answerNotes, agentResult, findingNotes, groupActivity, note, type From } from "./activity.ts";
 import { layOut } from "./lanes.ts";
-import { mergesOf, type Merge } from "./merges.ts";
-import { cloudUrl, groupRuns, isLive, modelOf, parse, roleOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
+import { mergesOf } from "./merges.ts";
+import { cloudUrl, groupRuns, isLive, modelOf, parse, roleOf, stageOfStep, type Group, type RunRow, type Sources, type StepRow } from "./model.ts";
 import { kindOf } from "./workspaces.ts";
-
-// Lane 0 is the run's own line, so tickets have those from 1 up. The stage is what the ticket is at there.
-export type Lane = { lane: number; stage: Stage | null };
-// What an agent did from one start to its end. The same thread can work more than once.
-export type Turn = { id: string; ticket: { id: string; label: string } | null; stage: Stage | null; agent: Agent; notes: Note[] };
-export type TimelineRow = {
-  id: string; at: string;
-  passing: Lane[]; // The lines of other tickets, from the row below to the row above.
-  ending: Lane[]; // From the row below, or from this row's own dot, back to the run's line.
-  // The line this is on, unless it is the run's: what its ticket is at from here on, and was `before`, or null where the line starts.
-  // It is `cut` where it goes on but is not drawn until its next dot, because too many others are.
-  on: (Lane & { before: Lane | null; cut: { above: boolean; below: boolean } }) | null;
-} & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
-export type TimelinePage = { total: number; width: number; rows: TimelineRow[] };
+import type { Merge, Note, SpecActivity, Stage, TimelinePage, TimelineRow, Turn } from "./shared.ts";
 
 type Reads = From & Pick<Sources, "thread">;
 type Began = Omit<Turn, "notes"> & { notes: () => Note[] };

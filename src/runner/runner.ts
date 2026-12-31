@@ -1,12 +1,12 @@
 // What Choreo knows of the runner that its threads run on. T3 Code is the only one, and only this folder knows its
 // database, folder, command, socket, tools and attachments. Runs and steps come as T3's own rows.
-import type { Question, RunRow, StepRow, ThreadRow } from "../model.ts";
-import type { Part, Row } from "./thread.ts";
+import type { RunRow, StepRow, ThreadRow } from "../model.ts";
+import type { Part, Question, Row } from "../shared.ts";
 
 // The runner cannot be read. Its message says why, for the owner, and never quotes what the runner holds.
 export class RunnerProblem extends Error {}
 // What the page and the log say of an error.
-export const lineOf = (error: unknown) => (error as Error).message.split("\n")[0]!.slice(0, 300);
+export const lineOf = (error: unknown) => String((error as Error | null)?.message ?? error).split("\n")[0]!.slice(0, 300);
 
 // Runs and steps as they are now. Each step is read once, when it is first asked for.
 export type Snapshot = {

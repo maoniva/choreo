@@ -5,7 +5,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { newestBuilds, pageFiles, sendApp } from "../src/apps.ts";
+import { newestBuilds, sendApp } from "../src/apps.ts";
+import { pageFiles } from "../src/page.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "choreo-apps-"));
 const publish = (platform: string, file: string, about: object) => {

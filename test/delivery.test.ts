@@ -7,7 +7,8 @@ import { after, test } from "node:test";
 import { answerMessage, openDeliveries, replyMessage, stamp } from "../src/delivery.ts";
 import type { RunRow } from "../src/model.ts";
 import type { Sent } from "../src/runner/runner.ts";
-import { checkPost, openStore, type Post } from "../src/store.ts";
+import { checkPost, openStore } from "../src/store.ts";
+import type { Post } from "../src/shared.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-delivery-"));
 const store = openStore(join(root, "store"));

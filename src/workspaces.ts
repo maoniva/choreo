@@ -1,4 +1,5 @@
 // The workspaces that Choreo knows, and all that differs between them. A new one is a row here, and nothing else names one.
+import type { ShownWorkspace } from "./shared.ts";
 
 // What a workflow of a workspace does, whatever it is called there.
 export type Kind = "implement-spec" | "implement-specs" | "implement-ticket" | "merge-ticket" | "spec-pr" | "ios-check" | "ios-fix";
@@ -71,6 +72,4 @@ export const issueAt = (url: string): { tracker: Tracker; id: string } | null =>
   return null;
 };
 
-// What the page needs of each, which it gets with the state.
-export type ShownWorkspace = Pick<Workspace, "id" | "name" | "site" | "prefix"> & { tracker: string };
 export const shownWorkspaces = (): ShownWorkspace[] => WORKSPACES.map(({ id, name, site, prefix, tracker }) => ({ id, name, site, prefix, tracker: tracker.kind }));
