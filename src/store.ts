@@ -18,6 +18,7 @@ const wrong = (reason: string): never => { throw new InputError(reason); };
 
 // What tells a message or a question from every other: two workspaces can use the same key. An attachment can share both with one of them.
 export type PostName = Pick<Post, "workspace" | "key">;
+export const postName = ({ workspace, key }: PostName) => JSON.stringify([workspace, key]);
 export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer" | "project"> & { artifacts: { path: string; caption: string }[] };
 export const OTHER_ANSWER = "Something else";
 export const MAX_REASON = 4000;
@@ -311,8 +312,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       write(path, next);
       return next;
     }),
-    // Newest first.
-    posts: () => allWithProject(readPosts()).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
+    // Newest first. A damaged file can lack the lists, which the page counts on.
+    posts: () => allWithProject(readPosts()).map((post) => ({ ...post, links: post.links ?? [], artifacts: post.artifacts ?? [] })).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
     artifact(id: string): (Artifact & { path: string }) | null {
       // Its file goes with its post, and is there before it. So the posts are looked at only for one that was posted since they last were.
       // Where a post was removed by hand and its file was not, that is still given until the posts are next read.

@@ -44,10 +44,10 @@ test("a file that another process posted is found, and one whose post was replac
   assert.equal(store.artifact(second), null);
 });
 
-test("a post whose file has no list of artifacts does not keep the others from being read", () => {
+test("a post stored without its lists of links and artifacts is read with empty ones, beside the others", () => {
   const store = openStore(join(root, "damaged"));
   const { id } = store.post(withFile("whole")).artifacts[0]!;
   writeFileSync(join(store.folder, "posts", "damaged.json"), JSON.stringify({ key: "damaged", workspace: "notebook", spec: "940", kind: "message", title: "damaged", postedAt: "2026-12-30T10:00:00.000Z" }));
-  assert.deepEqual(store.posts().map((post) => post.key).sort(), ["damaged", "whole"]);
+  assert.deepEqual(store.posts().map((post) => [post.key, post.links.length, post.artifacts.length]).sort(), [["damaged", 0, 0], ["whole", 0, 1]]);
   assert.equal(store.artifact(id)?.name, "a.log");
 });

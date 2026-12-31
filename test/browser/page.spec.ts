@@ -218,10 +218,15 @@ test("when what an open project that is over says can no longer be read, its pos
   choreo.db.exec("update workflow_runs set status = 'completed', ended_at = '2026-12-30T11:00:00.000Z'");
   choreo.store.post(checkPost({ key: "m", workspace: "notebook", spec: "940", kind: "message", title: "It is done" }));
   await page.waitForTimeout(2100); // The server keeps what it read for two seconds.
+  await page.clock.install();
   await page.goto(`${choreo.url}/${SPEC}`);
   await expect(page.getByText("It is done")).toBeVisible();
   // The state of all is still read. An answer that is no JSON fails without an error in the page's console, as an error's status would give.
   await page.route("**/api/state?spec=*", (route) => route.fulfill({ body: "not JSON" }));
-  await expect(page.getByRole("button", { name: "Not up to date" })).toBeVisible({ timeout: 18_000 });
+  // A failure shows once it has lasted ten seconds, and the page reads every four. Its clock goes on faster, one read at a time.
+  await expect(async () => {
+    await page.clock.runFor(4000);
+    await expect(page.getByRole("button", { name: "Not up to date" })).toBeVisible({ timeout: 200 });
+  }).toPass();
   await expect(page.getByText("It is done")).toBeVisible();
 });

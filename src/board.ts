@@ -12,14 +12,13 @@ import type { Problems } from "./problems.ts";
 import type { Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
 import type { Post, Reply, Row, ShownPost, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
-import { heardBy, type Store } from "./store.ts";
+import { heardBy, postName, type Store } from "./store.ts";
 import { timeline } from "./timeline.ts";
 import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
 
 const LANES = 4; // How many tickets the timeline draws beside each other, unless asked for another number.
 const ACTIVITY_SHOWN = 60;
 const ACTIVITY_LIMIT = 5000;
-const nameOf = (workspace: string, key: string) => JSON.stringify([workspace, key]); // Of a post.
 
 type ReadsFrom = {
   runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">;
@@ -84,9 +83,9 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
   const shownOf = (posts: ShownPost[], replies: Reply[], isShown: (spec: string) => boolean) => {
     const isOf = ({ workspace, spec }: Post | Reply) => spec !== null && isShown(keyOf(workspace, spec));
     const shown = replies.filter(isOf);
-    const named = new Set(shown.flatMap((each) => (each.to === null ? [] : [nameOf(each.workspace, each.to)])));
+    const named = new Set(shown.flatMap((each) => (each.to === null ? [] : [postName({ workspace: each.workspace, key: each.to })])));
     const asked = new Set(posts.filter((post) => post.kind === "question" && isOf(post)).map((post) => post.key));
-    const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(nameOf(post.workspace, post.key)));
+    const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(postName(post)));
     return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
   };
   const stateNow = (only?: string): State => {

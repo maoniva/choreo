@@ -189,8 +189,9 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
         return now ? [[id, { at, item: itemIn(now) }]] : [];
       }));
     } else found = new Map(all("items of a thread", thread).map((row) => [String(row.turn_item_id), { at: String(row.updated_at), item: itemIn(row) }]));
+    if (opened !== database) return itemsOf(thread, isRunning); // It was replaced meanwhile, so these can be of both.
     itemsRead.delete(thread);
-    if (isRunning && opened === database) itemsRead.set(thread, found);
+    if (isRunning) itemsRead.set(thread, found);
     if (itemsRead.size > MOST_READ) itemsRead.delete(itemsRead.keys().next().value!);
     return [...found.values()].map(({ item }) => item);
   };
