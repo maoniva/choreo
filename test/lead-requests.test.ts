@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, test } from "node:test";
 import { answerTo, type AnswerDraft, type QuestionPart } from "../src/shared.ts";
-import { addItem, addQuestion, addRun, addThread, SOCKET_DONE, t3Acts, t3Socket, type Dispatched } from "./fixture.ts";
+import { addItem, addQuestion, addRun, addThread, addWaiting, SOCKET_DONE, t3Acts, t3Socket, type Dispatched } from "./fixture.ts";
 import { makeOld, serveOld } from "./old-choreo.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-lead-"));
@@ -124,6 +124,18 @@ test("a stop interrupts the run that is shown, as T3 Code's own does, and the th
   assert.deepEqual(given(), [{ type: "run.interrupt", threadId: thread, runId: "run-stop", holdQueue: true }]);
   const now = await shown(thread);
   assert.deepEqual([now.run, now.rows.at(-1).kind, now.rows.at(-1).label], [null, "mark", "Stopped by user"]);
+});
+
+test("a message that a stop holds back is in the thread from then on, and one that only waits is not", async () => {
+  const { id, thread } = begun();
+  addRun(db, thread, "run-first", "running");
+  addWaiting(db, thread, "run-waits", "Also the footer", 2);
+  const said = async () => (await shown(thread)).rows.flatMap((row: any) => (row.kind === "message" ? [[row.text, row.from, row.held]] : []));
+  assert.deepEqual(await said(), []);
+  assert.deepEqual(await ask("stop", { project: id, run: "run-first" }), OK);
+  assert.deepEqual(await said(), [["Also the footer", "user", true]]);
+  t3Acts(db, { message: { payload: { type: "queue.resume", threadId: thread } } } as Dispatched);
+  assert.deepEqual(await said(), [["Also the footer", "user", false]]);
 });
 
 test("a stop reaches no later run, and does nothing when nothing runs", async () => {
