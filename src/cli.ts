@@ -1,5 +1,3 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chainAt, groupRuns, isLive, type RunRow } from "./model.ts";
 import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
@@ -14,6 +12,8 @@ choreo answer <key> --choice <label> [--reason <text>] [--workspace <workspace>]
 choreo follow <spec> --thread <thread>   Make a thread the one that hears from the spec's live run.
                                          <spec> is an issue, such as ${examplesListed()}. Where more than one workspace
                                          has it, name that too: ${fullExamplesListed()}.
+choreo doctor                            Check that Choreo can read this T3 Code, as after an update of it. Shows
+                                         none of what is in it, and exits 1 when something cannot be read.
 
 The JSON of post, for a message. Fields marked ? can be left out; an unknown field is refused.
   key         Your name for it. Posting the same key again replaces the earlier post.
@@ -51,7 +51,7 @@ The JSON of attach: files or links on a ticket or a spec, which are no message.
 const MAX_INPUT = 1024 * 1024;
 const NO_LIVE_RUN = 3;
 
-const t3 = async () => (await import("./t3.ts")).openT3(process.env.T3_FOLDER ?? join(homedir(), ".t3/userdata"));
+const t3 = async () => (await import("./runner/t3.ts")).openT3();
 
 const stdin = async () => {
   const chunks: Buffer[] = [];
@@ -198,6 +198,14 @@ Previous thread: ${before}${threads(before) ? ` (${threads(before)!.title})` : "
 Now heard by: ${thread} (${threads(thread)!.title})`);
 };
 
+const doctor = async () => {
+  const checks = (await t3()).check();
+  const failed = checks.filter((each) => each.problem !== null);
+  if (failed.length === 0) return console.log(`T3 Code can be read: all ${checks.length} checks passed.`);
+  console.error([`T3 Code cannot be read${failed.length < checks.length ? " in full" : ""}:`, ...failed.map((each) => `${each.name}: ${each.problem}`)].join("\n"));
+  process.exitCode = 1;
+};
+
 try {
   const [command, ...args] = process.argv.slice(2);
   if (command === "post" && args.length === 0) await post();
@@ -205,6 +213,7 @@ try {
   else if (command === "follow") await follow(args);
   else if (command === "questions") questions(args);
   else if (command === "answer") answer(args);
+  else if (command === "doctor" && args.length === 0) await doctor();
   else if (command === undefined || command === "--help" || command === "-h") console.log(USAGE);
   else throw new InputError(USAGE);
 } catch (error) {

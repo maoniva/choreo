@@ -27,7 +27,7 @@ export function Status() {
   const behind = useBehind()
   const failures = behind.filter((each) => each !== "slow")
   const lasting = failures.filter((each) => each.lasting)
-  const messages = [...new Set([...lasting.map((each) => `${each.message} This page shows what was there at ${clock(each.since)}.`), ...(state.problem ? [`${state.problem}. Titles and checks may be old.`] : [])])]
+  const messages = [...new Set([...lasting.map((each) => `${each.message} This page shows what was there at ${clock(each.since)}.`), ...(state.runnerProblem ? [`${state.runnerProblem}. Runs may be old or missing.`] : []), ...(state.problem ? [`${state.problem}. Titles and checks may be old.`] : [])])]
   return (
     <div className="flex size-8 shrink-0 items-center justify-center">
       {messages.length > 0 ? <Button variant="ghost" size="icon" aria-label="Not up to date" onClick={() => setOpen(true)}><TriangleAlertIcon className="size-5 text-destructive" /></Button>

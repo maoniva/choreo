@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { labelOf, lasted, partsOf, programOf, rowsOf, summaryOf, thoughtLine, type Item, type Row, type Run } from "../src/thread.ts";
+import { labelOf, lasted, partsOf, programOf, rowsOf, summaryOf, thoughtLine, type Item, type Row, type Run } from "../src/runner/thread.ts";
 
 let count = 0;
 const time = (seconds: number) => new Date(Date.parse("2026-12-30T10:00:00Z") + seconds * 1000).toISOString();

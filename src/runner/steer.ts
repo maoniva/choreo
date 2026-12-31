@@ -3,6 +3,7 @@
 // whatever goes wrong here leaves it to be read in the next turn.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { t3Folder } from "./t3.ts";
 
 type Run = (args: string[]) => Promise<string>;
 export type Turns = (thread: string) => { running: string | null; queued: string[] };
@@ -34,7 +35,7 @@ const dispatch = (origin: string, token: string, command: object) => new Promise
 });
 
 // Tries for a few seconds, since a turn that only starts cannot take a message yet. `sent` is what `t3 thread send --json` said.
-export const sendNow = async (thread: string, sent: string, { run, turns, folder }: { run: Run; turns: Turns; folder: string }): Promise<"next turn" | "this turn"> => {
+export const sendNow = async (thread: string, sent: string, { run, turns, folder = t3Folder() }: { run: Run; turns: Turns; folder?: string }): Promise<"next turn" | "this turn"> => {
   const { delivery, runId } = JSON.parse(sent);
   if (delivery !== "queued" || typeof runId !== "string") return "next turn";
   let token = "";

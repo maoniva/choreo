@@ -9,7 +9,7 @@ export type { Merge } from "../../../src/merges.ts"
 import type { Details } from "../../../src/details.ts"
 export type { Agent, OpenQuestion, Stage } from "../../../src/model.ts"
 export type { Artifact, Delivery, Reply } from "../../../src/store.ts"
-export type { Icon, Part, Row, Step } from "../../../src/thread.ts"
+export type { Icon, Part, Row, Step } from "../../../src/runner/thread.ts"
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
 export type Post = State["posts"][number]

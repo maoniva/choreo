@@ -59,6 +59,7 @@ function Shell() {
         <div data-slot="page-scroll" className="flex flex-1 flex-col">
         {spec ? <SpecPage key={spec.key} spec={spec} route={route} small={small} setSmall={setSmall} />
           : key && !missing ? <Loading failure={failure} />
+          : state.runnerProblem ? <Nothing title="The runs cannot be shown">{state.runnerProblem}. What was posted on them is still in the sidebar.</Nothing>
           : <Nothing title={missing ? "There is no such run" : "No workflow is running"}>Pick a past run in the sidebar, or start a workflow in T3 Code.</Nothing>}
         </div>
       </SidebarInset>

@@ -1,0 +1,81 @@
+// Choreo while T3 Code cannot be read: from the start, after an update that changed its database, and until it is back.
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { checkPost, openStore } from "../src/store.ts";
+import { askingT3, t3Command, WAIT } from "./fixture.ts";
+
+const root = mkdtempSync(join(tmpdir(), "choreo-away-"));
+const folder = join(root, "t3");
+const file = join(folder, "statev2.sqlite");
+const store = openStore(join(root, "store"));
+let server: ChildProcess;
+let url = "";
+const get = async (path: string) => { const response = await fetch(url + path); return { status: response.status, body: await response.json() as any }; };
+const state = async (spec?: string) => (await get(`/api/state${spec ? `?spec=${spec}` : ""}`)).body;
+const send = async (path: string, body: object) => {
+  const response = await fetch(url + path, { method: "POST", headers: { origin: url, "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { status: response.status, body: await response.json() as any };
+};
+const later = () => new Promise((done) => setTimeout(done, 2050));
+const keys = (specs: any[]) => specs.map((each) => each.key);
+const question = { workspace: "notebook", spec: "940", kind: "question", title: "Above or below?", options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers" };
+
+before(async () => {
+  store.post(checkPost({ key: "q", ...question, waits: { run: "ticket", wait: WAIT } }));
+  store.post(checkPost({ key: "m", workspace: "ecos", spec: "AVH-26", kind: "message", title: "Said" }));
+  const gh = join(root, "gh");
+  writeFileSync(gh, `#!/bin/sh\necho '{"data":{}}'\n`);
+  chmodSync(gh, 0o755);
+  server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../src/server.ts")], {
+    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: folder, CHOREO_FOLDER: store.folder, T3_CLI: t3Command(root), GH_CLI: gh }, stdio: ["ignore", "pipe", "ignore"] });
+  url = await new Promise<string>((done, failed) => { server.stdout!.once("data", (chunk) => done(String(chunk).trim().split(" ").at(-1)!)); server.once("exit", () => failed(new Error("the server stopped"))); });
+});
+after(() => { server.kill(); rmSync(root, { recursive: true, force: true }); });
+
+test("without T3 Code's database the server starts, and shows what was posted and what is wrong", async () => {
+  const { runnerProblem, posts, specs, past } = await state();
+  assert.equal(runnerProblem, "T3 Code could not be read: its database is not there");
+  assert.deepEqual(posts.map((each: any) => [each.key, each.over]).sort(), [["m", false], ["q", false]]);
+  assert.deepEqual([keys(specs), keys(past).sort()], [[], ["ecos-AVH-26", "notebook-940"]]);
+  assert.deepEqual(keys((await state("notebook-940")).past), ["notebook-940"]);
+  assert.deepEqual(keys((await state("notebook-1")).past), []);
+  for (const path of ["/api/timeline?spec=notebook-940", "/api/activity?spec=notebook-940", "/api/thread?thread=agent-1", "/api/step?thread=agent-1&item=x"])
+    assert.deepEqual(await get(path), { status: 503, body: { error: "T3 Code could not be read: its database is not there." } }, path);
+});
+
+test("an answer meanwhile is not lost: it says why it did not arrive", async () => {
+  assert.equal((await send("/api/answer-posts", { answers: [{ post: "q", choice: "Below" }] })).status, 200);
+  const answer = () => { const found = store.find({ workspace: "notebook", key: "q" })!.answer; assert.ok(found?.by === "page"); return found; };
+  for (let tries = 0; tries < 50 && answer().delivery === "sending"; tries += 1) await new Promise((next) => setTimeout(next, 20));
+  assert.deepEqual([answer().delivery, answer().problem], ["failed", "T3 Code could not be read: its database is not there"]);
+  assert.equal((await send("/api/answer", { run: "ticket", wait: WAIT, choice: "Above the word" })).status, 503);
+});
+
+test("once the database is there it is read, without a restart", async () => {
+  askingT3(folder).close();
+  await later();
+  const { runnerProblem, specs, environmentId } = await state();
+  assert.deepEqual([runnerProblem, keys(specs), environmentId], [null, ["notebook-940"], "env"]);
+});
+
+test("after a change it cannot read, the runs stay as they were beside what is wrong, and another file in its place is read", async () => {
+  const other = askingT3(join(root, "other"));
+  other.exec("update workflow_runs set title = 'x'; delete from workflow_runs where run_id = 'ticket'");
+  other.close();
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(file);
+  db.exec("alter table workflow_steps rename column kind to sort");
+  db.close();
+  await later();
+  const changed = await state();
+  assert.match(changed.runnerProblem, /^T3 Code could not be read: no such column: kind/);
+  assert.deepEqual([keys(changed.specs), changed.specs[0].tickets.map((each: any) => each.runs), changed.posts.length], [["notebook-940"], [1, 0], 2]);
+  renameSync(join(root, "other/statev2.sqlite"), file);
+  await later();
+  const { runnerProblem, specs } = await state();
+  assert.deepEqual([runnerProblem, specs[0].tickets.map((each: any) => each.runs)], [null, [0, 0]]);
+});

@@ -144,3 +144,15 @@ test("it is dark where the system is", async ({ page, choreo }) => {
   };
   expect(await background("light")).not.toBe(await background("dark"));
 });
+
+test("when T3 Code can no longer be read, the run stays with its posts, and the mark in the header says why", async ({ page, choreo }) => {
+  choreo.store.post(checkPost({ key: "m", workspace: "notebook", spec: "940", kind: "message", title: "Said before" }));
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByText("Said before")).toBeVisible();
+  choreo.db.exec("alter table workflow_steps rename column kind to sort");
+  await page.getByRole("button", { name: "Not up to date" }).click();
+  await expect(page.getByText("T3 Code could not be read: no such column: kind. Runs may be old or missing.")).toBeVisible();
+  await expect(page.getByText("Said before")).toHaveCount(1);
+  choreo.db.exec("alter table workflow_steps rename column sort to kind");
+  await expect(page.getByText("Up to date again")).toBeVisible({ timeout: 10_000 });
+});

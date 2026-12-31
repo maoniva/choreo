@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { sendNow } from "../src/steer.ts";
+import { sendNow } from "../src/runner/steer.ts";
 import { t3Socket, type Dispatched } from "./fixture.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "choreo-steer-"));

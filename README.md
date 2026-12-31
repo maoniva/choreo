@@ -17,12 +17,17 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   meant: `choreo/12` for a spec, `--workspace choreo` for a key.
 - `choreo follow <spec> --thread <thread>` makes a thread the one that hears from the spec's live run. The workflows
   look it up in `threads.json`, by the `notify` thread the run began with, so every run with that thread follows.
+- `choreo doctor` tells whether Choreo can read this T3 Code, as after an update of it: it prepares every query, names those that fail, and
+  shows none of what is in the database.
 
 ## Files
 
 - `src/workspaces.ts` is the one list of workspaces: name, tracker, the exact names of the workflows, how an issue is checked, labelled and linked, and
   the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
-- `src/t3.ts` reads T3 Code's database (`~/.t3/userdata/statev2.sqlite`), opened read-only.
+- `src/runner/` has all that knows how T3 Code keeps things: its database, folder, tools and attachments. `runner.ts` is what the rest of Choreo
+  sees of it. `t3.ts` reads the database (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a
+  failure or when another file is in its place. While it cannot, the page says why, and shows the runs as they last were or, after a restart,
+  only the specs that something was posted on.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
@@ -35,7 +40,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   timeout cut off can, and the page says that it may have arrived.
 - `src/guard.ts` decides who is answered: the owner, as Tailscale names them, under this machine's own name, and programs on this machine.
   A tagged device is nobody's, so it is refused.
-- `src/steer.ts` then moves the message into the turn the agent is in, as "Send now" does, with a token of two minutes over the
+- `src/runner/steer.ts` then moves the message into the turn the agent is in, as "Send now" does, with a token of two minutes over the
   socket of T3's own page. T3 has the message by then: if this fails, the log says so and the agent reads it in its next turn.
 - `src/feed.ts` decides what shows. A run's own question shows only when its orchestrator has not posted it within 15
   minutes, or has not passed the answer on within 15 minutes, or when no thread hears from the run.
@@ -52,7 +57,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   brought it about (review findings, what a fix answered, which checks failed).
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
 - `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab.
-- `src/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/t3-tools.ts` has what
+- `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
   T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names. Only threads of the board are read: a workflow's agents,
   the thread that hears from a run, and those that either started. To write in one, the page links to T3 Code.
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
@@ -67,7 +72,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
-The database is T3 Code's own and undocumented, so an update can change it.
+The database is T3 Code's own and undocumented, so an update can change it: `choreo doctor` says whether Choreo can still read it.
 
 ## Working on it
 

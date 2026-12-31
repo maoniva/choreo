@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { openT3 } from "../src/t3.ts";
+import { openT3 } from "../src/runner/t3.ts";
 import { askingT3 } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-t3-"));
