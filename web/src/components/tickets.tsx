@@ -114,7 +114,7 @@ function TicketRow({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
     <Row className="flex-nowrap items-start">
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none block leading-6 wrap-anywhere">
-          <Badge variant="outline" className="mr-1.5 align-middle"><TicketNumber id={ticket.id} label={ticket.label} /></Badge>
+          {useVariant() === "A" ? <span className="mr-1.5 inline-flex align-middle"><TicketNumber id={ticket.id} label={ticket.label} /></span> : <Badge variant="outline" className="mr-1.5 align-middle"><TicketNumber id={ticket.id} label={ticket.label} /></Badge>}
           <a data-whole className="align-middle after:absolute after:inset-0" href={hrefTo(spec.key, "tickets", ticket.id)}>{ticket.title}</a>
         </ItemTitle>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

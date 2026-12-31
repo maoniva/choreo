@@ -1,5 +1,5 @@
 // PROTOTYPE of issue 71, throwaway. Three variants of the timeline on its own page, switched with ?variant=:
-// A has the icon on the line and one row of text for each thing, B the icon in a circle on the line and a heading where a ticket
+// A has the icon on the line, the ticket by its title and what was done small beside or below it, B the icon in a circle on the line and a heading where a ticket
 // starts, C the number on the line and the icon beside the words. All start at the bottom, where the newest is.
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, BotIcon, CircleHelpIcon, MoonIcon, OctagonAlertIcon, PlayIcon, RotateCwIcon, SunIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
@@ -8,7 +8,7 @@ import { EventPane, Findings, hasFindings, useOpened, type Opened } from "@/comp
 import { ButtonLink } from "@/components/links"
 import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
-import { Bead, TicketNumber } from "@/components/ticket-number"
+import { Bead, Circle, TicketNumber } from "@/components/ticket-number"
 import { CloudMark } from "@/components/tickets"
 import { TurnPane } from "@/components/timeline"
 import { Button } from "@/components/ui/button"
@@ -78,9 +78,9 @@ function Shown({ spec, variant, mobile, rows: newestFirst }: Props) {
   const between = (lanes: Lane[], shown: ReactNode, className = "") => <div className={cn("flex", className)}><div className={cn(gutter, "shrink-0")} /><Lines {...graph} width={widthOf(lanes)} lanes={lanes} />{shown}</div>
   const Row = { A: RowA, B: RowB, C: RowC }[variant]
   return (
-    <div ref={page} className="relative flex flex-1 flex-col bg-background" data-timeline onClick={(event) => {
-      // A press on a line, a node or a number keeps its ticket lit, where the variant has that.
-      const of = variant === "B" ? null : (event.target as Element).closest<HTMLElement>("[data-node]")?.dataset.of
+    <div ref={page} className="@container relative flex flex-1 flex-col bg-background" data-timeline onClick={(event) => {
+      // In C a press on a line or a number keeps its ticket lit.
+      const of = variant !== "C" ? null : (event.target as Element).closest<HTMLElement>("[data-node]")?.dataset.of
       if (of) keep(of)
     }}>
       <EventPane opened={opened?.event ?? null} />
@@ -98,7 +98,8 @@ function Shown({ spec, variant, mobile, rows: newestFirst }: Props) {
               {(!above || dayOf(above.at, now) !== day) && between(comingIn(row), <p className="px-2 pt-2 pb-1.5 text-xs font-medium text-muted-foreground">{day}</p>)}
               <div className="flex">
                 {variant === "C" ? <time className={cn(gutter, "shrink-0 pt-2.5 pr-1.5 text-right text-xs leading-5 whitespace-nowrap text-muted-foreground tabular-nums transition-opacity", dim(id) && "opacity-25")} dateTime={row.at}>{clock(row.at)}</time> : <div className={cn(gutter, "shrink-0")} />}
-                <Graph {...graph} said={each} width={widthOf(lanesOf(row))} />
+                {/* In A a press there opens the row, as one on its words does. */}
+                <div className="flex shrink-0" onClick={variant === "A" ? () => open(row) : undefined}><Graph {...graph} said={each} width={widthOf(lanesOf(row))} /></div>
                 <div data-of={id ?? undefined} className={cn("relative min-w-0 flex-1 transition-opacity hover:bg-muted/50 has-[>button:active]:bg-muted", dim(id) && "opacity-25")}>
                   <button type="button" aria-label={nameOf(row, variant, each.times)} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={() => open(row)} />
                   <Row spec={spec} said={each} mobile={mobile} />
@@ -114,7 +115,6 @@ function Shown({ spec, variant, mobile, rows: newestFirst }: Props) {
       {between(goingOut(last), null, cn("min-h-20 flex-1", variant === "C" && "min-h-32"))}
       <div ref={box} className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto">
         {!atFoot && <Button variant="outline" size="icon" className="absolute right-4 bottom-[calc(100%+4.5rem)] rounded-full shadow-sm dark:bg-secondary" aria-label="To the newest" onClick={toFoot}><ArrowDownIcon /></Button>}
-        {variant === "A" && kept && <Kept id={kept} />}
         {variant === "C" && <Strip spec={spec} />}
       </div>
     </div>
@@ -235,23 +235,29 @@ function useWords({ spec, said: { row } }: RowProps, variant: Variant) {
 }
 const Found = ({ of }: { of: ReturnType<typeof useWords>["notes"] }) => hasFindings(of) && <span className="ml-2"><Findings of={of} /></span>
 
-// One line for each thing: the number, what was done, how long it took, and when at the end.
+// The number in a circle, the ticket's title, and small what was done, for how long and when: on one line where there is room, and otherwise on two.
 function RowA(props: RowProps) {
   const { row, first } = props.said
   const id = ticketOf(row)
   const words = useWords(props, "A")
+  const title = id && knownTicket(id)?.title
+  const time = <time dateTime={row.at}>{shortClock(row.at)}</time>
+  const what = <span className={cn(words.alarms && "font-medium text-destructive")}><Title running={words.running}>{words.title.replace(/, attempt (\d+)$/, " again")}</Title></span>
   return (
-    <div className="flex min-h-8 items-baseline gap-2 py-1.5 pr-4 pl-1.5 text-sm leading-5">
-      {id && <span className="w-5 shrink-0 text-right"><TicketNumber id={id} label={`#${id}`} /></span>}
-      <p className="min-w-0 flex-1">
-        <span className={cn(words.alarms && "font-medium text-destructive")}><Title running={words.running}>{words.title}</Title></span>
-        {first && id && <span className="font-medium"> {knownTicket(id)?.title}</span>}
-        <span className="text-xs text-muted-foreground">{[words.took, words.more].filter(Boolean).map((each) => ` · ${each}`).join("")}{words.cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}<Found of={words.notes} /></span>
-      </p>
-      <time className="shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={row.at}>{clock(row.at)}</time>
+    <div className="flex min-h-8 items-start gap-2 py-1.5 pr-4 pl-1.5 text-sm leading-5">
+      {id && <TicketNumber id={id} label={`#${id}`} />}
+      <div className="flex min-w-0 flex-1 flex-col @xl:flex-row @xl:gap-2">
+        {title && <p className={cn("truncate @xl:shrink-[2]", first && "font-medium")}>{title}</p>}
+        <p className={cn("min-w-0 text-xs leading-4 text-muted-foreground @xl:shrink @xl:truncate @xl:leading-5", !title && "leading-5")}>
+          {title ? what : <span className="text-sm text-foreground">{what}</span>}{[words.took, words.more].filter(Boolean).map((each) => ` · ${each}`).join("")}{words.cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}<span className="@xl:hidden"> <span className="whitespace-nowrap tabular-nums">· {time}</span></span><Found of={words.notes} />
+        </p>
+      </div>
+      <span className="hidden shrink-0 text-xs leading-5 text-muted-foreground tabular-nums @xl:block">{time}</span>
     </div>
   )
 }
+// Without AM and PM, which take as much room as the time itself.
+const shortClock = (time: string) => new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
 
 // A heading with both numbers and the title where a ticket starts, and below it two lines for each thing.
 function RowB(props: RowProps) {
@@ -311,7 +317,7 @@ const About = ({ id }: { id: string }) => {
   if (!ticket) return null
   return (
     <div data-stage={ticket.stage} className="min-w-0">
-      <p className="font-medium wrap-anywhere">{ticket.order !== null && <span className="mr-1.5 tabular-nums">{variant === "C" ? <Bead id={id} times={ticket.runs} /> : ticket.order}</span>}{ticket.title}</p>
+      <p className="font-medium wrap-anywhere">{ticket.order !== null && <span className="mr-1.5 tabular-nums">{variant === "C" ? <Bead id={id} times={ticket.runs} /> : variant === "A" ? <Circle>{ticket.order}</Circle> : ticket.order}</span>}{ticket.title}</p>
       <p className="mt-0.5 flex items-center gap-1.5 text-xs"><StageIcon stage={ticket.stage} className="size-3.5 shrink-0 text-(--stage)" /><span className="font-medium text-(--stage)">{renamed(stageText(ticket), variant)}</span><span className="text-muted-foreground">{[ticket.runs > 1 && `built ${ticket.runs} times`, ticket.label].filter(Boolean).join(" · ")}</span></p>
     </div>
   )
@@ -368,15 +374,6 @@ function useHold(page: RefObject<HTMLDivElement | null>, on: boolean) {
     return () => { clearTimeout(timer); own.removeEventListener("touchstart", began); own.removeEventListener("touchmove", moved); own.removeEventListener("touchend", ended); own.removeEventListener("touchcancel", ended); own.removeEventListener("contextmenu", menu) }
   }, [page, on])
 }
-
-// A: the ticket that a press on its line or number keeps lit.
-const Kept = ({ id }: { id: string }) => (
-  <div className="mx-3 mb-16 flex max-w-xl items-center gap-2 rounded-xl border bg-popover py-2 pr-2 pl-3.5 text-sm text-popover-foreground shadow-lg">
-    <div className="min-w-0 flex-1"><About id={id} /></div>
-    <ButtonLink href={hrefTo(openKey(), "timeline", id)}>Open</ButtonLink>
-    <Button variant="ghost" size="icon" aria-label="Show all tickets alike" onClick={() => keep(null)}><XIcon /></Button>
-  </div>
-)
 
 // C: every ticket by its number, in the order they started, along the foot.
 function Strip({ spec }: { spec: Spec }) {
