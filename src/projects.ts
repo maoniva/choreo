@@ -171,7 +171,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       db.prepare("insert or replace into notes (project, text, version, saved_at, saved_by, save_number) values (?, ?, ?, ?, ?, ?)").run(id, text, version, now.toISOString(), name?.by ?? null, name?.number ?? null);
       return { saved: true, text, version };
     })),
-    // Gives each spec that has no project the one whose lead thread started it, or else a new one, and keeps the others as their runs now are.
+    // Gives each spec that has no project the one whose lead thread it tells, or else a new one, and keeps the others as their runs now are.
     // One made here is called what the spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec
     // is in the runs. Where they have none at all, T3 Code has more likely lost them than that every project is gone. One with something of the
     // owner's is without a spec then, so that it still shows, and gets the spec back with its runs.
@@ -195,7 +195,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
         if (isId(each.id) || (notesOf(db, each.id)?.text ?? "") !== "") { set(each, { spec: null, isGone: false }); free.add({ ...each, spec: null, isGone: false }); }
         else if (specs.length > 0) set(each, { isGone: true });
       }
-      // The first that a thread started comes first, since that one is its project's.
+      // The first of a thread comes first, since that one is its project's.
       for (const each of specs.toSorted((a, b) => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : 0))) {
         const { workspace, spec, title, leadThread, doneAt, ended, startedAt, isTitleSure, isDoneSure } = each;
         const key = keyOf(workspace, spec);

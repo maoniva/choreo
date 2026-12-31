@@ -108,7 +108,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
   };
   const stateNow = (only?: string): State => {
-    messages.settle(); // First, so that a run finds the project whose thread started it.
+    messages.settle(); // First, so that a run finds the project of the thread that started it.
     const { specs, past, posts, fed, runnerProblem: runsProblem } = runsWith(only);
     const replies = store.replies().map(answering.replyNow);
     const heard = heardBy(store);
