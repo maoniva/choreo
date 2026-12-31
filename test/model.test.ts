@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activity } from "../src/activity.ts";
-import { hearerOf } from "../src/answer.ts";
+import { hearersIn } from "../src/answer.ts";
 import { withQuestionsLeft } from "../src/feed.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
 import type { Workspace } from "../src/workspaces.ts";
@@ -151,15 +151,15 @@ test("the thread that a spec shows is the one that hears what is written on it",
   for (const [name, runs, expected] of cases) for (const asks of [false, true]) {
     const from = sources(runs, asks ? ASKS : {}, { question: () => ASKED });
     const shown = build(from, NOW, "notebook-9").specs.concat(build(from, NOW, "notebook-9").past)[0];
-    const hears = hearerOf({ workspace: "notebook", spec: "9", run: null }, runs, (thread) => thread);
+    const hears = hearersIn(runs, (thread) => thread)({ workspace: "notebook", spec: "9", run: null });
     assert.deepEqual([shown?.coordinator?.threadId ?? null, hears], [expected, expected], `${name}, ${asks ? "asking" : "quiet"}`);
   }
-  assert.equal(hearerOf({ workspace: "notebook", spec: "10", run: null }, [chain("chain")], (thread) => thread), null);
+  assert.equal(hearersIn([chain("chain")], (thread) => thread)({ workspace: "notebook", spec: "10", run: null }), null);
 });
 
 test("an answer goes to the thread of the run that asks, before that of its spec", () => {
   const hears = (post: { run?: string; waits?: string }, runs: RunRow[]) =>
-    hearerOf({ workspace: "notebook", spec: "9", run: post.run ?? null, waits: post.waits ? { run: post.waits, wait: ASKED.wait } : null }, runs, (thread) => thread);
+    hearersIn(runs, (thread) => thread)({ workspace: "notebook", spec: "9", run: post.run ?? null, waits: post.waits ? { run: post.waits, wait: ASKED.wait } : null });
   assert.equal(hears({ waits: "c" }, [own("running", "own"), chain("chain")]), "chain");
   assert.equal(hears({ waits: "c" }, [own("running"), chain("chain")]), "chain");
   assert.equal(hears({ waits: "t" }, [own("running", "own"), chain("chain"), ticketRun()]), "own");

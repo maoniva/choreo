@@ -128,9 +128,22 @@ test("of checks with one name, one that could not be read keeps its result besid
   assert.deepEqual(await shownAfter([checks([of("a", fine), of("b", broken)]), checks([null, of("b", broken)]), checks([null, of("b", fine)])]), [[1, 1, 0], [1, 1, 0], [2, 0, 0]]);
 });
 
-test("a check that is done but came without its conclusion was not read, and a commit that is not named is another", async () => {
+test("a check that is done without a conclusion is pending, or not read where gh gave an error for its pull request", async () => {
   const done = { name: "test", status: "COMPLETED", conclusion: null };
-  assert.deepEqual(await shownAfter([checks([named("test", bad)]), checks([done])]), [[0, 1, 0], [0, 1, 0]]);
+  // What has left the list no longer counts.
+  assert.deepEqual(await shownAfter([checks([named("test", bad), named("gone", good)]), checks([done])]), [[1, 1, 0], [0, 0, 1]]);
+  const { github } = open();
+  const shown = [];
+  for (const [node, errors] of [[named("test", bad), []], [done, [{ message: "x", path: ["q0", "pullRequest", "commits"] }]], [done, [{ message: "x", path: ["q1", "issue"] }]]]) {
+    says(JSON.stringify({ data: { q0: pull("OPEN", checks([node])), q1: issue("OPEN") }, errors }));
+    now += MINUTE; github.pr(PULL); github.issue(CHOREO, "1"); await github.settle();
+    const { passed, failed, pending } = github.pr(PULL)!;
+    shown.push([passed, failed, pending]);
+  }
+  assert.deepEqual(shown, [[0, 1, 0], [0, 1, 0], [0, 0, 1]]);
+});
+
+test("a commit that is not named is another", async () => {
   const unnamed = { nodes: [{ commit: { statusCheckRollup: checks([named("a", good), null]).nodes[0]!.commit.statusCheckRollup } }] };
   assert.deepEqual(await shownAfter([unnamed, { nodes: [{ commit: { ...unnamed.nodes[0]!.commit, statusCheckRollup: { contexts: { nodes: [named("b", good), null] } } } }] }] as any), [[1, 0, 0], [1, 0, 0]]);
 });

@@ -11,10 +11,10 @@ const FRESH_MS = 45_000;
 const CLOSED_MS = 60 * 60_000; // What is closed is seldom reopened. What is merged never is.
 
 type CheckResult = "passed" | "failed" | "pending";
-// Null is a check that was not read, as is one that is done without saying how.
-const resultOf = (node: any): CheckResult | null => {
-  if (node === null || (node.status === "COMPLETED" && !node.conclusion)) return null;
-  const result = node.conclusion ?? node.state ?? null;
+// Null is a check that was not read. One that is done without saying how is pending, or not read where gh gave an error.
+const resultOf = (node: any, hadError: boolean): CheckResult | null => {
+  if (node === null || (hadError && node.status === "COMPLETED" && !node.conclusion)) return null;
+  const result = node.conclusion || node.state || null;
   if (result === null || result === "PENDING" || result === "EXPECTED") return "pending";
   return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : "failed";
 };
@@ -29,24 +29,24 @@ const notRead = (known: CheckResult[], read: CheckResult[]): CheckResult[] => {
   for (const result of read) if (others.includes(result)) others.splice(others.indexOf(result), 1);
   return others.sort((a, b) => WORST_FIRST.indexOf(a) - WORST_FIRST.indexOf(b)).slice(0, Math.max(0, known.length - read.length));
 };
-// Every check that was read counts as it is now. One that gh could not read, which is null or has an error (`failed`), keeps
-// what was known of it on the same commit.
-const checksOf = (before: Checks | undefined, pullRequest: any, failed: boolean): Checks => {
+// Every check that was read counts as it is now. One that gh could not read, which is null or missing where gh gave
+// an error for the pull request (`hadError`), keeps what was known of it on the same commit.
+const checksOf = (before: Checks | undefined, pullRequest: any, hadError: boolean): Checks => {
   const commits = pullRequest.commits?.nodes;
   const commit = commits?.[0]?.commit;
   if (!commit) return before && commits?.length !== 0 ? before : { commit: undefined, results: new Map() };
   const rollup = commit.statusCheckRollup;
   const nodes: any[] | null = rollup ? (rollup.contexts?.nodes ?? null) : []; // A commit without checks has no rollup.
   const results = new Map<string, CheckResult[]>();
-  let whole = !failed && nodes !== null;
+  let whole = !hadError && nodes !== null;
   nodes?.forEach((node, index) => {
-    const result = resultOf(node);
+    const result = resultOf(node, hadError);
     if (result === null) { whole = false; return; }
-    const name = JSON.stringify([node.name ?? node.context ?? index, node.checkSuite?.id]);
-    results.set(name, [...(results.get(name) ?? []), result]);
+    const key = JSON.stringify([node.name ?? node.context ?? index, node.checkSuite?.id]);
+    results.set(key, [...(results.get(key) ?? []), result]);
   });
   if (!whole && before && commit.oid && before.commit === commit.oid)
-    for (const [name, known] of before.results) { const read = results.get(name) ?? []; results.set(name, [...read, ...notRead(known, read)]); }
+    for (const [key, known] of before.results) { const read = results.get(key) ?? []; results.set(key, [...read, ...notRead(known, read)]); }
   return { commit: commit.oid, results };
 };
 const counted = ({ results }: Checks) => {
@@ -104,8 +104,8 @@ export const openGitHub = () => {
           if (issue.state === "CLOSED") dueAt.set(key, Date.now() + CLOSED_MS);
         }
         if (pullRequest) {
-          const failed = errors.some((each) => Array.isArray(each?.path) && each.path[0] === `q${index}` && each.path.length > 2);
-          const read = checksOf(checks.get(key), pullRequest, failed);
+          const hadError = errors.some((each) => Array.isArray(each?.path) && each.path[0] === `q${index}` && each.path.length > 2);
+          const read = checksOf(checks.get(key), pullRequest, hadError);
           checks.set(key, read);
           prs.set(key, { state: pullRequest.state, ...counted(read) });
           if (pullRequest.state !== "OPEN") dueAt.set(key, pullRequest.state === "MERGED" ? Infinity : Date.now() + CLOSED_MS);
