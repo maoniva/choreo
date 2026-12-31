@@ -118,6 +118,26 @@ test("a page without an address stays on the run that it shows as a newer one be
   await expect(chat).toHaveValue("Half a thou");
 });
 
+test("a page without an address stays on its run as a newer one begins, also while the projects cannot be read", async ({ page, choreo }) => {
+  await page.goto(`${choreo.url}/#/`);
+  await expect(heading(page)).toHaveText("spec-native");
+  const chat = page.getByRole("textbox", { name: "Message to the orchestrator" });
+  await chat.fill("Half a thou");
+  // As the server gives the state then.
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), projects: [], projectsProblem: "The projects could not be read: it is locked" } });
+  });
+  begin(choreo, 950, "implement-spec", { spec: 950, branch: "other" }, "first");
+  await page.waitForResponse(async (answer) => answer.url().endsWith("/api/state") && (await answer.text()).includes("notebook-950"));
+  await page.waitForTimeout(300); // For the page to show it.
+  await expect(page).toHaveTitle(/spec-native/);
+  await page.unroute("**/api/state");
+  await page.waitForResponse("**/api/state");
+  await expect(heading(page)).toHaveText("spec-native");
+  await expect(chat).toHaveValue("Half a thou");
+});
+
 test("a title that is on its way as the run begins is sent once, also when Enter is pressed again", async ({ page, choreo }) => {
   const id = planned(choreo, "Old title");
   let go = () => {};

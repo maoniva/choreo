@@ -41,23 +41,26 @@ function Shell() {
   const projects = projectsIn(state)
   const since = keySince(state, route.spec)
   // Without an address, what shows stays on the page while it goes on, also once its own run or another one begins.
-  const lastShown = useRef<string | null>(null)
+  const lastShown = useRef<{ project: string | null; key: string } | null>(null)
   const goesOn = (each: Project) => each.doneAt === null && isKept(each)
-  const isThere = (each: Project) => each.spec === null || state.specs.some((spec) => spec.key === keySince(state, each.id))
-  const stays = state.projects.find((each) => each.id === lastShown.current && goesOn(each) && isThere(each))
+  // No spec builds it, or one that is still among those that go on.
+  const isOfNoneOrLiveSpec = (each: Project) => each.spec === null || state.specs.some((spec) => spec.key === keySince(state, each.id))
+  const stays = state.projects.find((each) => each.id === lastShown.current?.project && goesOn(each) && isOfNoneOrLiveSpec(each))
+  const areUnread = state.projects.length === 0 // While the projects cannot be read there are none, which says nothing.
   const first = () => {
     if (stays) return keySince(state, stays.id) ?? stays.id
+    const last = areUnread && state.specs.find((each) => each.key === lastShown.current?.key && isKept(each))
+    if (last) return last.key
     const spec = state.specs.find((each) => hasPage(state, each) && isKept(each))
     return spec?.key ?? projects.find(goesOn)?.id ?? null
   }
   // The key of a spec or the id of a project without one.
   const key = since ?? route.spec ?? first()
   const project = projects.find((each) => each.id === key) ?? null
-  // While the projects cannot be read there are none, which says nothing.
   useEffect(() => {
-    if (route.spec !== null) lastShown.current = null
-    else if (state.projects.length > 0) lastShown.current = (project ?? projectOf(state, key))?.id ?? null
-  }, [route.spec, project, state, key])
+    if (route.spec !== null || key === null) lastShown.current = null
+    else lastShown.current = { project: areUnread ? (lastShown.current?.project ?? null) : ((project ?? projectOf(state, key))?.id ?? null), key }
+  }, [route.spec, project, state, key, areUnread])
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
   const isOld = since !== null && since !== route.spec
   useLayoutEffect(() => { if (isOld) renameTo(hrefTo(since!, route.tab, route.ticket, route.pull)) }, [isOld, since, route.tab, route.ticket, route.pull])

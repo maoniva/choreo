@@ -17,7 +17,7 @@ const CLOCK_MS = 15_000
 // A restart or a phone waking up fails a read or two, which the next ones put right.
 const GRACE_MS = 10_000
 const SLOW_MS = 1000
-const TIMEOUT_MS = 30_000
+export const TIMEOUT_MS = 30_000
 
 export type Failure = { path: string; message: string; since: string; lasting: boolean; retry: () => Promise<void> }
 class Refused extends Error {}
@@ -170,10 +170,10 @@ export async function saveNotes(notes: { project: string; save: SaveName } & Not
   } catch { return { problem: "Choreo is out of reach." } }
 }
 
-// Null once it went through, and otherwise what went wrong, in words for the page.
-export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/seen" | "project/done" | "project/delete" | "project/message" | "project/message-again" | "project/answer" | "project/stop", body: object): Promise<string | null> {
+// Null once it went through, and otherwise what went wrong, in words for the page. `limitMs`: how long an answer is waited for, where others wait for this one.
+export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/seen" | "project/done" | "project/delete" | "project/message" | "project/message-again" | "project/answer" | "project/stop", body: object, limitMs?: number): Promise<string | null> {
   try {
-    const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: limitMs === undefined ? undefined : AbortSignal.timeout(limitMs) })
     if (response.ok) return null
     return ((await response.json().catch(() => ({}))) as { error?: string }).error ?? "It did not go through."
   } catch { return "Choreo is out of reach, so this may not have been sent." }
