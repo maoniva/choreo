@@ -1,4 +1,4 @@
-import type { AgentState } from "../../../src/shared.ts"
+import type { AgentState, FinalStep } from "../../../src/shared.ts"
 import type { Agent, Merge, Project, Spec, Stage, Ticket } from "./live"
 
 export const STAGES: Record<Stage, string> = {
@@ -84,9 +84,24 @@ export const inShort = (notes: { label: string; text: string }[], onlyCounts = f
   return notes[0] ? `${notes[0].label && `${notes[0].label}: `}${notes[0].text}` : ""
 }
 
-// The groups that hold tickets, in the order of the board.
-export const stageCounts = (spec: Pick<Spec, "tickets">) =>
-  STAGE_GROUPS.map((group) => ({ stage: group.as, name: group.name, count: ticketsIn(spec, group).length })).filter(({ count }) => count > 0)
+const REVIEW = { name: "final review", stage: "review" } as const
+// Before them, the review is what comes next.
+const FINAL_STEPS: Record<FinalStep, { name: string; stage: Stage }> = { before: REVIEW, review: REVIEW, fixes: { name: "final fixes", stage: "fixing" }, checks: { name: "final checks", stage: "checks" } }
+// The parts of the progress bar, from done to waiting: how many tickets each group holds, and the end of the run once all have
+// landed, which takes a quarter. `size` is how wide a part is beside the others.
+export type BarPart = { stage: Stage; name: string; count: number | null; text: string; size: number; moves: boolean; failed: boolean }
+// As the groups, but with the two at the ends changed over.
+const BAR_GROUPS = [STAGE_GROUPS.at(-1)!, ...STAGE_GROUPS.slice(1, -1), STAGE_GROUPS[0]!]
+export const barOf = (spec: Pick<Spec, "tickets" | "status" | "finalStep" | "paused" | "agents">): BarPart[] => {
+  const parts = BAR_GROUPS.flatMap((group): BarPart[] => {
+    const count = ticketsIn(spec, group).length, name = group.name.toLowerCase()
+    return count > 0 ? [{ stage: group.as, name, count, text: `${count} ${name}`, size: count, moves: false, failed: false }] : []
+  })
+  const failed = spec.status === "stopped" || spec.paused !== null
+  // One that failed before its end has none.
+  if (!spec.finalStep || (spec.finalStep === "before" && failed) || parts.length !== 1 || parts[0]!.stage !== "landed") return parts
+  return [...parts, { ...FINAL_STEPS[spec.finalStep], count: null, text: FINAL_STEPS[spec.finalStep].name, size: parts[0]!.size / 3, moves: !failed && spec.agents.some(({ running, asking }) => running && !asking), failed }]
+}
 
 const QUIET_MS = 20 * 60_000
 const CLOUD_QUIET_MS = 2 * 3_600_000
