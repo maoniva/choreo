@@ -127,7 +127,7 @@ The logs: `journalctl --user -u choreo`, and `-u choreo-preview`.
 
 ## Its own workflow
 
-`choreo-implement-spec` builds a spec of this repository: its tickets in Claude cloud sessions, two reviewers on each, a merge into the
+`choreo-implement-spec` builds a spec of this repository: its tickets in Claude cloud sessions, an Opus reviewer on each, a merge into the
 spec's branch once the checks pass, and the preview after each. The finished spec goes into `main` as one pull request, after the owner agrees,
 and is then put live. `tools/cloud-setup.sh` gets a cloud machine ready. A ticket with the label `build-locally` is built on this machine.
 What starts a cloud session is in `~/.config/choreo-cloud/fire.json`: `{"url", "token"}` of the scheduled task's API trigger, mode 600.
