@@ -20,6 +20,7 @@ const open = async (page: Page, { url, store, db }: { url: string; store: any; d
   await expect(log(page).getByText("A margin for notes")).toBeVisible();
   return id as string;
 };
+const LOST = "Choreo is out of reach, so this may not have been sent.";
 const KEYBOARD = 336; // How high an iPhone's is.
 
 test("an option answers the question, which takes the place of the composer until then", async ({ page, choreo }) => {
@@ -297,12 +298,12 @@ test("what is typed just as the next question comes is given back, and not lost 
   await expect(notSent(page)).toBeVisible();
 });
 
-const LOST = "Choreo is out of reach, so this may not have been sent.";
 // Loses the page's answer once the given function is called.
 const losesAnswer = async (page: Page) => {
   await page.evaluate(() => {
     const real = window.fetch;
     const lost = new Promise<never>((_, fail) => { (window as any).loseAnswer = () => fail(new TypeError("lost")); });
+    lost.catch(() => {}); // It can be lost before the page sends it.
     window.fetch = (...asked) => (String(asked[0]).endsWith("/api/project/answer") ? lost : real(...asked));
   });
   return () => page.evaluate(() => (window as any).loseAnswer());
@@ -323,6 +324,67 @@ for (const typed of ["before", "after"]) test(`an answer that fails once the nex
   await lose();
   await expect(page.getByText(`${LOST} What you wrote is in the message box.`)).toBeVisible();
   if (typed === "after") await own(page).fill("Ann");
+  await expect(own(page)).toHaveValue("Ann");
+  await page.unroute("**/api/thread?*");
+  await page.reload();
+  await expect(own(page)).toHaveValue("Ann");
+  closeQuestion(choreo.db);
+  await expect(box(page)).toHaveValue("Neither\n\nAnn");
+});
+
+// Opens another project, and gives what comes back to this one.
+const leaves = async (page: Page, { store }: { store: any }) => {
+  const from = new URL(page.url()).hash;
+  const { id } = store.projects.add({ workspace: "notebook", title: "Another" });
+  const to = (hash: string) => page.evaluate((each) => { location.hash = each; }, hash);
+  await to(`#/${id}`);
+  await expect(page.getByText("Your first message starts an agent.")).toBeVisible();
+  return () => to(from);
+};
+
+test("an answer sent again after leaving the project goes once, and does not come back", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  let arrive = () => {};
+  const slow = new Promise<void>((done) => { arrive = done; });
+  let sends = 0;
+  await page.route("**/api/project/answer", async (route) => { sends += 1; await slow; await route.continue(); });
+  await own(page).fill("Neither");
+  await answer(page).click();
+  const back = await leaves(page, choreo);
+  await back();
+  await answer(page).click();
+  await expect(answer(page)).toBeDisabled();
+  arrive();
+  await expect(box(page)).toHaveValue("");
+  await threadRead(page);
+  await expect(page.getByText("so this was not sent")).toHaveCount(0);
+  await expect(box(page)).toHaveValue("");
+  expect(sends).toBe(1);
+});
+
+for (const fails of ["after the return, the next one being answered after that", "after the return, the next one being answered before that", "while the project is left again"]) test(`an answer that fails ${fails} gives its words back`, async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(page).fill("Neither");
+  const lose = await losesAnswer(page);
+  await answer(page).click();
+  const back = await leaves(page, choreo);
+  closeQuestion(choreo.db);
+  addQuestion(choreo.db, "first", "q2", 3, [NAME], { run: "run-1" });
+  await back();
+  await expect(card(page).getByText("What is it called?")).toBeVisible();
+  if (!fails.endsWith("after that")) await own(page).fill("Ann");
+  if (fails.startsWith("while")) {
+    const again = await leaves(page, choreo);
+    await lose();
+    await again();
+  } else {
+    await page.route("**/api/thread?*", () => {}); // As slow as the connection that loses the answer.
+    await lose();
+  }
+  await expect(page.getByText(`${LOST} What you wrote is in the message box.`)).toBeVisible();
+  if (fails.endsWith("after that")) await own(page).fill("Ann");
   await expect(own(page)).toHaveValue("Ann");
   await page.unroute("**/api/thread?*");
   await page.reload();
@@ -368,7 +430,7 @@ test("why a stop did not get through shows, and what only T3 Code can answer sti
   await open(page, choreo);
   await page.evaluate(() => { const real = window.fetch; window.fetch = async (...asked) => { if (String(asked[0]).endsWith("/api/project/stop")) throw new TypeError("lost"); return real(...asked); }; });
   await stop(page).click();
-  await expect(page.getByText("Choreo is out of reach, so this may not have been sent.")).toBeVisible();
+  await expect(page.getByText(LOST)).toBeVisible();
   await expect(stop(page)).toBeEnabled();
   addQuestion(choreo.db, "first", "approval", 2, [], { run: "run-1", kind: "command" });
   await expect(page.getByText("It can only be given in T3 Code.")).toBeVisible();

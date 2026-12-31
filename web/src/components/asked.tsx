@@ -1,5 +1,5 @@
 import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
-import { useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react"
 import { MessageBox } from "@/components/message-box"
 import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
@@ -15,23 +15,40 @@ const lockOf = (question: string) => `answer to ${question}` // Not of the proje
 const readKept = (kept: string) => (kept === "" ? null : (JSON.parse(kept) as Kept))
 const writeKept = (kept: Kept) => JSON.stringify(kept)
 
+// What holds for a project's lead thread also while it is left and opened again, since an answer can be on its way meanwhile.
+// `shown`: the question that the last read found open. `say`: tells the owner, where the thread is open. `unsaid`: what waits for that.
+type Talk = { shown: string | null; say: ((what: string) => void) | null; unsaid: string | null }
+const talks = new Map<string, Talk>()
+const talkOf = (project: string) => {
+  const talk = talks.get(project) ?? { shown: null, say: null, unsaid: null }
+  talks.set(project, talk)
+  return talk
+}
+
 // Gives the owner what they wrote for a question that is no longer open: it goes into the message box, whose text is kept under `draft`, and `say` says why.
 // `onRead` is called as each read of the thread begins, and gives what is told its answer.
 export function useLeftUnsent({ project, draft, say }: { project: string; draft: string; say: (what: string) => void }) {
   const key = keyOf(project)
-  const shown = useRef<string | null>(null) // The question that the last read found open.
+  const talk = talkOf(project)
+  useEffect(() => {
+    talk.say = say
+    if (talk.unsaid !== null) say(talk.unsaid)
+    talk.unsaid = null
+    return () => { talk.say = null }
+  }, [talk, say])
   const giveBack = ({ drafts, onItsWay, problem }: Kept) => {
     const all = Object.values(drafts)
     const words = all.map((each) => each.words.trim()).filter(Boolean)
     if (words.length > 0) append(draft, words.join("\n\n"))
-    if (words.length > 0 || all.some((each) => each.picked.length > 0))
-      say(`${problem || `The question is no longer open, ${onItsWay ? "and your answer may not have arrived" : "so your answer was not sent"}.`}${words.length > 0 ? " What you wrote is in the message box." : ""}`)
+    if (words.length === 0 && all.every((each) => each.picked.length === 0)) return
+    const what = `${problem || `The question is no longer open, ${onItsWay ? "and your answer may not have arrived" : "so your answer was not sent"}.`}${words.length > 0 ? " What you wrote is in the message box." : ""}`
+    if (talk.say) talk.say(what); else talk.unsaid = what
   }
   const onRead = () => {
     const before = read(key)
     return ({ question }: Thread) => {
-      const wasShown = shown.current
-      shown.current = question?.id ?? null
+      const wasShown = talk.shown
+      talk.shown = question?.id ?? null
       const text = read(key)
       const kept = readKept(text)
       if (!kept || kept.question === question?.id) return
@@ -43,11 +60,12 @@ export function useLeftUnsent({ project, draft, say }: { project: string; draft:
       void navigator.locks.request(lockOf(kept.question), { ifAvailable: true }, (lock) => { if (lock) leave() })
     }
   }
-  // An answer that did not get there stays with its question, unless another one shows or is being answered by now.
-  const onFailed = (going: string, failed: Kept) => {
-    if (shown.current === failed.question && readKept(read(key))?.question === failed.question) return swap(key, going, writeKept(failed))
-    swap(key, going, "")
-    giveBack(failed)
+  // An answer that did not get there stays with its question, unless that one no longer shows, or another is being answered by now.
+  const onFailed = (sent: Kept, problem: string) => {
+    const failed = { ...sent, onItsWay: false, problem }
+    const stays = talk.shown === sent.question && readKept(read(key))?.question === sent.question
+    swap(key, writeKept(sent), stays ? writeKept(failed) : "")
+    if (!stays) giveBack(failed)
   }
   return { onRead, onFailed }
 }
@@ -75,9 +93,10 @@ export function Asked({ project, question, refresh, onFailed, beside }: { projec
     const answer: Kept = { question: question.id, drafts, onItsWay: true, problem: "" }
     const going = writeKept(answer)
     await navigator.locks.request(lockOf(question.id), async () => {
+      if (read(key) !== text) return refresh() // It was sent before the project was left and opened again, and that has been heard of by now.
       store(key, going)
       const wrong = await send("project/answer", { project, question: question.id, answers: drafts })
-      if (wrong) onFailed(going, { ...answer, onItsWay: false, problem: wrong })
+      if (wrong) onFailed(answer, wrong)
       await refresh()
       if (!wrong) swap(key, going, "")
     })
