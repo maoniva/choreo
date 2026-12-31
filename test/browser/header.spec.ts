@@ -90,6 +90,28 @@ test("a long title and a long workspace leave the number and the state in sight,
     if (width < 768) await page.getByRole("button", { name: "All projects" }).click();
     const entry = inList(page, /#940/);
     await expect(entry.getByText("/ #940", { exact: true })).toBeVisible();
+    // The end of the state is the landed count, which is not cut either.
+    const stands = entry.getByText(/^ · .* · 0\/2$/);
+    await expect(stands).toBeVisible();
+    expect(await stands.evaluate((each) => each.scrollWidth - each.clientWidth)).toBeLessThanOrEqual(0);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   }
+});
+
+test("a workspace is cut only where the line is full, and a project that is done says so in the sidebar", async ({ page, choreo }) => {
+  await withState(page, (state) => {
+    for (const each of state.workspaces) if (each.id === "notebook") each.name = "Customer dashboard";
+    for (const each of state.specs) Object.assign(each, { title: "Was over before", label: "#12", status: "past", ended: "done", tickets: [] });
+  });
+  const { id } = choreo.store.projects.add({ workspace: "notebook", title: "An idea", leadThread: "first" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  await page.getByRole("button", { name: "Mark as done" }).click();
+  await expect(header(page).getByText("Customer dashboard · Done")).toBeVisible();
+  await openList(page);
+  const done = page.getByRole("button", { name: /^Done/ });
+  if (await done.getAttribute("aria-expanded") !== "true") await done.click();
+  await expect(inList(page, /^An idea Done · Customer dashboard/)).toBeVisible();
+  const name = inList(page, /Was over before/).getByText("Customer dashboard", { exact: true });
+  await expect(name).toBeVisible();
+  expect(await name.evaluate((each) => each.scrollWidth - each.clientWidth)).toBeLessThanOrEqual(0);
 });

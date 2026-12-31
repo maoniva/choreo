@@ -47,8 +47,8 @@ const capital = (word: string) => word.replace(/^[a-z]/, (first) => first.toUppe
 export const stateOf = (spec: Spec) => (spec.status === "past" ? capital(spec.ended) : spec.status === "stopped" ? "Stopped" : spec.status === "unknown" ? "State not known" : spec.phase || "Running")
 // What the agent of a project without a run does.
 export const AGENT_STATES: Record<AgentState, string> = { works: "Working", waits: "Waits for you", finished: "Finished" }
-// The state of a project without a run, or null while it has no thread.
-export const projectState = (project: Pick<Project, "agent" | "leadThread">) => (project.agent ? AGENT_STATES[project.agent] : project.leadThread === null ? null : "State not known")
+// The state of a project without a run, or null while it has no thread and is not done.
+export const projectState = (project: Pick<Project, "agent" | "leadThread" | "doneAt">) => (project.doneAt !== null ? "Done" : project.agent ? AGENT_STATES[project.agent] : project.leadThread === null ? null : "State not known")
 // Nobody has to give a project a title.
 export const titleOf = ({ title }: Pick<Project, "title">) => title || "New project"
 export const landedIn = (spec: Spec) => spec.tickets.filter((ticket) => ticket.stage === "landed").length

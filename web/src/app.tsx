@@ -77,7 +77,7 @@ function Shell() {
   useEffect(() => { keepDrafts(state.posts); if (own) keepDrafts(own.state.posts) }, [state.posts, own])
   useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : project ? titleOf(project) : "Choreo"}` }, [spec, project, state.preview])
   const shown = spec ? { title: spec.title, workspace: spec.workspace, label: spec.label, state: progressOf(spec), since: spec.startedAt }
-    : project && { title: titleOf(project), workspace: project.workspace, state: project.doneAt === null ? projectState(project) : "Done", since: project.madeAt }
+    : project && { title: titleOf(project), workspace: project.workspace, state: projectState(project), since: project.madeAt }
   return (
     <OpenSpec own={own}>
     <SidebarProvider style={sidebar.style} className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none">
