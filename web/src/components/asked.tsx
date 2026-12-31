@@ -17,38 +17,42 @@ const writeKept = (kept: Kept) => JSON.stringify(kept)
 
 // What holds for a project's lead thread also while it is left and opened again, since an answer can be on its way meanwhile.
 // `shown`: the question that the last read found open. `say`: tells the owner, where the thread is open. `unsaid`: what waits for that.
-type Talk = { shown: string | null; say: ((what: string) => void) | null; unsaid: string | null }
-const talks = new Map<string, Talk>()
-const talkOf = (project: string) => {
-  const talk = talks.get(project) ?? { shown: null, say: null, unsaid: null }
-  talks.set(project, talk)
-  return talk
+// `begun`: how many reads of it began, on any page. `heard`: which of them was the last to be heard of.
+type LeadThreadState = { begun: number; heard: number; shown: string | null; say: ((what: string) => void) | null; unsaid: string | null }
+const leadThreads = new Map<string, LeadThreadState>()
+const leadThreadOf = (project: string) => {
+  const lead = leadThreads.get(project) ?? { begun: 0, heard: 0, shown: null, say: null, unsaid: null }
+  leadThreads.set(project, lead)
+  return lead
 }
 
 // Gives the owner what they wrote for a question that is no longer open: it goes into the message box, whose text is kept under `draft`, and `say` says why.
 // `onRead` is called as each read of the thread begins, and gives what is told its answer.
 export function useLeftUnsent({ project, draft, say }: { project: string; draft: string; say: (what: string) => void }) {
   const key = keyOf(project)
-  const talk = talkOf(project)
+  const lead = leadThreadOf(project)
   useEffect(() => {
-    talk.say = say
-    if (talk.unsaid !== null) say(talk.unsaid)
-    talk.unsaid = null
-    return () => { talk.say = null }
-  }, [talk, say])
+    lead.say = say
+    if (lead.unsaid !== null) say(lead.unsaid)
+    lead.unsaid = null
+    return () => { lead.say = null }
+  }, [lead, say])
   const giveBack = ({ drafts, onItsWay, problem }: Kept) => {
     const all = Object.values(drafts)
     const words = all.map((each) => each.words.trim()).filter(Boolean)
     if (words.length > 0) append(draft, words.join("\n\n"))
     if (words.length === 0 && all.every((each) => each.picked.length === 0)) return
     const what = `${problem || `The question is no longer open, ${onItsWay ? "and your answer may not have arrived" : "so your answer was not sent"}.`}${words.length > 0 ? " What you wrote is in the message box." : ""}`
-    if (talk.say) talk.say(what); else talk.unsaid = what
+    if (lead.say) lead.say(what); else lead.unsaid = what
   }
   const onRead = () => {
     const before = read(key)
+    const turn = (lead.begun += 1)
     return ({ question }: Thread) => {
-      const wasShown = talk.shown
-      talk.shown = question?.id ?? null
+      if (turn < lead.heard) return // One that began later knows more. This one can be of a page that was left.
+      lead.heard = turn
+      const wasShown = lead.shown
+      lead.shown = question?.id ?? null
       const text = read(key)
       const kept = readKept(text)
       if (!kept || kept.question === question?.id) return
@@ -63,7 +67,7 @@ export function useLeftUnsent({ project, draft, say }: { project: string; draft:
   // An answer that did not get there stays with its question, unless that one no longer shows, or another is being answered by now.
   const onFailed = (sent: Kept, problem: string) => {
     const failed = { ...sent, onItsWay: false, problem }
-    const stays = talk.shown === sent.question && readKept(read(key))?.question === sent.question
+    const stays = lead.shown === sent.question && readKept(read(key))?.question === sent.question
     swap(key, writeKept(sent), stays ? writeKept(failed) : "")
     if (!stays) giveBack(failed)
   }

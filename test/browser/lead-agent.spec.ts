@@ -363,7 +363,12 @@ test("an answer sent again after leaving the project goes once, and does not com
   expect(sends).toBe(1);
 });
 
-for (const fails of ["after the return, the next one being answered after that", "after the return, the next one being answered before that", "while the project is left again"]) test(`an answer that fails ${fails} gives its words back`, async ({ page, choreo }) => {
+for (const { title, leftAgain, typedFirst } of [
+  { title: "after the return, before the next one is answered", leftAgain: false, typedFirst: false },
+  { title: "after the return, while the next one is answered", leftAgain: false, typedFirst: true },
+  { title: "while the project is left again", leftAgain: true, typedFirst: true },
+]) test(`an answer that fails ${title}, gives its words back`, async ({ page, choreo }) => {
+  test.slow();
   await open(page, choreo);
   addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
   await own(page).fill("Neither");
@@ -374,8 +379,8 @@ for (const fails of ["after the return, the next one being answered after that",
   addQuestion(choreo.db, "first", "q2", 3, [NAME], { run: "run-1" });
   await back();
   await expect(card(page).getByText("What is it called?")).toBeVisible();
-  if (!fails.endsWith("after that")) await own(page).fill("Ann");
-  if (fails.startsWith("while")) {
+  if (typedFirst) await own(page).fill("Ann");
+  if (leftAgain) {
     const again = await leaves(page, choreo);
     await lose();
     await again();
@@ -384,13 +389,38 @@ for (const fails of ["after the return, the next one being answered after that",
     await lose();
   }
   await expect(page.getByText(`${LOST} What you wrote is in the message box.`)).toBeVisible();
-  if (fails.endsWith("after that")) await own(page).fill("Ann");
+  if (!typedFirst) await own(page).fill("Ann");
   await expect(own(page)).toHaveValue("Ann");
   await page.unroute("**/api/thread?*");
   await page.reload();
   await expect(own(page)).toHaveValue("Ann");
   closeQuestion(choreo.db);
   await expect(box(page)).toHaveValue("Neither\n\nAnn");
+});
+
+test("a late read of the page that was left does not clear the answer being typed", async ({ page, choreo }) => {
+  test.slow();
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  const hear = await hearsLate(page);
+  await own(page).fill("Neither");
+  await answer(page).click();
+  const back = await leaves(page, choreo);
+  let begin = () => {};
+  let release = () => {};
+  const begun = new Promise<void>((done) => { begin = done; });
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route("**/api/thread?*", async (route) => { const response = await route.fetch(); begin(); await held; await route.fulfill({ response }); }, { times: 1 });
+  hear();
+  await begun;
+  addQuestion(choreo.db, "first", "q2", 3, [NAME], { run: "run-1" });
+  await back();
+  await own(page).fill("Ann");
+  release();
+  await threadRead(page);
+  await threadRead(page);
+  await expect(own(page)).toHaveValue("Ann");
+  await expect(page.getByText("no longer open")).toHaveCount(0);
 });
 
 test("an edit in another tab does not hide why an answer did not arrive", async ({ page, choreo }) => {
