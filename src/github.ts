@@ -9,14 +9,51 @@ const BATCH = 40;
 const FRESH_MS = 45_000;
 const CLOSED_MS = 60 * 60_000; // What is closed is seldom reopened. What is merged never is.
 
-const dataIn = (output: unknown): Record<string, any> | null => {
-  try { return JSON.parse(String(output)).data ?? null; } catch { return null; }
+type Result = "passed" | "failed" | "pending";
+const resultOf = (node: any): Result => {
+  const result = node.conclusion ?? node.state ?? null;
+  if (result === null || result === "PENDING" || result === "EXPECTED") return "pending";
+  return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : "failed";
+};
+
+// The checks of a pull request's last commit, by name.
+type Checks = { commit: string | undefined; results: Map<string, Result> };
+// What gh may not read is null, or has an error (`gap`). A check that is missing so keeps what was known of it, as long as the
+// commit is the same. Every check that was read counts as it is now.
+const checksOf = (before: Checks | undefined, pullRequest: any, gap: boolean): Checks => {
+  const commit = pullRequest.commits?.nodes?.[0]?.commit;
+  if (!commit) return !before || pullRequest.commits?.nodes?.length === 0 ? { commit: undefined, results: new Map() } : before;
+  const rollup = commit.statusCheckRollup;
+  const nodes: any[] | null = rollup ? (rollup.contexts?.nodes ?? null) : []; // A commit without checks has no rollup.
+  const missing = gap || nodes === null || nodes.includes(null);
+  const results = new Map(missing && before?.commit === commit.oid ? before?.results : []);
+  const seen = new Map<string, number>();
+  nodes?.forEach((node, index) => {
+    if (node === null) return;
+    const name = String(node.name ?? node.context ?? index);
+    const same = seen.get(name) ?? 0; // Checks of two workflows can have one name.
+    seen.set(name, same + 1);
+    results.set(`${name} ${same}`, resultOf(node));
+  });
+  return { commit: commit.oid, results };
+};
+const counted = ({ results }: Checks) => {
+  const count = { passed: 0, failed: 0, pending: 0 };
+  for (const result of results.values()) count[result] += 1;
+  return count;
+};
+
+const answerIn = (output: unknown): { data: Record<string, any>; errors: any[] } | null => {
+  try {
+    const { data, errors } = JSON.parse(String(output));
+    return data ? { data, errors: Array.isArray(errors) ? errors : [] } : null;
+  } catch { return null; }
 };
 
 export const openGitHub = () => {
   const issues = new Map<string, IssueInfo>();
   const prs = new Map<string, PrInfo>();
-  const readWhole = new Set<string>(); // The pull requests of which all checks are known.
+  const checks = new Map<string, Checks>();
   const dueAt = new Map<string, number>();
   const wanted = new Set<string>();
   let busy = false;
@@ -30,20 +67,9 @@ export const openGitHub = () => {
     const [, owner, name, kind, number] = /^([\w.-]+)\/([\w.-]+)\/(issue|pull)\/(\d+)$/.exec(key)!;
     const body = kind === "issue"
       ? `issue(number: ${number}) { title state }`
-      : `pullRequest(number: ${number}) { state commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) {
-          nodes { ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } } }`;
+      : `pullRequest(number: ${number}) { state commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) {
+          nodes { ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } }`;
     return `q${index}: repository(owner: "${owner}", name: "${name}") { ${body} }`;
-  };
-
-  const counts = (nodes: any[]) => {
-    const count = { passed: 0, failed: 0, pending: 0 };
-    for (const node of nodes) {
-      const result = node.conclusion ?? node.state ?? null;
-      if (result === null || result === "PENDING" || result === "EXPECTED") count.pending += 1;
-      else if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result)) count.passed += 1;
-      else count.failed += 1;
-    }
-    return count;
   };
 
   const refresh = async () => {
@@ -55,11 +81,10 @@ export const openGitHub = () => {
       const query = `query { ${keys.map(field).join("\n")} }`;
       // gh exits 1 when one of the numbers is missing or may not be read, and still prints the rest, with null for what is not there.
       const { stdout } = await run(process.env.GH_CLI ?? "gh", ["api", "graphql", "-f", `query=${query}`], { timeout: 20_000, maxBuffer: 1 << 24 })
-        .catch((error) => { if (dataIn(error.stdout)) return error; throw error; });
-      const data = dataIn(stdout);
-      const errors = JSON.parse(stdout).errors;
-      const gaps = (Array.isArray(errors) ? errors : []).map((each) => (Array.isArray(each?.path) ? each.path.join("/") : ""));
-      if (!data) throw new Error("gh gave no data");
+        .catch((error) => { if (answerIn(error.stdout)) return error; throw error; });
+      const answer = answerIn(stdout);
+      if (!answer) throw new Error("gh gave no data");
+      const { data, errors } = answer;
       keys.forEach((key, index) => {
         const { issue, pullRequest } = data[`q${index}`] ?? {};
         if (issue) {
@@ -67,17 +92,10 @@ export const openGitHub = () => {
           if (issue.state === "CLOSED") dueAt.set(key, Date.now() + CLOSED_MS);
         }
         if (pullRequest) {
-          const commits = pullRequest.commits?.nodes;
-          const rollup = commits?.[0]?.commit?.statusCheckRollup;
-          const nodes: unknown[] | undefined = rollup?.contexts?.nodes;
-          // Null is what could not be read, except that a commit without checks has no rollup, which is no error.
-          const unread = !commits || commits.some((each: any) => !each?.commit) || (rollup && !nodes) || nodes?.includes(null)
-            || gaps.some((path) => path.startsWith(`q${index}/pullRequest/`));
-          if (!unread) readWhole.add(key);
-          const readable = (nodes ?? []).filter((node) => node !== null);
-          // Checks that were known are not gone because they could not be read this time.
-          const known = unread && (readWhole.has(key) || readable.length === 0) ? prs.get(key) : undefined;
-          prs.set(key, { ...(known ?? counts(readable)), state: pullRequest.state });
+          const gap = errors.some((each) => Array.isArray(each?.path) && each.path[0] === `q${index}` && each.path.length > 2);
+          const now = checksOf(checks.get(key), pullRequest, gap);
+          checks.set(key, now);
+          prs.set(key, { state: pullRequest.state, ...counted(now) });
           if (pullRequest.state !== "OPEN") dueAt.set(key, pullRequest.state === "MERGED" ? Infinity : Date.now() + CLOSED_MS);
         }
       });

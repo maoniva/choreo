@@ -90,20 +90,44 @@ test("checks that gh could not read this time stay as they were known", async ()
   assert.deepEqual(await next(answer("CLOSED", null), 1), ["CLOSED", 2, 0, 0]);
 });
 
-test("where one check may never be read, the others still move on", async () => {
+// What the board shows after each answer, with exit 1 where one of the checks is null.
+const shownAfter = async (answers: unknown[]) => {
   const { github, read } = open();
-  for (const [conclusion, counts] of [[null, [0, 1]], ["SUCCESS", [1, 0]]] as const) {
-    says(data({ q0: issue("OPEN"), q1: pull("OPEN", checks([{ conclusion }, null])) }), 1);
+  const shown = [];
+  for (const commits of answers) {
+    says(data({ q0: issue("OPEN"), q1: pull("OPEN", commits) }), JSON.stringify(commits).includes("[null") || JSON.stringify(commits).includes(",null") ? 1 : 0);
     now += MINUTE; await read();
-    assert.deepEqual([github.pr(PULL)!.passed, github.pr(PULL)!.pending], counts);
+    const { passed, failed, pending } = github.pr(PULL)!;
+    shown.push([passed, failed, pending]);
   }
+  return shown;
+};
+const [good, bad, running] = [{ conclusion: "SUCCESS" }, { conclusion: "FAILURE" }, { conclusion: null }];
+const none = { nodes: [{ commit: { statusCheckRollup: null } }] };
+const named = (name: string, node: object) => ({ name, ...node });
+const at = (oid: string, nodes: unknown[]) => ({ nodes: [{ commit: { oid, statusCheckRollup: { contexts: { nodes } } } }] });
+
+test("where one check may never be read, the others still move on", async () => {
+  assert.deepEqual(await shownAfter([checks([running, null]), checks([good, null])]), [[0, 0, 1], [1, 0, 0]]);
+  assert.deepEqual(await shownAfter([none, checks([bad, null]), checks([bad, good, null])]), [[0, 0, 0], [0, 1, 0], [1, 1, 0]]);
+  assert.deepEqual(await shownAfter([checks([good, good]), checks([bad, null])]), [[2, 0, 0], [1, 1, 0]]);
+  assert.deepEqual(await shownAfter([checks([good, bad]), checks([good, good, null])]), [[1, 1, 0], [2, 0, 0]]);
+});
+
+test("a check that could not be read is known by its name, and only on its own commit", async () => {
+  const [a, b] = [named("a", good), named("b", bad)];
+  assert.deepEqual(await shownAfter([at("1", [a, b]), at("1", [null, a]), at("1", [named("b", good), null]), at("2", [a, null])]), [[1, 1, 0], [1, 1, 0], [2, 0, 0], [1, 0, 0]]);
+  // Two checks can have one name.
+  assert.deepEqual(await shownAfter([at("1", [a, named("a", bad)])]), [[1, 1, 0]]);
 });
 
 test("an answer of gh that holds nothing is a problem", async () => {
-  for (const said of ['{"message":"Bad credentials"}', '{"data":null,"errors":[{"message":"down"}]}', '{"data":{"q0":']) {
-    says(said, 1);
-    const { github, read } = open();
-    await read();
-    assert.match(github.problem() ?? "", /GitHub could not be read/);
+  for (const said of ["null", '{"message":"Bad credentials"}', '{"data":null,"errors":[{"message":"down"}]}', '{"data":{"q0":']) {
+    for (const code of [0, 1]) {
+      says(said, code);
+      const { github, read } = open();
+      await read();
+      assert.match(github.problem() ?? "", code === 0 ? /GitHub could not be read: gh gave no data/ : /GitHub could not be read/);
+    }
   }
 });

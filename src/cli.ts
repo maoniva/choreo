@@ -26,7 +26,8 @@ The JSON of post, for a message. Fields marked ? can be left out; an unknown fie
               alone finds its spec; a question that a chain of specs waits for before its first finds
               that first spec. One of the three is needed.
 
-The JSON of post, for a question. Put anything else in a message beside it, with the same run and from.
+The JSON of post, for a question. Put anything else in a message beside it, with the same run and from,
+and with the spec if that is a chain's first, which has not started.
   key, project, spec?, ticket?, run?, from?    As above
   kind            "question"
   title           The whole question, at most 1000 characters
@@ -82,7 +83,7 @@ const place = async (input: PostInput) => {
   const group = groups.find((each) => [...each.specRuns, ...each.ticketRuns, ...each.others].includes(run));
   const project = (chain ? projectOf(named) : group?.project)?.name.toLowerCase();
   if (project && project !== input.project) throw new InputError(`run ${id} belongs to ${project}, not ${input.project}`);
-  // Only its question brings that spec onto the board before it starts.
+  // Until it starts, the board opens that spec only for a question. Anything else has to name it.
   if (chain?.next !== undefined && input.waits) input.spec ??= chain.next;
   if (group) input.spec ??= group.id;
   if (group?.ticketRuns.includes(run)) input.ticket ??= String(inputOf(run).ticket);

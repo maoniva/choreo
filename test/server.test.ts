@@ -273,6 +273,17 @@ In their words: Beside it
 `);
 });
 
+test("answers at once to questions of two runs each go to the thread of the run that waits", async () => {
+  const time = new Date().toISOString();
+  db.prepare("insert into workflow_runs values ('chain', 'implement-specs', 'Specs', 'waiting', null, ?, null, null, null, ?, null)").run(JSON.stringify({ specs: [{ spec: 940, branch: "spec-native" }], notify: "agent-1" }), time);
+  try {
+    posted("w1", { title: "Of the chain?", ticket: undefined, run: undefined, waits: { run: "chain", wait: "question/start/1" } });
+    posted("w2", { title: "Of the spec?", ticket: undefined, run: undefined, waits: { run: "spec", wait: "question/spec/1" } });
+    assert.equal((await reply([{ post: "w1", choice: "Above" }, { post: "w2", choice: "Above" }])).status, 200);
+    assert.deepEqual([pageAnswer("w1").thread, pageAnswer("w2").thread], ["agent-1", "first"]);
+  } finally { db.exec("delete from workflow_runs where run_id = 'chain'"); }
+});
+
 // --- What the owner writes back
 
 const write = (value: object, headers: Record<string, string> = own) => delivered(ask("POST", "/api/reply", headers, JSON.stringify(value)));

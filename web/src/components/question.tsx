@@ -141,7 +141,7 @@ export function RunQuestion({ question, ticket, spec }: { question: Question; ti
     <Frame>
       <Title about={ticket && <TicketLink spec={spec.key} id={ticket.id} />}>{question.text}</Title>
       {sent ? <p className="text-muted-foreground">Answer sent. The run picks it up in a moment.</p>
-        : question.choices.length === 0 ? spec.coordinator && <ButtonLink size="sm" className="self-start" href={threadUrl(spec.coordinator.threadId)}>Orchestrator</ButtonLink>
+        : question.choices.length === 0 ? question.hearer && <ButtonLink size="sm" className="self-start" href={threadUrl(question.hearer)}>Orchestrator</ButtonLink>
         : <AnswerForm id={id} choices={question.choices} recommendation={question.recommendation} advice={advised ? "" : question.recommendation} why={question.why} waits
             send={async (choice, reason) => { const wrong = await send("answer", { run: question.run, wait: question.wait, choice, reason }); if (!wrong) setSent(true); return wrong }} />}
     </Frame>
