@@ -38,8 +38,8 @@ test("a save made from an older version changes nothing and gives what is there,
   const project = add("Two devices");
   await save({ project, text: "From the phone", version: 0 });
   assert.deepEqual(await save({ project, text: "From the desk", version: 0 }), [200, { saved: false, text: "From the phone", version: 1 }]);
-  assert.deepEqual(await save({ project, text: "From the phone", version: 0 }), [200, { saved: true, text: "From the phone", version: 2 }]);
-  assert.deepEqual(await read(project), [200, { text: "From the phone", version: 2 }]);
+  assert.deepEqual(await save({ project, text: "From the phone", version: 0 }), [200, { saved: true, text: "From the phone", version: 1 }]);
+  assert.deepEqual(await read(project), [200, { text: "From the phone", version: 1 }]);
 });
 
 test("a save goes over an earlier one of the same draft, but not over another's or a later one", async () => {
@@ -49,11 +49,13 @@ test("a save goes over an earlier one of the same draft, but not over another's 
   assert.deepEqual(await send("Two", 0, "a", 3), { saved: true, text: "Two", version: 2 });
   assert.deepEqual(await send("Late", 0, "a", 2), { saved: false, text: "Two", version: 2 });
   assert.deepEqual(await send("Other", 0, "b", 1), { saved: false, text: "Two", version: 2 });
-  assert.deepEqual(await send("Two", 2, "c", 2), { saved: true, text: "Two", version: 3 }); // The same text counts as a save too.
+  assert.deepEqual(await send("Two", 2, "c", 2), { saved: true, text: "Two", version: 3 }); // The same text counts as a save too, when it is made from the newest version.
   assert.deepEqual(await send("Late", 2, "c", 1), { saved: false, text: "Two", version: 3 });
   assert.deepEqual(await send("Late", 3, "c", 1), { saved: false, text: "Two", version: 3 });
   assert.deepEqual(await send("Three", 2, "c", 3), { saved: true, text: "Three", version: 4 });
-  for (const wrong of [1, null, { by: "a" }, { by: "a", number: -1 }, { by: "x".repeat(65), number: 1 }]) assert.deepEqual(await save({ project, text: "x", version: 4, save: wrong }), [400, { error: "The save has no name." }]);
+  assert.deepEqual(await send("Three", 0, "a", 4), { saved: true, text: "Three", version: 4 }); // An old one that says the same changes nothing,
+  assert.deepEqual(await send("Four", 2, "c", 4), { saved: true, text: "Four", version: 5 }); // so the draft goes on.
+  for (const wrong of [1, null, { by: "a" }, { by: "a", number: -1 }, { by: "x".repeat(65), number: 1 }]) assert.deepEqual(await save({ project, text: "x", version: 5, save: wrong }), [400, { error: "The save has no name." }]);
 });
 
 test("a spec has notes too, and a project that is not there has none", async () => {

@@ -8,6 +8,7 @@ const AGAIN_MS = 4000
 // What the server said to a save, or why it said nothing. Without a `status` nobody heard whether it arrived.
 export type Heard = SavedNotes | { problem: string; status?: number }
 // `version` is the one that `text` was made from. `by` names the draft and `number` its last save, both only until an answer is heard. With 0 nothing is on its way.
+// A second tab of this browser that opens meanwhile goes on with the same draft, so what is then typed in both can be lost in one.
 type Draft = Notes & SaveName
 export type NotesState = {
   text: string | null // Null until it is known.
@@ -26,7 +27,7 @@ const draftIn = (kept: string): Draft | null => {
 }
 
 const draftOf = (text: string, version: number): Draft => ({ text, version, by: crypto.randomUUID(), number: 0 })
-// Both versions of the paragraphs that differ, one after the other.
+// Both versions of all from the first paragraph that differs to the last, one after the other.
 const merged = (theirs: string, mine: string): string => {
   const [one, two] = [theirs.split("\n\n"), mine.split("\n\n")]
   const least = Math.min(one.length, two.length)

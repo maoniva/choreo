@@ -99,6 +99,20 @@ test("line breaks at the end of a line leave nothing behind", () => {
   assert.equal(toMarkdown(doc(paragraph(says("x"), lineBreak, lineBreak, says("y")))), "x\\\n\\\ny");
 });
 
+test("spaces in code at the end of a line stay", () => {
+  for (const code of [" ", "  ", "a "]) for (const end of [[], [{ type: "hardBreak" }], [says(" "), { type: "hardBreak" }]]) {
+    const back = fromMarkdown(toMarkdown(doc(paragraph(says("Split on "), says(code, "code"), ...end))), schema).firstChild!;
+    assert.deepEqual([back.child(1).text, back.child(1).marks[0]?.type.name], [code, "code"]);
+  }
+});
+
+test("a part of a line that ends with a space is copied with that space", () => {
+  for (const text of ["Buy oat milk", "Buy **oat** milk", "Buy `oat` milk", "Buy [oat](https://example.com) milk"]) {
+    const all = fromMarkdown(text, schema);
+    assert.equal(partToMarkdown(all.slice(5, 9, true), schema), text.slice(4, -4));
+  }
+});
+
 test("a part of a line that begins with a space is copied with that space", () => {
   for (const [text, copied] of [["Buy oat milk", " oat"], ["Buy** oat** milk", " oat"], ["Buy ** oat** milk", " oat"]] as const) {
     const all = fromMarkdown(text, schema);
@@ -107,6 +121,7 @@ test("a part of a line that begins with a space is copied with that space", () =
   }
   const bold = doc(paragraph(says("Buy"), says(" oat", "bold")));
   assert.equal(partToMarkdown(bold.slice(4, 8, true), schema), " **oat**");
+  assert.equal(partToMarkdown(doc(paragraph(says("Buy "), says(" oat", "bold"))).slice(4, 9, true), schema), "  **oat**");
 });
 
 test("bold beside other signs stays bold", () => {

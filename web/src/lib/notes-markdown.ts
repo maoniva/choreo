@@ -212,15 +212,15 @@ const writeApart = (line: Node): string => {
   })
   return out
 }
-// What can be told of a line by looking at it: each sign with its marks. Not whether a space is bold.
+// What can be told of a line by looking at it: each sign with its marks. Of a space only whether it is code.
 const lookOf = (line: Node) => {
   const look: { sign: string; marks: string; href: string }[] = []
   line.forEach((node) => {
     const marks = ["bold", "italic", "strike", "code"].filter((name) => has(node, name)).join()
     const href = String(linkOf(node)?.attrs.href ?? "")
-    for (const sign of isBreak(node) ? ["break"] : node.text!) look.push({ sign, marks: /^(\s|break)$/.test(sign) ? "" : marks, href })
+    for (const sign of isBreak(node) ? ["break"] : node.text!) look.push({ sign, marks: /^(\s|break)$/.test(sign) && !has(node, "code") ? "" : marks, href })
   })
-  while (/^(\s|break)$/.test(look.at(-1)?.sign ?? "")) look.pop()
+  while (look.at(-1)?.marks === "" && /^(\s|break)$/.test(look.at(-1)!.sign)) look.pop()
   return look
 }
 const isSame = (line: Node, text: string) => {
@@ -240,7 +240,10 @@ const lineOf = (node: Node): string => {
   const words: Node[] = []
   const isHeading = node.type.name === "heading"
   node.forEach((each) => words.push(!isHeading ? each : isBreak(each) ? schema.text(" ") : schema.text(each.text!.replace(/\n/g, " "), each.marks)))
-  while (isBreak(words.at(-1)) || (words.length > 1 && /^\s+$/.test(words.at(-1)?.text ?? ""))) words.pop() // Markdown has none at the end.
+  // Markdown has no line break at the end, so the first one after the last word goes, with what is behind it.
+  const last = words.findLastIndex((each) => !isBreak(each) && (has(each, "code") || /\S/.test(each.text!)))
+  const end = words.findIndex((each, at) => at > last && isBreak(each))
+  if (end >= 0) words.length = end
   const line = schema.nodes.paragraph!.create(null, Fragment.from(words))
   const first = lineWriter.serialize(schema.topNodeType.create(null, line))
   let made = line.childCount === 0 || isSame(line, first) ? first : writeApart(line)
@@ -290,8 +293,13 @@ export const partToMarkdown = ({ content, openStart, openEnd }: Slice, schema: S
     if (type.spec.code) return inside.textBetween(0, inside.size)
     if (type.isTextblock) {
       // Its first spaces begin no line, so they are copied as they are.
-      const first = inside.firstChild!
-      const spaces = first.isText && !has(first, "code") ? /^\s*/.exec(first.text!)![0] : ""
+      let spaces = ""
+      for (const each of inside.content) {
+        if (!each.isText || has(each, "code")) break
+        const found = /^\s*/.exec(each.text!)![0]
+        spaces += found
+        if (found !== each.text) break
+      }
       return spaces + toMarkdown(schema.topNodeType.create(null, schema.nodes.paragraph!.create(null, inside.cut(spaces.length))))
     }
     part = inside

@@ -103,13 +103,14 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     // Both give null where there is no such project, and throw while the file cannot be read, which must not look like empty notes.
     notes: (id: string) => using("read", (db) => notesOf(db, id)),
     // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back, unless that is
-    // an earlier save of the same draft, or the same text. A save that comes after a later one of its draft changes nothing either.
+    // an earlier save of the same draft. A save that comes after a later one of its draft changes nothing either. The same text from an older version is
+    // there already: it makes no new version, or whoever has this one would seem to be behind.
     saveNotes: (id: string, text: string, from: number, name: SaveName | null = null, now = new Date()) => using("write", (db) => atOnce(db, (): SavedNotes | null => {
       const before = notesOf(db, id);
       if (!before) return null;
       const last = name && db.prepare("select save_number as number from notes where project = ? and saved_by = ?").get(id, name.by);
-      const isNext = last ? Number(last.number) < name!.number : before.version === from || before.text === text;
-      if (!isNext) return { saved: false, ...before };
+      const isNext = last ? Number(last.number) < name!.number : before.version === from;
+      if (!isNext) return { saved: !last && before.text === text, ...before };
       const version = before.version + 1;
       db.prepare("insert or replace into notes (project, text, version, saved_at, saved_by, save_number) values (?, ?, ?, ?, ?, ?)").run(id, text, version, now.toISOString(), name?.by ?? null, name?.number ?? null);
       return { saved: true, text, version };

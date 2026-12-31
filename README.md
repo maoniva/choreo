@@ -101,9 +101,9 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   A project without a spec has a page of its own (`components/project-page.tsx`), with the tabs Thread and Notes.
   The notes (`components/notes.tsx`) are edited with Tiptap, whose own styles are in `style.css`. `lib/notes-markdown.ts` says what they can hold, and reads and
   writes it as Markdown. `lib/notes-keeper.ts` saves them while they are typed: what is not saved yet stays in the browser and is sent again,
-  and when another device saved in between, both versions of what differs are kept, one after the other. `lib/notes.ts` keeps those drafts in the browser, and sends them as the page is left and when Choreo is
+  and when another device saved in between, both versions of all from the first difference to the last are kept, one after the other. `lib/notes.ts` keeps those drafts in the browser, and sends them as the page is left and when Choreo is
   opened again. `lib/notes-paste.ts` takes the styles out of pasted html, or takes the text beside it where the html has only a code editor's colours.
-  Markdown has no empty paragraphs and no line break in a heading, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
+  Markdown has no empty paragraphs, and no line break in a heading or at the end of a paragraph, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
   counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.

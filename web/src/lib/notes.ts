@@ -11,7 +11,7 @@ const keeperOf = (project: string): Keeper => {
   const key = PREFIX + project
   let mine = "" // Another tab of this browser has its draft under the same key, which only it takes away.
   const made = openKeeper({
-    save: (text, version, save) => saveNotes({ project, text, version, save }),
+    save: (text, version, name) => saveNotes({ project, text, version, save: name }),
     read: () => { try { return (mine = localStorage.getItem(key) ?? "") } catch { return "" } },
     write: (draft) => {
       try { if (draft !== "") localStorage.setItem(key, draft); else if (localStorage.getItem(key) === mine) localStorage.removeItem(key) } catch { /* Kept until the page closes. */ }

@@ -31,7 +31,7 @@ export const MAX_NOTES = 400_000;
 export type Notes = { text: string; version: number };
 // A save is named by its draft and its number there, so that the last one stays, in whatever order they arrive and whether or not the page hears of it.
 export type SaveName = { by: string; number: number };
-// Not saved: another device saved since the version that the text was made from, and this is what it saved.
+// Not saved: something else was saved since the version that the text was made from, by another device or later by the same draft, and this is it.
 export type SavedNotes = Notes & { saved: boolean };
 
 // --- Specs

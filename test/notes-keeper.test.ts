@@ -218,6 +218,23 @@ test("typed there and back again while the saves are slow, the last one stays", 
   assert.deepEqual([there().text, shown(keeper)], ["a", ["a", "saved"]]);
 });
 
+test("a late save that says what is there already is not taken for another device's", async () => {
+  const { there, box, opened, pass } = world();
+  const keeper = opened();
+  box.slow = 5000;
+  keeper.write("A");
+  keeper.flush();
+  box.slow = 100;
+  keeper.write("AB");
+  keeper.flush();
+  await pass(500);
+  keeper.write("A");
+  await pass(5000); // The first arrives after this one.
+  keeper.write("AC");
+  await pass(2000);
+  assert.deepEqual([there().text, shown(keeper)], ["AC", ["AC", "saved"]]);
+});
+
 test("typing back to what was saved leaves nothing to save", async () => {
   const { there, box, open, pass } = world({ text: "One" });
   const keeper = open();
