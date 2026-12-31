@@ -46,12 +46,13 @@ const focus = (tab: string) => {
 const hasDialog = () => isViewing() || document.querySelector("[role=dialog], [role=alertdialog]") !== null
 
 // Where a key leads: `step` tabs on, through all groups or only those of one.
-const stepOf = ({ key, code, shiftKey, metaKey, ctrlKey, altKey }: KeyboardEvent): { step: 1 | -1; isInGroup: boolean } | null => {
+const stepOf = ({ key, code, shiftKey, metaKey, ctrlKey, altKey }: KeyboardEvent): { step: 1 | -1; staysInGroup: boolean } | null => {
   if (altKey || !(metaKey || ctrlKey)) return null
   // Browsers keep Ctrl Tab to themselves.
-  if (key === "Tab") return app?.platform === "macos" && !metaKey ? { step: shiftKey ? -1 : 1, isInGroup: true } : null
-  // By their place, since many keyboards have other signs there.
-  return code === "BracketRight" ? { step: 1, isInGroup: shiftKey } : code === "BracketLeft" ? { step: -1, isInGroup: shiftKey } : null
+  if (key === "Tab") return app?.platform === "macos" && !metaKey ? { step: shiftKey ? -1 : 1, staysInGroup: true } : null
+  // By their sign, and by their place, since on many keyboards the signs need the Alt key.
+  const step = "]}".includes(key) ? 1 : "[{".includes(key) ? -1 : code === "BracketRight" ? 1 : code === "BracketLeft" ? -1 : null
+  return step && { step, staysInGroup: shiftKey }
 }
 const isFill = ({ key, code, shiftKey, metaKey, ctrlKey, altKey, isComposing }: KeyboardEvent) =>
   !metaKey && !ctrlKey && !altKey && !isComposing && (key === "`" || (code === "Backquote" && !shiftKey))
@@ -73,7 +74,7 @@ function useKeys(dock: RefObject<WorkspaceImperativeHandle | null>, active: stri
         if (document.activeElement !== held) held?.focus({ preventScroll: true }) // Safari takes the focus from a panel that is moved.
         return
       }
-      const { group, tab } = goingFrom(model, active, way.step, way.isInGroup)
+      const { group, tab } = goingFrom(model, active, way.step, way.staysInGroup)
       flushSync(() => {
         if (model.maximizedTabsetId && model.maximizedTabsetId !== group) dock.current!.maximizeTabset(group)
         dock.current!.selectTab(tab)

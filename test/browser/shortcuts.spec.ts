@@ -1,21 +1,19 @@
 import type { Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkPost, expect, test } from "./stand-in.ts";
+import { addQuestion, addRun, checkPost, expect, group, PIXEL, test } from "./stand-in.ts";
 
-const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const SPEC = "#/notebook-940";
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
 const panel = (page: Page, name: string) => page.locator(`[data-scrolls][data-panel=${name.toLowerCase()}]`);
 const notes = (page: Page) => page.getByRole("textbox", { name: "Notes" });
 const isUp = (page: Page, name: string) => expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
-// Where the reader is after a shortcut: the tab shows and has the focus, and the address names one that shows.
+// Where the reader is after a shortcut: the tab shows and has the focus.
 const isIn = async (page: Page, name: string) => {
   await isUp(page, name);
   await expect(panel(page, name)).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.activeElement?.closest<HTMLElement>("[data-panel]")?.dataset.panel)).toBe(name.toLowerCase());
 };
-const group = (id: string, ...tabs: string[]) => ({ type: "tabset", id, tabs: tabs.map((each) => ({ id: each, title: each, data: null, disableClose: true })) });
 const TWO = { version: 1, root: { type: "split", id: "s", orientation: "horizontal", children: [group("left", "chat", "thread", "notes"), group("right", "tickets", "timeline", "artifacts")] } };
 const open = async (page: Page, url: string) => {
   await page.addInitScript((kept) => { if (!localStorage.getItem("layout")) localStorage.setItem("layout", kept); }, JSON.stringify(TWO));
@@ -113,6 +111,22 @@ test("` is typed in a message and in the notes", async ({ page, choreo }) => {
   await expect(panel(page, "Tickets")).toBeVisible();
 });
 
+test("` fills the page from an option of a question that takes several answers", async ({ page, choreo }) => {
+  addRun(choreo.db, "first", "run-1", "running");
+  addQuestion(choreo.db, "first", "q", 2, [{ id: "shown", header: "Shown", question: "Where does it show?", multiSelect: true, options: [{ label: "Phone", description: "On the go" }, { label: "Mac", description: "At the desk" }] }], { run: "run-1" });
+  await open(page, `${choreo.url}/${SPEC}`);
+  await tab(page, "Thread").click();
+  const option = panel(page, "Thread").getByRole("checkbox", { name: /Phone/ });
+  await option.focus();
+  await page.keyboard.press("Space");
+  await expect(option).toBeChecked();
+  await page.keyboard.press("Backquote");
+  await expect(panel(page, "Tickets")).toBeHidden();
+  await expect(option).toBeFocused();
+  await page.keyboard.press("Backquote");
+  await expect(panel(page, "Tickets")).toBeVisible();
+});
+
 test("Cmd ` is left to the system, and Ctrl Tab to the browser", async ({ page, choreo }) => {
   await open(page, `${choreo.url}/${SPEC}`);
   await tab(page, "Tickets").click();
@@ -130,12 +144,18 @@ test("in the Mac app Ctrl Tab and Ctrl Shift Tab go through the tabs of one pane
   await isUp(page, "Tickets");
 });
 
-test("on a keyboard that has other signs there, the keys work by their place, and ` also by its sign", async ({ page, choreo }) => {
+test("on a keyboard that has other signs there, the keys work by their place and by their sign", async ({ page, choreo }) => {
   await open(page, `${choreo.url}/${SPEC}`);
   expect(await pressed(page, { key: "+", code: "BracketRight", metaKey: true })).toBe(true);
   await isIn(page, "Thread");
   expect(await pressed(page, { key: "ü", code: "BracketLeft", metaKey: true })).toBe(true);
   await isIn(page, "Chat");
+  await tab(page, "Tickets").click();
+  await tab(page, "Chat").click();
+  for (const [key, name] of [[{ key: "]", code: "Equal", metaKey: true }, "Thread"], [{ key: "}", code: "Equal", metaKey: true, shiftKey: true }, "Notes"], [{ key: "[", code: "Minus", metaKey: true }, "Thread"], [{ key: "{", code: "Minus", metaKey: true, shiftKey: true }, "Chat"]] as const) {
+    expect(await pressed(page, key)).toBe(true);
+    await isIn(page, name);
+  }
   await tab(page, "Tickets").click();
   for (const [key, isBeside] of [[{ key: "Dead", code: "Backquote" }, false], [{ key: "`", code: "IntlBackslash" }, true]] as const) {
     expect(await pressed(page, key)).toBe(true);

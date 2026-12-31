@@ -1,14 +1,13 @@
 import { join } from "node:path";
 import { rmSync, writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { addItem, checkPost, expect, overflow, test } from "./stand-in.ts";
+import { addItem, checkPost, expect, overflow, PIXEL, test } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
 const ask = { key: "q1", workspace: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
   options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "A finger covers what is below" };
-const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 test("the sidebar leads to a run, and each of its tabs shows something", async ({ page, choreo }) => {
   await page.goto(`${choreo.url}/`);

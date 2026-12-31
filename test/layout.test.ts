@@ -48,11 +48,11 @@ test("a group that fills the page makes way for a tab of another", () => {
 });
 
 // The tabs that a way through the arrangement comes past, until it is back where it began.
-const way = (model: ReturnType<typeof layoutFrom>, from: string, step: 1 | -1, isInGroup = false) => {
+const way = (model: ReturnType<typeof layoutFrom>, from: string, step: 1 | -1, staysInGroup = false) => {
   const past: string[] = [];
   let at = { model, group: from };
   do {
-    const { group, tab } = goingFrom(at.model, at.group, step, isInGroup);
+    const { group, tab } = goingFrom(at.model, at.group, step, staysInGroup);
     past.push(tab);
     at = { model: withShown(at.model, tab), group };
   } while (past.length < 9 && past.at(-1) !== "chat");
