@@ -44,7 +44,8 @@ const focus = (tab: string) => {
   ;(panel?.querySelector<HTMLElement>("[data-slot=chat-foot] textarea:enabled") ?? panel)?.focus({ preventScroll: true })
 }
 
-const hasDialog = () => isViewing() || document.querySelector("[role=dialog], [role=alertdialog]") !== null
+// A popover has the role of a dialog too, but the page goes on beside it.
+const hasDialog = () => isViewing() || document.querySelector("[role=dialog]:not([data-slot=popover-content]), [role=alertdialog]") !== null
 
 // Where a key leads: `step` tabs on, through all groups or only those of one.
 const stepOf = ({ key, code, shiftKey, metaKey, ctrlKey, altKey }: KeyboardEvent): { step: 1 | -1; staysInGroup: boolean } | null => {
@@ -175,9 +176,9 @@ function Panel({ tab, opened, children }: { tab: Tab; opened: Set<Tab>; children
   }, [tab, opened])
   return (
     <div className="relative h-full">
-    <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
-      <FootPlace value={null}>{children}</FootPlace>
-    </div>
+      <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
+        <FootPlace value={null}>{children}</FootPlace>
+      </div>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react"
+import type { ReactNode } from "react"
 import { TabRow } from "@/components/tab-row"
 import { Tabs } from "@/components/ui/tabs"
 import { replaceWith, type Tab } from "@/lib/route"

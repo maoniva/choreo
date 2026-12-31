@@ -10,7 +10,7 @@ import type { Messages } from "./messages.ts";
 import { build, keyOf, notifyOf } from "./model.ts";
 import type { Page } from "./page.ts";
 import type { Problems } from "./problems.ts";
-import type { Seen } from "./projects.ts";
+import { keepsTitle, type Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
 import type { Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, postName, type Store } from "./store.ts";
@@ -108,13 +108,13 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
   };
   // A project with the title that shows: the owner's, or else its spec's. That is what GitHub says of the issue now, which the row does not have while the runs cannot be read.
-  // Until GitHub has said it, one from a first message stays, as in the row.
+  // Until GitHub has said it, the title of the row stays.
   const titled = (project: Project): Project => {
     if (project.spec === null || project.isGone) return project;
     const workspace = workspaceNamed(project.workspace);
     const issueTitle = (workspace && github.issue(workspace, project.spec)?.title) ?? null;
     const specTitle = issueTitle ?? project.specTitle;
-    if (project.titleFrom === "owner" || (project.titleFrom === "message" && issueTitle === null)) return { ...project, specTitle };
+    if (keepsTitle(project, issueTitle !== null)) return { ...project, specTitle };
     return { ...project, specTitle, title: specTitle ?? project.title, titleFrom: null };
   };
   const stateNow = (only?: string): State => {
