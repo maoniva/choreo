@@ -87,6 +87,18 @@ test("a long title and a long workspace leave the number and the state in sight,
   }
 });
 
+test("a branch name in the place of the number shows whole beside the bar", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "a phone has less room for it");
+  await withState(page, (state) => { for (const each of state.specs) each.label = "sidebar-artifacts"; });
+  for (const width of [1440, 1000, 768]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(`${choreo.url}/${PAGE}`);
+    const label = header(page).getByText("/ sidebar-artifacts", { exact: true });
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((each) => each.scrollWidth - each.clientWidth), `${width}`).toBeLessThanOrEqual(0);
+  }
+});
+
 test("a project that is done says so in the header and in the sidebar", async ({ page, choreo }) => {
   await withState(page, (state) => {
     for (const each of state.workspaces) if (each.id === "notebook") each.name = "Customer dashboard";

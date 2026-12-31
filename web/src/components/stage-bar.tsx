@@ -2,7 +2,7 @@ import type { Spec } from "@/lib/live"
 import { barOf } from "@/lib/words"
 import { cn } from "@/lib/utils"
 
-const FAILED = "[--stage:var(--destructive)] [--stage-bar:var(--destructive)]"
+export const FAILED = "[--stage:var(--destructive)] [--stage-bar:var(--destructive)]"
 // The whole run, from what landed to what waits. Every part stays wide enough to see.
 export function StageBar({ spec, className }: { spec: Spec; className?: string }) {
   const parts = barOf(spec)

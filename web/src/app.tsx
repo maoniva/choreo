@@ -79,7 +79,7 @@ function Shell() {
     : project && { title: titleOf(project), workspace: project.workspace, state: projectState(project) }
   const where = shown && (
     <div className="text-sm text-muted-foreground">
-      {small ? <button type="button" data-shows-top title="Show the top part" className="block max-w-full truncate rounded-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{shown.title}</button> : <Path workspace={nameIn(state.workspaces, shown.workspace)} label={shown.label}>{shown.state}</Path>}
+      {small ? <button type="button" data-shows-top title="Show the top part" className="block w-full truncate text-left rounded-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{shown.title}</button> : <Path workspace={nameIn(state.workspaces, shown.workspace)} label={shown.label}>{shown.state}</Path>}
     </div>
   )
   // In the iPhone app it is in the page, which does not scroll itself. In a browser that would move it with the page, so it is beside that.
@@ -96,8 +96,8 @@ function Shell() {
           <ToList />
           {state.preview && <Badge variant="destructive" title="A second Choreo, with work that is not finished. What you send from it does reach the agents.">Preview</Badge>}
           <Separator orientation="vertical" className="mr-2 max-md:hidden data-vertical:h-4 data-vertical:self-center" />
-          {spec && spec.tickets.length > 0 ? <Progress spec={spec} isPressed={small}>{where}</Progress>
-            : where ? <div className="min-w-0 flex-1">{where}</div>
+          {spec && spec.tickets.length > 0 ? <Progress spec={spec} takesPresses={small}>{where}</Progress>
+            : where ? <div className="@container min-w-0 flex-1">{where}</div>
             : <h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1>}
           <Status runnerProblem={runnerProblem} />
         </header>

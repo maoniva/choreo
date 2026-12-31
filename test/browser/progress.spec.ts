@@ -117,7 +117,9 @@ test("on a phone the title takes the place of the workspace once it is scrolled 
   const foot = async () => { const { y, height } = (await head(page).boundingBox())!; return y + height; };
   expect(await foot()).toBeLessThanOrEqual((await header(page).boundingBox())!.height + 1); // Behind the header it still counts as in view.
   await expect(progress(page)).toBeInViewport({ ratio: 1 });
-  await header(page).getByText("spec-native").click(); // Which shows the top part again, and opens nothing.
+  const title = (await header(page).getByText("spec-native").boundingBox())!;
+  const count = (await progress(page).getByText("0/2").boundingBox())!;
+  await page.touchscreen.tap(count.x - 60, title.y + title.height / 2); // In the room beside a short title, which shows the top part again and opens nothing.
   await expect.poll(foot).toBeGreaterThan(100);
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
