@@ -157,6 +157,30 @@ chmodSync(join(root, "gh-cli"), 0o755);
 type Found = { summary: string; place: string; blocking: boolean; is: "fixed" | "declined" | null; reason: string };
 const found = (blocking: boolean, place: string, summary: string, is: Found["is"] = null, reason = ""): Found => ({ blocking, place, summary, is, reason });
 type Round = { reviews: [Found[], Found[]] };
+const LONG_FINDING = `In landscape the notch covers the first entry of the menu. \`screen.left\` is 0 there and leaves out \`safe-area-inset-left\`, which the ticket names as an edge of the screen.
+
+To see it, turn the phone to the left, press a word at the start of a line, and look at Copy: only its last two letters show, and a press on what is left of it lands on the note below.
+
+What happens, step by step:
+
+1. \`placeMenu\` centres the menu on the word, which puts its left edge at -61.
+2. It is pushed in to \`screen.left + GAP\`, so to 6.
+3. The notch takes 59 pixels on that side, so 53 of them are covered.
+
+\`\`\`ts
+const left = clamp(centre - menu.width / 2, screen.left + GAP, screen.right - menu.width - GAP)
+\`\`\`
+
+The function itself is right. What it is given is not: \`screenNow()\` in \`menu.tsx\` builds the box from \`innerWidth\` and \`innerHeight\` alone. The top has the same fault in portrait, though there the header hides it, so nobody sees it until the header scrolls away.
+
+The tests do not catch this, since their browser has no notch and every inset is 0. One can be set with a custom property, as \`viewer.tsx\` does with \`--unsafe-left\`.
+
+Two ways to mend it:
+
+- Take the four insets off in \`screenNow()\`. This is the smaller change, and all that call it gain from it.
+- Hand the insets to \`placeMenu\`. That can be tested on numbers alone, but each caller then has to know of them.
+
+I would take the first, with a test that sets \`--unsafe-left\` to 59 and expects the menu at 65.`;
 const MENU: Round[] = [
   { reviews: [[
     found(true, "web/src/menu/place.ts:31", "With the keyboard open, the menu of a word in the last line opens below the edge of what can be seen. `screen` is the window's height, and the keyboard is not taken off.", "fixed", "`screen` now ends at the keyboard. A test has a word right above it."),
@@ -172,7 +196,7 @@ const MENU: Round[] = [
     found(false, "test/browser/menu.spec.ts:58", "The test waits 300 ms for the menu. It would be steadier to wait until it is visible.", "fixed", "It waits for the menu now."),
   ]] },
   { reviews: [[
-    found(true, "web/src/menu/place.ts:52", "In landscape the notch covers the first entry. `screen.left` is 0 there and leaves out `safe-area-inset-left`, which the ticket names."),
+    found(true, "web/src/menu/place.ts:52", LONG_FINDING),
   ], [
     found(false, "web/src/menu/menu.tsx:90", "The entries are made anew on each frame while the menu is pushed in. A `useMemo` would do, though it is not slow today."),
   ]] },

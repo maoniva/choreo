@@ -1,5 +1,5 @@
 // PROTOTYPE for issue #70. The small pieces that the variants put in different places.
-import { BanIcon, BotIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleSlashIcon, CircleXIcon, CloudIcon, FileTextIcon, GitPullRequestIcon, LightbulbIcon, LinkIcon, MessageSquareIcon, PackageIcon, WrenchIcon } from "lucide-react"
+import { BanIcon, BotIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleSlashIcon, CircleXIcon, CloudIcon, ExternalLinkIcon, FileTextIcon, GitPullRequestIcon, LightbulbIcon, LinkIcon, MessageSquareIcon, PackageIcon, WrenchIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Picture } from "@/components/artifacts"
 import { Lines } from "@/components/description"
@@ -95,7 +95,7 @@ export function ChecksBadge({ checks, open, onPress }: { checks: Check[]; open: 
   if (!worst) return null
   const { Icon, colour } = CHECKS[worst]
   const count = (state: Check["state"]) => checks.filter((check) => check.state === state).length
-  const said = [count("failed") && `${count("failed")} failed`, count("pending") && `${count("pending")} running`, `${count("passed")}/${checks.length} passed`].filter(Boolean).join(" · ")
+  const said = [count("failed") && `${count("failed")} failed`, count("pending") && `${count("pending")} running`].filter(Boolean).join(" · ") || `${count("passed")} passed`
   return (
     <button type="button" aria-expanded={open} onClick={onPress} className="flex h-7 w-fit items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium outline-none hover:bg-muted aria-expanded:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
       <Icon aria-hidden className={cn("size-3.5", colour)} />{said}<ChevronRightIcon aria-hidden className={cn("size-3.5 text-muted-foreground transition-transform", open && "rotate-90")} />
@@ -118,9 +118,10 @@ export function PullTop({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <Badge variant="secondary">{pull.draft && value.state === "OPEN" ? "Draft" : (STATES[value.state] ?? value.state)}</Badge>
+        <OutLink href={value.url} aria-label={`Open ${ticket.pr!.label}`} className="flex h-7 items-center gap-1 rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">{ticket.pr!.label.replace("PR ", "")}<ExternalLinkIcon aria-hidden className="size-3.5 text-muted-foreground" /></OutLink>
+        <Badge variant="secondary" className="h-7 px-2.5">{pull.draft && value.state === "OPEN" ? "Draft" : (STATES[value.state] ?? value.state)}</Badge>
         <ChecksBadge checks={pull.checks} open={open} onPress={() => setOpen(!open)} />
-        <span className="text-xs text-muted-foreground tabular-nums">+{pull.added} −{pull.removed} · {plural(pull.files, "file")}</span>
+        <span className="text-xs text-muted-foreground tabular-nums"><span className={GOOD}>+{pull.added}</span> <span className="text-destructive">−{pull.removed}</span> · {plural(pull.files, "file")}</span>
       </div>
       {open && <CheckList checks={pull.checks} className="max-h-[45dvh] overflow-y-auto" />}
     </div>

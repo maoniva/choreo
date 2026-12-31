@@ -1,6 +1,7 @@
 // PROTOTYPE for issue #70: the variants themselves.
-import { BotIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, FileTextIcon, GitPullRequestIcon, HammerIcon, ListChecksIcon, PackageIcon, SearchCheckIcon, WaypointsIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { BanIcon, BotIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, FileTextIcon, GitPullRequestIcon, HammerIcon, LightbulbIcon, ListChecksIcon, PackageIcon, SearchCheckIcon, WaypointsIcon } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useOpened } from "@/components/activity-feed"
 import { Outside } from "@/components/description"
 import { Age, ButtonLink, OutLink, agentUrl } from "@/components/links"
 import { StageIcon } from "@/components/stage-icon"
@@ -15,6 +16,7 @@ import { threadHref } from "@/lib/route"
 import { cn } from "@/lib/utils"
 import { checksText, clock, lasting, mergeText, modelName, plural } from "@/lib/words"
 import { Alarms, ArtifactsOf, byWeight, FileRows, findingsText, FindingRow, FlatTimeline, Fold, NoPull, Nothing, PullChecks, PullTop, PullWords, Shots, stands, thingsIn, unsettled, usePosts, Words } from "./parts"
+import { FindingsDrawer, type OpenedRound } from "./findings-drawer"
 import { useKept, type Variant } from "./variant"
 
 type Given = { spec: Spec; ticket: Ticket; pull: boolean; about: ReactNode }
@@ -85,19 +87,36 @@ const OutsideRow = ({ url, label }: { url: string; label?: string }) => <div cla
 function Rounds({ spec, ticket, pull, about }: Given) {
   const [at, setAt] = useKept(`B ${ticket.id}`, pull ? "pull" : "work")
   const { value } = useTicket(spec.key, ticket.id)
+  const { bar, box, compact, onScroll, expand } = useCompact()
+  const working = value?.rows.flatMap(({ turn }) => (turn?.agent.running ? [turn] : [])) ?? []
   return (
-    <Tabs value={at} onValueChange={(to) => setAt(String(to))} className="min-h-0 flex-1 gap-0">
-      <Head ticket={ticket} about={about} />
-      <div className="flex shrink-0 items-center border-b pr-2">
-        <TabsList variant="line" className={cn(ROW, "w-auto flex-1 justify-start gap-7")}>
-          <TabsTrigger value="work" className={TAB}>Timeline</TabsTrigger>
-          <TabsTrigger value="ticket" className={TAB}>Ticket</TabsTrigger>
-          <TabsTrigger value="pull" className={TAB}>PR</TabsTrigger>
-        </TabsList>
-        {at === "ticket" && <Outside url={ticket.url} />}{at === "pull" && ticket.pr && <Outside url={ticket.pr.url} />}
+    <Tabs value={at} onValueChange={(to) => { expand(); setAt(String(to)) }} className="relative min-h-0 flex-1 gap-0">
+      {/* Over what scrolls, which keeps the room of the whole header: so nothing below moves as it gets smaller. */}
+      <div ref={bar} data-compact={compact || undefined} className="group/bar absolute inset-x-0 top-0 z-10 border-b bg-popover">
+        <div className="px-4 pt-2 pr-12 max-md:pr-4 md:pt-3.5">
+          <SheetTitle className={cn("overflow-hidden leading-snug transition-[max-height] duration-200 wrap-anywhere motion-reduce:transition-none", compact ? "max-h-6 truncate text-sm" : "max-h-32")}>{!compact && <span className="text-muted-foreground">{ticket.label} </span>}{ticket.title}</SheetTitle>
+          <div inert={compact} className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 group-data-compact/bar:grid-rows-[0fr] group-data-compact/bar:opacity-0 motion-reduce:transition-none">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden">
+              <SheetDescription className="flex flex-wrap items-center gap-x-1.5 py-1">{about}</SheetDescription>
+              {working.map((turn) => (
+                <OutLink key={turn.id} href={agentUrl(turn.agent)} aria-label={`Thread of ${turn.agent.role}`} className="relative flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium outline-none after:absolute after:-inset-1.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset">
+                  <BotIcon aria-hidden className="size-3.5 text-muted-foreground" /><Title running>{modelName(turn.agent.model) ?? turn.agent.role}</Title>
+                </OutLink>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center pr-2">
+          <TabsList variant="line" className={cn(ROW, "w-auto flex-1 justify-start gap-7 group-data-horizontal/tabs:h-9")}>
+            <TabsTrigger value="work" className={TAB}>Timeline</TabsTrigger>
+            <TabsTrigger value="ticket" className={TAB}>Ticket</TabsTrigger>
+            <TabsTrigger value="pull" className={TAB}>PR</TabsTrigger>
+          </TabsList>
+          {at === "ticket" && <Outside url={ticket.url} />}
+        </div>
+        {at === "pull" && ticket.pr && <div className="border-t px-4 py-2.5"><PullTop spec={spec} ticket={ticket} /></div>}
       </div>
-      {at === "pull" && ticket.pr && <div className="shrink-0 border-b px-4 py-3"><PullTop spec={spec} ticket={ticket} /></div>}
-      <div key={at} className={SCROLLS}>
+      <div ref={box} key={at} onScroll={onScroll} className={cn(SCROLLS, "pt-(--bar,7rem)")}>
         <TabsContent value="work">{value ? <Story spec={spec} ticket={ticket} rounds={value.rounds} rows={value.rows} /> : <Loading />}</TabsContent>
         <TabsContent value="ticket" className="flex flex-col gap-4 p-4"><Words spec={spec} ticket={ticket} /></TabsContent>
         <TabsContent value="pull" className="flex flex-col gap-4 p-4">{ticket.pr ? <PullWords spec={spec} ticket={ticket} /> : <NoPull ticket={ticket} />}</TabsContent>
@@ -106,12 +125,57 @@ function Rounds({ spec, ticket, pull, about }: Given) {
   )
 }
 
+const TURN = 12 // How far a finger goes one way before the header follows.
+const SETTLES_MS = 260
+// A header that gets smaller on the way down, and is whole again on the way up or at the top.
+function useCompact() {
+  const bar = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = useState(false)
+  const is = useRef(false)
+  const from = useRef(0) // Where the scrolling last turned.
+  const before = useRef(0)
+  const settled = useRef(0)
+  const set = (to: boolean) => { if (is.current !== to) { is.current = to; settled.current = Date.now() + SETTLES_MS; setCompact(to) } }
+  useLayoutEffect(() => {
+    // Only the whole header says how much room it needs, and not while it changes.
+    const measure = () => { if (!is.current && Date.now() >= settled.current) bar.current!.parentElement!.style.setProperty("--bar", `${bar.current!.offsetHeight}px`) }
+    const resized = new ResizeObserver(measure)
+    resized.observe(bar.current!)
+    measure()
+    return () => resized.disconnect()
+  }, [])
+  useEffect(() => {
+    if (compact) return
+    const timer = setTimeout(() => bar.current?.parentElement!.style.setProperty("--bar", `${bar.current.offsetHeight}px`), SETTLES_MS + 20)
+    return () => clearTimeout(timer)
+  }, [compact])
+  const onScroll = () => {
+    const { scrollTop, scrollHeight, clientHeight } = box.current!
+    const top = Math.max(0, Math.min(scrollTop, scrollHeight - clientHeight)) // Without the bounce at either end.
+    const down = top > before.current
+    if (down !== before.current > from.current) from.current = before.current
+    before.current = top
+    if (top < TURN) set(false)
+    else if (top - from.current > TURN) set(true)
+    else if (from.current - top > TURN) set(false)
+  }
+  return { bar, box, compact, onScroll, expand: () => { from.current = 0; before.current = 0; set(false) } }
+}
+
 const AgentLink = ({ thread, name, running = false }: { thread: string | null; name: string; running?: boolean }) => thread && (
   <ButtonLink size="xs" href={threadHref(thread)}><BotIcon /><Title running={running}>{name}</Title><ChevronRightIcon className="text-muted-foreground" /></ButtonLink>
+)
+// Two lines of it at most. All of it is in the drawer.
+const OpensFindings = ({ icon, onPress, children }: { icon: ReactNode; onPress: () => void; children: ReactNode }) => (
+  <button type="button" onClick={onPress} className="flex min-h-10 w-full items-start gap-2 px-3 py-2.5 text-left outline-none hover:bg-muted/50 active:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
+    {icon}<span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{children}</span><ChevronRightIcon className="text-muted-foreground" />
+  </button>
 )
 type Chapter = { id: string; at: string; stage: string; icon: ReactNode; title: string; about: string; running: boolean; show: ReactNode }
 function Story({ spec, ticket, rounds, rows }: { spec: Spec; ticket: Ticket; rounds: ReviewRound[]; rows: TimelineRow[] }) {
   const now = useNow()
+  const [opened, setOpened] = useOpened<OpenedRound>()
   const until = (at: string | null) => at ?? new Date(now).toISOString()
   const posts = usePosts(spec, ticket)
   // Of a round, whatever its agents did is in it already.
@@ -130,8 +194,9 @@ function Story({ spec, ticket, rounds, rows }: { spec: Spec; ticket: Ticket; rou
               {round.fix && <AgentLink thread={round.fix.thread} name="Fixes" running={!round.fix.endedAt} />}
             </div>
             {round.findings.length > 0 && (
-              <div className="mt-2 rounded-lg border [&_[data-slot=collapsible-trigger]]:rounded-lg [&_[data-slot=collapsible-trigger]]:px-3">
-                <Fold title="Findings" count={round.findings.length} open={left.length > 0} about={left.length > 0 && round.fix ? "being fixed" : left.length === 0 ? "all answered" : undefined}><ul className="divide-y border-t px-3">{byWeight(round.findings).map((each) => <FindingRow key={each.id} of={each} says="state" />)}</ul></Fold>
+              <div className="mt-2 divide-y overflow-hidden rounded-lg border">
+                {left.length === 0 ? <OpensFindings onPress={() => setOpened({ round: round.round, finding: null })} icon={<ListChecksIcon className="text-muted-foreground" />}>{plural(round.findings.length, "finding")}</OpensFindings>
+                  : byWeight(round.findings).map((each) => <OpensFindings key={each.id} onPress={() => setOpened({ round: round.round, finding: each.id })} icon={each.blocking ? <BanIcon aria-label="Blocks" className="text-destructive" /> : <LightbulbIcon aria-label="Suggestion" className="text-muted-foreground" />}>{each.text.replace(/```[\s\S]*?```/g, "").replace(/[`*]/g, "")}</OpensFindings>)}
               </div>
             )}
           </>
@@ -156,6 +221,7 @@ function Story({ spec, ticket, rounds, rows }: { spec: Spec; ticket: Ticket; rou
   ].sort((a, b) => (a.at < b.at ? 1 : -1))
   return (
     <>
+      <FindingsDrawer rounds={rounds} opened={opened} />
       {(ticket.stopped || ticket.paused) && <div className="p-4 pb-0"><Alarms ticket={ticket} /></div>}
       {chapters.length === 0 && <Nothing icon={<BotIcon />} title="Nothing yet">Each agent and each step shows here.</Nothing>}
       <ol className="py-3">
