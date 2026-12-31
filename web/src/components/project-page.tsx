@@ -1,6 +1,7 @@
 import { PencilIcon, Trash2Icon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import { Confirm } from "@/components/confirm"
+import { Notes } from "@/components/notes"
 import { Age, ButtonLink } from "@/components/links"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -37,7 +38,7 @@ export function ProjectPage({ project }: { project: Project }) {
       <TabsContent value="thread" className="flex flex-col">
         {project.leadThread === null ? <Nothing>No thread yet</Nothing> : <Empty><ButtonLink href={threadHref(project.leadThread)}>Open the thread</ButtonLink></Empty>}
       </TabsContent>
-      <TabsContent value="notes" className="flex flex-col"><Nothing>No notes yet</Nothing></TabsContent>
+      <TabsContent value="notes" className="flex flex-col"><Notes key={project.id} project={project.id} /></TabsContent>
     </Tabs>
   )
 }
@@ -94,7 +95,7 @@ function Delete({ project }: { project: Project }) {
     await refresh()
   }
   return (
-    <Confirm title={`Delete “${titleOf(project)}”?`} text="It cannot be brought back." action="Delete" busy={deleting} error={error} onOpen={() => setError(null)} onConfirm={() => void remove()}
+    <Confirm title={`Delete “${titleOf(project)}”?`} text="Its notes go too, and it cannot be brought back." action="Delete" busy={deleting} error={error} onOpen={() => setError(null)} onConfirm={() => void remove()}
       trigger={<Button variant="ghost" size="icon" aria-label="Delete the project" title="Delete the project"><Trash2Icon /></Button>} />
   )
 }

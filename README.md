@@ -17,6 +17,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   meant: `choreo/12` for a spec, `--workspace choreo` for a key.
 - `choreo follow <spec> --thread <thread>` makes a thread the one that hears from the spec's live run. The workflows
   look it up in `threads.json`, by the `notify` thread the run began with, so every run with that thread follows.
+- `choreo notes [<project>]` prints the owner's notes on a project as Markdown. A project is named by its id or its spec. Without a name it is the
+  one whose lead thread the command runs in, which T3 Code says in `T3CODE_THREAD_ID`.
 - `choreo doctor` tells whether Choreo can read this T3 Code, as after an update of it: it prepares every query, names those that fail, and
   shows none of what is in the database.
 
@@ -42,7 +44,9 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
   empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread.
-- `src/project-requests.ts` takes what the page asks of these: to make one, to rename it and to delete it.
+  The notes of each project, also of a spec, are there too, as Markdown. Each save is a new version and says which one it was made from: if another was saved since, nothing
+  changes, and the page gets what is there.
+- `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to delete it and to save its notes.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
   projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question
   that was answered elsewhere counts as open until T3 Code is back.
@@ -95,6 +99,9 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   A project without a spec has a page of its own (`components/project-page.tsx`), with the tabs Thread and Notes.
+  The notes (`components/notes.tsx`) are edited with Tiptap, whose own styles are in `style.css`. `lib/notes-markdown.ts` says what they can hold, and reads and
+  writes it as Markdown. `lib/notes-keeper.ts` saves them while they are typed: what is not saved yet stays in the browser and is sent again,
+  and when another device saved in between, the owner chooses. `lib/notes-paste.ts` takes the styles out of pasted html.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
   counts what is new, `lib/stored.ts` has what the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.

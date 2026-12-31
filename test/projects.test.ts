@@ -257,7 +257,7 @@ test("the file is only the owner's, also one that was open to others", () => {
 test("a newer Choreo adds to the tables and keeps the rows, and this one still reads them", () => {
   const folder = fresh();
   openStore(folder).projects.add({ workspace: "choreo", title: "Kept" });
-  const next = (db: DatabaseSync) => { db.exec("create table notes (project text, text text); alter table projects add column more text"); };
+  const next = (db: DatabaseSync) => { db.exec("create table later (project text, text text); alter table projects add column more text"); };
   for (let time = 0; time < 2; time += 1) assert.deepEqual(openProjects(folder, [next]).all().map((each) => each.title), ["Kept"]);
   const old = openProjects(folder);
   old.add({ workspace: "choreo", title: "After" });

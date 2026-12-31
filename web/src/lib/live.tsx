@@ -1,6 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import type { Heard } from "./notes-keeper"
 import { grouped, withOpen, type Groups } from "./posts"
-import type { ActivityPage, Details, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
+import type { ActivityPage, Details, Notes, SavedNotes, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
 export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Project, Reply, Row, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
@@ -139,6 +140,19 @@ export function useThread(thread: string | null) {
 export function useStep(thread: string, item: string, running: boolean) {
   const { value, fresh, failure } = usePolled<StepParts>(`/api/step?${new URLSearchParams({ thread, item })}`, running ? THREAD_MS : "once")
   return { value: fresh ? value : null, failure }
+}
+
+export function useNotesRead(project: string) {
+  const { value, fresh, failure } = usePolled<Notes>(`/api/notes?${new URLSearchParams({ project })}`)
+  return { value: fresh ? value : null, failure }
+}
+const KEEPALIVE = 60_000 // The most bytes that a browser still sends for a page that is left.
+export async function saveNotes(notes: { project: string } & Notes): Promise<Heard> {
+  const body = new TextEncoder().encode(JSON.stringify(notes))
+  try {
+    const response = await fetch("/api/notes/save", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < KEEPALIVE, signal: AbortSignal.timeout(TIMEOUT_MS) })
+    return response.ok ? ((await response.json()) as SavedNotes) : { problem: (await refusal(response)).message, status: response.status }
+  } catch { return { problem: "Choreo is out of reach." } }
 }
 
 // Null once it went through, and otherwise what went wrong, in words for the page.

@@ -1,0 +1,202 @@
+// What the notes can hold, and how that is written as Markdown and read back.
+import { InputRule, Node as TiptapNode, type Extensions } from "@tiptap/core"
+import Code from "@tiptap/extension-code"
+import { TaskItem, TaskList } from "@tiptap/extension-list"
+import { Fragment, type Mark, type Node, type Schema } from "@tiptap/pm/model"
+import StarterKit from "@tiptap/starter-kit"
+import MarkdownIt from "markdown-it"
+import { defaultMarkdownSerializer, MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown"
+
+type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number]
+// The serializer keeps these to itself in its types.
+type State = MarkdownSerializerState & { inAutolink?: boolean }
+
+export const isLink = (url: string) => /^(https?:\/\/|mailto:)/i.test(url)
+
+// --- What there is
+
+// `- ` has made a list by the time that `[ ] ` is typed, which Tiptap makes a checklist of only outside of one. In one, `[x] ` ticks the item.
+const Task = TaskItem.extend({
+  addInputRules() {
+    return [...(this.parent?.() ?? []), new InputRule({
+      find: /^\[([ xX]?)\] $/,
+      handler: ({ range, match, chain, state }) => {
+        const item = state.doc.resolve(range.from).node(-1)?.type.name
+        if (item !== "listItem" && item !== "taskItem") return null
+        const made = chain().deleteRange(range)
+        if (item === "listItem") made.toggleTaskList()
+        if (/x/i.test(match[1]!)) made.updateAttributes("taskItem", { checked: true })
+        made.run()
+      },
+    })]
+  },
+})
+const LinkSigns = TiptapNode.create({
+  name: "linkSigns",
+  addInputRules() {
+    return [new InputRule({
+      find: /(?<!!)\[([^[\]]+)\]\(([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)$/,
+      handler: ({ range, match, state }) => {
+        const [, text, href] = match
+        if (!isLink(href!)) return null
+        const link = state.schema.marks.link!
+        state.tr.replaceWith(range.from, range.to, state.schema.text(text!, [link.create({ href })])).removeStoredMark(link)
+      },
+    })]
+  },
+})
+
+export const EXTENSIONS: Extensions = [
+  // Markdown has no underline. Code is the innermost mark there, and may be in a link or bold.
+  StarterKit.configure({
+    underline: false, code: false,
+    link: { openOnClick: false, defaultProtocol: "https", isAllowedUri: isLink, shouldAutoLink: isLink, HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" } },
+  }),
+  Code.extend({ excludes: "", priority: 1 }), TaskList, Task.configure({ nested: true }), LinkSigns,
+]
+
+// --- Reading
+
+// html stays the text that it is, and so do pictures and links that are none here, such as `javascript:`.
+const reader = new MarkdownIt("commonmark", { html: false, linkify: true }).enable(["linkify", "strikethrough"]).disable("image")
+reader.validateLink = isLink
+reader.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false }).add("ftp:", null).add("//", null)
+
+// Makes a checklist of the items that begin with `[ ]` or `[x]`. A list with both kinds becomes one list after another.
+const TASK = /^\[([ xX])\](?:\s+|$)/
+reader.core.ruler.after("inline", "tasks", ({ tokens, Token }) => {
+  const made: Token[] = []
+  const lists: { open: Token; isBullet: boolean; isTask: boolean | null; items: { isTask: boolean }[] }[] = []
+  tokens.forEach((token, at) => {
+    const list = lists.at(-1)
+    if (token.type === "bullet_list_open" || token.type === "ordered_list_open") lists.push({ open: token, isBullet: token.type === "bullet_list_open", isTask: null, items: [] })
+    else if (token.type === "list_item_open") {
+      const words = tokens[at + 2]
+      const found = list!.isBullet && words?.type === "inline" ? TASK.exec(words.content) : null
+      const isTask = found !== null
+      if (list!.isTask === null) { list!.isTask = isTask; if (isTask) list!.open.type = "task_list_open" }
+      else if (list!.isTask !== isTask) {
+        made.push(new Token(list!.isTask ? "task_list_close" : "bullet_list_close", "ul", -1), new Token(isTask ? "task_list_open" : "bullet_list_open", "ul", 1))
+        list!.isTask = isTask
+      }
+      list!.items.push({ isTask })
+      if (found) {
+        token.type = "task_item_open"
+        token.meta = { checked: found[1] !== " " }
+        const first = words!.children![0]
+        if (first) first.content = first.content.replace(TASK, "")
+      }
+    } else if (token.type === "list_item_close") { if (list!.items.pop()!.isTask) token.type = "task_item_close" }
+    else if (token.type === "bullet_list_close" || token.type === "ordered_list_close") { if (lists.pop()!.isTask) token.type = "task_list_close" }
+    made.push(token)
+  })
+  tokens.splice(0, tokens.length, ...made)
+})
+
+const parsers = new WeakMap<Schema, MarkdownParser>()
+const parserOf = (schema: Schema) => {
+  const known = parsers.get(schema)
+  if (known) return known
+  const made = new MarkdownParser(schema, reader, {
+    paragraph: { block: "paragraph" }, blockquote: { block: "blockquote" }, hr: { node: "horizontalRule" }, hardbreak: { node: "hardBreak" },
+    heading: { block: "heading", getAttrs: ({ tag }) => ({ level: Number(tag.slice(1)) }) },
+    bullet_list: { block: "bulletList" }, list_item: { block: "listItem" }, task_list: { block: "taskList" },
+    ordered_list: { block: "orderedList", getAttrs: (token) => ({ start: Number(token.attrGet("start") ?? 1) }) },
+    task_item: { block: "taskItem", getAttrs: ({ meta }) => meta },
+    code_block: { block: "codeBlock", noCloseToken: true }, fence: { block: "codeBlock", noCloseToken: true, getAttrs: ({ info }) => ({ language: info.trim() || null }) },
+    strong: { mark: "bold" }, em: { mark: "italic" }, s: { mark: "strike" }, code_inline: { mark: "code", noCloseToken: true },
+    link: { mark: "link", getAttrs: (token) => ({ href: token.attrGet("href"), title: token.attrGet("title") }) },
+  })
+  // A new line stays one, where Markdown itself has a space. The parser keeps its handlers to itself in its types.
+  const { tokenHandlers } = made as unknown as { tokenHandlers: Record<string, (state: { addText: (text: string) => void }) => void> }
+  tokenHandlers.softbreak = (state) => state.addText("\n")
+  parsers.set(schema, made)
+  return made
+}
+export const fromMarkdown = (text: string, schema: Schema): Node => parserOf(schema).parse(text)
+
+// --- Writing
+
+const LISTS: Record<string, string> = { bulletList: "bullet", taskList: "bullet", orderedList: "ordered" }
+// Lists right after each other would be read as one, so every second one has another sign.
+const isSecond = (parent: Node, index: number) => {
+  const kind = LISTS[parent.child(index).type.name]
+  let before = 0
+  for (let at = index - 1; at >= 0; at -= 1) {
+    const each = parent.child(at)
+    if (LISTS[each.type.name] === kind) before += 1
+    else if (each.type.name !== "paragraph" || each.childCount > 0) break
+  }
+  return before % 2 === 1
+}
+
+// Puts a backslash before each sign that would be read as formatting.
+const escaped = (text: string, startsLine: boolean) => {
+  const inside = text.replace(/[`*\\~[\]_]|<(?=[a-z/!?])|&(?=#?\w+;)/gi, (sign, at: number) => (sign === "_" && /\w/.test(text[at - 1] ?? "") && /\w/.test(text[at + 1] ?? "") ? sign : `\\${sign}`))
+  return inside.split("\n").map((line, at) => (at === 0 && !startsLine ? line
+    : line.replace(/^(\s*)(?=>|#{1,6}(?:\s|$)|[-+](?:\s|$)|-[-\s]*$|=+\s*$)/, "$1\\").replace(/^(\s*\d{1,9})(?=[.)](?:\s|$))/, "$1\\"))).join("\n")
+}
+const isBalanced = (href: string) => /^[^()]*(\([^()]*\)[^()]*)*$/.test(href)
+const linkTo = (mark: Mark) => {
+  const href = String(mark.attrs.href).replace(/\s/g, encodeURIComponent).replace(/[\\<>]/g, "\\$&").replace(/[()]/g, isBalanced(String(mark.attrs.href)) ? "$&" : "\\$&")
+  return mark.attrs.title ? `${href} "${String(mark.attrs.title).replace(/\s+/g, " ").replace(/[\\"]/g, "\\$&")}"` : href
+}
+
+const { nodes, marks } = defaultMarkdownSerializer
+const link = marks.link!
+const close = link.close as Exclude<typeof link.close, string>
+type Writes = (typeof MarkdownSerializer.prototype.nodes)[string]
+// Right below words, a list that begins so, or with another number than 1, would be read as more words. `write` puts an empty line there.
+const beginsEmpty = (list: Node) => list.type.name !== "taskList" && list.firstChild?.firstChild?.childCount === 0
+const bullets: Writes = (state, node, parent, index) => {
+  const sign = isSecond(parent, index) ? "* " : "- "
+  if (sign === "* " || beginsEmpty(node)) state.write()
+  state.renderList(node, "  ", () => sign)
+}
+const writer = new MarkdownSerializer({
+  paragraph: nodes.paragraph!, blockquote: nodes.blockquote!, listItem: nodes.list_item!, hardBreak: nodes.hard_break!,
+  taskItem: (state, node) => { state.write(`[${node.attrs.checked ? "x" : " "}] `); state.renderContent(node) },
+  horizontalRule: (state, node) => { state.write("---"); state.closeBlock(node) },
+  heading: (state, node) => {
+    // It is one line there.
+    const words: Node[] = []
+    node.forEach((each) => words.push(each.type.name === "hardBreak" ? node.type.schema.text(" ") : each))
+    state.write(`${"#".repeat(node.attrs.level)} `)
+    state.renderInline(node.copy(Fragment.from(words)), false)
+    state.closeBlock(node)
+  },
+  codeBlock: (state, node) => {
+    const longest = Math.max(2, ...[...node.textContent.matchAll(/`{3,}/g)].map(([run]) => run.length))
+    const fence = "`".repeat(longest + 1)
+    state.write(`${fence}${String(node.attrs.language ?? "").replace(/[`\n]/g, "")}\n`)
+    state.text(node.textContent, false)
+    state.write("\n")
+    state.write(fence)
+    state.closeBlock(node)
+  },
+  bulletList: bullets, taskList: bullets,
+  orderedList: (state, node, parent, index) => {
+    const start = Number(node.attrs.start ?? 1)
+    const sign = isSecond(parent, index) ? ")" : "."
+    if (sign === ")" || start !== 1 || beginsEmpty(node)) state.write()
+    state.renderList(node, " ".repeat(String(start + node.childCount - 1).length + 2), (at) => `${start + at}${sign} `)
+  },
+  text: (state: State, node, parent, index) => {
+    if (state.inAutolink) return state.text(node.text!, false)
+    if (parent.type.name !== "heading") return state.text(escaped(node.text!, index === 0 || parent.child(index - 1).type.name === "hardBreak"), false)
+    const text = escaped(node.text!.replace(/\n/g, " "), false)
+    state.text(index === parent.childCount - 1 ? text.replace(/(^|\s)(#+\s*)$/, "$1\\$2") : text, false)
+  },
+}, {
+  bold: marks.strong!, italic: marks.em!, code: marks.code!, strike: { open: "~~", close: "~~", mixable: true, expelEnclosingWhitespace: true },
+  link: { ...link, close: (state: State, mark, parent, index) => (state.inAutolink ? close(state, mark, parent, index) : `](${linkTo(mark)})`) },
+}, { hardBreakNodeName: "hardBreak" })
+
+export const toMarkdown = (doc: Node): string => writer.serialize(doc, { tightLists: true }).replace(/\n+$/, "")
+// Of a part of the document, such as what is copied. A part of one line is that line, and code is as it is.
+export const partToMarkdown = (part: Fragment, schema: Schema): string => {
+  const first = part.firstChild
+  if (!first) return ""
+  if (part.childCount === 1 && first.type.spec.code) return first.textContent
+  return toMarkdown(schema.topNodeType.create(null, first.isInline ? schema.nodes.paragraph!.create(null, part) : part))
+}

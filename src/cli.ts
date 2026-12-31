@@ -1,8 +1,9 @@
 import { parseArgs } from "node:util";
 import { chainAt, groupRuns, isLive, type RunRow } from "./model.ts";
-import { checkAttachment, checkChoice, checkPost, InputError, openStore, type PostInput } from "./store.ts";
+import { callingThread } from "./runner/command.ts";
+import { checkAttachment, checkChoice, checkPost, heardBy, InputError, openStore, type PostInput } from "./store.ts";
 import { examplesListed, fullExamplesListed, kindOf, workspaceNamed, workspaceOf, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
-import type { Post } from "./shared.ts";
+import type { Post, Project } from "./shared.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
 choreo attach                            Put files or links on a ticket or a spec: one JSON object on stdin.
@@ -13,6 +14,8 @@ choreo answer <key> --choice <label> [--reason <text>] [--workspace <workspace>]
 choreo follow <spec> --thread <thread>   Make a thread the one that hears from the spec's live run.
                                          <spec> is an issue, such as ${examplesListed()}. Where more than one workspace
                                          has it, name that too: ${fullExamplesListed()}.
+choreo notes [<project>]                 Print the owner's notes on a project, as Markdown. <project> is its id or its
+                                         spec. Without one, it is the project whose lead thread this runs in.
 choreo doctor                            Check that Choreo can read this T3 Code, as after an update of it. Shows
                                          none of what is in it, and exits 1 when something cannot be read.
 
@@ -199,6 +202,38 @@ Previous thread: ${before}${threads(before) ? ` (${threads(before)!.title})` : "
 Now heard by: ${thread} (${threads(thread)!.title})`);
 };
 
+// The project that <project> names, or else the one that the thread this runs in leads. Of several, those that go on come first.
+const projectNamed = (named: string | undefined): Project => {
+  const store = openStore();
+  const all = store.projects.all();
+  const problem = store.projects.problem();
+  if (problem) throw new Error(problem);
+  const pick = (found: Project[], none: string) => {
+    if (found.length === 0) throw new InputError(none);
+    const left = found.length > 1 && found.some((each) => each.doneAt === null) ? found.filter((each) => each.doneAt === null) : found;
+    if (left.length > 1) throw new InputError(`more than one project fits, so name one:\n${left.map((each) => `${each.id} (${each.title || "New project"})`).join("\n")}`);
+    return left[0]!;
+  };
+  if (named !== undefined) {
+    const none = `there is no project "${named}"`;
+    const byId = all.find((each) => each.id === named);
+    if (byId) return byId;
+    let meant: Meant;
+    try { meant = specsNamed(named); } catch { throw new InputError(none); }
+    return pick(all.filter((each) => each.spec !== null && isMeant(meant, each.workspace, each.spec)), none);
+  }
+  const thread = callingThread();
+  if (thread === null) throw new InputError("this runs in no thread of T3 Code, so name a project: choreo notes <project>");
+  const heard = heardBy(store);
+  return pick(all.filter((each) => !each.isGone && each.leadThread !== null && [each.leadThread, heard(each.leadThread)].includes(thread)), "this thread leads no project, so name one: choreo notes <project>");
+};
+const notes = (args: string[]) => {
+  const { positionals: [named, ...rest] } = read(args, []);
+  if (rest.length > 0) throw new InputError(USAGE);
+  const text = openStore().projects.notes(projectNamed(named).id)?.text ?? "";
+  if (text === "") console.error("This project has no notes yet."); else console.log(text);
+};
+
 const doctor = async () => {
   const checks = (await t3()).check();
   const failed = checks.filter((each) => each.problem !== null);
@@ -214,6 +249,7 @@ try {
   else if (command === "follow") await follow(args);
   else if (command === "questions") questions(args);
   else if (command === "answer") answer(args);
+  else if (command === "notes") notes(args);
   else if (command === "doctor" && args.length === 0) await doctor();
   else if (command === undefined || command === "--help" || command === "-h") console.log(USAGE);
   else throw new InputError(USAGE);

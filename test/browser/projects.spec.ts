@@ -43,9 +43,9 @@ test("one tap on a workspace makes a project and opens it, with an empty thread 
   await expect(page.getByRole("tab")).toHaveText(["Thread", "Notes"]);
   await expect(page.getByRole("tabpanel").getByText("No thread yet")).toBeVisible();
   await page.getByRole("tab", { name: "Notes" }).click();
-  await expect(page.getByRole("tabpanel").getByText("No notes yet")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveText("");
   await page.reload();
-  await expect(page.getByRole("tabpanel").getByText("No notes yet")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveText("");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await expect(inList(other, /New project.*Ecos/)).toBeVisible();
   await toList(page);

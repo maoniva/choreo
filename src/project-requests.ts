@@ -1,14 +1,15 @@
-// Takes what the page asks of a project that no workflow builds: to make one, to give it a title, and to delete it.
+// Takes what the page asks of a project that no workflow builds: to make one, to give it a title, and to delete it. Notes are of every project.
 import type { Outcome } from "./answer.ts";
 import type { Projects } from "./projects.ts";
-import { MAX_TITLE } from "./shared.ts";
+import { MAX_NOTES, MAX_TITLE, type SavedNotes } from "./shared.ts";
 import { WORKSPACES } from "./workspaces.ts";
 
 const wrong = (status: number, error: string): Outcome => ({ status, error });
 const DONE: Outcome = { status: 200 };
+export const NO_PROJECT = "There is no such project.";
 
 // Reads the fields of a request for `work`. One that is not known is refused, so that nobody takes it to do something.
-const taking = (fields: string[], work: (input: Record<string, unknown>) => Outcome) => (body: string): Outcome => {
+const taking = <A>(fields: string[], work: (input: Record<string, unknown>) => Outcome | A) => (body: string): Outcome | A => {
   let input: unknown;
   try { input = JSON.parse(body); } catch { return wrong(400, "The request is not JSON."); }
   if (typeof input !== "object" || input === null || Array.isArray(input)) return wrong(400, "The request is not an object.");
@@ -30,9 +31,15 @@ export const openProjectRequests = (projects: Projects) => ({
     if (title === "") return wrong(400, "Give it a title.");
     if (title.length > MAX_TITLE) return wrong(400, `Keep the title to ${MAX_TITLE} characters.`);
     const done = projects.rename(String(id), title);
-    return done === "refused" ? wrong(409, "This project has the title of its spec.") : done === "missing" ? wrong(404, "There is no such project.") : DONE;
+    return done === "refused" ? wrong(409, "This project has the title of its spec.") : done === "missing" ? wrong(404, NO_PROJECT) : DONE;
   }),
   // One that is not there was deleted before, by a request whose answer was not heard or on another page.
   delete: taking(["id"], ({ id }) =>
     projects.remove(String(id)) === "refused" ? wrong(409, "This project has a thread or a spec, so it cannot be deleted.") : DONE),
+  saveNotes: taking(["project", "text", "version"], ({ project, text, version }): Outcome | SavedNotes => {
+    if (typeof text !== "string") return wrong(400, "The notes are not text.");
+    if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) return wrong(400, "The version is not one.");
+    if (text.length > MAX_NOTES) return wrong(400, `Keep the notes to ${MAX_NOTES} characters.`);
+    return projects.saveNotes(String(project), text, version) ?? wrong(404, NO_PROJECT);
+  }),
 });

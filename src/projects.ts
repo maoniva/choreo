@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { keyOf } from "./model.ts";
 import { lineOf } from "./runner/runner.ts";
-import type { Project } from "./shared.ts";
+import type { Notes, Project, SavedNotes } from "./shared.ts";
 
 type Change = (db: DatabaseSync) => void;
 // Each takes the tables from one version to the next, and the file says how many it has had. A new one goes at the end. It only adds:
@@ -14,6 +14,8 @@ type Change = (db: DatabaseSync) => void;
 const CHANGES: Change[] = [
   (db) => db.exec(`create table projects (id text primary key, workspace text not null, title text not null, lead_thread text, spec text,
     made_at text not null, done_at text, ended text, is_gone integer not null default 0, unique (workspace, spec)) strict`),
+  // Each save of the notes is their next version. A project without any has no row.
+  (db) => db.exec("create table notes (project text primary key, text text not null, version integer not null, saved_at text not null) strict"),
 ];
 const BUSY_MS = { read: 250, write: 1000 }; // How long each waits for another process. The server does nothing else meanwhile.
 const AGAIN_MS = 1000; // After it failed the file is left alone for so long, since each try can take as long as another keeps it busy.
@@ -24,9 +26,9 @@ const projectIn = (row: Record<string, unknown>) => ({ ...row, isGone: row.isGon
 export type Seen = Pick<Project, "workspace" | "title" | "leadThread" | "doneAt" | "ended"> & { spec: string; startedAt: string; isTitleSure: boolean; isDoneSure: boolean };
 
 // All of the work or none of it. No other process writes from its first read on.
-const atOnce = (db: DatabaseSync, work: () => void) => {
+const atOnce = <A>(db: DatabaseSync, work: () => A): A => {
   db.exec("begin immediate");
-  try { work(); db.exec("commit"); } catch (error) { if (db.isTransaction) db.exec("rollback"); throw error; }
+  try { const done = work(); db.exec("commit"); return done; } catch (error) { if (db.isTransaction) db.exec("rollback"); throw error; }
 };
 
 const open = (folder: string, changes: Change[], timeout: number) => {
@@ -70,6 +72,11 @@ export const openProjects = (folder: string, later: Change[] = []) => {
   const rowOf = (db: DatabaseSync, id: string) => db.prepare(`select ${COLUMNS} from projects where id = ?`).get(id);
   // How a change of one row went, which only changes it where it may.
   const changed = (db: DatabaseSync, id: string, { changes }: { changes: number | bigint }) => (Number(changes) > 0 ? "done" : rowOf(db, id) ? "refused" : "missing");
+  const notesOf = (db: DatabaseSync, id: string): Notes | null => {
+    if (!rowOf(db, id)) return null;
+    const row = db.prepare("select text, version from notes where project = ?").get(id);
+    return { text: String(row?.text ?? ""), version: Number(row?.version ?? 0) };
+  };
   // What is read is empty while the file cannot be, since posts, replies and answers have to go on without it. `problem` says why.
   const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using("read", work); } catch { return otherwise; } };
   const one = (where: string, ...values: string[]) =>
@@ -88,7 +95,23 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       }),
     // Both are for one without a spec, and `remove` only for one that has no thread either.
     rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ? where id = ? and spec is null").run(title, id))),
-    remove: (id: string) => using("write", (db) => changed(db, id, db.prepare("delete from projects where id = ? and spec is null and lead_thread is null").run(id))),
+    remove: (id: string) => using("write", (db) => atOnce(db, () => {
+      const done = changed(db, id, db.prepare("delete from projects where id = ? and spec is null and lead_thread is null").run(id));
+      if (done === "done") db.prepare("delete from notes where project = ?").run(id);
+      return done;
+    })),
+    // Both give null where there is no such project, and throw while the file cannot be read, which must not look like empty notes.
+    notes: (id: string) => using("read", (db) => notesOf(db, id)),
+    // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back.
+    saveNotes: (id: string, text: string, from: number, now = new Date()) => using("write", (db) => atOnce(db, (): SavedNotes | null => {
+      const before = notesOf(db, id);
+      if (!before) return null;
+      if (before.text === text) return { saved: true, ...before };
+      if (before.version !== from) return { saved: false, ...before };
+      const version = from + 1;
+      db.prepare("insert or replace into notes (project, text, version, saved_at) values (?, ?, ?, ?)").run(id, text, version, now.toISOString());
+      return { saved: true, text, version };
+    })),
     // Makes the project of each spec that has none, and keeps the others as their runs now are. One made here is called what the
     // spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec is in the runs. Where
     // they have none at all, T3 Code has more likely lost them than that every project is gone.
