@@ -30,7 +30,8 @@ export type Project = {
   isGone: boolean;
 };
 
-// What a project's agent does: `waits` is for an answer of the owner's. `newsAt`: when it asked that, or else when it last finished, if it did.
+// What a project's agent does: `waits` is for an answer of the owner's. `newsAt`: when it last finished or asked what is still open, whichever
+// came later, or null for neither.
 export type AgentState = "works" | "waits" | "finished";
 export type Doing = { state: AgentState; newsAt: string | null };
 // Both are only for one without a spec. `agent` is null where there is no thread or its state is not known, and `news` where the owner has seen the last.

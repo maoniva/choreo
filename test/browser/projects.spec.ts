@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { WAIT } from "../fixture.ts";
-import { addItem, addThread, checkPost, expect, test } from "./stand-in.ts";
+import { addQuestion, clock, setTurn, WAIT } from "../fixture.ts";
+import { addThread, checkPost, expect, test } from "./stand-in.ts";
 
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const toList = async (page: Page) => { if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click(); };
@@ -239,25 +239,16 @@ test("a project that got a thread meanwhile is not deleted, and the page says wh
 // --- What the agent of each does
 
 type Choreo = { store: any; db: DatabaseSync };
-const clock = (minute: number) => `2026-12-30T10:${String(minute).padStart(2, "0")}:00.000Z`;
 const withThread = ({ store, db }: Choreo, title: string): string => { addThread(db, title); return store.projects.add({ workspace: "notebook", title, leadThread: title }).id; };
-const turn = ({ db }: Choreo, thread: string, status: string, completedAt: string | null = null) => {
-  db.prepare("delete from orchestration_v2_projection_runs where thread_id = ?").run(thread);
-  db.prepare("insert into orchestration_v2_projection_runs values (?, ?, ?, 1, ?, ?, '{}')").run(`turn-${thread}`, thread, status, clock(0), completedAt);
-};
-const asks = ({ db }: Choreo, thread: string, minute: number) => {
-  db.prepare("insert into orchestration_v2_projection_runtime_requests values (?, 'pending')").run(thread);
-  addItem(db, thread, minute, { type: "user_input_request", status: "waiting", startedAt: clock(minute) });
-};
 const entry = (page: Page, title: string) => page.getByRole("link", { name: new RegExp(title) });
 const titles = async (page: Page) => (await page.locator("[data-slot=sidebar-content]").getByRole("link").allInnerTexts()).map((each) => each.split("\n")[0]);
 
 test("the list says what each agent does, and has what waits for the owner first", async ({ page, choreo }) => {
   for (const title of ["Asks", "Works", "Ended"]) withThread(choreo, title);
   choreo.store.projects.add({ workspace: "notebook", title: "Only an idea" });
-  asks(choreo, "Asks", 1);
-  turn(choreo, "Works", "running");
-  turn(choreo, "Ended", "completed", clock(2));
+  addQuestion(choreo.db, "Asks", 1);
+  setTurn(choreo.db, "Works", 1, "running");
+  setTurn(choreo.db, "Ended", 1, "completed", clock(2));
   choreo.store.post(checkPost({ key: "q", workspace: "notebook", spec: "940", kind: "question", title: "Above or below?", options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", waits: { run: "ticket", wait: WAIT } }));
   await page.goto(`${choreo.url}/#/notebook-940`);
   await toList(page);
@@ -271,15 +262,26 @@ test("the list says what each agent does, and has what waits for the owner first
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
+test("a run whose state is not known says that it needs the owner where that puts it first", async ({ page, choreo }) => {
+  choreo.store.projects.add({ workspace: "notebook", title: "Only an idea" });
+  const state = await (await page.request.get(`${choreo.url}/api/state`)).json();
+  Object.assign(state.specs[0], { status: "unknown", paused: "Until tomorrow" });
+  await page.route("**/api/state", (route) => route.fulfill({ json: state }));
+  await page.goto(`${choreo.url}/#/notebook-940`);
+  await toList(page);
+  await expect(page.locator("[data-slot=sidebar-content]").getByRole("link", { name: /spec-native/ })).toHaveAccessibleName(/State not known.*1 needs you/);
+  expect(await titles(page)).toEqual(["spec-native", "Only an idea"]);
+});
+
 test("the dot comes when the agent finishes, and goes on another device too once the project is opened", async ({ page, choreo, browser }) => {
   withThread(choreo, "Margins");
-  turn(choreo, "Margins", "running");
+  setTurn(choreo.db, "Margins", 1, "running");
   const device = await browser.newContext({ viewport: page.viewportSize() }); // It keeps nothing of what the other does.
   const other = await device.newPage();
   for (const each of [page, other]) { await each.goto(`${choreo.url}/#/notebook-940`); await toList(each); await expect(entry(each, "Margins")).toHaveAccessibleName(/Working/); }
   const dots = (on: Page) => entry(on, "Margins").locator("[data-news]");
   await expect(dots(page)).toHaveCount(0);
-  turn(choreo, "Margins", "completed", clock(2));
+  setTurn(choreo.db, "Margins", 1, "completed", clock(2));
   for (const each of [page, other]) await expect(dots(each)).toHaveCount(1);
   await entry(page, "Margins").click();
   await expect(heading(page)).toHaveText("Margins");
@@ -289,12 +291,12 @@ test("the dot comes when the agent finishes, and goes on another device too once
 
 test("the dot comes when the agent asks while its project is not on the screen, and goes once it is", async ({ page, choreo }) => {
   const id = withThread(choreo, "Margins");
-  turn(choreo, "Margins", "running");
+  setTurn(choreo.db, "Margins", 1, "running");
   await page.goto(`${choreo.url}/#/${id}`);
   await expect(heading(page)).toHaveText("Margins");
   // On a phone the list then lies over the project, which nobody sees there.
   if (isPhone(page)) await toList(page); else await page.goto(`${choreo.url}/#/notebook-940`);
-  asks(choreo, "Margins", 3);
+  addQuestion(choreo.db, "Margins", 3);
   await expect(entry(page, "Margins").locator("[data-news]")).toHaveCount(1);
   await entry(page, "Margins").click();
   await toList(page);
@@ -303,7 +305,7 @@ test("the dot comes when the agent asks while its project is not on the screen, 
 
 test("a project that is marked done goes to Done, and a message brings it back", async ({ page, choreo }) => {
   const id = withThread(choreo, "Margins");
-  turn(choreo, "Margins", "completed", clock(2));
+  setTurn(choreo.db, "Margins", 1, "completed", clock(2));
   await page.goto(`${choreo.url}/#/${id}`);
   await page.getByRole("button", { name: "Mark as done" }).click();
   await expect(page.getByText("Notebook · Done")).toBeVisible();

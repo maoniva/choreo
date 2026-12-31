@@ -41,7 +41,7 @@ export const openProjectRequests = (projects: Projects, adoptBeforeDelete: (proj
     return projects.see(String(id), at) === "missing" ? wrong(404, "There is no such project.") : DONE;
   }),
   done: taking(["id"], ({ id }) => {
-    const done = projects.finish(String(id));
+    const done = projects.markDone(String(id));
     return done === "refused" ? wrong(409, "This project is done once its run is.") : done === "missing" ? wrong(404, "There is no such project.") : DONE;
   }),
   // One that is not there was deleted before, by a request whose answer was not heard or on another page.

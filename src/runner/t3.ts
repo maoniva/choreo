@@ -228,12 +228,15 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
   const doing = (id: string): Doing | null => {
     const thread = get("state of a thread", id);
     if (!thread) return null;
-    if (isAsking(id)) return { state: "waits", newsAt: String(get("last question of a thread", id)?.at ?? thread.updated_at) };
-    const turns = all("turns and their ends", id).filter((turn) => turn.status !== "cancelled"); // Such a message was taken back before its turn.
-    const newsAt = turns.reduce<string | null>((last, { completed_at: at }) => (at !== null && (last === null || String(at) > last) ? String(at) : last), null);
+    const turns = all("turns and their ends", id);
+    const times = turns.filter((turn) => turn.status !== "cancelled").map((turn) => turn.completed_at); // Such a message was taken back before its turn.
+    const asks = isAsking(id);
+    // A turn can end with its question still open.
+    if (asks) times.push(get("last question of a thread", id)?.at ?? thread.updated_at);
+    const newsAt = times.flatMap((at) => (at === null ? [] : [String(at)])).sort().at(-1) ?? null;
     // A thread begins with a message, so one without a turn is about to have it.
     const works = turns.length === 0 || turns.some(({ status }) => status === "queued" || ACTIVE.has(String(status)));
-    return { state: works ? "works" : "finished", newsAt };
+    return { state: asks ? "waits" : works ? "works" : "finished", newsAt };
   };
   const isAsking = (thread: string) => all("threads that ask").some((row) => row.thread_id === thread);
   const turns = (thread: string) => {

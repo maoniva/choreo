@@ -45,7 +45,7 @@ write in a project without a run goes to its lead thread, which the first messag
   empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread and none is
   being started. The file also says whether the owner gave a title or it came from the first message, and has what the owner writes in a project until T3 Code has it.
   Of one without a spec it also keeps when the owner marked it done, which a message in it takes back, and until when they saw what its agent finished or
-  asked, so that the dot goes on every device. What the agent does is asked of the runner each time (`doing`).
+  asked, so that the dot goes away on every device. What the agent does is asked of the runner each time (`doing`).
 - `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to mark it seen or done, and to delete it.
 - `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and
   then what the agent has to know of the project; the others go into that thread as they are. T3 Code takes no id of ours, so a start that nobody heard
