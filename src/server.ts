@@ -8,6 +8,7 @@ import { openGitHub, type GitHub } from "./github.ts";
 import { openGuard, readBody, sameOrigin, type Guard } from "./guard.ts";
 import { openPage } from "./page.ts";
 import { openProblems, type Problems } from "./problems.ts";
+import { openProjectRequests } from "./project-requests.ts";
 import { routeFor, sendError, sender, type AnswersFrom } from "./routes.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
 import { openT3 } from "./runner/t3.ts";
@@ -31,7 +32,7 @@ export const makeServer = ({
   const page = openPage(pageFolder);
   const answering = openAnswering(store, runner);
   const board = openBoard({ runner, store, github, page, problems, answering, details, preview, freshMs });
-  const parts: AnswersFrom = { board, answering, store, page, problems };
+  const parts: AnswersFrom = { board, answering, projects: openProjectRequests(store.projects), store, page, problems };
 
   // Without this, a spec whose issue is closed would show as stopped until GitHub is first read.
   // The page is served meanwhile, and what it asks for waits, so a restart looks like a slow answer and not a failure.

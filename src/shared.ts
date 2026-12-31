@@ -14,7 +14,9 @@ export type Details = { url: string; title: string; state: string; body: string 
 // --- Projects
 
 export type Project = {
-  id: string; workspace: string; title: string; spec: string | null; // The spec that it builds, or null for none.
+  id: string; workspace: string;
+  title: string; // Empty while nobody gave it one.
+  spec: string | null; // The spec that it builds, or null for none.
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
   doneAt: string | null; ended: string | null;

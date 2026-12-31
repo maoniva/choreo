@@ -26,6 +26,12 @@ export const parseRoute = (hash: string): Route => {
 export const hrefTo = (spec: string, tab: Tab = "chat", ticket?: string | null, pull = false) =>
   `#/${[spec, ...(tab === "chat" && !ticket ? [] : [tab]), ...(ticket ? [ticket] : []), ...(ticket && pull ? ["pull"] : [])].map(encodeURIComponent).join("/")}`
 
+// The tabs of a project that no workflow builds: #/<project>[/notes]
+export const PROJECT_TABS = ["thread", "notes"] as const
+export type ProjectTab = (typeof PROJECT_TABS)[number]
+export const projectHref = (project: string, tab: ProjectTab = "thread") => `#/${encodeURIComponent(project)}${tab === "thread" ? "" : `/${tab}`}`
+export const projectTabIn = (hash: string): ProjectTab => PROJECT_TABS.find((tab) => tab === hash.replace(/\?.*$/, "").split("/")[2]) ?? "thread"
+
 // Going between tabs, or back out of a ticket opened by its address, leaves no step for the back gesture to undo.
 export const replaceWith = (hash: string) => location.replace(hash)
 
@@ -34,6 +40,7 @@ const subscribe = (changed: () => void) => {
   return () => removeEventListener("hashchange", changed)
 }
 export const useRoute = () => parseRoute(useSyncExternalStore(subscribe, () => location.hash))
+export const useProjectTab = () => projectTabIn(useSyncExternalStore(subscribe, () => location.hash))
 
 // --- The thread that is read over the page, whatever that shows. Each one opened is a step for the back gesture to undo, and
 // `threads` in the history's state counts those steps.

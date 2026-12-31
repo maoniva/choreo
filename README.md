@@ -1,6 +1,6 @@
 # Choreo
 
-A web page of the T3 Code workflows that build specs: each spec, its tickets by stage, links to the tickets, pull
+A web page for starting projects and for following the T3 Code workflows that build specs: each spec, its tickets by stage, links to the tickets, pull
 requests, T3 Code threads and Claude cloud sessions, the questions for the owner, and the messages and
 files that agents post. What the owner answers or writes goes to the orchestrator: the thread that hears from the run.
 
@@ -40,7 +40,9 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   id, and later runs are the same one's. They are kept as their runs are each time the state is read, which the server does each minute also while no
   page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. While the file cannot be read, posts, replies and answers
   go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
-  leaves the file to the version before. The state has all of them; the page does not show one without a spec yet.
+  leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
+  empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread.
+- `src/project-requests.ts` takes what the page asks of these: to make one, to rename it and to delete it.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
   projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question
   that was answered elsewhere counts as open until T3 Code is back.
@@ -92,6 +94,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs.
   Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
+  A project without a spec has a page of its own (`components/project-page.tsx`), with the tabs Thread and Notes.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
   counts what is new, `lib/stored.ts` has what the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.

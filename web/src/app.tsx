@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
 import { ButtonLink } from "@/components/links"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
+import { ProjectPage } from "@/components/project-page"
 import { SpecPage } from "@/components/spec-page"
 import { Status, TryAgain } from "@/components/status"
 import { ThreadPane } from "@/components/thread"
@@ -13,10 +14,10 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
-import { LiveProvider, OpenSpec, useLive, useSpec, type Failure } from "@/lib/live"
+import { LiveProvider, OpenSpec, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
 import { threadHref, useRoute } from "@/lib/route"
-import { progressOf } from "@/lib/words"
+import { progressOf, titleOf } from "@/lib/words"
 import { nameIn, useWorkspace } from "@/lib/workspace"
 
 export function App() {
@@ -36,11 +37,14 @@ function Shell() {
   const { workspace } = useWorkspace()
   const sidebar = useSidebarWidth()
   const [small, setSmall] = useState(false)
-  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (workspace === null || spec.workspace === workspace.id))?.key ?? null
-  const { spec, missing, failure, runnerProblem, own } = useSpec(key)
+  const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
+  const projects = projectsIn(state)
+  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find(isKept)?.id ?? null
+  const project = projects.find((each) => each.id === key) ?? null
+  const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.
   useEffect(() => { keepDrafts(state.posts); if (own) keepDrafts(own.state.posts) }, [state.posts, own])
-  useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : "Choreo"}` }, [spec, state.preview])
+  useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : project ? titleOf(project) : "Choreo"}` }, [spec, project, state.preview])
   return (
     <OpenSpec own={own}>
     <SidebarProvider style={sidebar.style} className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none">
@@ -56,13 +60,16 @@ function Shell() {
               <Status runnerProblem={runnerProblem} />
               {spec.leadThread && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.leadThread.threadId)}><BotIcon className="size-5" /></ButtonLink>}
             </>
-          ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
+          ) : project ? <><p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{nameIn(state.workspaces, project.workspace)}</p><Status runnerProblem={runnerProblem} /></>
+          : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
         </header>
         <div data-slot="page-scroll" className="flex flex-1 flex-col">
         {spec ? <SpecPage key={spec.key} spec={spec} route={route} small={small} setSmall={setSmall} />
+          : project ? <ProjectPage key={project.id} project={project} />
           : key && !missing ? <Loading failure={failure} />
           : runnerProblem ? <Nothing title="The runs cannot be shown">{runnerProblem}. The projects that Choreo knows are still in the sidebar.</Nothing>
-          : <Nothing title={missing ? "There is no such run" : "No workflow is running"}>Pick a past run in the sidebar, or start a workflow in T3 Code.</Nothing>}
+          : missing && state.projectsProblem ? <Nothing title="This cannot be shown">{state.projectsProblem}.</Nothing>
+          : <Nothing title={missing ? "There is no such project" : "Nothing goes on"}>Pick a project in the sidebar, or start a new one.</Nothing>}
         </div>
       </SidebarInset>
       <ThreadPane />
