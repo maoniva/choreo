@@ -8,18 +8,18 @@ import { issueAt } from "./workspaces.ts";
 const run = promisify(execFile);
 const FRESH_MS = 45_000;
 
-export type Check = { name: string; state: "passed" | "failed" | "pending" };
+export type CheckState = "passed" | "failed" | "pending";
+export type Check = { name: string; state: CheckState };
 export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
 // `body` is null where Choreo cannot read it, as in a Linear workspace without a key.
 export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
 
-const checkOf = (node: any): Check => {
+// How a check stands, from what `gh` gives of it. One that does not say is pending.
+export const checkStateOf = (node: any): CheckState => {
   const result = String(node?.conclusion || node?.state || "PENDING");
-  return {
-    name: String(node?.name ?? node?.context ?? "Check"),
-    state: ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : ["PENDING", "EXPECTED"].includes(result) ? "pending" : "failed",
-  };
+  return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : ["PENDING", "EXPECTED"].includes(result) ? "pending" : "failed";
 };
+const checkOf = (node: any): Check => ({ name: String(node?.name ?? node?.context ?? "Check"), state: checkStateOf(node) });
 const ISSUE_FIELDS = "title,body,state,createdAt";
 const PULL_FIELDS = `${ISSUE_FIELDS},isDraft,additions,deletions,changedFiles,headRefName,baseRefName,statusCheckRollup`;
 
