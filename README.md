@@ -115,7 +115,8 @@ write in a project without a run goes to its lead thread, which the first messag
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.
   On a phone and in the iPad's app they are in one row, which scrolls sideways where they do not fit (`components/tab-row.tsx`).
-  Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
+  In the dock, Cmd or Ctrl with ] and [ goes to the next and the previous tab, through all panels in order, and with Shift through those of one panel, as Ctrl Tab
+  and Ctrl Shift Tab do in the Mac app. The key ` alone fills the page with the panel in focus and brings the others back, except while something is typed.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   Once a workflow builds it, its address leads to that of the spec, where Chat opens, or Notes where those were open. A title that is being

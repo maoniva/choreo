@@ -27,6 +27,16 @@ export function withShown(model: WorkspaceModel, tab: Tab): WorkspaceModel {
   return { ...model, root, maximizedTabsetId: over?.tabs.some(({ id }) => id === tab) ? over.id : undefined }
 }
 
+// Where going on leads from a group, or from the one that covers the others: to its next tab (or, with -1, the one before), and after its last to the
+// first of the next group, unless it is to stay `isInGroup`. Around at the end.
+export function goingFrom(model: WorkspaceModel, group: string, step: 1 | -1, isInGroup: boolean): { group: string; tab: Tab } {
+  const groups = groupsIn(model)
+  const own = groups.find(({ id }) => id === (model.maximizedTabsetId ?? group)) ?? groups[0]!
+  const tabs = (isInGroup ? [own] : groups).flatMap(({ id, tabs }) => tabs.map((tab) => ({ group: id, tab: tab.id as Tab })))
+  const at = tabs.findIndex(({ tab }) => tab === (own.selectedId ?? own.tabs[0]?.id))
+  return tabs.at((at + step) % tabs.length)!
+}
+
 const added = (node: Node, group: string, tabs: Tab[]): Node =>
   node.type === "split" ? { ...node, children: node.children.map((each) => added(each, group, tabs)) }
     : node.id === group ? { ...node, selectedId: node.selectedId ?? node.tabs[0]?.id, tabs: [...node.tabs, ...tabs.map(made)] } : node
