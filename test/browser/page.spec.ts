@@ -136,11 +136,21 @@ test("a posted picture is shown", async ({ page, choreo }) => {
 });
 
 test("it is dark where the system is", async ({ page, choreo }) => {
-  const background = async (colorScheme: "light" | "dark") => {
-    await page.emulateMedia({ colorScheme });
-    await page.goto(`${choreo.url}/${SPEC}`);
-    await expect(page.getByRole("tab").first()).toBeVisible();
-    return page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  };
-  expect(await background("light")).not.toBe(await background("dark"));
+  const body = page.locator("body");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByRole("tab").first()).toBeVisible();
+  const background = () => body.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const light = await background();
+  // An open page hears of the change a moment later, so these wait for it.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(body).not.toHaveCSS("background-color", light);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(body).toHaveCSS("background-color", light);
+  // One that opens in the dark is dark once its content shows, so this does not wait. A `goto` to the same address would
+  // not load it again.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(page.getByRole("tab").first()).toBeVisible();
+  expect(await background()).not.toBe(light);
 });
