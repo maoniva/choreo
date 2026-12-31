@@ -4,7 +4,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
-import { groupRuns } from "./model.ts";
+import { groupRuns, keyOf, leadNotifyOf, inheritedNotifyOf } from "./model.ts";
 import { sendNow, type Turns } from "./steer.ts";
 import { checkChoice, heardBy, MAX_REASON, type Answer, type Delivery, type Post, type PostName, type Reply, type Store } from "./store.ts";
 import { workspaceNamed } from "./workspaces.ts";
@@ -70,20 +70,13 @@ export const answer = async (body: string, question: (run: string, wait: string)
 
 // --- What the owner answers and writes to the orchestrator thread ----------------------------------
 
-type About = Pick<Post, "workspace" | "spec" | "run">;
+type About = Pick<Post, "workspace" | "spec" | "run"> & Partial<Pick<Post, "waits">>;
 type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
 
-// The notify thread of the post's run, or of its spec's last run.
+// The thread that hears from a post's own run, which comes before the one that the page shows for its spec.
 export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) => string): string | null => {
-  const notifyOf = (run: RunRow | undefined): string | null => {
-    const notify = run && JSON.parse(run.input_json ?? "{}").notify;
-    return typeof notify === "string" ? notify : null;
-  };
-  const byId = new Map(runs.map((run) => [run.run_id, run]));
-  let run = post.run === null ? undefined : byId.get(post.run);
-  while (run && notifyOf(run) === null && run.parent_run_id) run = byId.get(run.parent_run_id);
-  const group = groupRuns(runs).find((each) => each.workspace.id === post.workspace && each.id === post.spec);
-  const notify = notifyOf(run) ?? notifyOf(group?.specRuns.at(-1));
+  const run = post.run ?? post.waits?.run ?? null; // A question can name only the run that waits for it.
+  const notify = (run === null ? null : inheritedNotifyOf(run, runs)) ?? leadNotifyOf(keyOf(post.workspace, post.spec ?? ""), groupRuns(runs), runs);
   return notify === null ? null : heard(notify);
 };
 
@@ -249,7 +242,13 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
     return { choice, reason: reason.trim(), by: "page", ...stamp() };
   })) ?? []);
   if (taken.length === 0) return refused;
-  // Those of one run on one spec have the same reader.
-  const together = Map.groupBy(taken, ({ workspace, spec, run }) => JSON.stringify([workspace, spec, run]));
+  let readerOf = (_: Post): string | null => null;
+  try {
+    const { runs } = t3();
+    const readers = new Map(taken.map((post) => [post, hearerOf(post, runs, heardBy(store))]));
+    readerOf = (post) => readers.get(post) ?? null;
+  } catch { /* Each delivery then says what is wrong. */ }
+  // Those on one spec with the same reader are one message.
+  const together = Map.groupBy(taken, (post) => JSON.stringify([post.workspace, post.spec, readerOf(post)]));
   return { status: 200, delivery: deliverAnswers(store, [...together.values()].flatMap(inMessages), t3) };
 };

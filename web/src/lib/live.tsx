@@ -7,7 +7,7 @@ export type { SpecActivity as Activity } from "../../../src/activity.ts"
 export type { Lane, TimelineRow, Turn } from "../../../src/timeline.ts"
 export type { Merge } from "../../../src/merges.ts"
 import type { Details } from "../../../src/details.ts"
-export type { Agent, Question, Stage } from "../../../src/model.ts"
+export type { Agent, OpenQuestion, Stage } from "../../../src/model.ts"
 export type { Artifact, Delivery, Reply } from "../../../src/store.ts"
 export type { Icon, Part, Row, Step } from "../../../src/thread.ts"
 export type Spec = State["specs"][number]

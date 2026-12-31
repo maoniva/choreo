@@ -1,5 +1,5 @@
 // Puts what is posted beside what T3 Code says.
-import type { Question, Spec, Ticket } from "./model.ts";
+import type { OpenQuestion, Question, Spec, Ticket } from "./model.ts";
 import type { Post } from "./store.ts";
 
 const UNANSWERED_MS = 15 * 60_000;
@@ -20,6 +20,6 @@ export const isLeftToOwner = (question: Question, heard: boolean, posts: Post[],
 // `asks`: a question of it is open, also one that shows only as its orchestrator put it.
 export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boolean })[] };
 export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): ShownSpec => {
-  const left = (question: Question) => isLeftToOwner(question, spec.coordinator !== null, posts, now);
+  const left = (question: OpenQuestion) => isLeftToOwner(question, question.hearer !== null, posts, now);
   return { ...spec, questions: spec.questions.filter(left), tickets: spec.tickets.map((ticket) => ({ ...ticket, asks: ticket.questions.length > 0, questions: ticket.questions.filter(left) })) };
 };

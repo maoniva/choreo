@@ -8,56 +8,107 @@ import type { Workspace } from "./workspaces.ts";
 const run = promisify(execFile);
 const BATCH = 40;
 const FRESH_MS = 45_000;
+const CLOSED_MS = 60 * 60_000; // What is closed is seldom reopened. What is merged never is.
+
+type CheckResult = "passed" | "failed" | "pending";
+// Null is a check that was not read, as is one that is done without saying how.
+const resultOf = (node: any): CheckResult | null => {
+  if (node === null || (node.status === "COMPLETED" && !node.conclusion)) return null;
+  const result = node.conclusion ?? node.state ?? null;
+  if (result === null || result === "PENDING" || result === "EXPECTED") return "pending";
+  return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : "failed";
+};
+
+// The checks of a pull request's last commit, by name and suite. More than one can have the same of both.
+type Checks = { commit: string | undefined; results: Map<string, CheckResult[]> };
+const WORST_FIRST: CheckResult[] = ["failed", "pending", "passed"];
+// Of checks that are called the same, those that were known and are not among the ones read now. Which those are is not said,
+// so they are taken to be the ones with another result, the worst first.
+const notRead = (known: CheckResult[], read: CheckResult[]): CheckResult[] => {
+  const others = [...known];
+  for (const result of read) if (others.includes(result)) others.splice(others.indexOf(result), 1);
+  return others.sort((a, b) => WORST_FIRST.indexOf(a) - WORST_FIRST.indexOf(b)).slice(0, Math.max(0, known.length - read.length));
+};
+// Every check that was read counts as it is now. One that gh could not read, which is null or has an error (`failed`), keeps
+// what was known of it on the same commit.
+const checksOf = (before: Checks | undefined, pullRequest: any, failed: boolean): Checks => {
+  const commits = pullRequest.commits?.nodes;
+  const commit = commits?.[0]?.commit;
+  if (!commit) return before && commits?.length !== 0 ? before : { commit: undefined, results: new Map() };
+  const rollup = commit.statusCheckRollup;
+  const nodes: any[] | null = rollup ? (rollup.contexts?.nodes ?? null) : []; // A commit without checks has no rollup.
+  const results = new Map<string, CheckResult[]>();
+  let whole = !failed && nodes !== null;
+  nodes?.forEach((node, index) => {
+    const result = resultOf(node);
+    if (result === null) { whole = false; return; }
+    const name = JSON.stringify([node.name ?? node.context ?? index, node.checkSuite?.id]);
+    results.set(name, [...(results.get(name) ?? []), result]);
+  });
+  if (!whole && before && commit.oid && before.commit === commit.oid)
+    for (const [name, known] of before.results) { const read = results.get(name) ?? []; results.set(name, [...read, ...notRead(known, read)]); }
+  return { commit: commit.oid, results };
+};
+const counted = ({ results }: Checks) => {
+  const count = { passed: 0, failed: 0, pending: 0 };
+  for (const result of [...results.values()].flat()) count[result] += 1;
+  return count;
+};
+
+const answerIn = (output: unknown): { data: Record<string, any>; errors: any[] } | null => {
+  try {
+    const { data, errors } = JSON.parse(String(output));
+    return data ? { data, errors: Array.isArray(errors) ? errors : [] } : null;
+  } catch { return null; }
+};
 
 export const openGitHub = () => {
   const issues = new Map<string, IssueInfo>();
   const prs = new Map<string, PrInfo>();
-  const readAt = new Map<string, number>();
+  const checks = new Map<string, Checks>();
+  const dueAt = new Map<string, number>();
   const wanted = new Set<string>();
   let busy = false;
   let problem: string | null = null;
 
-  const want = (key: string, settled: boolean) => {
-    if (!settled && Date.now() - (readAt.get(key) ?? 0) > FRESH_MS) wanted.add(key);
+  const want = (key: string) => {
+    if (Date.now() > (dueAt.get(key) ?? 0)) wanted.add(key);
   };
 
   const field = (key: string, index: number) => {
     const [, owner, name, kind, number] = /^([\w.-]+)\/([\w.-]+)\/(issue|pull)\/(\d+)$/.exec(key)!;
     const body = kind === "issue"
       ? `issue(number: ${number}) { title state }`
-      : `pullRequest(number: ${number}) { state commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) {
-          nodes { ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } } }`;
+      : `pullRequest(number: ${number}) { state commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) {
+          nodes { ... on CheckRun { name status conclusion checkSuite { id } } ... on StatusContext { context state } } } } } } } }`;
     return `q${index}: repository(owner: "${owner}", name: "${name}") { ${body} }`;
-  };
-
-  const counts = (nodes: any[]) => {
-    const count = { passed: 0, failed: 0, pending: 0 };
-    for (const node of nodes) {
-      const result = node.conclusion ?? node.state ?? null;
-      if (result === null || result === "PENDING" || result === "EXPECTED") count.pending += 1;
-      else if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result)) count.passed += 1;
-      else count.failed += 1;
-    }
-    return count;
   };
 
   const refresh = async () => {
     if (busy || wanted.size === 0) return;
     busy = true;
     const keys = [...wanted].slice(0, BATCH);
-    for (const key of keys) { wanted.delete(key); readAt.set(key, Date.now()); }
+    for (const key of keys) { wanted.delete(key); dueAt.set(key, Date.now() + FRESH_MS); }
     try {
       const query = `query { ${keys.map(field).join("\n")} }`;
-      // gh exits 1 when one of the numbers is missing, and still prints the rest.
+      // gh exits 1 when one of the numbers is missing or may not be read, and still prints the rest, with null for what is not there.
       const { stdout } = await run(process.env.GH_CLI ?? "gh", ["api", "graphql", "-f", `query=${query}`], { timeout: 20_000, maxBuffer: 1 << 24 })
-        .catch((error) => { if (error.stdout?.startsWith("{")) return error; throw error; });
-      const data = JSON.parse(stdout).data ?? {};
+        .catch((error) => { if (answerIn(error.stdout)) return error; throw error; });
+      const answer = answerIn(stdout);
+      if (!answer) throw new Error("gh gave no data");
+      const { data, errors } = answer;
       keys.forEach((key, index) => {
         const { issue, pullRequest } = data[`q${index}`] ?? {};
-        if (issue) issues.set(key, { title: issue.title, closed: issue.state === "CLOSED" });
+        if (issue) {
+          issues.set(key, { title: issue.title, closed: issue.state === "CLOSED" });
+          if (issue.state === "CLOSED") dueAt.set(key, Date.now() + CLOSED_MS);
+        }
         if (pullRequest) {
-          const nodes = pullRequest.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
-          prs.set(key, { state: pullRequest.state, ...counts(nodes) });
+          const failed = errors.some((each) => Array.isArray(each?.path) && each.path[0] === `q${index}` && each.path.length > 2);
+          const read = checksOf(checks.get(key), pullRequest, failed);
+          checks.set(key, read);
+          prs.set(key, { state: pullRequest.state, ...counted(read) });
+          if (pullRequest.state !== "OPEN") dueAt.set(key, pullRequest.state === "MERGED" ? Infinity : Date.now() + CLOSED_MS);
         }
       });
       problem = null;
@@ -75,12 +126,12 @@ export const openGitHub = () => {
     issue: ({ tracker, valid }: Workspace, id: string) => {
       if (tracker.kind !== "GitHub" || !valid(id)) return undefined;
       const key = `${tracker.at}/issue/${id}`;
-      want(key, issues.get(key)?.closed === true);
+      want(key);
       return issues.get(key);
     },
     pr: (url: string) => {
       const key = url.replace("https://github.com/", "");
-      want(key, prs.has(key) && prs.get(key)!.state !== "OPEN");
+      want(key);
       return prs.get(key);
     },
   };

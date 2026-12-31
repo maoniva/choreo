@@ -34,6 +34,7 @@ before(() => {
   run.run("spec", "implement-spec", "Spec #940", "waiting", '{"spec":940,"branch":"spec-x","notify":"first"}', null, "2026-12-30T01:00:00Z");
   run.run("ticket", "implement-ticket", "#1200", "waiting", '{"ticket":1200,"base":"spec-x"}', "spec", "2026-12-30T01:01:00Z");
   run.run("old", "implement-spec", "Spec #939", "completed", '{"spec":939,"branch":"spec-y","notify":"first"}', null, "2026-12-29T01:00:00Z");
+  run.run("chain", "implement-specs", "Specs", "waiting", '{"specs":[{"spec":950,"branch":"spec-z"}],"notify":"first"}', null, "2026-12-30T01:00:00Z");
   for (const id of ["first", "second", "third"]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, '2026-12-30T01:00:00Z', '{}')").run(id, `Thread ${id}`);
   db.close();
 });
@@ -97,6 +98,14 @@ test("a question a run waits for finds its spec and ticket from that run", () =>
   assert.deepEqual([posts()[0].spec, posts()[0].ticket, posts()[0].waits], ["940", "1200", { run: "ticket", wait: "question/1200/implement/1" }]);
   assert.match(post({ ...bare, waits: { run: "ticket" } }).error, /"waits.wait" is missing/);
   assert.match(post({ ...message, waits: { run: "ticket", wait: "w" } }).error, /a message takes no "waits"/);
+});
+
+test("a question of a chain before its first spec is posted on the spec that comes next", () => {
+  const { spec, ticket, run, ...bare } = question;
+  const done = post({ ...bare, waits: { run: "chain", wait: "question/start/1" } });
+  assert.deepEqual([done.code, posts()[0]?.spec, posts()[0]?.ticket], [0, "950", null], done.error);
+  assert.match(post({ ...message, spec: undefined, run: "chain" }).error, /no spec was found/);
+  assert.match(post({ ...bare, workspace: "ecos", waits: { run: "chain", wait: "question/start/1" } }).error, /belongs to notebook, not ecos/);
 });
 
 test("wrong input exits 1 with a plain reason and keeps nothing", () => {
