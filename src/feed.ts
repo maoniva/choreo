@@ -1,5 +1,5 @@
 // Puts what is posted beside what T3 Code says.
-import { keyOf, type OpenQuestion, type Question, type Sources, type Spec, type Ticket } from "./model.ts";
+import { bareSpec, keyOf, type OpenQuestion, type Question, type Sources, type Spec, type Ticket } from "./model.ts";
 import type { Post, Reply } from "./store.ts";
 import { workspaceNamed } from "./workspaces.ts";
 
@@ -28,17 +28,10 @@ export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): Shown
 // The specs that something was posted or written on, for when no run can be read. Nothing is known of how they stand.
 export const specsSaidOn = (posts: Post[], replies: Reply[], issue: Sources["issue"]): Spec[] => {
   const said = [...posts.map((post) => ({ ...post, at: post.postedAt })), ...replies].filter((each) => each.spec !== null);
-  return [...Map.groupBy(said, (each) => keyOf(each.workspace, each.spec!))].flatMap(([key, all]): Spec[] => {
-    const id = all[0]!.spec!;
+  return [...Map.groupBy(said, (each) => keyOf(each.workspace, each.spec!))].flatMap(([, all]): Spec[] => {
     const workspace = workspaceNamed(all[0]!.workspace);
     if (!workspace) return [];
     const times = all.map((each) => each.at).sort();
-    const loose = id.startsWith("on:");
-    const label = loose ? id.slice("on:".length) : workspace.label(id);
-    return [{
-      key, id, label, title: (loose ? undefined : issue(workspace, id)?.title) ?? label, url: loose ? null : workspace.url(id), branch: "", workspace: workspace.id,
-      status: "past", ended: "state not known", phase: "", reason: null, startedAt: times[0]!, endedAt: times.at(-1)!, questions: [], paused: null,
-      coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
-    }];
+    return [{ ...bareSpec(workspace, all[0]!.spec!, "", issue), status: "past", ended: "unknown", startedAt: times[0]!, endedAt: times.at(-1)! }];
   }).sort((a, b) => (a.endedAt! < b.endedAt! ? 1 : -1));
 };

@@ -79,3 +79,38 @@ test("after a change it cannot read, the runs stay as they were beside what is w
   const { runnerProblem, specs } = await state();
   assert.deepEqual([runnerProblem, specs[0].tickets.map((each: any) => each.runs)], [null, [0, 0]]);
 });
+
+test("after a good read, a failure keeps what was over, adds what is posted since, and shows no ended run as running", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const change = (sql: string) => { const db = new DatabaseSync(file); db.exec(sql); db.close(); };
+  store.post(checkPost({ key: "over", ...question, waits: { run: "ticket", wait: "question/elsewhere/1" } }));
+  const over = async () => (await state()).posts.filter((each: any) => each.over).map((each: any) => each.key);
+  await later();
+  assert.deepEqual(await over(), ["over"]);
+  assert.equal((await state("notebook-940")).specs[0].status, "running"); // Its own copy, older than the list's below.
+  change("update workflow_runs set status = 'completed', ended_at = '2026-12-30T11:00:00.000Z'");
+  await later();
+  assert.deepEqual(keys((await state()).past), ["notebook-940"]);
+  change("alter table workflow_runs rename column detail to more");
+  store.post(checkPost({ key: "new", ...question, spec: "941" }));
+  await later();
+  const away = await state();
+  assert.match(away.runnerProblem, /no such column: detail/);
+  assert.deepEqual([await over(), keys(away.specs), keys(away.past).sort()], [["over"], [], ["ecos-AVH-26", "notebook-940", "notebook-941"]]);
+  assert.deepEqual(keys((await state("notebook-941")).past), ["notebook-941"]);
+  const own = await state("notebook-940");
+  assert.deepEqual([own.specs, own.past.map((each: any) => each.status)], [[], ["past"]]);
+});
+
+test("a past run that was opened keeps its tickets", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const change = (sql: string) => { const db = new DatabaseSync(file); db.exec(sql); db.close(); };
+  change("alter table workflow_runs rename column more to detail");
+  await later();
+  const tickets = async () => (await state("notebook-940")).past[0].tickets.length;
+  assert.deepEqual([await tickets(), (await state()).runnerProblem], [2, null]);
+  change("alter table workflow_runs rename column detail to more");
+  await later();
+  await state();
+  assert.equal(await tickets(), 2);
+});

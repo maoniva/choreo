@@ -88,6 +88,14 @@ test("a thread comes folded, with the pictures attached to it, and a step of it 
   assert.deepEqual([thread.parts("other"), runner.thread("other")], [null, null]);
 });
 
+test("a thread that is not as expected is told without what is in it", () => {
+  const { folder } = at("unexpected");
+  const db = askingT3(folder);
+  const runner = openT3(folder);
+  db.exec("update orchestration_v2_projection_threads set payload_json = 'a secret'");
+  assert.throws(() => runner.thread("agent-1"), (error) => error instanceof RunnerProblem && !error.message.includes("secret"));
+});
+
 test("a check prepares every query, and names those that fail", () => {
   const { folder } = at("check");
   const runner = openT3(folder);
@@ -101,6 +109,7 @@ test("a check prepares every query, and names those that fail", () => {
 });
 
 test("only the runner's folder names T3 Code's database, tables, folder, tools or attachments", () => {
+  // Not covered: the columns of the rows that src/model.ts reads, and tools/deploy.sh, which copies the workflow into T3 Code's folder.
   const NAMES = /statev2|orchestration_v2|workflow_(runs|steps|waits)|\.t3\b|T3_FOLDER|environment-id["'`]|server-runtime|mcp__|t3-tools|["'`/]attachments["'`/]/;
   const src = join(import.meta.dirname, "..");
   const found = ["src", "web/src"].flatMap((folder) => readdirSync(join(src, folder), { recursive: true, encoding: "utf8" })

@@ -151,8 +151,16 @@ test("when T3 Code can no longer be read, the run stays with its posts, and the 
   await expect(page.getByText("Said before")).toBeVisible();
   choreo.db.exec("alter table workflow_steps rename column kind to sort");
   await page.getByRole("button", { name: "Not up to date" }).click();
-  await expect(page.getByText("T3 Code could not be read: no such column: kind. Runs may be old or missing.")).toBeVisible();
+  await expect(page.getByText("T3 Code could not be read: no such column: kind. Runs may be old, missing or without their tickets.")).toBeVisible();
   await expect(page.getByText("Said before")).toHaveCount(1);
   choreo.db.exec("alter table workflow_steps rename column sort to kind");
   await expect(page.getByText("Up to date again")).toBeVisible({ timeout: 10_000 });
+});
+
+test("a past run whose steps cannot be read says so, though the list of runs can be", async ({ page, choreo }) => {
+  choreo.db.exec("update workflow_runs set status = 'completed', ended_at = '2026-12-30T11:00:00.000Z'; alter table workflow_steps rename column kind to sort");
+  await page.waitForTimeout(2100); // The server keeps what it read for two seconds.
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await page.getByRole("button", { name: "Not up to date" }).click();
+  await expect(page.getByText("T3 Code could not be read: no such column: kind. Runs may be old, missing or without their tickets.")).toBeVisible();
 });

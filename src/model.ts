@@ -385,19 +385,26 @@ export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result"
     return [text === "" ? null : { text, at: step.ended_at, turn }];
   });
 
+// A spec by its id alone. One that starts with `on:` stands for the tickets that were started on a branch without a spec.
+export const bareSpec = (workspace: Workspace, id: string, branch: string, issue: Sources["issue"]) => {
+  const loose = id.startsWith("on:");
+  return {
+    key: keyOf(workspace.id, id), id, label: loose ? id.slice("on:".length) : workspace.label(id),
+    title: loose ? "Tickets started on their own" : (issue(workspace, id)?.title ?? (branch || workspace.label(id))),
+    url: loose ? null : workspace.url(id), branch, workspace: workspace.id,
+    phase: "", reason: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+  } satisfies Partial<Spec>;
+};
+
 const specOf = (group: Group, groups: Group[], from: Sources, now: number, full: boolean): Spec => {
   const { workspace, id } = group;
-  const loose = id.startsWith("on:");
   const last = lastRunOf(group)!;
   const status = statusOf(group, from, now);
   const spec: Spec = {
-    key: group.key, id, label: loose ? group.branch : workspace.label(id),
-    title: loose ? "Tickets started on their own" : (from.issue(workspace, id)?.title ?? group.branch),
-    url: loose ? null : workspace.url(id), branch: group.branch, workspace: workspace.id,
+    ...bareSpec(workspace, id, group.branch, from.issue),
     status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
-    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, questions: [], paused: null,
+    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at,
     coordinator: leadThreadOf(group.key, groups, from),
-    pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
   };
   if (!full) return spec;
 
@@ -477,9 +484,8 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
         const id = String(each.spec);
         const key = keyOf(workspace.id, id);
         return {
-          key, id, label: workspace.label(id), title: from.issue(workspace, id)?.title ?? each.branch, url: workspace.url(id),
-          branch: each.branch, workspace: workspace.id, status: "next", ended: "", phase: "Up next", reason: null,
-          startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: leadThreadOf(key, groups, from), pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+          ...bareSpec(workspace, id, each.branch, from.issue), status: "next", ended: "", phase: "Up next",
+          startedAt: run.started_at, endedAt: null, coordinator: leadThreadOf(key, groups, from),
         };
       });
   });

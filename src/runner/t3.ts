@@ -1,16 +1,14 @@
 // Reads T3 Code's database. It is opened read-only, and each query is short so T3's writes never wait. It is T3's own and undocumented:
 // it is opened when first needed, and again after anything went wrong or once another file is in its place.
 import { readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { isLive, type Question, type RunRow, type StepRow, type ThreadRow } from "../model.ts";
 import { pictureAt } from "../pictures.ts";
 import { workflowNames } from "../workspaces.ts";
+import { t3Folder } from "./folder.ts";
 import { RunnerProblem, type Check, type ReadThread, type Runner } from "./runner.ts";
 import { partsOf, rowsOf, type Item, type Run } from "./thread.ts";
-
-export const t3Folder = () => process.env.T3_FOLDER ?? join(homedir(), ".t3/userdata");
 
 // `named` has a ? for each workflow of a workspace. Results can be long, so of the steps only those the board reads are loaded.
 const queriesFor = (named: string) => ({
@@ -64,21 +62,21 @@ export const openT3 = (folder = t3Folder()): Runner => {
     if (!at) throw new Error("its database is not there");
     return `${at.dev} ${at.ino} ${at.birthtimeMs}`; // A new file can get the number of one that was removed.
   };
-  const ask = <A>(query: Query, read: (statement: StatementSync) => A): A => {
+  const query = <A>(name: Query, read: (statement: StatementSync) => A): A => {
     try {
       const file = fileNow();
       if (opened?.file !== file) { close(); opened = { db: open(), file, prepared: new Map() }; }
       const { db, prepared } = opened!;
-      const statement = prepared.get(query) ?? db.prepare(queries[query]);
-      prepared.set(query, statement);
+      const statement = prepared.get(name) ?? db.prepare(queries[name]);
+      prepared.set(name, statement);
       return read(statement);
     } catch (error) {
       close();
       throw new RunnerProblem(`T3 Code could not be read: ${(error as Error).message}`);
     }
   };
-  const all = (query: Query, ...values: SQLInputValue[]) => ask(query, (statement) => statement.all(...values));
-  const get = (query: Query, ...values: SQLInputValue[]) => ask(query, (statement) => statement.get(...values));
+  const all = (name: Query, ...values: SQLInputValue[]) => query(name, (statement) => statement.all(...values));
+  const get = (name: Query, ...values: SQLInputValue[]) => query(name, (statement) => statement.get(...values));
 
   // The recommendation is only in what the asking agent returned.
   const askedBy = (run: string, wait: string): { question?: string; recommendation?: string; why?: string } => {
@@ -130,9 +128,12 @@ export const openT3 = (folder = t3Folder()): Runner => {
   };
 
   // --- One thread, to be read here
+  const payloadIn = (row: Record<string, unknown>) => {
+    try { return JSON.parse(String(row.payload_json)); } catch { throw new RunnerProblem("T3 Code could not be read: a thread is not kept as expected"); } // The parser quotes it.
+  };
   const about = (thread: string): { title: string; payload: any } | null => {
     const row = get("thread", thread);
-    return row ? { title: String(row.title), payload: JSON.parse(String(row.payload_json)) } : null;
+    return row ? { title: String(row.title), payload: payloadIn(row) } : null;
   };
   const isShown = (thread: string, hearers: Set<string>): boolean => {
     const seen = new Set<string>();
@@ -153,7 +154,7 @@ export const openT3 = (folder = t3Folder()): Runner => {
     const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null }));
     const workedIn = (found.payload.worktreePath ?? null) as string | null;
     const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn), attachment };
-    const itemIn = (row: Record<string, unknown>) => JSON.parse(String(row.payload_json)) as Item;
+    const itemIn = (row: Record<string, unknown>) => payloadIn(row) as Item;
     return {
       title: found.title, model: (found.payload.modelSelection?.model ?? null) as string | null,
       running: runs.some((run) => run.status === "running"),
@@ -165,15 +166,16 @@ export const openT3 = (folder = t3Folder()): Runner => {
   };
 
   const environmentId = () => readFileSync(join(folder, "environment-id"), "utf8").trim();
-  const failing = (name: string, attempt: () => void): Check => { try { attempt(); return { name, problem: null }; } catch (error) { return { name, problem: (error as Error).message }; } };
+  const checked = (name: string, attempt: () => void): Check => { try { attempt(); return { name, problem: null }; } catch (error) { return { name, problem: (error as Error).message }; } };
   const check = (): Check[] => {
-    let db: DatabaseSync | null = null;
+    let db: DatabaseSync;
+    try { fileNow(); db = open(); } catch (error) { return [{ name: "database", problem: (error as Error).message }]; }
     try {
-      // Without a database that can be opened every query would fail, for the same reason.
-      const database = failing("database", () => { fileNow(); db = open(); db.prepare("select 1 from sqlite_schema"); });
+      // Where it is no database every query would fail, for the same reason.
+      const database = checked("database", () => db.prepare("select 1 from sqlite_schema"));
       if (database.problem) return [database];
-      return [database, failing("environment-id", environmentId), ...Object.entries(queries).map(([name, sql]) => failing(name, () => { db!.prepare(sql); }))];
-    } finally { (db as DatabaseSync | null)?.close(); }
+      return [database, checked("environment-id", environmentId), ...Object.entries(queries).map(([name, sql]) => checked(name, () => db.prepare(sql)))];
+    } finally { db.close(); }
   };
 
   return {

@@ -7,10 +7,11 @@ import { activity } from "./activity.ts";
 import { newestBuilds, pageFiles, sendApp } from "./apps.ts";
 import { answer, answerPosts, postNow, replyFromPage, replyNow, sameOrigin } from "./answer.ts";
 import { openDetails } from "./details.ts";
-import { feed, specsSaidOn, withQuestionsLeft } from "./feed.ts";
+import { withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
 import { openGuard } from "./guard.ts";
-import { build, type Spec } from "./model.ts";
+import { keepRuns } from "./last-runs.ts";
+import { build } from "./model.ts";
 import { sendMedia } from "./media.ts";
 import { pictureById } from "./pictures.ts";
 import { RunnerProblem } from "./runner/runner.ts";
@@ -48,32 +49,33 @@ const cached = (key: string, make: () => object) => {
   return body;
 };
 export type State = ReturnType<typeof stateNow>;
-// The runs, beside the posts. While the runner cannot be read they are as they last were or, if they never were read, only the
-// specs that something was said on. Whatever it is that went wrong, what was posted still shows.
-type Runs = ReturnType<typeof build>;
-const lastRuns = new Map<string | undefined, Runs>();
-let runnerProblem: string | null = null;
-const runsWith = (posts: Post[], replies: Reply[], only?: string): Runs & { posts: ReturnType<typeof feed> } => {
+const lastRuns = keepRuns();
+// What is wrong is asked about every few seconds, so the log has each only once an hour.
+const logged = new Map<string, number>();
+const logProblem = (problem: string, error: unknown = problem) => {
+  if (Date.now() - (logged.get(problem) ?? 0) < 3_600_000) return;
+  logged.set(problem, Date.now());
+  console.error(error);
+};
+// The runs, beside the posts. Whatever goes wrong with reading the runs, what was posted still shows.
+const runsWith = (posts: Post[], replies: Reply[], only?: string) => {
   try {
     const runs = build({ ...runner.snapshot(), issue: github.issue, pr: github.pr, heardBy: heardBy(store) }, Date.now(), only);
-    const fed = feed(posts, (run, wait) => runner.question(run, wait) !== null);
-    if (lastRuns.size > 20) lastRuns.clear();
-    lastRuns.set(only, runs);
-    runnerProblem = null;
-    return { ...runs, posts: fed };
+    const fed = lastRuns.fed(posts, (run, wait) => runner.question(run, wait) !== null);
+    lastRuns.keep(runs, only);
+    return { ...runs, posts: fed, runnerProblem: null };
   } catch (error) {
-    const problem = error instanceof RunnerProblem ? error.message : `What T3 Code says could not be understood: ${(error as Error).message}`;
-    if (problem !== runnerProblem) console.error(error instanceof RunnerProblem ? problem : error);
-    runnerProblem = problem;
-    const isAsked = (spec: Spec) => only === undefined || spec.key === only;
-    const all = lastRuns.get(only) ?? lastRuns.get(undefined) ?? { specs: [], past: specsSaidOn(posts, replies, github.issue) };
-    return { specs: all.specs.filter(isAsked), past: all.past.filter(isAsked), posts: feed(posts, () => true) };
+    const away = error instanceof RunnerProblem;
+    // Another message than the runner's could quote what a thread holds.
+    const runnerProblem = away ? error.message : "What T3 Code says could not be understood, and Choreo's log says why";
+    logProblem((error as Error).message, away ? undefined : error);
+    return { ...lastRuns.last(posts, replies, github.issue, only), runnerProblem };
   }
 };
 const stateNow = (only?: string) => {
   const posts = store.posts().map(postNow);
   const replies = store.replies().map(replyNow);
-  const { specs, past, posts: fed } = runsWith(posts, replies, only);
+  const { specs, past, posts: fed, runnerProblem } = runsWith(posts, replies, only);
   const left = (each: (typeof specs)[number]) => withQuestionsLeft(each, posts, Date.now());
   // What the app needs to know that it, or the page it shows, is no longer the newest.
   const page = existsSync(`${PAGE}/index.html`) ? pageFiles(readFileSync(`${PAGE}/index.html`, "utf8")) : [];
@@ -203,7 +205,7 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     send(200, TYPES[page.split(".").at(-1)!]!, readFileSync(`${PAGE}/${page}`), page.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache");
   } catch (error) {
     const away = error instanceof RunnerProblem;
-    if (!away || error.message !== runnerProblem) console.error(error); // The state has logged that one.
+    if (away) logProblem(error.message); else console.error(error);
     if (response.headersSent) return void response.destroy();
     if (away) return send(503, "application/json", JSON.stringify({ error: `${error.message}.` }));
     send(500, "application/json", '{"error":"Something went wrong in Choreo. Its log says what."}');
