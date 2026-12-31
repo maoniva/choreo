@@ -1,9 +1,9 @@
-import type { Post, Question, Reply, Spec, State, Ticket } from "./live"
+import type { OpenQuestion, Post, Reply, Spec, State, Ticket } from "./live"
 
 export type Said =
   | { kind: "post"; id: string; at: string; post: Post }
   | { kind: "reply"; id: string; at: string; reply: Reply; to: Post | null }
-  | { kind: "question"; id: string; at: string; question: Question; ticket: Ticket | null }
+  | { kind: "question"; id: string; at: string; question: OpenQuestion; ticket: Ticket | null }
 
 // Questions asked one after the other, which are answered together.
 export type Asked = Said | { kind: "set"; id: string; at: string; posts: Post[] }

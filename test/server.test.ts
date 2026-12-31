@@ -273,7 +273,7 @@ In their words: Beside it
 `);
 });
 
-test("answers at once to questions of two runs each go to the thread of the run that waits", async () => {
+test("answers at once to questions of two runs go to the thread of the run that waits, as one message where that is the same", async () => {
   const time = new Date().toISOString();
   db.prepare("insert into workflow_runs values ('chain', 'implement-specs', 'Specs', 'waiting', null, ?, null, null, null, ?, null)").run(JSON.stringify({ specs: [{ spec: 940, branch: "spec-native" }], notify: "agent-1" }), time);
   try {
@@ -281,6 +281,10 @@ test("answers at once to questions of two runs each go to the thread of the run 
     posted("w2", { title: "Of the spec?", ticket: undefined, run: undefined, waits: { run: "spec", wait: "question/spec/1" } });
     assert.equal((await reply([{ post: "w1", choice: "Above" }, { post: "w2", choice: "Above" }])).status, 200);
     assert.deepEqual([pageAnswer("w1").thread, pageAnswer("w2").thread], ["agent-1", "first"]);
+    rmSync(calls);
+    for (const run of ["spec", "ticket"]) posted(`w-${run}`, { title: `Of the ${run}?`, ticket: undefined, run: undefined, waits: { run, wait: "question/x/1" } });
+    assert.equal((await reply([{ post: "w-spec", choice: "Above" }, { post: "w-ticket", choice: "Above" }])).status, 200);
+    assert.match(readFileSync(calls, "utf8"), /^thread\nsend\n--json\nfirst\nThe owner answered 2 questions/);
   } finally { db.exec("delete from workflow_runs where run_id = 'chain'"); }
 });
 

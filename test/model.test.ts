@@ -117,6 +117,10 @@ const ASKED = { run: "c", wait: "question/start/1", text: "Which first?", choice
 const askingChain = (specs: object[], more: Partial<Sources> = {}, runs: RunRow[] = []) => sources([run("c", "implement-specs", { specs, notify: "thread-1" }), ...runs],
   { c: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] }, { question: () => ASKED, ...more });
 const NINE_TEN = [{ spec: 9, branch: "spec-x" }, { spec: 10, branch: "spec-y" }];
+// Spec 9's own run, and a chain that has yet to start it, with the thread that each tells.
+const own = (status: string, notify?: string) => ({ ...spec, status, ended_at: status === "running" ? null : at(3), input_json: JSON.stringify({ spec: 9, branch: "spec-x", notify }) });
+const chain = (notify?: string, status = "waiting") => run("c", "implement-specs", { specs: NINE_TEN, notify }, { status });
+const ASKS = { c: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] };
 
 test("a chain's question before its first spec is on the spec that comes next, and heard by the chain's thread", () => {
   const from = askingChain(NINE_TEN);
@@ -132,8 +136,6 @@ test("a chain's question before its first spec shows also where that spec had a 
 });
 
 test("the thread that a spec shows is the one that hears what is written on it", () => {
-  const own = (status: string, notify?: string) => ({ ...spec, status, input_json: JSON.stringify({ spec: 9, branch: "spec-x", notify }) });
-  const chain = (notify?: string, status = "waiting") => run("c", "implement-specs", { specs: NINE_TEN, notify }, { status });
   const cases: [string, RunRow[], string | null][] = [
     ["a chain before its first spec", [chain("chain")], "chain"],
     ["the spec's earlier run has ended", [own("completed", "own"), chain("chain")], "chain"],
@@ -146,7 +148,7 @@ test("the thread that a spec shows is the one that hears what is written on it",
     ["the chain runs it", [chain("chain"), { ...own("running", "own"), parent_run_id: "c" }], "own"],
   ];
   for (const [name, runs, expected] of cases) for (const asks of [false, true]) {
-    const from = sources(runs, asks ? { c: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] } : {}, { question: () => ASKED });
+    const from = sources(runs, asks ? ASKS : {}, { question: () => ASKED });
     const shown = build(from, NOW, "notebook-9").specs.concat(build(from, NOW, "notebook-9").past)[0];
     const hears = hearerOf({ project: "notebook", spec: "9", run: null }, runs, (thread) => thread);
     assert.deepEqual([shown?.coordinator?.threadId ?? null, hears], [expected, expected], `${name}, ${asks ? "asking" : "quiet"}`);
@@ -155,8 +157,6 @@ test("the thread that a spec shows is the one that hears what is written on it",
 });
 
 test("an answer goes to the thread of the run that asks, before that of its spec", () => {
-  const own = (status: string, notify?: string) => ({ ...spec, status, input_json: JSON.stringify({ spec: 9, branch: "spec-x", notify }) });
-  const chain = (notify?: string) => run("c", "implement-specs", { specs: NINE_TEN, notify });
   const hears = (post: { run?: string; waits?: string }, runs: RunRow[]) =>
     hearerOf({ project: "notebook", spec: "9", run: post.run ?? null, waits: post.waits ? { run: post.waits, wait: ASKED.wait } : null }, runs, (thread) => thread);
   assert.equal(hears({ waits: "c" }, [own("running", "own"), chain("chain")]), "chain");
@@ -166,12 +166,8 @@ test("an answer goes to the thread of the run that asks, before that of its spec
 });
 
 test("a chain's question is left to the owner at once where the chain tells no thread, whoever hears from the spec", () => {
-  const own = (status: string) => ({ ...spec, status, ended_at: status === "running" ? null : at(3), input_json: JSON.stringify({ spec: 9, branch: "spec-x", notify: "own" }) });
-  const shown = (status: string, notify?: string) => {
-    const from = { ...askingChain(NINE_TEN, {}, [own(status)]) };
-    from.runs = from.runs.map((each) => (each.run_id === "c" ? { ...each, input_json: JSON.stringify({ specs: NINE_TEN, notify }) } : each));
-    return withQuestionsLeft(build(from, NOW, "notebook-9").specs[0]!, [], Date.parse(ASKED.askedAt) + 60_000).questions.map((each) => each.run);
-  };
+  const shown = (status: string, notify?: string) =>
+    withQuestionsLeft(build(sources([own(status, "own"), chain(notify)], ASKS, { question: () => ASKED }), NOW, "notebook-9").specs[0]!, [], Date.parse(ASKED.askedAt) + 60_000).questions.map((each) => each.run);
   assert.deepEqual([shown("completed"), shown("running"), shown("completed", "chain"), shown("running", "chain")], [["c"], ["c"], [], []]);
 });
 

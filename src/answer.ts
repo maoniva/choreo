@@ -4,7 +4,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
-import { groupRuns, keyOf, leadNotifyOf, notifyOfRun } from "./model.ts";
+import { groupRuns, keyOf, leadNotifyOf, inheritedNotifyOf } from "./model.ts";
 import { sendNow, type Turns } from "./steer.ts";
 import { checkChoice, heardBy, isProject, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
 
@@ -60,13 +60,10 @@ export const answer = async (body: string, question: (run: string, wait: string)
 type About = Pick<Post, "project" | "spec" | "run"> & Partial<Pick<Post, "waits">>;
 type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
 
-// The run that a post is about. A question can name only the run that waits for it.
-const runOf = ({ run, waits }: About) => run ?? waits?.run ?? null;
 // The thread that hears from a post's own run, which comes before the one that the page shows for its spec.
 export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) => string): string | null => {
-  const run = runOf(post);
-  const key = keyOf(post.project, post.spec ?? "");
-  const notify = (run === null ? null : notifyOfRun(run, runs)) ?? leadNotifyOf(groupRuns(runs).find((each) => each.key === key) ?? key, runs);
+  const run = post.run ?? post.waits?.run ?? null; // A question can name only the run that waits for it.
+  const notify = (run === null ? null : inheritedNotifyOf(run, runs)) ?? leadNotifyOf(keyOf(post.project, post.spec ?? ""), groupRuns(runs), runs);
   return notify === null ? null : heard(notify);
 };
 
@@ -182,8 +179,12 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
     return { choice, reason: reason.trim(), by: "page", ...startAgain() };
   }) ?? []);
   if (taken.length === 0) return refused;
-  // Those of one run on one spec have the same reader.
-  const together = Map.groupBy(taken, (post) => JSON.stringify([post.project, post.spec, runOf(post)]));
-  const deliver = async () => { for (const posts of together.values()) await deliverAnswers(store, posts, t3); };
+  const deliver = async () => {
+    let runs: RunRow[] = [];
+    try { runs = t3().runs; } catch { /* Each delivery then says what is wrong. */ }
+    // Those on one spec with the same reader are one message.
+    const together = Map.groupBy(taken, (post) => JSON.stringify([post.project, post.spec, hearerOf(post, runs, heardBy(store))]));
+    for (const posts of together.values()) await deliverAnswers(store, posts, t3);
+  };
   return { status: 200, delivery: deliver() };
 };

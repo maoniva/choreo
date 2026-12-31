@@ -15,7 +15,8 @@ export type PrInfo = { state: string; passed: number; failed: number; pending: n
 
 export type Choice = { value: string; description: string; requireReason: boolean };
 export type Question = { run: string; wait: string; text: string; choices: Choice[]; recommendation: string; why: string; askedAt: string };
-// `hearer`: the thread that the run which asks tells, or null for none.
+// `hearer`: the thread that the run which asks tells, itself or through the runs above it, or null for none. Nobody then knows of
+// the question, so it is the owner's at once, though an answer to a post about it still goes to the spec's lead thread.
 export type OpenQuestion = Question & { hearer: string | null };
 
 export type Sources = {
@@ -209,7 +210,7 @@ export const notifyOf = (run: RunRow | undefined): string | null => {
   return typeof notify === "string" ? notify : null;
 };
 // The thread that a run tells, by itself or through the run that started it.
-export const notifyOfRun = (id: string, runs: RunRow[]): string | null => {
+export const inheritedNotifyOf = (id: string, runs: RunRow[]): string | null => {
   let run = runs.find((each) => each.run_id === id);
   while (run && notifyOf(run) === null && run.parent_run_id) { const parent = run.parent_run_id; run = runs.find((each) => each.run_id === parent); }
   return notifyOf(run);
@@ -221,7 +222,7 @@ const openQuestions = (runs: RunRow[], from: Sources): OpenQuestion[] =>
       .flatMap((step) => {
         const question = from.question(run.run_id, step.name);
         if (!question) return [];
-        const notify = notifyOfRun(run.run_id, from.runs);
+        const notify = inheritedNotifyOf(run.run_id, from.runs);
         return [{ ...question, hearer: notify === null ? null : from.heardBy(notify) }];
       }));
 
@@ -395,7 +396,7 @@ export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result"
     return [text === "" ? null : { text, at: step.ended_at, turn }];
   });
 
-const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec => {
+const specOf = (group: Group, groups: Group[], from: Sources, now: number, full: boolean): Spec => {
   const { project, id } = group;
   const loose = id.startsWith("on:");
   const last = lastRunOf(group)!;
@@ -406,7 +407,7 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
     url: loose ? null : project.url(id), branch: group.branch, project: project.name,
     status, ended: from.issue(`${project.name}/${id}`)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, questions: [], paused: null,
-    coordinator: leadThreadOf(group, from),
+    coordinator: leadThreadOf(group.key, groups, from),
     pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
   };
   if (!full) return spec;
@@ -461,16 +462,16 @@ const nextKeyOf = (chain: RunRow, runs: RunRow[]) => {
 };
 
 // The lead thread of a spec, as its runs name it, both for what the page shows and for what the owner writes: that of its last
-// run while it is live, or else of a chain that is about to start the spec, or else of that last run. A spec without runs is its key.
-export const leadNotifyOf = (spec: Group | string, runs: RunRow[]): string | null => {
-  const last = typeof spec === "string" ? undefined : lastRunOf(spec);
-  const key = typeof spec === "string" ? spec : spec.key;
+// run while it is live, or else of a chain that is about to start the spec, or else of that last run.
+export const leadNotifyOf = (key: string, groups: Group[], runs: RunRow[]): string | null => {
+  const group = groups.find((each) => each.key === key);
+  const last = group && lastRunOf(group);
   const own = notifyOf(last);
   if (last && isLive(last) && own !== null) return own;
   return chainsIn(runs).filter((chain) => nextKeyOf(chain, runs) === key).map(notifyOf).find((notify) => notify !== null) ?? own;
 };
-const leadThreadOf = (spec: Group | string, from: Sources): Spec["coordinator"] => {
-  const notify = leadNotifyOf(spec, from.runs);
+const leadThreadOf = (key: string, groups: Group[], from: Sources): Spec["coordinator"] => {
+  const notify = leadNotifyOf(key, groups, from.runs);
   if (notify === null) return null;
   const threadId = from.heardBy(notify);
   return { threadId, title: from.thread(threadId)?.title ?? "Coordinator" };
@@ -489,7 +490,7 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
         return {
           key, id, label: project.label(id), title: from.issue(`${project.name}/${id}`)?.title ?? each.branch, url: project.url(id),
           branch: each.branch, project: project.name, status: "next", ended: "", phase: "Up next", reason: null,
-          startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: leadThreadOf(key, from), pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+          startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: leadThreadOf(key, groups, from), pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
         };
       });
   });
@@ -516,7 +517,7 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
     if (only !== undefined && group.key !== only) continue;
     const asked = held.filter((each) => each.nextKey === group.key || group.specRuns.some((run) => run.run_id === each.specRun));
     const status = asked.length > 0 ? "stopped" : statusOf(group, from, now);
-    const spec = specOf(group, from, now, only !== undefined || status !== "past");
+    const spec = specOf(group, groups, from, now, only !== undefined || status !== "past");
     hold(spec, asked);
     (spec.status === "past" ? past : specs).push(spec);
   }

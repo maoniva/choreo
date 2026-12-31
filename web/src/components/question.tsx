@@ -8,7 +8,7 @@ import { FieldError } from "@/components/ui/field"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Spinner } from "@/components/ui/spinner"
-import { send, useLive, type Post, type Question, type Spec, type Ticket } from "@/lib/live"
+import { send, useLive, type OpenQuestion, type Post, type Spec, type Ticket } from "@/lib/live"
 import { sendsWith } from "@/lib/keys"
 import { hrefTo } from "@/lib/route"
 import { specKeyOf } from "@/lib/posts"
@@ -132,16 +132,17 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
 }
 
 // A run's own question, which stands in when its orchestrator has not put it to the owner.
-export function RunQuestion({ question, ticket, spec }: { question: Question; ticket: Ticket | null; spec: Spec }) {
+export function RunQuestion({ question, ticket, spec }: { question: OpenQuestion; ticket: Ticket | null; spec: Spec }) {
   const threadUrl = useThreadUrl()
   const id = `${question.run} ${question.wait}`
   const [sent, setSent] = useState(false)
+  const thread = question.hearer ?? spec.coordinator?.threadId
   const advised = question.choices.some((choice) => choice.value === question.recommendation)
   return (
     <Frame>
       <Title about={ticket && <TicketLink spec={spec.key} id={ticket.id} />}>{question.text}</Title>
       {sent ? <p className="text-muted-foreground">Answer sent. The run picks it up in a moment.</p>
-        : question.choices.length === 0 ? question.hearer && <ButtonLink size="sm" className="self-start" href={threadUrl(question.hearer)}>Orchestrator</ButtonLink>
+        : question.choices.length === 0 ? thread && <ButtonLink size="sm" className="self-start" href={threadUrl(thread)}>Orchestrator</ButtonLink>
         : <AnswerForm id={id} choices={question.choices} recommendation={question.recommendation} advice={advised ? "" : question.recommendation} why={question.why} waits
             send={async (choice, reason) => { const wrong = await send("answer", { run: question.run, wait: question.wait, choice, reason }); if (!wrong) setSent(true); return wrong }} />}
     </Frame>

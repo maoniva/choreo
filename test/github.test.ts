@@ -12,7 +12,8 @@ const says = (output: string, code = 0) => { writeFileSync(gh, `#!/bin/sh\ncat <
 const data = (value: object) => JSON.stringify({ data: value });
 const issue = (state: string) => ({ issue: { title: "One", state } });
 const pull = (state: string, commits: unknown = { nodes: [] }) => ({ pullRequest: { state, commits } });
-const checks = (nodes: unknown[]) => ({ nodes: [{ commit: { statusCheckRollup: { contexts: { nodes } } } }] });
+const checks = (nodes: unknown[], oid = "1") => ({ nodes: [{ commit: { oid, statusCheckRollup: { contexts: { nodes } } } }] });
+const none = { nodes: [{ commit: { oid: "1", statusCheckRollup: null } }] }; // A commit without checks.
 
 let now = 0;
 mock.method(Date, "now", () => now);
@@ -78,24 +79,23 @@ test("checks that gh could not read this time stay as they were known", async ()
   const { github, read } = open();
   const next = async (output: object, code = 0) => { says(JSON.stringify(output), code); now += MINUTE; await read(); const { state, ...counts } = github.pr(PULL)!; return [state, ...Object.values(counts)]; };
   const answer = (state: string, commits: unknown, errors?: unknown) => ({ data: { q0: issue("OPEN"), q1: pull(state, commits) }, errors });
-  const noRollup = { nodes: [{ commit: { statusCheckRollup: null } }] };
   assert.deepEqual(await next(answer("OPEN", checks([passed, failed]))), ["OPEN", 1, 1, 0]);
   assert.deepEqual(await next(answer("OPEN", null), 1), ["OPEN", 1, 1, 0]);
   assert.deepEqual(await next(answer("OPEN", checks([passed, null])), 1), ["OPEN", 1, 1, 0]);
   const path = ["q1", "pullRequest", "commits", "nodes", 0, "commit", "statusCheckRollup"];
-  assert.deepEqual(await next(answer("OPEN", noRollup, [{ message: "x", path }]), 1), ["OPEN", 1, 1, 0]);
+  assert.deepEqual(await next(answer("OPEN", none, [{ message: "x", path }]), 1), ["OPEN", 1, 1, 0]);
   // A commit without checks is no gap, and what is read whole counts again.
-  assert.deepEqual(await next(answer("OPEN", noRollup)), ["OPEN", 0, 0, 0]);
+  assert.deepEqual(await next(answer("OPEN", none)), ["OPEN", 0, 0, 0]);
   assert.deepEqual(await next(answer("OPEN", checks([passed, passed]))), ["OPEN", 2, 0, 0]);
   assert.deepEqual(await next(answer("CLOSED", null), 1), ["CLOSED", 2, 0, 0]);
 });
 
-// What the board shows after each answer, with exit 1 where one of the checks is null.
-const shownAfter = async (answers: unknown[]) => {
+// What the board shows after each answer, with exit 1 where a check could not be read.
+const shownAfter = async (answers: ReturnType<typeof checks | (() => typeof none)>[]) => {
   const { github, read } = open();
   const shown = [];
   for (const commits of answers) {
-    says(data({ q0: issue("OPEN"), q1: pull("OPEN", commits) }), JSON.stringify(commits).includes("[null") || JSON.stringify(commits).includes(",null") ? 1 : 0);
+    says(data({ q0: issue("OPEN"), q1: pull("OPEN", commits) }), commits.nodes[0]!.commit.statusCheckRollup?.contexts.nodes.includes(null) ? 1 : 0);
     now += MINUTE; await read();
     const { passed, failed, pending } = github.pr(PULL)!;
     shown.push([passed, failed, pending]);
@@ -103,9 +103,7 @@ const shownAfter = async (answers: unknown[]) => {
   return shown;
 };
 const [good, bad, running] = [{ conclusion: "SUCCESS" }, { conclusion: "FAILURE" }, { conclusion: null }];
-const none = { nodes: [{ commit: { statusCheckRollup: null } }] };
 const named = (name: string, node: object) => ({ name, ...node });
-const at = (oid: string, nodes: unknown[]) => ({ nodes: [{ commit: { oid, statusCheckRollup: { contexts: { nodes } } } }] });
 
 test("where one check may never be read, the others still move on", async () => {
   assert.deepEqual(await shownAfter([checks([running, null]), checks([good, null])]), [[0, 0, 1], [1, 0, 0]]);
@@ -116,9 +114,23 @@ test("where one check may never be read, the others still move on", async () => 
 
 test("a check that could not be read is known by its name, and only on its own commit", async () => {
   const [a, b] = [named("a", good), named("b", bad)];
-  assert.deepEqual(await shownAfter([at("1", [a, b]), at("1", [null, a]), at("1", [named("b", good), null]), at("2", [a, null])]), [[1, 1, 0], [1, 1, 0], [2, 0, 0], [1, 0, 0]]);
-  // Two checks can have one name.
-  assert.deepEqual(await shownAfter([at("1", [a, named("a", bad)])]), [[1, 1, 0]]);
+  assert.deepEqual(await shownAfter([checks([a, b]), checks([null, a]), checks([named("b", good), null]), checks([a, null], "2")]), [[1, 1, 0], [1, 1, 0], [2, 0, 0], [1, 0, 0]]);
+});
+
+test("of checks with one name, one that could not be read keeps its result beside the other", async () => {
+  const [fine, broken] = [named("test", good), named("test", bad)];
+  assert.deepEqual(await shownAfter([checks([broken, fine]), checks([null, fine]), checks([fine, fine])]), [[1, 1, 0], [1, 1, 0], [2, 0, 0]]);
+  assert.deepEqual(await shownAfter([checks([fine, broken]), checks([null, broken])]), [[1, 1, 0], [1, 1, 0]]);
+  // Their suites tell which of the two it is.
+  const of = (id: string, node: object) => ({ ...node, checkSuite: { id } });
+  assert.deepEqual(await shownAfter([checks([of("a", fine), of("b", broken)]), checks([null, of("b", broken)]), checks([null, of("b", fine)])]), [[1, 1, 0], [1, 1, 0], [2, 0, 0]]);
+});
+
+test("a check that is done but came without its conclusion was not read, and a commit that is not named is another", async () => {
+  const done = { name: "test", status: "COMPLETED", conclusion: null };
+  assert.deepEqual(await shownAfter([checks([named("test", bad)]), checks([done])]), [[0, 1, 0], [0, 1, 0]]);
+  const unnamed = { nodes: [{ commit: { statusCheckRollup: checks([named("a", good), null]).nodes[0]!.commit.statusCheckRollup } }] };
+  assert.deepEqual(await shownAfter([unnamed, { nodes: [{ commit: { ...unnamed.nodes[0]!.commit, statusCheckRollup: { contexts: { nodes: [named("b", good), null] } } } }] }] as any), [[1, 0, 0], [1, 0, 0]]);
 });
 
 test("an answer of gh that holds nothing is a problem", async () => {
