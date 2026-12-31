@@ -1,4 +1,5 @@
-import type { Agent, Merge, Spec, Stage, Ticket } from "./live"
+import type { AgentState } from "../../../src/shared.ts"
+import type { Agent, Merge, Project, Spec, Stage, Ticket } from "./live"
 
 export const STAGES: Record<Stage, string> = {
   blocked: "Blocked", queued: "Queued", building: "Building", review: "Review", fixing: "Fixing", checks: "Checks", merging: "Merging", landed: "Landed",
@@ -44,6 +45,10 @@ export const times = (count: number) => (count === 1 ? "once" : `${count} times`
 export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
 const capital = (word: string) => word.replace(/^[a-z]/, (first) => first.toUpperCase())
 export const stateOf = (spec: Spec) => (spec.status === "past" ? capital(spec.ended) : spec.status === "stopped" ? "Stopped" : spec.status === "unknown" ? "State not known" : spec.phase || "Running")
+// What the agent of a project without a run does.
+export const AGENT_STATES: Record<AgentState, string> = { works: "Working", waits: "Waits for you", finished: "Finished" }
+// Nobody has to give a project a title.
+export const titleOf = ({ title }: Pick<Project, "title">) => title || "New project"
 export const landedIn = (spec: Spec) => spec.tickets.filter((ticket) => ticket.stage === "landed").length
 // How many tickets landed, and what the run is at unless that is building them.
 export const progressOf = (spec: Spec) => {

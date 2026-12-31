@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { flushSync } from "react-dom"
+import type { Tab } from "./route"
 
 const NEAR = 60
 // What scrolls the page: the page itself, and in the iPhone app a part of it, for which see style.css.
@@ -65,7 +66,9 @@ export function useStaysAtFoot() {
     return () => { grown.disconnect(); footed.disconnect(); panel?.removeEventListener("putback", putBack); document.removeEventListener("scroll", look, { capture: true }) }
   }, [])
   const toFoot = useCallback(() => { stays.current = true; glide(foot(page.current), page.current) }, [])
-  return { page, box, atFoot, toFoot }
+  // What the reader opens stays in its place.
+  const holds = useCallback((event: { target: EventTarget }) => { if ((event.target as Element).closest("button")) stays.current = false }, [])
+  return { page, box, atFoot, toFoot, holds }
 }
 
 // Whether something is at least this wide. The sidebar changes that as much as the window does.
@@ -81,26 +84,30 @@ export function useFits(of: RefObject<HTMLElement | null>, width: number) {
   return fits
 }
 
-// What a press on a tab does to the summary above the tabs: it stays as the reader left it, shown or hidden. A chat ends up at
+// The tabs that open where the newest is.
+export const OPENS_AT_FOOT: readonly Tab[] = ["chat", "thread"]
+
+// What a press on a tab does to the summary above the tabs: it stays as the reader left it, shown or hidden. A chat or a thread ends up at
 // its foot, so there a summary that shows is pinned above it. Where there is room for the board it `stays`, pinned on every tab.
-export function useSummary(summary: RefObject<HTMLElement | null>, tab: string, stays: boolean) {
+export function useSummary(summary: RefObject<HTMLElement | null>, tab: Tab, stays: boolean) {
+  const atFoot = OPENS_AT_FOOT.includes(tab)
   const [hidden, setHidden] = useState(false)
   // Short content then fills the screen, or there would be nothing to scroll and the summary would come back.
   const [fills, setFills] = useState(false)
-  const pinned = stays || (tab === "chat" && !hidden)
+  const pinned = stays || (atFoot && !hidden)
   const next = useRef<number | null>(null)
   useLayoutEffect(() => {
     const to = next.current ?? Math.min(scroller().scrollTop, summary.current!.offsetHeight)
     next.current = null
-    if (tab !== "chat") jump(to)
-  }, [tab, summary])
-  const press = (pressed: string) => {
+    if (!atFoot) jump(to)
+  }, [tab, atFoot, summary])
+  const press = (pressed: Tab) => {
     const height = summary.current!.offsetHeight
     const scrolled = pinned ? 0 : Math.min(scroller().scrollTop, height)
     const isHidden = scrolled >= height
     flushSync(() => { setHidden(isHidden); setFills(scrolled > 0) })
     if (pressed !== tab) next.current = scrolled
-    else if (isHidden || tab === "chat") glide(tab === "chat" ? foot(null) : height)
+    else if (isHidden || atFoot) glide(atFoot ? foot(null) : height)
   }
   return { fills, pinned, press }
 }

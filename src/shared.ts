@@ -1,4 +1,4 @@
-// The types of what the server tells the page. The page imports no other file of the server, and this one imports nothing.
+// The types of what the server tells the page, and the limits and rules that both keep to. The page imports no other file of the server, and this one imports nothing.
 
 // --- Workspaces, and what GitHub and Linear say
 
@@ -13,14 +13,43 @@ export type Details = { url: string; title: string; state: string; body: string 
 
 // --- Projects
 
+export const MAX_TITLE = 200;
+export const MAX_MESSAGE = 20_000;
+
+// The id of a project or a message of the owner's, as the page makes them. A project that Choreo made for a spec has the spec's key as its id.
+export const isId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
+// Whether the owner made it, and not Choreo for a spec.
+export const isOwners = ({ id }: Pick<Project, "id">) => isId(id);
+
 export type Project = {
-  id: string; workspace: string; title: string; spec: string | null; // The spec that it builds, or null for none.
+  id: string; workspace: string;
+  title: string; // Empty while nobody gave it one.
+  titleFrom: "owner" | "message" | null; // Whether the owner gave it, or it came from the first message. Null for a title of neither, such as a spec's.
+  spec: string | null; // The spec that it builds, or null for none.
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
+  // One without a spec is "done" when the owner says so, until they write in it again.
   doneAt: string | null; ended: string | null;
+  seenAt: string | null; // Until when the owner has seen what its agent finished or asked.
   // No run has its spec any more, such as where a chain was cancelled before it. It then shows nowhere, also while the runs cannot be read.
+  // One that the owner made or wrote notes in is never gone: it is without a spec again.
   isGone: boolean;
 };
+
+// What a project's agent does: `waits` is for an answer of the owner's. `newsAt`: when it last finished, or last asked while a question is
+// open, whichever came later, or null for neither.
+export type AgentState = "works" | "waits" | "finished";
+export type Doing = { state: AgentState; newsAt: string | null };
+// Both are only for one without a spec. `agent` is null where there is no thread or its state is not known, and `news` where the owner has seen the last.
+export type ShownProject = Project & { agent: AgentState | null; news: string | null };
+
+// The notes of a project, in Markdown. Each save of another text makes the next version, and 0 is that of a project without any.
+export const MAX_NOTES = 400_000;
+export type Notes = { text: string; version: number };
+// A save is named by its draft and its number there, so that the last one stays, in whatever order they arrive and whether or not the page hears of it.
+export type SaveName = { by: string; number: number };
+// Not saved: something else was saved since the version that the text was made from, by another device or later by the same draft, and this is it.
+export type SavedNotes = Notes & { saved: boolean };
 
 // --- Specs
 
@@ -58,6 +87,9 @@ export type Spec = {
 export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boolean })[] };
 
 // --- What is posted, and what the owner wrote
+
+// What the owner wrote in a project, for its lead thread. The first one starts that thread.
+export type Message = { id: string; project: string; text: string } & Delivery;
 
 // How an artifact is shown.
 export type Shown = "image" | "video" | "open" | "download";
@@ -119,9 +151,9 @@ export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }
 export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
 export type Step = { id: string; at: string; label: string; icon: Icon; failed: boolean; running: boolean; opens: boolean };
 export type Subagent = { id: string; title: string; status: string; thread: string | null; startedAt: string | null; endedAt: string | null };
-// `pictures` has the id under which each picture the text names is served.
+// `pictures` has the id under which each picture the text names is served. One that is `held` has not reached the agent, and goes with the next message.
 export type Row = { id: string; at: string; in: string | null } & (
-  | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean }
+  | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean; held: boolean }
   | { kind: "fold"; label: string }
   | { kind: "group"; label: string; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
   | { kind: "step"; step: Step }
@@ -132,8 +164,31 @@ export type Row = { id: string; at: string; in: string | null } & (
   | { kind: "thinking" }
 );
 export type Part = { name: string; kind: "code" | "diff" | "words" | "picture"; text: string; pictures?: Record<string, string> };
+// What a thread's agent asks, which can have several parts that are answered at once. `takesWords`: also something else than an option answers it.
+// `least` and `most` are how many options can be picked where `several` can. `required` is null where the agent did not say.
+export type QuestionPart = {
+  id: string; header: string; text: string; options: { value: string; label: string; description: string }[];
+  several: boolean; least: number; most: number | null; takesWords: boolean; required: boolean | null; initial: string;
+};
+export type ThreadQuestion = { id: string; parts: QuestionPart[] };
+// What the owner has picked and written for one part so far.
+export type AnswerDraft = { picked: string[]; words: string };
+export type PartAnswer = string | string[];
+// What that comes to, or null while it is no answer yet. Words beside an option go along with its label, since the agent gets either an option or words.
+export const answerTo = ({ options, several, least, most, takesWords, required }: QuestionPart, { picked, words }: AnswerDraft): { is: PartAnswer } | "skipped" | null => {
+  const chosen = options.filter((option) => picked.includes(option.value));
+  const said = takesWords ? words.trim() : "";
+  if (said !== "") return { is: chosen.length > 0 ? `${chosen.map((option) => option.label).join(", ")}: ${said}` : said };
+  if (chosen.length > 0) {
+    if (!several) return { is: chosen[0]!.value };
+    return chosen.length >= least && (most === null || chosen.length <= most) ? { is: chosen.map((option) => option.value) } : null;
+  }
+  if (required === false) return several ? { is: [] } : options.length === 0 ? { is: "" } : "skipped";
+  return several && !takesWords && required === null ? { is: [] } : null; // None of them, which nothing else could say.
+};
 // A thread's rows, without what its steps put out: `/api/step` gives that for one. Only of a thread that belongs to the board.
-export type Thread = { title: string; model: string | null; running: boolean; asking: boolean; rows: Row[] };
+// `run` is the one that goes on and can be stopped. `question` is the oldest open one, or null where only T3 Code can take what it is `asking` for.
+export type Thread = { title: string; model: string | null; running: boolean; asking: boolean; run: string | null; question: ThreadQuestion | null; rows: Row[] };
 export type StepParts = { parts: Part[] };
 
 // --- All of it at once
@@ -148,5 +203,6 @@ export type State = {
   posts: ShownPost[]; replies: Reply[];
   saidAt: Record<string, string[]>; // When each post of a spec that is over was made, by the spec's key.
   specs: ShownSpec[]; past: ShownSpec[];
-  projects: Project[]; // All of them, also those without a spec and those that are gone, which `specs` and `past` do not have.
+  messages: Message[]; // Those that the runner does not have yet, the oldest first.
+  projects: ShownProject[]; // All of them, also those without a spec and those that are gone, which `specs` and `past` do not have.
 };

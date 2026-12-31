@@ -1,17 +1,31 @@
 // Takes what the owner answers and writes on the page: checks it, stores it and has it delivered.
 import { answerName, openDeliveries, stamp, type Deliveries } from "./delivery.ts";
-import type { Runner } from "./runner/runner.ts";
+import type { Runner, Sent } from "./runner/runner.ts";
 import { checkChoice, MAX_REASON, type Store } from "./store.ts";
 import { workspaceNamed, workspaceOf } from "./workspaces.ts";
 import type { Post, Reply } from "./shared.ts";
 
 // `delivery` ends once the runner has the message or has refused it, which can take a minute. The page is answered before that.
 export type Outcome = { status: number; error?: string; delivery?: Promise<void> };
-const STILL_UNDERWAY: Outcome = { status: 409, error: "This is still being sent." };
+export const DONE: Outcome = { status: 200 };
+export const STILL_UNDERWAY: Outcome = { status: 409, error: "This is still being sent." };
+
+// What the page is told of an answer that the runner was given.
+export const answered = ({ delivery, problem }: Sent): Outcome =>
+  (delivery === "sent" ? DONE : { status: 502, error: `${delivery === "unsure" ? "The answer may have arrived" : "T3 Code did not take the answer"}: ${problem}` });
+// Does the work for a key, unless that is being done already.
+export const openOnce = () => {
+  const underway = new Set<string>();
+  return async (key: string, work: () => Promise<Outcome>): Promise<Outcome> => {
+    if (underway.has(key)) return STILL_UNDERWAY;
+    underway.add(key);
+    try { return await work(); } finally { underway.delete(key); }
+  };
+};
 
 // The answer to a run's own question.
 const openRunAnswers = (runner: Pick<Runner, "runs" | "question" | "answer">) => {
-  const underway = new Set<string>();
+  const once = openOnce();
   return async (body: string): Promise<Outcome> => {
     let input: any;
     try { input = JSON.parse(body); } catch { return { status: 400, error: "The answer is not JSON." }; }
@@ -23,14 +37,7 @@ const openRunAnswers = (runner: Pick<Runner, "runs" | "question" | "answer">) =>
     const chosen = asked.choices.find((each) => each.value === choice);
     if (!chosen) return { status: 400, error: "That is not one of the question's options." };
     if (chosen.requireReason && reason.trim() === "") return { status: 400, error: "Write your answer in the text field." };
-    const key = JSON.stringify([id, wait]);
-    if (underway.has(key)) return STILL_UNDERWAY;
-    underway.add(key);
-    try {
-      const { delivery, problem } = await runner.answer(id, wait, { choice, reason: reason.trim() });
-      if (delivery === "sent") return { status: 200 };
-      return { status: 502, error: `${delivery === "unsure" ? "The answer may have arrived" : "T3 Code did not take the answer"}: ${problem}` };
-    } finally { underway.delete(key); }
+    return once(JSON.stringify([id, wait]), async () => answered(await runner.answer(id, wait, { choice, reason: reason.trim() })));
   };
 };
 

@@ -6,9 +6,12 @@ import type { Answering, Outcome } from "./answer.ts";
 import { sendApp } from "./apps.ts";
 import type { Board } from "./board.ts";
 import { sendMedia } from "./media.ts";
+import type { LeadRequests } from "./lead-requests.ts";
+import type { Messages } from "./messages.ts";
 import type { Page } from "./page.ts";
 import { pictureById } from "./pictures.ts";
 import type { Problems } from "./problems.ts";
+import { NO_PROJECT, type ProjectRequests } from "./project-requests.ts";
 import { lineOf } from "./runner/runner.ts";
 import type { Store } from "./store.ts";
 
@@ -26,7 +29,7 @@ export const sender = (request: IncomingMessage, response: ServerResponse): Send
 };
 export const sendError = (send: Send, status: number, error: string) => send(status, "application/json", JSON.stringify({ error }));
 
-export type AnswersFrom = { board: Board; answering: Answering; store: Store; page: Page; problems: Problems };
+export type AnswersFrom = { board: Board; answering: Answering; messages: Messages; lead: LeadRequests; projects: ProjectRequests; store: Store; page: Page; problems: Problems };
 type Asked = { request: IncomingMessage; response: ServerResponse; send: Send; path: string; query: URLSearchParams; body: string };
 // A path that ends in * is all that begins as it does. HEAD is answered as GET.
 export type Route = { method: "GET" | "POST"; path: string; answer: (asked: Asked, parts: AnswersFrom) => void | Promise<void> };
@@ -45,9 +48,10 @@ const find = (path: string, of: Read<string | null | Promise<string | null>>, go
     return found === null ? sendError(send, 404, gone) : send(200, "application/json", found);
   },
 });
-const take = (path: string, of: (answering: Answering, body: string) => Promise<Outcome>): Route => ({
-  method: "POST", path, answer: async ({ send, body }, { answering, board, problems }) => {
-    const { status, error, delivery } = await of(answering, body);
+const take = (path: string, of: (parts: AnswersFrom, body: string) => Outcome | Promise<Outcome>): Route => ({
+  method: "POST", path, answer: async ({ send, body }, parts) => {
+    const { board, problems } = parts;
+    const { status, error, delivery } = await of(parts, body);
     board.refresh(); // It shows as being sent while it is on its way, and the page asks again.
     void delivery?.catch(problems.logEachTime).finally(board.refresh);
     return error ? sendError(send, status, error) : send(status, "application/json", "{}");
@@ -63,9 +67,27 @@ export const ROUTES: Route[] = [
   find("/api/thread", (board, query) => board.thread(query), NO_THREAD),
   find("/api/step", (board, query) => board.step(query), NO_THREAD),
   find("/api/details", (board, query) => board.details(query), "There is no such thing here.", "Its description could not be read."),
-  take("/api/answer", (answering, body) => answering.answerRun(body)),
-  take("/api/answer-posts", (answering, body) => answering.answerPosts(body)),
-  take("/api/reply", (answering, body) => answering.reply(body)),
+  take("/api/answer", ({ answering }, body) => answering.answerRun(body)),
+  take("/api/answer-posts", ({ answering }, body) => answering.answerPosts(body)),
+  take("/api/reply", ({ answering }, body) => answering.reply(body)),
+  take("/api/project/add", ({ projects }, body) => projects.add(body)),
+  take("/api/project/rename", ({ projects }, body) => projects.rename(body)),
+  take("/api/project/seen", ({ projects }, body) => projects.seen(body)),
+  take("/api/project/done", ({ projects }, body) => projects.done(body)),
+  take("/api/project/delete", ({ projects }, body) => projects.delete(body)),
+  take("/api/project/message", ({ messages }, body) => messages.take(body)),
+  take("/api/project/message-again", ({ messages }, body) => messages.again(body)),
+  take("/api/project/message-drop", ({ messages }, body) => messages.drop(body)),
+  take("/api/project/answer", ({ lead }, body) => lead.answer(body)),
+  take("/api/project/stop", ({ lead }, body) => lead.stop(body)),
+  { method: "GET", path: "/api/notes", answer: ({ send, query }, { store }) => {
+    const notes = store.projects.notes(query.get("project") ?? "");
+    return notes ? send(200, "application/json", JSON.stringify(notes)) : sendError(send, 404, NO_PROJECT);
+  } },
+  { method: "POST", path: "/api/notes/save", answer: ({ send, body }, { projects }) => {
+    const done = projects.saveNotes(body);
+    return "status" in done ? sendError(send, done.status, done.error!) : send(200, "application/json", JSON.stringify(done));
+  } },
   { method: "GET", path: "/media/*", answer: ({ request, response, send, path }, { store }) => {
     const id = /^\/media\/([0-9a-f]{32})$/.exec(path)?.[1];
     const artifact = id ? store.artifact(id) ?? pictureById(id) : null;

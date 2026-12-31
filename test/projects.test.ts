@@ -24,8 +24,8 @@ const seen = (more: object = {}) => ({ workspace: "notebook", spec: "940", title
 test("a folder of before gives the same state as before, and every spec that shows has one project", async () => {
   const { state } = await started();
   const before = oldState();
-  const { projects, projectsProblem, saidAt, ...all } = await state();
-  assert.equal(projectsProblem, null);
+  const { projects, messages, projectsProblem, saidAt, ...all } = await state();
+  assert.deepEqual([projectsProblem, messages], [null, []]);
   const without = (each: any[]) => each.map(({ project, ...rest }) => rest);
   const isIn = (specs: any[]) => ({ workspace, spec }: any) => specs.some((each) => each.key === `${workspace}-${spec}`);
   const goesOn = isIn(before.all.specs);
@@ -88,7 +88,7 @@ test("a project without a spec is stored and in the state, and its lead thread c
   const project = store.projects.add({ workspace: "choreo", title: "An idea", leadThread: "stranger" });
   assert.notEqual(store.projects.add({ workspace: "choreo", title: "An idea" }).id, project.id);
   const { projects, specs, past } = await state();
-  assert.deepEqual(projects.filter((each: any) => each.id === project.id), [{ ...project, spec: null, doneAt: null, ended: null, isGone: false }]);
+  assert.deepEqual(projects.filter((each: any) => each.id === project.id), [{ ...project, spec: null, doneAt: null, ended: null, seenAt: null, isGone: false, agent: "works", news: null }]);
   assert.ok(![...specs, ...past].some((each: any) => each.workspace === "choreo"));
   for (const id of ["stranger", "agent-1", "second", "older"]) assert.equal(await thread(id), 200, id);
 });
@@ -257,7 +257,7 @@ test("the file is only the owner's, also one that was open to others", () => {
 test("a newer Choreo adds to the tables and keeps the rows, and this one still reads them", () => {
   const folder = fresh();
   openStore(folder).projects.add({ workspace: "choreo", title: "Kept" });
-  const next = (db: DatabaseSync) => { db.exec("create table notes (project text, text text); alter table projects add column more text"); };
+  const next = (db: DatabaseSync) => { db.exec("create table later (project text, text text); alter table projects add column more text"); };
   for (let time = 0; time < 2; time += 1) assert.deepEqual(openProjects(folder, [next]).all().map((each) => each.title), ["Kept"]);
   const old = openProjects(folder);
   old.add({ workspace: "choreo", title: "After" });

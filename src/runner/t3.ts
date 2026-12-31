@@ -11,9 +11,10 @@ import { workflowNames } from "../workspaces.ts";
 import { t3Cli } from "./command.ts";
 import { t3Folder } from "./folder.ts";
 import { RunnerProblem, type Check, type ReadThread, type Runner } from "./runner.ts";
-import { partsOf, rowsOf, type Item, type Run } from "./thread.ts";
+import { questionIn } from "./question.ts";
+import { ACTIVE, activeRun, partsOf, rowsOf, type Item, type Run } from "./thread.ts";
 import { openWriter } from "./write.ts";
-import type { Question } from "../shared.ts";
+import type { Doing, Question } from "../shared.ts";
 
 // `named` has a ? for each workflow of a workspace. Results can be long, so of the steps only those the board reads are loaded.
 const queriesFor = (named: string) => ({
@@ -36,15 +37,36 @@ const queriesFor = (named: string) => ({
   "checkout of a thread": `select p.workspace_root from projection_projects p join orchestration_v2_projection_threads t on t.project_id = p.project_id
     where t.thread_id = ?`,
   "threads that ask": "select distinct thread_id from orchestration_v2_projection_runtime_requests where status = 'pending'",
-  "turns that go on": "select run_id, status from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')",
+  "open questions of a thread": `select runtime_request_id as id from orchestration_v2_projection_runtime_requests
+    where thread_id = ? and status = 'pending' and kind = 'user_input' and json_extract(payload_json, '$.responseCapability.type') in ('live', 'message') order by created_at, id`,
+  "state of a question": "select status from orchestration_v2_projection_runtime_requests where thread_id = ? and runtime_request_id = ?",
+  "item of a question": `select payload_json from orchestration_v2_projection_turn_items where thread_id = ? and json_extract(payload_json, '$.type') = 'user_input_request'
+    and json_extract(payload_json, '$.requestId') = ? order by ordinal desc limit 1`,
+  "turns that go on": `select run_id, status, coalesce(json_extract(payload_json, '$.queueHeld'), 0) as held from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')`,
+  "stop of a turn": `select 1 from orchestration_v2_projection_turn_items where thread_id = ? and json_extract(payload_json, '$.type') = 'run_interrupt_request'
+    and json_extract(payload_json, '$.runId') = ? limit 1`,
   "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
     from orchestration_v2_projection_runs where thread_id = ? order by ordinal`,
+  "held messages of a thread": `select m.message_id, m.run_id, m.created_at, m.updated_at, m.payload_json from orchestration_v2_projection_runs r
+    join orchestration_v2_projection_messages m on m.run_id = r.run_id and m.thread_id = r.thread_id and m.role = 'user'
+    where r.thread_id = ? and r.status = 'queued' and json_extract(r.payload_json, '$.queueHeld') = 1 order by r.ordinal, m.created_at`,
+  "turns and their ends": "select status, completed_at, coalesce(json_extract(payload_json, '$.queueHeld'), 0) as held from orchestration_v2_projection_runs where thread_id = ?",
+  "last question of a thread": `select json_extract(payload_json, '$.startedAt') as at from orchestration_v2_projection_turn_items
+    where thread_id = ? and json_extract(payload_json, '$.type') in ('user_input_request', 'approval_request') order by ordinal desc limit 1`,
   "version of a thread": "select count(*) as count, max(updated_at) as at from orchestration_v2_projection_turn_items where thread_id = ?",
   "times of the items": "select turn_item_id, updated_at from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
   "items of a thread": "select turn_item_id, updated_at, payload_json from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
+  // Only the first items are looked at, since a thread can be long.
+  "thread that begins with": `select i.thread_id, json_extract(i.payload_json, '$.text') as said
+    from orchestration_v2_projection_threads t join orchestration_v2_projection_turn_items i on i.thread_id = t.thread_id
+    where t.updated_at >= ? and i.turn_item_id in (select turn_item_id from orchestration_v2_projection_turn_items where thread_id = t.thread_id order by ordinal limit 5)
+    and json_extract(i.payload_json, '$.type') = 'user_message' and instr(json_extract(i.payload_json, '$.text'), ?) > 0 order by t.updated_at, t.rowid limit 1`,
   "item": "select payload_json from orchestration_v2_projection_turn_items where thread_id = ? and turn_item_id = ?",
 });
 type Query = keyof ReturnType<typeof queriesFor>;
+
+// Whether a turn waits that T3 Code will not begin by itself.
+const isHeld = (row: Record<string, unknown>) => row.status === "queued" && row.held === 1;
 
 const MOST_READ = 4; // Of how many running threads the items are kept.
 const ENDINGS = ["png", "jpg", "jpeg", "webp", "gif"];
@@ -203,25 +225,53 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     const found = about(id);
     if (!found) return null;
     const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null }));
+    const held = all("held messages of a thread", id).map((row): Item => ({
+      ...payloadIn(row), id: String(row.message_id), type: "user_message", status: "pending", runId: String(row.run_id), startedAt: String(row.created_at), completedAt: null, updatedAt: String(row.updated_at), title: null,
+    }));
     // One without a worktree works in the checkout of its workspace.
     const workedIn = (found.payload.worktreePath || get("checkout of a thread", id)?.workspace_root || null) as string | null;
-    const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
+    const shown = { runs, held, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
     const running = runs.some((run) => run.status === "running");
     return {
       title: found.title, model: (found.payload.modelSelection?.model ?? null) as string | null,
       running,
       asking: isAsking(id),
-      version: JSON.stringify([get("version of a thread", id), runs]), // Changes with any item or run.
+      run: activeRun(runs)?.id ?? null,
+      question: askedIn(id),
+      version: JSON.stringify([get("version of a thread", id), runs, held.map((each) => [each.id, each.updatedAt])]), // Changes with any item, run or held message.
       rows: () => rowsOf(itemsOf(id, running), shown),
       parts: (item) => { const row = get("item", id, item); return row ? partsOf(itemIn(row), shown) : null; },
     };
   };
 
+  // One whose item is not there yet, or cannot be understood, is not given.
+  const askedIn = (thread: string) => {
+    for (const { id } of all("open questions of a thread", thread)) {
+      const row = get("item of a question", thread, String(id));
+      const question = row && questionIn(String(id), payloadIn(row));
+      if (question) return question;
+    }
+    return null;
+  };
+  const doing = (id: string): Doing | null => {
+    const thread = get("state of a thread", id);
+    if (!thread) return null;
+    const turns = all("turns and their ends", id);
+    const times = turns.filter((turn) => turn.status !== "cancelled").map((turn) => turn.completed_at); // Such a message was taken back before its turn.
+    const asks = isAsking(id);
+    // A turn can end with its question still open.
+    if (asks) times.push(get("last question of a thread", id)?.at ?? thread.updated_at);
+    const newsAt = times.flatMap((at) => (at === null ? [] : [String(at)])).sort().at(-1) ?? null;
+    // A thread begins with a message, so one without a turn is about to have it.
+    const works = turns.length === 0 || turns.some((turn) => (turn.status === "queued" && !isHeld(turn)) || ACTIVE.has(String(turn.status)));
+    return { state: asks ? "waits" : works ? "works" : "finished", newsAt };
+  };
   const isAsking = (thread: string) => all("threads that ask").some((row) => row.thread_id === thread);
   const turns = (thread: string) => {
     const rows = all("turns that go on", thread);
     const of = (status: string) => rows.filter((row) => row.status === status).map((row) => String(row.run_id));
-    return { running: of("running").at(-1) ?? null, queued: of("queued") };
+    const running = of("running").at(-1) ?? null;
+    return { running: running !== null && get("stop of a turn", thread, running) ? null : running, queued: of("queued"), isHeld: rows.some(isHeld) };
   };
 
   const environmentId = () => readFileSync(join(folder, "environment-id"), "utf8").trim();
@@ -242,6 +292,9 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     question,
     isShown,
     thread,
+    doing,
+    started: (words, since) => { const row = get("thread that begins with", since, words); return row ? { thread: String(row.thread_id), said: String(row.said) } : null; },
+    questionState: (thread, id) => { const status = get("state of a question", thread, id)?.status; return status === "pending" ? "open" : status === "resolved" ? "answered" : "closed"; },
     ...openWriter(folder, cli, { isAsking, turns }),
     check,
     runs: () => all("runs", ...names) as unknown as RunRow[],

@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react"
 const listeners = new Set<() => void>()
 const memory = new Map<string, string>() // Stands in where a private window keeps nothing.
 
-const read = (key: string) => {
+export const read = (key: string) => {
   const own = memory.get(key)
   if (own !== undefined) return own
   try { return localStorage.getItem(key) ?? "" } catch { return "" }
@@ -13,6 +13,14 @@ export const store = (key: string, value: string) => {
   memory.set(key, value)
   try { if (value === "") localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { /* Kept until the page closes. */ }
   for (const listener of listeners) listener()
+}
+// Both do nothing where it holds something else by now. Space around it is nothing else to `drop`.
+export const swap = (key: string, from: string, to: string) => { if (read(key) === from) store(key, to) }
+export const drop = (key: string, value: string) => { if (read(key).trim() === value.trim()) store(key, "") }
+// As a paragraph of its own after what is there, unless it ends with that already: another tab can have added the same.
+export const append = (key: string, value: string) => {
+  const known = read(key).trimEnd()
+  if (!`\n\n${known}`.endsWith(`\n\n${value}`)) store(key, [known, value].filter(Boolean).join("\n\n"))
 }
 export const move = (from: string, to: string) => {
   const value = read(from)

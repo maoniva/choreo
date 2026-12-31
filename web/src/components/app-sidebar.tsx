@@ -2,6 +2,7 @@ import { ArrowDownToLineIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, Chev
 import { useRef } from "react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
+import { NewProject } from "@/components/new-project"
 import { SidebarResizer } from "@/components/sidebar-resizer"
 import { StageBar } from "@/components/stage-bar"
 import { Badge } from "@/components/ui/badge"
@@ -13,13 +14,13 @@ import {
   SidebarMenuButton, SidebarMenuItem, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar"
 import { appLink } from "@/lib/app"
-import { useLive, type Spec } from "@/lib/live"
-import { useWorkspace } from "@/lib/workspace"
-import { hrefTo } from "@/lib/route"
+import { hasPage, projectsIn, useLive, type Project, type Spec } from "@/lib/live"
+import { nameIn, useWorkspace } from "@/lib/workspace"
+import { hrefTo, projectHref } from "@/lib/route"
 import { useSwipeToList } from "@/lib/swipe"
 import { useUnread } from "@/lib/unread"
 import { cn } from "@/lib/utils"
-import { landedIn, stateOf } from "@/lib/words"
+import { AGENT_STATES, landedIn, stateOf, titleOf } from "@/lib/words"
 
 export function AppSidebar({ current }: { current: string | null }) {
   const { state } = useLive()
@@ -27,28 +28,44 @@ export function AppSidebar({ current }: { current: string | null }) {
   const { isMobile, openMobile, setOpenMobile } = useSidebar()
   const page = useRef<HTMLElement>(null)
   useSwipeToList(page, isMobile, () => setOpenMobile(true))
-  const isShown = (spec: Spec) => workspace === null || spec.workspace === workspace.id
+  const isShown = (each: Spec | Project) => workspace === null || each.workspace === workspace.id
+  const projects = projectsIn(state).filter(isShown)
+  const goingOn = projects.filter((each) => each.doneAt === null)
+  const done = projects.filter((each) => each.doneAt !== null)
   const specs = state.specs.filter(isShown)
   const past = state.past.filter(isShown)
   const unread = useUnread(specs)
   const pastUnread = useUnread(past)
-  const pastUnreadInAll = pastUnread.reduce((sum, each) => sum + each, 0)
+  const pastUnreadInAll = pastUnread.reduce((sum, each) => sum + each, 0) + done.filter((each) => each.news !== null).length
+  const needs = useNeeds(specs)
+  const projectItem = (project: Project) => <ProjectItem key={project.id} project={project} active={project.id === current} />
+  const specItem = (spec: Spec, unread: number, needs: number) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} unread={unread} needs={needs} />
+  // What waits for the owner comes first, and the rest stays as it was.
+  const entries = [
+    ...goingOn.map((project) => ({ waits: project.agent === "waits", item: projectItem(project) })),
+    ...specs.map((spec, index) => ({ waits: needs[index]! > 0, item: specItem(spec, unread[index]!, needs[index]!) })),
+  ].sort((a, b) => Number(b.waits) - Number(a.waits))
+  // The newest first.
+  const over = [
+    ...done.map((project) => ({ at: project.doneAt!, item: projectItem(project) })),
+    ...past.map((spec, index) => ({ at: spec.endedAt ?? spec.startedAt, item: specItem(spec, pastUnread[index]!, 0) })),
+  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
   const toApp = appLink(state)
   const closeAfterLink = (event: React.MouseEvent) => { if ((event.target as Element).closest("a")) setOpenMobile(false) }
   const inside = (
     <>
-      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><WorkspaceSwitcher /></SidebarHeader>
+      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><WorkspaceSwitcher /><NewProject /></SidebarHeader>
       <SidebarContent className="scroll-fade-b" onClick={closeAfterLink}>
-        {specs.length > 0 && <SidebarGroup><SidebarMenu>{specs.map((spec, index) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} unread={unread[index]!} />)}</SidebarMenu></SidebarGroup>}
+        {entries.length > 0 && <SidebarGroup><SidebarMenu>{entries.map(({ item }) => item)}</SidebarMenu></SidebarGroup>}
       </SidebarContent>
       <SidebarFooter className="gap-1 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
-        {past.length > 0 && (
-          <Collapsible defaultOpen={past.some((spec) => spec.key === current)} className="group/past">
+        {over.length > 0 && (
+          <Collapsible defaultOpen={past.some((spec) => spec.key === current) || done.some((project) => project.id === current)} className="group/past">
             <SidebarGroupLabel className="w-full" render={<CollapsibleTrigger />}>
-              Done ({past.length})<span className="ml-auto" /><Unread count={pastUnreadInAll} /><ChevronRightIcon className="ml-1.5 transition-transform group-data-open/past:rotate-90" />
+              Done ({over.length})<span className="ml-auto" /><Unread count={pastUnreadInAll} /><ChevronRightIcon className="ml-1.5 transition-transform group-data-open/past:rotate-90" />
             </SidebarGroupLabel>
             <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-300 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
-              <SidebarMenu className="max-h-[45svh] scroll-fade-y overflow-y-auto overscroll-contain">{past.map((spec, index) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} unread={pastUnread[index]!} />)}</SidebarMenu>
+              <SidebarMenu className="max-h-[45svh] scroll-fade-y overflow-y-auto overscroll-contain">{over.map(({ item }) => item)}</SidebarMenu>
             </CollapsibleContent>
           </Collapsible>
         )}
@@ -56,7 +73,7 @@ export function AppSidebar({ current }: { current: string | null }) {
       </SidebarFooter>
     </>
   )
-  if (isMobile) return <nav ref={page} data-slot="list-page" data-open={openMobile || undefined} aria-label="Runs"><Sidebar collapsible="none" className="w-full">{inside}</Sidebar></nav>
+  if (isMobile) return <nav ref={page} data-slot="list-page" data-open={openMobile || undefined} aria-label="Projects"><Sidebar collapsible="none" className="w-full">{inside}</Sidebar></nav>
   return <Sidebar>{inside}<SidebarResizer /></Sidebar>
 }
 
@@ -64,12 +81,12 @@ export function AppSidebar({ current }: { current: string | null }) {
 export function ToList() {
   const { isMobile, setOpenMobile } = useSidebar()
   if (!isMobile) return <SidebarTrigger className="-ml-1" />
-  return <Button variant="ghost" size="icon" className="-ml-3" aria-label="All runs" onClick={() => setOpenMobile(true)}><ChevronLeftIcon className="size-6" /></Button>
+  return <Button variant="ghost" size="icon" className="-ml-3" aria-label="All projects" onClick={() => setOpenMobile(true)}><ChevronLeftIcon className="size-6" /></Button>
 }
 
 function WorkspaceSwitcher() {
   const { workspace, workspaces, setWorkspace } = useWorkspace()
-  const choices = [{ name: "All projects", value: null, Icon: LayersIcon }, ...workspaces.map((each) => ({ name: each.name, value: each, Icon: FolderIcon }))]
+  const choices = [{ name: "All workspaces", value: null, Icon: LayersIcon }, ...workspaces.map((each) => ({ name: each.name, value: each, Icon: FolderIcon }))]
   const now = choices.find((each) => each.value === workspace)!
   return (
     <SidebarMenu>
@@ -89,23 +106,49 @@ function WorkspaceSwitcher() {
 
 const Unread = ({ count, className }: { count: number; className?: string }) => count > 0 && <Badge className={cn("h-5 min-w-5 bg-blue-600 px-1.5 text-white tabular-nums", className)} aria-label={`${count} unread`}>{count}</Badge>
 
-function SpecItem({ spec, active, unread }: { spec: Spec; active: boolean; unread: number }) {
-  const needs = useNeeds(spec)
-  const link = spec.status === "next" && spec.url ? <OutLink href={spec.url} /> : <a href={hrefTo(spec.key)} />
+// Beside a title, for what is new.
+const Dot = () => <i aria-hidden data-news className="size-2 shrink-0 rounded-full bg-blue-600" />
+
+// One that no workflow builds.
+function ProjectItem({ project, active }: { project: Project; active: boolean }) {
+  const { state } = useLive()
+  const isNew = project.news !== null
+  const does = project.agent ? AGENT_STATES[project.agent] : project.leadThread && "State not known"
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton size="lg" isActive={active} render={<a href={projectHref(project.id)} />} className="h-auto">
+        <span className="flex w-full min-w-0 flex-col gap-1">
+          <span className="flex min-w-0 items-center gap-1.5">{isNew && <Dot />}<span className={cn("truncate", isNew ? "font-semibold" : "font-medium")}>{titleOf(project)}</span></span>
+          <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            {project.agent === "waits" && <CircleHelpIcon className="size-3.5 shrink-0 text-destructive" />}
+            <span className="truncate">{does && <><span className={cn(project.agent === "waits" && "font-medium text-destructive")}>{does}</span> · </>}{nameIn(state.workspaces, project.workspace)}</span>
+          </span>
+          {isNew && <span className="sr-only">new</span>}
+        </span>
+        <ChevronRightIcon className="text-muted-foreground md:hidden" />
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+function SpecItem({ spec, active, unread, needs }: { spec: Spec; active: boolean; unread: number; needs: number }) {
+  const { state } = useLive()
+  const isOpenable = hasPage(state, spec)
+  const link = isOpenable ? <a href={hrefTo(spec.key)} /> : <OutLink href={spec.url!} />
   const live = spec.status === "running" || spec.status === "stopped"
   return (
     <SidebarMenuItem>
       <SidebarMenuButton size="lg" isActive={active} render={link} className="h-auto">
         <span className="flex w-full min-w-0 flex-col gap-1">
-          <span className="flex min-w-0 items-center gap-1.5">{unread > 0 && <i aria-hidden className="size-2 shrink-0 rounded-full bg-blue-600" />}<span className={cn("truncate", unread > 0 ? "font-semibold" : "font-medium")}>{spec.title}</span></span>
+          <span className="flex min-w-0 items-center gap-1.5">{unread > 0 && <Dot />}<span className={cn("truncate", unread > 0 ? "font-semibold" : "font-medium")}>{spec.title}</span></span>
           <span className="truncate text-xs text-muted-foreground">
             {spec.label} · {stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length} landed`}
           </span>
           {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-1.5" />}
-          {live && needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
+          {needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
         </span>
         <Unread count={unread} />
-        {spec.status !== "next" && <ChevronRightIcon className="text-muted-foreground md:hidden" />}
+        {isOpenable && <ChevronRightIcon className="text-muted-foreground md:hidden" />}
       </SidebarMenuButton>
     </SidebarMenuItem>
   )

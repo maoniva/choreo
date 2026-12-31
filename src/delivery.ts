@@ -43,10 +43,10 @@ export const answerMessage = (posts: Post[]) => [
 
 // T3 Code refuses a message of more than 120,000 UTF-16 units, counted after it has written out what is quoted
 // in it. The 20,000 below that are room for the writing out.
-const MAX_MESSAGE = 100_000;
+const MAX_AT_ONCE = 100_000;
 const inMessages = (posts: Post[]) => posts.reduce<Post[][]>((messages, post) => {
   const last = messages.at(-1);
-  if (last && answerMessage([...last, post]).length <= MAX_MESSAGE) last.push(post); else messages.push([post]);
+  if (last && answerMessage([...last, post]).length <= MAX_AT_ONCE) last.push(post); else messages.push([post]);
   return messages;
 }, []);
 

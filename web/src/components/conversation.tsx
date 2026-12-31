@@ -1,16 +1,14 @@
-import { ArrowUpIcon, MessagesSquareIcon, ReplyIcon, XIcon } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { MessagesSquareIcon, ReplyIcon, XIcon } from "lucide-react"
+import { useMemo, useRef, useState } from "react"
+import { MessageBox } from "@/components/message-box"
 import { useAlerts } from "@/components/needs"
 import { SaidList } from "@/components/said"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { FieldError } from "@/components/ui/field"
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group"
+import { InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
 import { useSidebar } from "@/components/ui/sidebar"
-import { sendsWith } from "@/lib/keys"
 import { send, useLive, type Post, type Spec } from "@/lib/live"
 import { conversation, waitsForAnswer } from "@/lib/posts"
-import { cn } from "@/lib/utils"
 import { glide, scroller, useStaysAtFoot } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import { useSeen } from "@/lib/unread"
@@ -69,10 +67,6 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
   const { refresh } = useLive()
   const [text, setText] = useStored(`draft spec ${spec.key}`)
   const [error, setError] = useState<string | null>(null)
-  // From the length at which one line no longer holds it, the text has the whole width and the button goes below it.
-  const [wrapsAt, setWrapsAt] = useState(Infinity)
-  const tall = replyTo !== null || text.includes("\n") || text.length >= wrapsAt
-  useLayoutEffect(() => { if (text === "") setWrapsAt(Infinity); else if (!tall && input.current && input.current.scrollHeight > 50) setWrapsAt(text.length) }, [text, tall, input])
   const heard = replyTo !== null || spec.leadThread !== null
   // What may or may not have arrived goes again under the same name, so it arrives once.
   const unsure = useRef<{ id: string; same: string } | null>(null)
@@ -96,23 +90,13 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
     await refresh()
   }
   return (
-    <form className="mx-auto w-full max-w-3xl px-4 pt-1" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      {error && <FieldError className="pb-1">{error}</FieldError>}
-      <InputGroup className="composer min-h-[50px]" data-tall={tall || undefined}>
-        {replyTo && (
-          <InputGroupAddon align="block-start" className="pt-3 pr-3 pl-4.5">
-            <ReplyIcon /><span className="min-w-0 flex-1 truncate">{replyTo.title}</span>
-            <InputGroupButton size="icon-xs" aria-label="Do not reply to this message" onClick={() => setReplyTo(null)}><XIcon /></InputGroupButton>
-          </InputGroupAddon>
-        )}
-        <InputGroupTextarea ref={input} aria-label="Message to the orchestrator" placeholder={heard ? "Message the orchestrator" : "No thread hears from this run"} disabled={!heard} rows={1} maxLength={4000}
-          className={cn("max-h-40 min-h-0 px-4.5 text-base leading-6 md:text-base", tall ? "pt-3 pb-0" : "py-[13px]")}
-          value={text} onChange={(event) => { setText(event.target.value); setError(null) }}
-          onKeyDown={sendsWith(() => void submit())} />
-        <InputGroupAddon align={tall ? "block-end" : "inline-end"} className={tall ? "justify-end px-[9px] pt-1 pb-[9px]" : "py-0 pr-[13px]"}>
-          <InputGroupButton type="submit" size="icon-sm" className="size-8 rounded-full bg-blue-600 text-white hover:bg-blue-600/90 hover:text-white disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100 dark:hover:bg-blue-600/90" aria-label="Send" disabled={!text.trim() || !heard}><ArrowUpIcon className="size-5" /></InputGroupButton>
+    <MessageBox input={input} label="Message to the orchestrator" placeholder={heard ? "Message the orchestrator" : "No thread hears from this run"} disabled={!heard} maxLength={4000}
+      text={text} onText={(to) => { setText(to); setError(null) }} error={error} onSubmit={() => void submit()}
+      above={replyTo && (
+        <InputGroupAddon align="block-start" className="pt-3 pr-3 pl-4.5">
+          <ReplyIcon /><span className="min-w-0 flex-1 truncate">{replyTo.title}</span>
+          <InputGroupButton size="icon-xs" aria-label="Do not reply to this message" onClick={() => setReplyTo(null)}><XIcon /></InputGroupButton>
         </InputGroupAddon>
-      </InputGroup>
-    </form>
+      )} />
   )
 }
