@@ -38,6 +38,7 @@ export function useStaysAtFoot() {
   const box = useRef<HTMLDivElement>(null)
   const [atFoot, setAtFoot] = useState(true)
   const stays = useRef(true)
+  const paused = useRef(false) // PROTOTYPE: while rows are folded the page keeps the place it was given.
   useLayoutEffect(() => {
     const panel = page.current!.closest("[data-scrolls]")
     const sizeOf = () => panel && `${panel.scrollHeight} ${panel.clientHeight}`
@@ -45,6 +46,7 @@ export function useStaysAtFoot() {
     const look = (event?: Event) => {
       const by = event?.target
       if (by instanceof Element && by !== scroller(page.current)) return // Something else on the page, such as a row that scrolls sideways.
+      if (paused.current) return
       // As a panel is resized it scrolls by itself, before `grown` hears of it. That is not the reader who scrolls up.
       if (stays.current && sizeOf() !== size) return
       const all = scroller(page.current)
@@ -53,7 +55,7 @@ export function useStaysAtFoot() {
       stays.current = all.scrollHeight - all.scrollTop - height < NEAR
       setAtFoot(stays.current)
     }
-    const grown = new ResizeObserver(() => { size = sizeOf(); if (stays.current) jump(foot(page.current), page.current); else look() })
+    const grown = new ResizeObserver(() => { size = sizeOf(); if (paused.current) return; if (stays.current) jump(foot(page.current), page.current); else look() })
     grown.observe(page.current!)
     // Made lower, a panel shows less of what was at its foot, and one that was moved or hidden is put back at where it was then.
     const putBack = () => { if (stays.current) jump(foot(page.current), page.current) }
@@ -68,9 +70,16 @@ export function useStaysAtFoot() {
     return () => { grown.disconnect(); footed.disconnect(); panel?.removeEventListener("putback", putBack); document.removeEventListener("scroll", look, { capture: true }) }
   }, [])
   const toFoot = useCallback(() => { stays.current = true; glide(foot(page.current), page.current) }, [])
+  const pause = useCallback(() => { paused.current = true }, [])
+  const resume = useCallback(() => {
+    paused.current = false
+    const all = scroller(page.current)
+    stays.current = all.scrollHeight - all.scrollTop - all.clientHeight < NEAR
+    setAtFoot(stays.current)
+  }, [])
   // What the reader opens stays in its place.
   const holds = useCallback((event: { target: EventTarget }) => { if ((event.target as Element).closest("button")) stays.current = false }, [])
-  return { page, box, atFoot, toFoot, holds }
+  return { page, box, atFoot, toFoot, holds, pause, resume }
 }
 
 // Whether something is at least this wide. The sidebar changes that as much as the window does.

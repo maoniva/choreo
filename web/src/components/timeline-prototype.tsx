@@ -1,39 +1,36 @@
-// PROTOTYPE of issue 71, throwaway. Three variants of the timeline on its own page, switched with ?variant=:
-// A has the icon on the line, the ticket by its title and what was done small beside or below it, B the icon in a circle on the line and a heading where a ticket
-// starts, C the number on the line and the icon beside the words. All start at the bottom, where the newest is.
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, BotIcon, CircleHelpIcon, MoonIcon, OctagonAlertIcon, PlayIcon, RotateCwIcon, SunIcon, TriangleAlertIcon, XIcon } from "lucide-react"
+// PROTOTYPE of issue 71, throwaway. The timeline as the owner chose it (variant A; the others are in the history of this branch): the icon on the
+// line, the ticket by its number and title, and small what was done. It starts at the bottom, where the newest is.
+import { ArrowDownIcon, BotIcon, CircleHelpIcon, EllipsisIcon, MoonIcon, OctagonAlertIcon, PlayIcon, SunIcon, TriangleAlertIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { EventPane, Findings, hasFindings, useOpened, type Opened } from "@/components/activity-feed"
-import { ButtonLink } from "@/components/links"
 import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
-import { Bead, Circle, TicketNumber } from "@/components/ticket-number"
+import { TicketNumber } from "@/components/ticket-number"
 import { CloudMark } from "@/components/tickets"
 import { TurnPane } from "@/components/timeline"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { FOLDED, useFold } from "@/lib/fold"
 import { useNow, useTimeline, type Lane, type Spec, type Stage, type TimelineRow, type Turn } from "@/lib/live"
-import { keep, knownTicket, openKey, renamed, setAsked, setFocus, shortName, useFocus, useVariant, VARIANTS, type Variant } from "@/lib/numbers"
-import { hrefTo } from "@/lib/route"
+import { knownTicket, renamed, shortName } from "@/lib/numbers"
 import { scroller, useStaysAtFoot } from "@/lib/screen"
 import { cn } from "@/lib/utils"
-import { checksText, clock, dayOf, inShort, lasting, mergeText, modelName, stageText } from "@/lib/words"
+import { checksText, clock, dayOf, inShort, lasting, mergeText, modelName } from "@/lib/words"
 
 const ALL = 500
 const MOST = { phone: 4, desktop: 6 }
-// How far apart the lines are, where a row's node is, how far a line takes to reach another, and how much room a node takes.
-type Shape = { step: number; dot: number; bend: number; node: number }
-const SHAPES: Record<Variant, Shape> = { A: { step: 16, dot: 16, bend: 16, node: 9 }, B: { step: 25, dot: 20, bend: 22, node: 11 }, C: { step: 20, dot: 20, bend: 20, node: 9 } }
-const SMALL: Record<Variant, Partial<Shape>> = { A: {}, B: { step: 21, node: 10 }, C: { step: 19 } }
+// How far apart the lines are, where a row's icon is, how far a line takes to reach another, and how much room an icon takes.
+const STEP = 16, DOT = 16, BEND = 16, NODE = 9
+const x = (lane: number) => NODE + 2 + lane * STEP
+const widthOf = (lanes: Lane[]) => x(Math.max(0, ...lanes.map(({ lane }) => lane))) + NODE + 2
 
 export function TimelinePrototype({ spec }: { spec: Spec }) {
-  const variant = useVariant()
   const mobile = useIsMobile()
   const { value, failure } = useTimeline(spec.key, ALL, mobile ? MOST.phone : MOST.desktop)
   if (!value) return failure?.lasting ? <div className="p-4 text-sm"><Failed of={failure} /></div> : <div className="flex flex-col gap-3 p-4" aria-label="Loading">{[0, 1, 2, 3].map((each) => <Skeleton key={each} className="h-12" />)}</div>
-  return <Shown key={variant} spec={spec} variant={variant} mobile={mobile} rows={value.rows} />
+  return <Shown spec={spec} mobile={mobile} rows={value.rows} />
 }
 
 const ticketOf = (row: TimelineRow) => (row.turn ?? row.event)!.ticket?.id ?? null
@@ -43,135 +40,126 @@ const once = (lanes: Lane[]) => [...new Map(lanes.map((each) => [each.lane, each
 const comingIn = ({ passing, ending, on }: TimelineRow) => once([...passing, ...ending.filter(({ lane }) => lane !== on?.lane), ...(on?.before && !on.cut.below ? [on.before] : [])])
 const goingOut = ({ passing, ending, on }: TimelineRow) => once([...passing, ...(on && !on.cut.above && !ending.some(({ lane }) => lane === on.lane) ? [on] : [])])
 
-type Said = { row: TimelineRow; times: number; first: boolean; restarted: boolean }
-type Props = { spec: Spec; variant: Variant; mobile: boolean; rows: TimelineRow[] }
-function Shown({ spec, variant, mobile, rows: newestFirst }: Props) {
+type Said = { row: TimelineRow; first: boolean; day: string | null }
+function Shown({ spec, mobile, rows: newestFirst }: { spec: Spec; mobile: boolean; rows: TimelineRow[] }) {
   const now = useNow()
-  const { page, box, atFoot, toFoot } = useStaysAtFoot()
+  const { page, box, atFoot, toFoot, pause, resume } = useStaysAtFoot()
   const [opened, setOpened] = useOpened<{ event: Opened; turn: null } | { event: null; turn: Turn }>()
-  const { over, kept } = useFocus()
-  const focus = over ?? kept
-  const shape = { ...SHAPES[variant], ...(mobile ? SMALL[variant] : {}) }
-  const x = (lane: number) => shape.node + 2 + lane * shape.step
-  const widthOf = (lanes: Lane[]) => x(Math.max(0, ...lanes.map(({ lane }) => lane))) + shape.node + 2
-  const graph = { shape, x, focus, variant }
   const graphColumn = useRef<HTMLDivElement>(null)
-  useHold(page, variant === "B")
-
-  // The oldest first, with which attempt at its ticket each is of.
-  const said = useMemo(() => {
-    const times = new Map<string, number>()
-    return newestFirst.toReversed().map((row): Said => {
-      const id = ticketOf(row)
-      const builds = id !== null && row.turn !== null && /^Build/.test(row.turn.agent.role)
-      if (builds) times.set(id, (times.get(id) ?? 0) + 1)
-      return { row, times: id ? times.get(id) ?? 1 : 1, first: builds, restarted: builds && times.get(id)! > 1 }
-    })
-  }, [newestFirst])
+  // The oldest first. A day is said above its first row.
+  const today = dayOf(new Date(now).toISOString(), now) + new Date(now).toDateString()
+  const said = useMemo(() => newestFirst.toReversed().map((row, index, all): Said => {
+    const day = dayOf(row.at, now), above = all[index - 1]
+    return { row, first: ticketOf(row) !== null && row.turn !== null && /^Build/.test(row.turn.agent.role), day: !above || dayOf(above.at, now) !== day ? day : null }
+  }), [newestFirst, today]) // eslint-disable-line
+  const entries = useMemo(() => said.map(({ row }) => ({ id: row.id, ticket: ticketOf(row) })), [said])
+  const { over: focus, fold } = useFold(page, entries, { on: !mobile, pause, resume })
   if (said.length === 0) return <div ref={page}><div ref={box} /></div>
   const open = (row: TimelineRow) => setOpened(row.turn ? { event: null, turn: row.turn } : { event: { event: row.event, view: row.event.link ? "pull" : row.event.notes.length > 0 ? "update" : "issue" }, turn: null })
-  const dim = (id: string | null) => focus !== null && id !== null && id !== focus
-  const waiting = spec.tickets.filter((each) => each.firstAt === null)
+  const waiting = spec.tickets.filter((each) => each.firstAt === null).length
   const last = said.at(-1)!.row
-  const gutter = variant === "C" ? (mobile ? "w-17" : "w-19") : "w-3"
   // What stands between two rows: only the lines go on through it.
-  const between = (lanes: Lane[], shown: ReactNode, className = "") => <div className={cn("flex", className)}><div className={cn(gutter, "shrink-0")} /><Lines {...graph} width={widthOf(lanes)} lanes={lanes} />{shown}</div>
-  const Row = { A: RowA, B: RowB, C: RowC }[variant]
+  const between = (lanes: Lane[], shown: ReactNode, className = "") => <div className={cn("flex pl-3", className)}><Lines focus={focus} width={widthOf(lanes)} lanes={lanes} />{shown}</div>
+  const shown: ReactNode[] = []
+  for (let index = 0; index < said.length; index += 1) {
+    const { row, day } = said[index]!
+    if (fold?.hidden.has(row.id)) {
+      const from = index
+      while (index + 1 < said.length && fold.hidden.has(said[index + 1]!.row.id)) index += 1
+      shown.push(<Folded key={`folded ${row.id}`} ticket={fold.ticket} focus={focus} count={index - from + 1} above={comingIn(row)} below={goingOut(said[index]!.row)} />)
+      continue
+    }
+    const id = ticketOf(row)
+    shown.push(
+      <div key={row.id} role="listitem" data-row={row.id}>
+        {day && between(comingIn(row), <p className="px-2 pt-2 pb-1.5 text-xs font-medium text-muted-foreground">{day}</p>)}
+        <div className="flex pl-3">
+          {/* A press there opens the row, as one on its words does. */}
+          <div className="flex shrink-0" onClick={() => open(row)}><Graph said={said[index]!} focus={focus} width={widthOf(lanesOf(row))} /></div>
+          <div data-words data-of={id ?? undefined} className={cn("relative min-w-0 flex-1 transition-opacity hover:bg-muted/50 has-[>button:active]:bg-muted", focus !== null && id !== null && id !== focus && "opacity-25")}>
+            <button type="button" aria-label={`${id ? `${shortName(id)} ` : ""}${row.turn ? row.turn.agent.role : row.event.title}`} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={() => open(row)} />
+            <Words spec={spec} said={said[index]!} />
+          </div>
+        </div>
+      </div>,
+    )
+  }
   return (
-    <div ref={page} className="@container relative flex flex-1 flex-col bg-background" data-timeline onClick={(event) => {
-      // In C a press on a line or a number keeps its ticket lit.
-      const of = variant !== "C" ? null : (event.target as Element).closest<HTMLElement>("[data-node]")?.dataset.of
-      if (of) keep(of)
-    }}>
+    <div ref={page} className="relative flex flex-1 flex-col bg-background [overflow-anchor:none]" data-timeline>
       <EventPane opened={opened?.event ?? null} />
       <TurnPane spec={spec} turn={opened?.turn ?? null} />
-      <div className="absolute inset-y-0 left-0 flex"><div className={cn(gutter, "shrink-0")} /><div ref={graphColumn} /></div>
-      <Bounce of={graphColumn} {...graph} width={mobile ? 120 : 200} above={comingIn(said[0]!.row)} below={goingOut(last)} />
-      <div role="list" className="relative pt-3">
-        {said.map((each, index) => {
-          const { row } = each
-          const above = said[index - 1]?.row
-          const day = dayOf(row.at, now)
-          const id = ticketOf(row)
-          return (
-            <div key={row.id} role="listitem">
-              {(!above || dayOf(above.at, now) !== day) && between(comingIn(row), <p className="px-2 pt-2 pb-1.5 text-xs font-medium text-muted-foreground">{day}</p>)}
-              <div className="flex">
-                {variant === "C" ? <time className={cn(gutter, "shrink-0 pt-2.5 pr-1.5 text-right text-xs leading-5 whitespace-nowrap text-muted-foreground tabular-nums transition-opacity", dim(id) && "opacity-25")} dateTime={row.at}>{clock(row.at)}</time> : <div className={cn(gutter, "shrink-0")} />}
-                {/* In A a press there opens the row, as one on its words does. */}
-                <div className="flex shrink-0" onClick={variant === "A" ? () => open(row) : undefined}><Graph {...graph} said={each} width={widthOf(lanesOf(row))} /></div>
-                <div data-of={id ?? undefined} className={cn("relative min-w-0 flex-1 transition-opacity hover:bg-muted/50 has-[>button:active]:bg-muted", dim(id) && "opacity-25")}>
-                  <button type="button" aria-label={nameOf(row, variant, each.times)} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={() => open(row)} />
-                  <Row spec={spec} said={each} mobile={mobile} />
-                </div>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      {variant === "B" && waiting.length > 0 && <Waiting focus={focus} between={(shown, className) => between(goingOut(last), shown, className)} waiting={waiting} />}
-      {variant === "A" && waiting.length > 0 && between(goingOut(last), <a href={hrefTo(spec.key, "tickets")} className="px-2 py-3 text-xs text-muted-foreground underline-offset-4 hover:underline">{waiting.length} more have not started</a>)}
-      {/* Room for the bar of the prototype, and for what a variant has at its foot. */}
-      {between(goingOut(last), null, cn("min-h-20 flex-1", variant === "C" && "min-h-32"))}
+      <div className="absolute inset-y-0 left-3"><div ref={graphColumn} /></div>
+      <Bounce of={graphColumn} focus={focus} width={mobile ? 120 : 200} above={comingIn(said[0]!.row)} below={goingOut(last)} />
+      <div role="list" className="relative pt-3">{shown}</div>
+      {waiting > 0 && between(goingOut(last), <p className="px-2 py-3 text-xs text-muted-foreground">{waiting} more have not started</p>)}
+      {between(goingOut(last), null, "min-h-20 flex-1")}
       <div ref={box} className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto">
-        {!atFoot && <Button variant="outline" size="icon" className="absolute right-4 bottom-[calc(100%+4.5rem)] rounded-full shadow-sm dark:bg-secondary" aria-label="To the newest" onClick={toFoot}><ArrowDownIcon /></Button>}
-        {variant === "C" && <Strip spec={spec} />}
+        {!atFoot && <Button variant="outline" size="icon" className="absolute right-4 bottom-[calc(100%+1rem)] rounded-full shadow-sm dark:bg-secondary" aria-label="To the newest" onClick={toFoot}><ArrowDownIcon /></Button>}
       </div>
     </div>
   )
 }
 
-const nameOf = (row: TimelineRow, variant: Variant, times: number) => {
-  const id = ticketOf(row)
-  return `${id ? `${shortName(id, variant, times)} ` : ""}${row.turn ? row.turn.agent.role : row.event.title}`
+// The rows of other tickets that make way: three dots and how many they are. The pointer is still on the ticket there.
+function Folded({ ticket, focus, count, above, below }: { ticket: string; focus: string | null; count: number; above: Lane[]; below: Lane[] }) {
+  const goOn = (lanes: Lane[], others: Lane[], y1: string, y2: string) => lanes.map((each) => {
+    const whole = others.some(({ lane, ticket }) => lane === each.lane && ticket === each.ticket)
+    return whole && y1 !== "0" ? null : <Straight key={`${each.lane} ${y1}`} of={each} focus={focus} y1={y1} y2={whole ? "100%" : y2} dashed />
+  })
+  return (
+    <div data-of={ticket} className="flex pl-3" style={{ height: FOLDED }}>
+      <Drawing width={widthOf([...above, ...below])}><Trunk dashed />{goOn(above, below, "0", "50%")}{goOn(below, above, "50%", "100%")}</Drawing>
+      <p role="listitem" aria-label={`${count} of other tickets`} className="flex items-center gap-1.5 pl-2 text-xs text-muted-foreground tabular-nums"><EllipsisIcon aria-hidden className="size-4" />{count}</p>
+    </div>
+  )
 }
 
 // --- The lines -------------------------------------------------------------------------------------------------------
 
-type Drawn = { shape: Shape; x: (lane: number) => number; focus: string | null; variant: Variant; width: number }
+type Drawn = { focus: string | null; width: number }
 const CUT = "0 5" // A few dots, for a line that goes on further away.
-const Trunk = ({ x, y1 = "0", y2 = "100%" }: { x: (lane: number) => number; y1?: string; y2?: string }) => <line x1={x(0)} x2={x(0)} y1={y1} y2={y2} className="stroke-muted-foreground/40" />
+const Trunk = ({ dashed = false }: { dashed?: boolean }) => <line x1={x(0)} x2={x(0)} y1="0" y2="100%" strokeDasharray={dashed ? CUT : undefined} className="stroke-muted-foreground/40" />
 const look = (focus: string | null, ticket: string) => cn("stroke-(--stage,var(--muted-foreground)) transition-opacity", focus !== null && (focus === ticket ? "[stroke-width:3]" : "opacity-20"))
 // A line, and around it the room in which it can be pointed at.
-function Straight({ of, x, focus, y1 = "0", y2 = "100%", dashed = false }: { of: Lane; x: (lane: number) => number; focus: string | null; y1?: string | number; y2?: string | number; dashed?: boolean }) {
+function Straight({ of, focus, y1 = "0", y2 = "100%", dashed = false }: { of: Lane; focus: string | null; y1?: string | number; y2?: string | number; dashed?: boolean }) {
   const at = { x1: x(of.lane), x2: x(of.lane), y1, y2 }
   return (
     <g data-stage={of.stage}>
       <line {...at} strokeDasharray={dashed ? CUT : undefined} className={look(focus, of.ticket)} />
-      <line {...at} data-node data-of={of.ticket} strokeWidth={15} strokeLinecap="butt" className="pointer-events-auto cursor-pointer stroke-transparent" />
+      <line {...at} data-of={of.ticket} strokeWidth={15} strokeLinecap="butt" className="pointer-events-auto stroke-transparent" />
     </g>
   )
 }
 const Drawing = ({ width, children, beside }: { width: number; children: ReactNode; beside?: ReactNode }) => (
   <div className="relative shrink-0 select-none [-webkit-touch-callout:none]" style={{ width }}><svg aria-hidden width={width} className="pointer-events-none absolute inset-0 h-full" fill="none" strokeWidth={2} strokeLinecap="round">{children}</svg>{beside}</div>
 )
-const Lines = ({ width, lanes, x, focus }: Drawn & { lanes: Lane[] }) => (
-  <Drawing width={width}><Trunk x={x} />{lanes.map((each) => <Straight key={each.lane} of={each} x={x} focus={focus} />)}</Drawing>
+const Lines = ({ width, lanes, focus }: Drawn & { lanes: Lane[] }) => (
+  <Drawing width={width}><Trunk />{lanes.map((each) => <Straight key={each.lane} of={each} focus={focus} />)}</Drawing>
 )
 
 // Oldest first, so time goes down: a line leaves the run's own above the dot it starts with, and comes back below its last.
-function Graph({ said, width, shape: { dot, bend, node }, x, focus, variant }: Drawn & { said: Said }) {
-  const { row: { passing, ending, on, turn, event, merge }, times, restarted } = said
+function Graph({ said, width, focus }: Drawn & { said: Said }) {
+  const { passing, ending, on, turn, merge } = said.row
   const curve = (from: number, y1: number, to: number, y2: number) => `M${from} ${y1}C${from} ${(y1 + y2) / 2} ${to} ${(y1 + y2) / 2} ${to} ${y2}`
   const at = x(on?.lane ?? 0)
   const id = on?.ticket ?? null
   const dimmed = focus !== null && id !== null && id !== focus
   return (
     <Drawing width={width} beside={
-      <span data-node={id ? "" : undefined} data-of={id ?? undefined} data-stage={merge?.outcome === "landed" ? "landed" : on?.stage ?? turn?.stage ?? undefined} className={cn("absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-background", id && "cursor-pointer")} style={{ left: at, top: dot, width: node * 2, height: node * 2 }}>
-        <span className={cn("flex size-full items-center justify-center rounded-full transition-opacity", dimmed && "opacity-20")}><Node said={said} variant={variant} stage={on?.stage ?? turn?.stage ?? null} times={times} restarted={restarted} warns={event?.kind === "warning" || event?.kind === "stopped"} /></span>
+      <span data-of={id ?? undefined} data-stage={merge?.outcome === "landed" ? "landed" : on?.stage ?? turn?.stage ?? undefined} className={cn("absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-background")} style={{ left: at, top: DOT, width: NODE * 2, height: NODE * 2 }}>
+        <span className={cn("flex size-full items-center justify-center rounded-full transition-opacity", dimmed && "opacity-20")}><Icon said={said} stage={on?.stage ?? turn?.stage ?? null} className="size-3.5 text-muted-foreground" /></span>
       </span>}>
-      <Trunk x={x} />
-      {passing.map((each) => <Straight key={each.lane} of={each} x={x} focus={focus} />)}
-      {on?.before && <Straight of={on.before} x={x} focus={focus} y1={on.cut.below ? dot - bend : 0} y2={dot} dashed={on.cut.below} />}
+      <Trunk />
+      {passing.map((each) => <Straight key={each.lane} of={each} focus={focus} />)}
+      {on?.before && <Straight of={on.before} focus={focus} y1={on.cut.below ? DOT - BEND : 0} y2={DOT} dashed={on.cut.below} />}
       {ending.map((each) => (
         <g key={each.lane} data-stage={each.stage}>
-          <path d={curve(x(each.lane), dot, x(0), dot + bend)} className={look(focus, each.ticket)} />
-          {each.lane !== on?.lane && <Straight of={each} x={x} focus={focus} y2={dot} />}
+          <path d={curve(x(each.lane), DOT, x(0), DOT + BEND)} className={look(focus, each.ticket)} />
+          {each.lane !== on?.lane && <Straight of={each} focus={focus} y2={DOT} />}
         </g>
       ))}
-      {on && !on.before && <g data-stage={on.stage}><path d={curve(x(0), Math.max(0, dot - bend), at, dot)} className={look(focus, on.ticket)} /></g>}
-      {on && !ending.some(({ lane }) => lane === on.lane) && <Straight of={on} x={x} focus={focus} y1={dot} y2={on.cut.above ? dot + bend : "100%"} dashed={on.cut.above} />}
+      {on && !on.before && <g data-stage={on.stage}><path d={curve(x(0), Math.max(0, DOT - BEND), at, DOT)} className={look(focus, on.ticket)} /></g>}
+      {on && !ending.some(({ lane }) => lane === on.lane) && <Straight of={on} focus={focus} y1={DOT} y2={on.cut.above ? DOT + BEND : "100%"} dashed={on.cut.above} />}
     </Drawing>
   )
 }
@@ -182,19 +170,6 @@ function Icon({ said: { row }, stage, className }: { said: Said; stage: Stage | 
   const at = row.merge?.outcome === "landed" ? "landed" : row.merge ? "merging" : row.turn?.stage ?? stage
   return at ? <span data-stage={at} className="contents"><StageIcon stage={at} className={cn(className, "text-(--stage)")} /></span> : <BotIcon aria-hidden className={className} />
 }
-function Node({ said, variant, stage, times, restarted, warns }: { said: Said; variant: Variant; stage: Stage | null; times: number; restarted: boolean; warns: boolean }) {
-  const id = ticketOf(said.row)
-  if (variant === "A") return <Icon said={said} stage={stage} className="size-3.5 text-muted-foreground" />
-  if (variant === "B") return (
-    <span className={cn("relative flex size-full items-center justify-center rounded-full border-2 bg-(--stage,var(--muted-foreground))/12", warns ? "border-destructive" : "border-(--stage,var(--muted-foreground))")}>
-      <Icon said={said} stage={stage} className="size-3 text-muted-foreground" />
-      {restarted && <RotateCwIcon aria-label="Started again" className="absolute -right-1.5 -bottom-1.5 size-3 rounded-full bg-background p-px text-foreground" />}
-    </span>
-  )
-  if (!id || knownTicket(id)?.order == null) return <span className="size-2.5 rounded-full bg-muted-foreground" />
-  return <span className="flex size-full items-center justify-center rounded-full bg-(--stage) text-[0.625rem] leading-none font-bold text-background tabular-nums">{shortName(id, "C", times)}</span>
-}
-
 // Safari and Chrome pull a page beyond its end, where nothing of it is drawn. The lines there belong to what does not move: they stand still
 // behind the page, and the page is as opaque as before, so they show only where it was pulled away. Straight up and down, they meet its own.
 function Bounce({ of, above, below, ...drawn }: Drawn & { of: RefObject<HTMLDivElement | null>; above: Lane[]; below: Lane[] }) {
@@ -221,205 +196,100 @@ function Bounce({ of, above, below, ...drawn }: Drawn & { of: RefObject<HTMLDivE
 
 // --- The words -------------------------------------------------------------------------------------------------------
 
-type RowProps = { spec: Spec; said: Said; mobile: boolean }
-function useWords({ spec, said: { row } }: RowProps, variant: Variant) {
+type RowProps = { spec: Spec; said: Said }
+function useWords({ spec, said: { row } }: RowProps) {
   const now = useNow()
   const until = (to: string | null) => to ?? new Date(now).toISOString()
   if (row.turn) {
     const { agent, notes } = row.turn
-    return { title: agent.role, running: agent.running, took: lasting({ from: agent.startedAt, to: until(agent.endedAt) }), model: agent.cloud ? null : modelName(agent.model), cloud: agent.cloud, more: [agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · "), notes, alarms: false }
+    return { title: agent.role.replace(/, attempt \d+$/, " again"), running: agent.running, took: lasting({ from: agent.startedAt, to: until(agent.endedAt) }), model: agent.cloud ? null : modelName(agent.model), cloud: agent.cloud, more: [agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · "), notes, alarms: false }
   }
   const { event, merge } = row
   if (merge) return { title: merge.outcome === "landed" ? "Landed" : event.title, running: event.now, took: lasting({ from: event.at, to: until(merge.endedAt) }), model: null, cloud: false, more: [event.link?.label, mergeText(merge, checksText(spec.tickets.find((each) => each.id === event.ticket!.id)?.pr ?? null)).replace(/( · )?\blanded$/, "")].filter(Boolean).join(" · "), notes: [], alarms: false }
-  return { title: event.title, running: event.now, took: "", model: null, cloud: false, more: renamed(inShort(event.notes), variant), notes: event.notes, alarms: event.kind === "stopped" || event.kind === "warning" }
+  return { title: event.title, running: event.now, took: "", model: null, cloud: false, more: renamed(inShort(event.notes)), notes: event.notes, alarms: event.kind === "stopped" || event.kind === "warning" }
 }
 const Found = ({ of }: { of: ReturnType<typeof useWords>["notes"] }) => hasFindings(of) && <span className="ml-2"><Findings of={of} /></span>
 
-// The number in a circle, the ticket's title, and small what was done, for how long and when: on one line where there is room, and otherwise on two.
-function RowA(props: RowProps) {
+// The time, with a small am or pm where the reader's clock has them.
+function Time({ at, small = false }: { at: string; small?: boolean }) {
+  const [, time, half] = /^(.*?)\s*([AP]M)?$/i.exec(clock(at))!
+  return <time dateTime={at} className={cn("shrink-0 whitespace-nowrap text-muted-foreground tabular-nums", small ? "text-[0.625rem] leading-4" : "text-xs leading-5")}>{time}{half && <span className={cn("ml-px", small ? "text-[0.4375rem]" : "text-[0.5625rem]")}>{half.toLowerCase()}</span>}</time>
+}
+
+// The number in a circle, the ticket's title, and small what was done and for how long: on one line where there is room, and otherwise on two. The
+// time is at the right of the title, unless that needs the room: then it is smaller, at the right of the line below.
+const ONE_LINE = 480
+function Words(props: RowProps) {
   const { row, first } = props.said
   const id = ticketOf(row)
-  const words = useWords(props, "A")
+  const words = useWords(props)
   const title = id && knownTicket(id)?.title
-  const time = <time dateTime={row.at}>{shortClock(row.at)}</time>
-  const what = <span className={cn(words.alarms && "font-medium text-destructive")}><Title running={words.running}>{words.title.replace(/, attempt (\d+)$/, " again")}</Title></span>
+  const box = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<"line" | "beside" | "below">("beside")
+  useLayoutEffect(() => {
+    const own = box.current!
+    const look = () => {
+      const room = own.clientWidth
+      const needs = (own.querySelector<HTMLElement>("[data-title] > *")?.getBoundingClientRect().width ?? 0) + 56
+      setPlace(room >= ONE_LINE ? "line" : needs <= room ? "beside" : "below")
+    }
+    look()
+    const resized = new ResizeObserver(look)
+    resized.observe(own)
+    return () => resized.disconnect()
+  }, [title])
+  const what = <span className={cn(words.alarms && "font-medium text-destructive")}>{words.title}</span>
+  const about = <>{[words.took, words.more].filter(Boolean).map((each) => ` · ${each}`).join("")}{words.cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}<Found of={words.notes} /></>
   return (
     <div className="flex min-h-8 items-start gap-2 py-1.5 pr-4 pl-1.5 text-sm leading-5">
       {id && <TicketNumber id={id} label={`#${id}`} />}
-      <div className="flex min-w-0 flex-1 flex-col @xl:flex-row @xl:gap-2">
-        {title && <p className={cn("truncate @xl:shrink-[2]", first && "font-medium")}>{title}</p>}
-        <p className={cn("min-w-0 text-xs leading-4 text-muted-foreground @xl:shrink @xl:truncate @xl:leading-5", !title && "leading-5")}>
-          {title ? what : <span className="text-sm text-foreground">{what}</span>}{[words.took, words.more].filter(Boolean).map((each) => ` · ${each}`).join("")}{words.cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}<span className="@xl:hidden"> <span className="whitespace-nowrap tabular-nums">· {time}</span></span><Found of={words.notes} />
-        </p>
+      <div ref={box} className={cn("flex min-w-0 flex-1", place === "line" ? "gap-2" : "flex-col")}>
+        {!title ? <div className="flex min-w-0 flex-1 gap-2"><p className="min-w-0 flex-1"><Title running={words.running}>{what}</Title><span className="text-xs text-muted-foreground">{about}</span></p><Time at={row.at} /></div>
+          : place === "line" ? (
+            <>
+              <p data-title className={cn("min-w-0 truncate", first && "font-medium")}><span><Title running={words.running}>{title}</Title></span></p>
+              <p className="min-w-20 flex-1 shrink-[999] truncate text-xs leading-5 text-muted-foreground">{what}{about}</p>
+              <Time at={row.at} />
+            </>
+          ) : (
+            <>
+              <div className="flex gap-2"><p data-title className={cn("min-w-0 flex-1 truncate", first && "font-medium")}><span><Title running={words.running}>{title}</Title></span></p>{place === "beside" && <Time at={row.at} />}</div>
+              <div className="flex items-end gap-2"><p className="min-w-0 flex-1 text-xs leading-4 text-muted-foreground">{what}{about}</p>{place === "below" && <Time at={row.at} small />}</div>
+            </>
+          )}
       </div>
-      <span className="hidden shrink-0 text-xs leading-5 text-muted-foreground tabular-nums @xl:block">{time}</span>
-    </div>
-  )
-}
-// Without AM and PM, which take as much room as the time itself.
-const shortClock = (time: string) => new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
-
-// A heading with both numbers and the title where a ticket starts, and below it two lines for each thing.
-function RowB(props: RowProps) {
-  const { row, first, restarted } = props.said
-  const id = ticketOf(row)
-  const words = useWords(props, "B")
-  const about = [words.model, words.took, words.more, props.mobile && clock(row.at)].filter(Boolean).join(" · ")
-  return (
-    <div className="flex items-start gap-2 py-2.5 pr-4 pl-2 text-sm leading-5">
-      <div className="min-w-0 flex-1">
-        {first && id && <p className="mb-0.5 font-semibold wrap-anywhere"><TicketNumber id={id} label={`#${id}`} /> {knownTicket(id)?.title}{restarted && <span className="font-normal text-muted-foreground"> · started again</span>}</p>}
-        <p className={cn(words.alarms && "font-medium text-destructive")}>{!first && id && <span className="mr-1.5 font-semibold tabular-nums">{knownTicket(id)?.order ?? `#${id}`}</span>}<Title running={words.running}>{words.title.replace(/, attempt \d+$/, "")}</Title></p>
-        <p className="text-xs text-muted-foreground wrap-anywhere">{words.cloud && <CloudMark className="mr-1.5 inline size-3.5 align-[-0.1875em]" />}{about}<Found of={words.notes} /></p>
-      </div>
-      {!props.mobile && <time className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums" dateTime={row.at}>{clock(row.at)}</time>}
     </div>
   )
 }
 
-// As it is today, with the icon beside the words. The number is on the line, and the tracker's at the end.
-function RowC(props: RowProps) {
-  const { row } = props.said
-  const id = ticketOf(row)
-  const words = useWords(props, "C")
-  const about = [words.model, words.took, words.more].filter(Boolean).join(" · ")
-  return (
-    <div className="flex items-start gap-2.5 py-2.5 pr-4 pl-2 text-sm leading-5">
-      <Icon said={props.said} stage={null} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <p className={cn(words.alarms && "font-medium text-destructive")}><Title running={words.running}>{words.title.replace(/, attempt \d+$/, "")}</Title></p>
-        <p className="text-xs text-muted-foreground wrap-anywhere">{words.cloud && <CloudMark className="mr-1.5 inline size-3.5 align-[-0.1875em]" />}{about}<Found of={words.notes} /></p>
-      </div>
-      {id && <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">#{id}</span>}
-    </div>
-  )
-}
+// --- The tooltip -----------------------------------------------------------------------------------------------------
 
-// B: those that have not started come after now, without a number of their own yet.
-const Waiting = ({ focus, waiting, between }: { focus: string | null; waiting: Spec["tickets"]; between: (shown: ReactNode, className?: string) => ReactNode }) => (
-  <div className="relative">
-    {between(<p className="px-2 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">Not started</p>)}
-    {waiting.map((each) => (
-      <div key={each.id}>{between(
-        <a data-of={each.id} href={hrefTo(openKey(), "timeline", each.id)} className={cn("flex min-w-0 flex-1 items-start gap-2.5 py-2 pr-4 pl-2 text-sm leading-5 transition-opacity hover:bg-muted/50", focus && focus !== each.id && "opacity-25")}>
-          <span data-stage={each.stage} className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-(--stage)"><StageIcon stage={each.stage} className="size-2.5 text-(--stage)" /></span>
-          <span className="min-w-0"><span className="text-muted-foreground">{each.label}</span> {each.title}<span className="block text-xs text-muted-foreground">{renamed(stageText(each), "B")}</span></span>
-        </a>)}</div>
-    ))}
-  </div>
-)
-
-// --- What is pointed at ---------------------------------------------------------------------------------------------
-
-const About = ({ id }: { id: string }) => {
-  const variant = useVariant()
-  const ticket = knownTicket(id)
-  if (!ticket) return null
-  return (
-    <div data-stage={ticket.stage} className="min-w-0">
-      <p className="font-medium wrap-anywhere">{ticket.order !== null && <span className="mr-1.5 tabular-nums">{variant === "C" ? <Bead id={id} times={ticket.runs} /> : variant === "A" ? <Circle>{ticket.order}</Circle> : ticket.order}</span>}{ticket.title}</p>
-      <p className="mt-0.5 flex items-center gap-1.5 text-xs"><StageIcon stage={ticket.stage} className="size-3.5 shrink-0 text-(--stage)" /><span className="font-medium text-(--stage)">{renamed(stageText(ticket), variant)}</span><span className="text-muted-foreground">{[ticket.runs > 1 && `built ${ticket.runs} times`, ticket.label].filter(Boolean).join(" · ")}</span></p>
-    </div>
-  )
-}
-
-// Which ticket something on the page is of, or leads to: a row, a line, a number, or a link to it, in Choreo or its tracker.
-const ticketAt = (target: EventTarget | null) => {
-  const found = (target as Element | null)?.closest?.<HTMLElement>("[data-of], a[href]")
-  if (!found) return null
-  if (found.dataset.of) return found.dataset.of
-  const id = /(?:^#\/[^/]+\/\w+\/|\/issues?\/)(\d+)$/.exec(found.getAttribute("href") ?? "")?.[1]
-  return knownTicket(id) ? id! : null
-}
+// A ticket's whole title, only where the row that is pointed at has no room for it, in the timeline and in the list of tickets.
 export function Pointed() {
-  const { over, x, y, tip } = useFocus()
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null)
   useEffect(() => {
-    const move = (event: PointerEvent) => { if (event.pointerType === "mouse" && matchMedia("(hover: hover)").matches) { const id = ticketAt(event.target); setFocus({ over: id, x: event.clientX, y: event.clientY, tip: id !== null }) } }
-    const leave = () => setFocus({ over: null, tip: false })
+    const move = (event: PointerEvent) => {
+      const row = event.pointerType === "mouse" ? (event.target as Element).closest?.("[data-timeline] [data-words], [data-panel=tickets] [data-slot=item]") : null
+      const title = row?.querySelector<HTMLElement>("[data-title], [data-slot=item-title]")
+      const isCut = title && (title.scrollWidth > title.clientWidth || title.scrollHeight > title.clientHeight + 1)
+      setTip(isCut ? { text: title.dataset.whole ?? title.innerText.replace(" (running)", ""), x: event.clientX, y: event.clientY } : null)
+    }
+    const leave = () => setTip(null)
     document.addEventListener("pointermove", move)
     document.documentElement.addEventListener("pointerleave", leave)
-    return () => { document.removeEventListener("pointermove", move); document.documentElement.removeEventListener("pointerleave", leave) }
+    document.addEventListener("scroll", leave, { capture: true, passive: true })
+    return () => { document.removeEventListener("pointermove", move); document.documentElement.removeEventListener("pointerleave", leave); document.removeEventListener("scroll", leave, { capture: true }) }
   }, [])
-  if (!over || !tip) return null
-  const right = x > innerWidth - 340, low = y > innerHeight - 110
-  return createPortal(
-    <div role="tooltip" className="pointer-events-none fixed z-50 w-max max-w-80 rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg" style={{
-      ...(innerWidth < 768 ? { left: 12, right: 12, width: "auto", maxWidth: "none", bottom: innerHeight - y + 48 } : { ...(right ? { right: innerWidth - x + 14 } : { left: x + 14 }), ...(low ? { bottom: innerHeight - y + 14 } : { top: y + 18 }) }),
-    }}><About id={over} /></div>, document.body)
+  if (!tip) return null
+  const { text, x, y } = tip
+  return createPortal(<div role="tooltip" className="pointer-events-none fixed z-50 w-max max-w-80 rounded-lg border bg-popover px-3 py-1.5 text-sm text-popover-foreground shadow-lg" style={{ ...(x > innerWidth - 340 ? { right: innerWidth - x + 14 } : { left: x + 14 }), ...(y > innerHeight - 90 ? { bottom: innerHeight - y + 14 } : { top: y + 18 }) }}>{text}</div>, document.body)
 }
 
-// B on a phone: a finger that rests on a row or a line does what the mouse does, also as it moves on to others, until it is lifted.
-function useHold(page: RefObject<HTMLDivElement | null>, on: boolean) {
-  useEffect(() => {
-    const own = page.current
-    if (!own || !on) return
-    let timer = 0, held = false, from = { x: 0, y: 0 }
-    const show = (x: number, y: number) => { const id = ticketAt(document.elementFromPoint(x, y)); if (id) setFocus({ over: id, x, y, tip: true }) }
-    const began = (event: TouchEvent) => {
-      const { clientX: x, clientY: y } = event.touches[0]!
-      from = { x, y }; held = false
-      clearTimeout(timer)
-      timer = window.setTimeout(() => { held = true; show(x, y) }, 350)
-    }
-    const moved = (event: TouchEvent) => {
-      const { clientX: x, clientY: y } = event.touches[0]!
-      if (held) { event.preventDefault(); show(x, y) } else if (Math.hypot(x - from.x, y - from.y) > 8) clearTimeout(timer)
-    }
-    const ended = (event: TouchEvent) => { clearTimeout(timer); if (held && event.cancelable) event.preventDefault(); if (held) setFocus({ over: null, tip: false }); held = false }
-    const menu = (event: Event) => { if (matchMedia("(pointer: coarse)").matches) event.preventDefault() }
-    own.style.userSelect = "none"; own.style.setProperty("-webkit-user-select", "none"); own.style.setProperty("-webkit-touch-callout", "none")
-    own.addEventListener("touchstart", began, { passive: true })
-    own.addEventListener("touchmove", moved, { passive: false })
-    own.addEventListener("touchend", ended); own.addEventListener("touchcancel", ended); own.addEventListener("contextmenu", menu)
-    return () => { clearTimeout(timer); own.removeEventListener("touchstart", began); own.removeEventListener("touchmove", moved); own.removeEventListener("touchend", ended); own.removeEventListener("touchcancel", ended); own.removeEventListener("contextmenu", menu) }
-  }, [page, on])
-}
-
-// C: every ticket by its number, in the order they started, along the foot.
-function Strip({ spec }: { spec: Spec }) {
-  const { kept } = useFocus()
-  const row = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => { row.current!.scrollLeft = row.current!.scrollWidth }, [])
-  const tickets = spec.tickets.map((each) => knownTicket(each.id)!).toSorted((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id))
-  return (
-    <div className="border-t bg-background pb-14">
-      {kept && <div className="flex items-center gap-2 px-4 pt-2 text-sm"><div className="min-w-0 flex-1"><About id={kept} /></div><ButtonLink href={hrefTo(openKey(), "timeline", kept)}>Open</ButtonLink></div>}
-      <div ref={row} role="group" aria-label="Tickets" className="flex items-center gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:none]">
-        {tickets.map((each) => (
-          <button key={each.id} type="button" data-of={each.id} aria-pressed={kept === each.id} aria-label={`${shortName(each.id, "C", each.runs)} ${each.title}`} className={cn("flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full px-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", kept === each.id && "bg-muted ring-2 ring-foreground/60 ring-inset", kept && kept !== each.id && "opacity-40")} onClick={() => keep(each.id)}>
-            <Bead id={each.id} times={each.runs} className="h-6 min-w-6 text-xs" />
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-// --- The bar of the prototype ----------------------------------------------------------------------------------------
-
+// Of the prototype only: light or dark, whatever the system has.
 export function PrototypeBar() {
-  const variant = useVariant()
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"))
-  useEffect(() => {
-    const said = new URLSearchParams(location.search).get("theme")
-    if (said) { document.documentElement.classList.toggle("dark", said === "dark"); setDark(said === "dark") }
-  }, [])
-  const go = (by: number) => { const all = Object.keys(VARIANTS); setFocus({ over: null, kept: null, tip: false }); setAsked("variant", all.at((all.indexOf(variant) + by) % all.length)!) }
-  useEffect(() => {
-    const press = (event: KeyboardEvent) => {
-      if ((event.target as Element).closest?.("input, textarea, [contenteditable], [role=tablist], [role=dialog]") || event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.key === "ArrowLeft") go(-1)
-      if (event.key === "ArrowRight") go(1)
-    }
-    addEventListener("keydown", press)
-    return () => removeEventListener("keydown", press)
-  })
-  const button = "flex size-8 items-center justify-center rounded-full hover:bg-background/20"
-  return createPortal(
-    <div className="fixed bottom-[max(env(safe-area-inset-bottom),0.5rem)] left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full bg-foreground p-1 text-xs font-medium whitespace-nowrap text-background shadow-lg select-none">
-      <button type="button" className={button} aria-label="The variant before" onClick={() => go(-1)}><ArrowLeftIcon className="size-4" /></button>
-      <span className="min-w-36 text-center">{variant} · {VARIANTS[variant]}</span>
-      <button type="button" className={button} aria-label="The next variant" onClick={() => go(1)}><ArrowRightIcon className="size-4" /></button>
-      <button type="button" className={button} aria-label={dark ? "Show it light" : "Show it dark"} onClick={() => { document.documentElement.classList.toggle("dark", !dark); setAsked("theme", dark ? "light" : "dark"); setDark(!dark) }}>{dark ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}</button>
-    </div>, document.body)
+  const asked = new URLSearchParams(location.search).get("theme")
+  const [dark, setDark] = useState(() => (asked ? asked === "dark" : document.documentElement.classList.contains("dark")))
+  useEffect(() => { document.documentElement.classList.toggle("dark", dark) }, [dark])
+  const turn = () => { history.replaceState(history.state, "", `?theme=${dark ? "light" : "dark"}${location.hash}`); setDark(!dark) }
+  return createPortal(<button type="button" className="fixed bottom-[max(env(safe-area-inset-bottom),0.75rem)] left-1/2 z-40 flex size-9 -translate-x-1/2 items-center justify-center rounded-full bg-foreground text-background shadow-lg" aria-label={dark ? "Show it light" : "Show it dark"} title="Of the prototype only" onClick={turn}>{dark ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}</button>, document.body)
 }

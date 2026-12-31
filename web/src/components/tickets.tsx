@@ -3,9 +3,8 @@ import { Age, ButtonLink, OutLink, agentUrl } from "@/components/links"
 import { Row, Rows, Section, StageSection } from "@/components/section"
 import { Title } from "@/components/status"
 import { TicketNumber } from "@/components/ticket-number"
-import { renamed, useVariant } from "@/lib/numbers"
+import { renamed } from "@/lib/numbers"
 import { StageIcon } from "@/components/stage-icon"
-import { Badge } from "@/components/ui/badge"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { useLive, type Agent, type Spec, type Ticket } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
@@ -99,7 +98,7 @@ export const CloudMark = ({ className }: { className?: string }) => <CloudIcon r
 // What a ticket is at, and since when.
 function Standing({ ticket, className }: { ticket: Ticket; className?: string }) {
   const checks = ticket.stage === "checks" || ticket.stage === "merging" ? checksText(ticket.pr) : ""
-  const said = [renamed(stageText(ticket), useVariant()), checks, ticket.failedChecks > 0 && `checks failed ${times(ticket.failedChecks)}`, ticket.asks && "waits for an answer"].filter(Boolean).join(" · ")
+  const said = [renamed(stageText(ticket)), checks, ticket.failedChecks > 0 && `checks failed ${times(ticket.failedChecks)}`, ticket.asks && "waits for an answer"].filter(Boolean).join(" · ")
   return <ItemDescription data-stage={ticket.stage} className={cn("line-clamp-3", ticket.stopped && "text-destructive", className)}><StageIcon stage={ticket.stage} className={cn("mr-1.5 inline size-3.5 align-[-0.125em]", !ticket.stopped && "text-(--stage)")} />{said}{ticket.since && <> · <span className="whitespace-nowrap"><Age since={ticket.since} /></span></>}</ItemDescription>
 }
 
@@ -114,7 +113,7 @@ function TicketRow({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
     <Row className="flex-nowrap items-start">
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none block leading-6 wrap-anywhere">
-          {useVariant() === "A" ? <span className="mr-1.5 inline-flex align-middle"><TicketNumber id={ticket.id} label={ticket.label} /></span> : <Badge variant="outline" className="mr-1.5 align-middle"><TicketNumber id={ticket.id} label={ticket.label} /></Badge>}
+          <span className="mr-1.5 inline-flex align-middle"><TicketNumber id={ticket.id} label={ticket.label} /></span>
           <a data-whole className="align-middle after:absolute after:inset-0" href={hrefTo(spec.key, "tickets", ticket.id)}>{ticket.title}</a>
         </ItemTitle>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

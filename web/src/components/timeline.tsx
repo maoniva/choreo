@@ -177,7 +177,7 @@ export function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
           <ButtonLink href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&_dt]:text-muted-foreground">
-          {ticket && <><dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}><TicketNumber id={ticket.id} label={ticket.label} />{title && ` ${title}`}</a></dd></>}
+          {ticket && <><dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}><TicketNumber id={ticket.id} label={ticket.label} />{title && ` ${title}`}</a> <span className="text-muted-foreground">{ticket.label}</span></dd></>}
           <dt>Started</dt><dd>{dayOf(agent.startedAt, now)}, {clock(agent.startedAt)}</dd>
           <dt>Ended</dt><dd>{agent.endedAt ? `${dayOf(agent.endedAt, now)}, ${clock(agent.endedAt)}` : agent.asking ? "Waits for an answer" : "Still running"}</dd>
         </dl>

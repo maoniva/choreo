@@ -4,7 +4,7 @@ import { Description, Lines, Outside, PullRequest } from "@/components/descripti
 import { DetailSheet } from "@/components/detail-sheet"
 import { Age } from "@/components/links"
 import { TicketNumber } from "@/components/ticket-number"
-import { renamed, useVariant } from "@/lib/numbers"
+import { knownTicket, renamed } from "@/lib/numbers"
 import { SaidList } from "@/components/said"
 import { Failed } from "@/components/status"
 import { Agents, CloudMark } from "@/components/tickets"
@@ -23,7 +23,6 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   // What it showed stays while it slides away.
   const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
   if (given && subject) last.current = { spec: given, subject }
-  const variant = useVariant()
   if (waiting) return (
     <DetailSheet open onClose={onClose} title={waiting.title}>
       <div className="p-4 pt-0 text-sm">{waiting.failure?.lasting ? <Failed of={waiting.failure} /> : <Lines />}</div>
@@ -33,7 +32,7 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   const { spec, subject: shown } = last.current
   const { ticket, event } = shown
   const about = ticket
-    ? <>{renamed(stageText(ticket), variant)}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
+    ? <>{renamed(stageText(ticket))}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}{knownTicket(ticket.id)?.order != null && <> · {ticket.label}</>}</>
     : <>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>
   const { label, title } = ticket ?? spec
   return (
