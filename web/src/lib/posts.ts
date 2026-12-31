@@ -15,9 +15,10 @@ export const specKeyOf = keyOf
 
 // Under which this browser keeps what is picked and written for a question, until it is sent.
 export const draftOf = ({ workspace, key }: Pick<Post, "workspace" | "key">) => `post ${workspace} ${key}`
-// Before two workspaces could use the same key, it was kept under the key alone.
+// Before two workspaces could use the same key, it was kept under the key alone, which
+// was then the oldest one's. Posts come newest first.
 export const keepDrafts = (posts: Post[]) => {
-  for (const post of posts) if (post.kind === "question") for (const what of ["choice", "draft"]) move(`${what} post ${post.key}`, `${what} ${draftOf(post)}`)
+  for (const post of posts.toReversed()) if (post.kind === "question") for (const what of ["choice", "draft"]) move(`${what} post ${post.key}`, `${what} ${draftOf(post)}`)
 }
 
 const undelivered = (post: Post) => post.answer?.by === "page" && post.answer.delivery !== "sent"
@@ -28,7 +29,7 @@ export const blockingIn = (posts: Post[]) => posts.filter((post) => isOpen(post)
 export const conversation = (state: State, spec: Spec): Said[] => {
   const isOf = (each: { workspace: string; spec: string | null }) => keyOf(each) === spec.key
   const posts = state.posts.filter(isOf)
-  const byKey = new Map(posts.filter((post) => post.kind !== "attachment").map((post) => [post.key, post]))
+  const byKey = new Map(state.posts.filter((post) => post.workspace === spec.workspace && post.kind !== "attachment").map((post) => [post.key, post]))
   const replies = state.replies.filter(isOf)
   const asked = [
     ...spec.questions.map((question) => ({ question, ticket: null })),

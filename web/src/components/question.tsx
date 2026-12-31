@@ -14,6 +14,7 @@ import { hrefTo } from "@/lib/route"
 import { draftOf, specKeyOf } from "@/lib/posts"
 import { store, useAllStored, useStored } from "@/lib/stored"
 import { plural } from "@/lib/words"
+import { labelIn } from "@/lib/workspace"
 
 type Choice = { value: string; description: string; requireReason: boolean }
 // Not an option to pick: writing an answer picks it.
@@ -22,7 +23,7 @@ const OTHER: Choice = { value: "Something else", description: "", requireReason:
 // A question has a card of its own, which holds the options too.
 const Frame = ({ children }: { children: ReactNode }) => <div className="squircle flex w-full max-w-md flex-col gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm leading-relaxed">{children}</div>
 const Title = ({ children, about }: { children: string; about: ReactNode }) => <p className="font-medium wrap-anywhere whitespace-pre-line">{children}{about && <span className="font-normal text-muted-foreground"> {about}</span>}</p>
-const ticketOf = (post: Post) => { const spec = specKeyOf(post); return post.ticket && (spec ? <TicketLink spec={spec} id={post.ticket} /> : post.ticket) }
+const ticketOf = (post: Post) => { const spec = specKeyOf(post); return post.ticket && (spec ? <TicketLink spec={spec} workspace={post.workspace} id={post.ticket} /> : post.ticket) }
 
 const choicesOf = (post: Post): Choice[] => [...post.options.map((option) => ({ value: option.label, description: option.description, requireReason: false })), OTHER]
 const Chosen = ({ choice, reason }: { choice: string; reason: string }) => (
@@ -138,7 +139,7 @@ export function RunQuestion({ question, ticket, spec }: { question: Question; ti
   const advised = question.choices.some((choice) => choice.value === question.recommendation)
   return (
     <Frame>
-      <Title about={ticket && <TicketLink spec={spec.key} id={ticket.id} />}>{question.text}</Title>
+      <Title about={ticket && <TicketLink spec={spec.key} workspace={spec.workspace} id={ticket.id} />}>{question.text}</Title>
       {sent ? <p className="text-muted-foreground">Answer sent. The run picks it up in a moment.</p>
         : question.choices.length === 0 ? spec.coordinator && <ButtonLink size="sm" className="self-start" href={threadUrl(spec.coordinator.threadId)}>Orchestrator</ButtonLink>
         : <AnswerForm id={id} choices={question.choices} recommendation={question.recommendation} advice={advised ? "" : question.recommendation} why={question.why} waits
@@ -147,7 +148,10 @@ export function RunQuestion({ question, ticket, spec }: { question: Question; ti
   )
 }
 
-const TicketLink = ({ spec, id }: { spec: string; id: string }) => <a className="underline underline-offset-4" href={hrefTo(spec, "tickets", id)}>{/^\d+$/.test(id) ? `#${id}` : id}</a>
+function TicketLink({ spec, workspace, id }: { spec: string; workspace: string; id: string }) {
+  const { state } = useLive()
+  return <a className="underline underline-offset-4" href={hrefTo(spec, "tickets", id)}>{labelIn(state.workspaces, workspace, id)}</a>
+}
 
 // What it comes to, if it is an answer yet. Words without an option are one of their own.
 const decided = (choices: Choice[], picked: string, reason: string) => {

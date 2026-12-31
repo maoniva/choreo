@@ -8,7 +8,7 @@ import {
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { typeOf, type Shown } from "./artifact.ts";
-import { workspaceNamed, WORKSPACES } from "./workspaces.ts";
+import { workspaceNamed, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 
 export class InputError extends Error {}
 const wrong = (reason: string): never => { throw new InputError(reason); };
@@ -31,7 +31,7 @@ export type Post = {
   waits: Waits | null;
   links: Link[]; artifacts: Artifact[]; postedAt: string; answer: Answer | null;
 };
-// What tells a post from every other: two workspaces can use the same key.
+// What tells a message or a question from every other: two workspaces can use the same key. An attachment can share both with one of them.
 export type PostName = Pick<Post, "workspace" | "key">;
 export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer"> & { artifacts: { path: string; caption: string }[] };
 export const OTHER_ANSWER = "Something else";
@@ -66,8 +66,6 @@ const list = (value: unknown, name: string, limit: number): unknown[] => {
   if (value.length > limit) wrong(`"${name}" has more than ${limit} entries`);
   return value;
 };
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
-export const workspacesListed = () => listed(WORKSPACES.map((each) => `"${each.id}"`));
 const workspaceIn = (input: Record<string, unknown>) => {
   const [said, before] = ["workspace", "project"].map((name) => {
     if (input[name] === undefined || input[name] === null) return null;
@@ -252,8 +250,9 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       }
     },
     find: (name: PostName): Post | null => find(name),
-    // The messages and questions with this key, of every workspace.
-    withKey: (key: string): Post[] => WORKSPACES.flatMap(({ id }) => find({ workspace: id, key }) ?? []),
+    // Those of a kind with this key, of every workspace or only of one.
+    withKey: (kind: Post["kind"], key: string, only: Workspace | null = null): Post[] =>
+      (only ? [only] : WORKSPACES).flatMap(({ id }) => find({ workspace: id, key }) ?? []).filter((each) => each.kind === kind),
     // Changes a question's answer from what it is at that moment; null from `change` leaves it alone.
     answer: (name: PostName, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
       const path = fileOf(name);

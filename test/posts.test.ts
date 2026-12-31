@@ -35,9 +35,9 @@ test("three or more questions in a row by one writer are a set, and a message or
 
 test("a reply shows what it is on, also where another workspace or an attachment has the same key", () => {
   const of = (workspace: string, kind: string, title: string) => ({ key: "k", workspace, spec: "9", kind, title, postedAt: at(0) });
-  const state = { posts: [of("notebook", "message", "Mine"), of("notebook", "attachment", "File"), of("choreo", "message", "Theirs")], replies: [{ id: "r", to: "k", workspace: "notebook", spec: "9", at: at(1) }, { id: "s", to: "k", workspace: "choreo", spec: "9", at: at(1) }] } as unknown as State;
-  const said = conversation(state, { key: "notebook-9", questions: [], tickets: [] } as unknown as Spec);
-  assert.deepEqual(said.flatMap((each) => (each.kind === "reply" ? [[each.id, each.to?.title]] : [])), [["r", "Mine"]]);
+  const state = { posts: [of("notebook", "message", "Mine"), of("notebook", "attachment", "File"), of("choreo", "message", "Theirs"), { ...of("notebook", "message", "Moved"), key: "moved", spec: "10" }], replies: [{ id: "m", to: "moved", workspace: "notebook", spec: "9", at: at(1) }, { id: "r", to: "k", workspace: "notebook", spec: "9", at: at(1) }, { id: "s", to: "k", workspace: "choreo", spec: "9", at: at(1) }] } as unknown as State;
+  const said = conversation(state, { key: "notebook-9", workspace: "notebook", questions: [], tickets: [] } as unknown as Spec);
+  assert.deepEqual(said.flatMap((each) => (each.kind === "reply" ? [[each.id, each.to?.title]] : [])), [["m", "Moved"], ["r", "Mine"]]);
 });
 
 test("what was written for a question before keys had a workspace is kept", () => {
@@ -49,4 +49,9 @@ test("what was written for a question before keys had a workspace is kept", () =
   store(`draft ${draftOf(question)}`, "Newer"); store("draft post q", "Beside it");
   keepDrafts([question]);
   assert.equal(kept.get(`draft ${draftOf(question)}`), "Newer");
+  // The older one is whose it was. Posts come newest first.
+  const [newer, older] = ["choreo", "notebook"].map((workspace) => ({ key: "both", workspace, kind: "question" }) as Post);
+  store("draft post both", "Mine");
+  keepDrafts([newer!, older!]);
+  assert.deepEqual([newer!, older!].map((each) => kept.get(`draft ${draftOf(each)}`)), [undefined, "Mine"]);
 });

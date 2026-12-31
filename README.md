@@ -21,7 +21,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 ## Files
 
 - `src/workspaces.ts` is the one list of workspaces: name, tracker, the exact names of the workflows, how an issue is checked, labelled and linked, and
-  the folder. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
+  the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
 - `src/t3.ts` reads T3 Code's database (`~/.t3/userdata/statev2.sqlite`), opened read-only.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
@@ -42,7 +42,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
 - `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key
-  for each workspace of Linear, in `~/.local/share/choreo/linear-keys/<name>`, mode 600, where `<name>` is as in
+  for each team's place there, in `~/.local/share/choreo/linear-keys/<name>`, mode 600, where `<name>` is as in
   `linear.app/<name>/issue/…`. A new key needs no restart.
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).

@@ -2,8 +2,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { groupRuns, isLive, type RunRow } from "./model.ts";
-import { checkAttachment, checkChoice, checkPost, InputError, openStore, workspacesListed, type Post, type PostInput } from "./store.ts";
-import { kindOf, workspaceNamed, workspaceOf, WORKSPACES, type Workspace } from "./workspaces.ts";
+import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
+import { examplesListed, kindOf, workspaceNamed, workspaceOf, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
 choreo attach                            Put files or links on a ticket or a spec: one JSON object on stdin.
@@ -12,8 +12,8 @@ choreo answer <key> --choice <label> [--reason <text>] [--workspace <workspace>]
                                          Store the answer the owner gave in chat. Sends nothing. The workspace is
                                          needed only where the key is in more than one.
 choreo follow <spec> --thread <thread>   Make a thread the one that hears from the spec's live run.
-                                         <spec> is ${[...new Set(WORKSPACES.map((each) => each.example))].join(" or ")}, or ${WORKSPACES[0]!.id}/${WORKSPACES[0]!.example}
-                                         where more than one workspace has that number.
+                                         <spec> is a number such as 12 or AVH-26. Where more than one workspace has it,
+                                         name that too: ${examplesListed()}.
 
 The JSON of post, for a message. Fields marked ? can be left out; an unknown field is refused.
   key         Your name for it. Posting the same key again replaces the earlier post.
@@ -113,16 +113,16 @@ const read = (args: string[], flags: string[]) => {
 };
 
 // The issues that <spec> can mean: one in each workspace whose ids look like it, or only in the one named before a slash.
-type Meant = { at: Workspace; id: string }[];
+type Meant = { workspace: Workspace; id: string }[];
 const specsNamed = (named: string): Meant => {
   const slash = named.indexOf("/");
   const only = slash < 0 ? null : workspaceNamed(named.slice(0, slash));
   const said = only ? named.slice(slash + 1) : named;
-  const meant = (only ? [only] : WORKSPACES).flatMap((at) => { const id = at.issueIn(said); return id === null ? [] : [{ at, id }]; });
-  if (meant.length === 0) throw new InputError(`"${named}" is not a spec, such as ${only ? `${only.id}/${only.example}` : WORKSPACES[0]!.example}`);
+  const meant = (only ? [only] : WORKSPACES).flatMap((workspace) => { const id = workspace.issueIn(said); return id === null ? [] : [{ workspace, id }]; });
+  if (meant.length === 0) throw new InputError(`"${named}" is not a spec, such as ${only ? `${only.id}/${only.example}` : examplesListed()}`);
   return meant;
 };
-const isMeant = (meant: Meant, workspace: string | undefined, id: unknown) => meant.some((each) => each.at.id === workspace && each.id === String(id));
+const isMeant = (meant: Meant, workspace: string | undefined, id: unknown) => meant.some((each) => each.workspace.id === workspace && each.id === String(id));
 const askWhich = (spec: string, workspaces: string[]) => {
   const all = [...new Set(workspaces)];
   if (all.length > 1) throw new InputError(`spec ${spec} is in more than one workspace: name it as ${all.map((each) => `${each}/${spec}`).join(" or ")}`);
@@ -148,7 +148,7 @@ const answer = (args: string[]) => {
   const only = workspace === undefined ? null : workspaceNamed(workspace);
   if (workspace !== undefined && !only) throw new InputError(`--workspace must be ${workspacesListed()}`);
   const store = openStore();
-  const asked = store.withKey(key).filter((each) => each.kind === "question" && (!only || each.workspace === only.id));
+  const asked = store.withKey("question", key, only);
   if (asked.length > 1) throw new InputError(`the key ${key} is in more than one workspace: add ${asked.map((each) => `--workspace ${each.workspace}`).join(" or ")}`);
   let before = "";
   const post = asked[0] && store.answer(asked[0], (now) => {

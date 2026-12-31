@@ -134,7 +134,9 @@ const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
 
 // The post that the page names. One opened before posts had a workspace gives only the key, which is enough while it is one post's.
 const postNamed = (store: Store, kind: Post["kind"], key: string, workspace: unknown): Post | null => {
-  const found = store.withKey(key).filter((each) => each.kind === kind && (workspace === undefined || each.workspace === workspaceNamed(workspace)?.id));
+  const of = workspaceNamed(workspace);
+  if (workspace !== undefined && !of) return null;
+  const found = store.withKey(kind, key, of);
   return found.length === 1 ? found[0]! : null;
 };
 
