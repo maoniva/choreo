@@ -29,7 +29,19 @@ function Findings({ round, start }: { round: ReviewRound; start: string | null }
   const box = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(Math.max(0, all.findIndex((each) => each.id === start)))
   const sections = () => [...box.current!.querySelectorAll<HTMLElement>("section")]
-  const go = (to: number, behavior: ScrollBehavior = "smooth") => box.current!.scrollTo({ top: sections()[to]!.offsetTop, behavior })
+  const going = useRef<number | null>(null) // Where an arrow scrolls to. The count is there at once, so a second press goes one further.
+  const go = (to: number, behavior: ScrollBehavior = "smooth") => {
+    const top = sections()[to]!.offsetTop
+    if (Math.abs(top - box.current!.scrollTop) > 1) going.current = top
+    setAt(to)
+    box.current!.scrollTo({ top, behavior })
+  }
+  const taken = () => { going.current = null }
+  const onScroll = () => {
+    const top = box.current!.scrollTop
+    if (going.current !== null) { if (Math.abs(going.current - top) <= 1) taken(); return }
+    setAt(Math.max(0, sections().findLastIndex((each) => each.offsetTop <= top + 8)))
+  }
   useLayoutEffect(() => { void go(at, "instant") }, [])
   return (
     <>
@@ -44,7 +56,7 @@ function Findings({ round, start }: { round: ReviewRound; start: string | null }
           <Button variant="ghost" size="icon" aria-label="Next finding" disabled={at === all.length - 1} onClick={() => go(at + 1)}><ChevronDownIcon className="size-5" /></Button>
         </>}
       </div>
-      <div ref={box} onScroll={() => { const top = box.current!.scrollTop + 8; setAt(Math.max(0, sections().findLastIndex((each) => each.offsetTop <= top))) }} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain select-text">
+      <div ref={box} onScroll={onScroll} onWheel={taken} onPointerDown={taken} onTouchStart={taken} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain select-text">
         {all.map((each) => {
           const { name, Icon, colour } = stands(each.state)
           return (

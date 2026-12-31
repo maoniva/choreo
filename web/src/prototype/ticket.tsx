@@ -5,6 +5,7 @@ import { useOpened } from "@/components/activity-feed"
 import { Outside } from "@/components/description"
 import { Age, ButtonLink, OutLink, agentUrl } from "@/components/links"
 import { StageIcon } from "@/components/stage-icon"
+import { CloudMark } from "@/components/tickets"
 import { Title } from "@/components/status"
 import { Button } from "@/components/ui/button"
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
@@ -14,7 +15,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { useDetails, useNow, useTicket, type ReviewRound, type Spec, type Ticket, type TimelineRow } from "@/lib/live"
 import { threadHref } from "@/lib/route"
 import { cn } from "@/lib/utils"
-import { checksText, clock, lasting, mergeText, modelName, plural } from "@/lib/words"
+import { STAGES, checksText, clock, lasting, mergeText, modelName, plural } from "@/lib/words"
 import { Alarms, ArtifactsOf, byWeight, FileRows, findingsText, FindingRow, FlatTimeline, Fold, NoPull, Nothing, PullChecks, PullTop, PullWords, Shots, stands, thingsIn, unsettled, usePosts, Words } from "./parts"
 import { FindingsDrawer, type OpenedRound } from "./findings-drawer"
 import { useKept, type Variant } from "./variant"
@@ -85,24 +86,27 @@ const OutsideRow = ({ url, label }: { url: string; label?: string }) => <div cla
 // ================================================================ B: what happened is the page. Each review with its fixes is one step of it, and holds its findings; files stand where they came in.
 
 function Rounds({ spec, ticket, pull, about }: Given) {
-  const [at, setAt] = useKept(`B ${ticket.id}`, pull ? "pull" : "work")
+  const [kept, setAt] = useKept(`B ${ticket.id}`, pull ? "pull" : "work")
+  const at = kept === "pull" && !ticket.pr ? "work" : kept
   const { value } = useTicket(spec.key, ticket.id)
   const { bar, box, compact, onScroll, expand } = useCompact()
+  const title = useFitted(compact)
   const working = value?.rows.flatMap(({ turn }) => (turn?.agent.running ? [turn] : [])) ?? []
   return (
     <Tabs value={at} onValueChange={(to) => { expand(); setAt(String(to)) }} className="relative min-h-0 flex-1 gap-0">
       {/* Over what scrolls, which keeps the room of the whole header: so nothing below moves as it gets smaller. */}
       <div ref={bar} data-compact={compact || undefined} className="group/bar absolute inset-x-0 top-0 z-10 border-b bg-popover">
         <div className="px-4 pt-2 pr-12 max-md:pr-4 md:pt-3.5">
-          <SheetTitle className={cn("overflow-hidden leading-snug transition-[max-height] duration-200 wrap-anywhere motion-reduce:transition-none", compact ? "max-h-6 truncate text-sm" : "max-h-32")}>{!compact && <span className="text-muted-foreground">{ticket.label} </span>}{ticket.title}</SheetTitle>
+          <SheetTitle ref={title} className={cn("overflow-hidden leading-snug transition-[max-height] duration-200 wrap-anywhere motion-reduce:transition-none", compact ? "max-h-6 truncate text-sm" : "max-h-32")}><span>{!compact && <span className="text-muted-foreground">{ticket.label} </span>}{ticket.title}</span></SheetTitle>
           <div inert={compact} className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 group-data-compact/bar:grid-rows-[0fr] group-data-compact/bar:opacity-0 motion-reduce:transition-none">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden">
-              <SheetDescription className="flex flex-wrap items-center gap-x-1.5 py-1">{about}</SheetDescription>
               {working.map((turn) => (
                 <OutLink key={turn.id} href={agentUrl(turn.agent)} aria-label={`Thread of ${turn.agent.role}`} className="relative flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium outline-none after:absolute after:-inset-1.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset">
-                  <BotIcon aria-hidden className="size-3.5 text-muted-foreground" /><Title running>{modelName(turn.agent.model) ?? turn.agent.role}</Title>
+                  <BotIcon aria-hidden className="size-3.5 text-muted-foreground" /><Title running>{turn.stage ? STAGES[turn.stage] : turn.agent.role}</Title>
                 </OutLink>
               ))}
+              {/* A badge that names the stage already says the first part of it. */}
+              <SheetDescription className="flex flex-wrap items-center gap-x-1.5 py-1">{working.some((turn) => turn.stage === ticket.stage) ? <>{ticket.since && <Age since={ticket.since} />}{ticket.cloud && <CloudMark />}</> : about}</SheetDescription>
             </div>
           </div>
         </div>
@@ -110,7 +114,7 @@ function Rounds({ spec, ticket, pull, about }: Given) {
           <TabsList variant="line" className={cn(ROW, "w-auto flex-1 justify-start gap-7 group-data-horizontal/tabs:h-9")}>
             <TabsTrigger value="work" className={TAB}>Timeline</TabsTrigger>
             <TabsTrigger value="ticket" className={TAB}>Ticket</TabsTrigger>
-            <TabsTrigger value="pull" className={TAB}>PR</TabsTrigger>
+            {ticket.pr && <TabsTrigger value="pull" className={TAB}>PR</TabsTrigger>}
           </TabsList>
           {at === "ticket" && <Outside url={ticket.url} />}
         </div>
@@ -119,10 +123,33 @@ function Rounds({ spec, ticket, pull, about }: Given) {
       <div ref={box} key={at} onScroll={onScroll} className={cn(SCROLLS, "pt-(--bar,7rem)")}>
         <TabsContent value="work">{value ? <Story spec={spec} ticket={ticket} rounds={value.rounds} rows={value.rows} /> : <Loading />}</TabsContent>
         <TabsContent value="ticket" className="flex flex-col gap-4 p-4"><Words spec={spec} ticket={ticket} /></TabsContent>
-        <TabsContent value="pull" className="flex flex-col gap-4 p-4">{ticket.pr ? <PullWords spec={spec} ticket={ticket} /> : <NoPull ticket={ticket} />}</TabsContent>
+        {ticket.pr && <TabsContent value="pull" className="flex flex-col gap-4 p-4"><PullWords spec={spec} ticket={ticket} /></TabsContent>}
       </div>
     </Tabs>
   )
+}
+
+const SIZES = ["", "15px", "14px"]
+// A title that gets a little smaller to stay on one line, and wraps at the smallest size when even that is too wide.
+function useFitted(off: boolean) {
+  const title = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    const at = title.current!
+    const words = at.firstElementChild!
+    const fit = () => {
+      for (const size of SIZES) {
+        at.style.fontSize = size
+        if (off || words.getBoundingClientRect().height < 30) return // One line of the largest size is 22 high.
+      }
+    }
+    let width = 0
+    const resized = new ResizeObserver(() => { if (at.clientWidth !== width) { width = at.clientWidth; fit() } })
+    resized.observe(at)
+    fit()
+    void document.fonts.ready.then(fit)
+    return () => resized.disconnect()
+  }, [off])
+  return title
 }
 
 const TURN = 12 // How far a finger goes one way before the header follows.
