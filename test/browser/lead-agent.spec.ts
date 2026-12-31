@@ -165,6 +165,29 @@ test("an answer that was on its way when the page was closed gives its words bac
   await expect(box(next)).toHaveValue("Neither");
 });
 
+test("a second tab does not take an answer for lost while the first still waits to hear that it arrived", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  let hear = () => {};
+  const slow = new Promise<void>((done) => { hear = done; });
+  await page.route("**/api/project/answer", async (route) => { const response = await route.fetch(); await slow; await route.fulfill({ response }); });
+  await own(page).fill("Neither");
+  const second = await page.context().newPage();
+  await second.goto(page.url());
+  await expect(own(second)).toHaveValue("Neither");
+  await answer(page).click();
+  await expect(box(second)).toBeVisible();
+  await second.waitForTimeout(2500); // It reads the thread once more meanwhile.
+  hear();
+  await expect(box(page)).toBeVisible();
+  await second.waitForTimeout(300);
+  for (const each of [page, second]) {
+    await expect(box(each)).toHaveValue("");
+    await expect(each.getByText("may not have arrived")).toHaveCount(0);
+  }
+  expect(choreo.asked).toHaveLength(1);
+});
+
 test("a stop does not reach a run that began since, and can be pressed while the agent asks", async ({ page, choreo }) => {
   await open(page, choreo);
   const stale = await (await page.request.get(`${choreo.url}/api/thread?thread=first`)).text();

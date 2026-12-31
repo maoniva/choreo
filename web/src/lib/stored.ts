@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react"
 const listeners = new Set<() => void>()
 const memory = new Map<string, string>() // Stands in where a private window keeps nothing.
 
-const read = (key: string) => {
+export const read = (key: string) => {
   const own = memory.get(key)
   if (own !== undefined) return own
   try { return localStorage.getItem(key) ?? "" } catch { return "" }

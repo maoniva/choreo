@@ -38,7 +38,7 @@ export const openWriter = (folder: string, cli: string, { isAsking, turns }: Rea
         // T3's own page lets what is held go with the next message, but its command does not, and a message sent beside one that is held can be held too.
         if (turns(thread).isHeld) {
           const { delivery, problem } = await dispatch("Choreo, go on", { type: "queue.resume", threadId: thread });
-          if (delivery !== "sent" && turns(thread).isHeld) return { delivery: "failed", problem: `T3 Code holds back a message before this one: ${problem}` };
+          if (delivery !== "sent" && turns(thread).isHeld) return { delivery: "failed", problem: `T3 Code holds back a message before this one: ${problem.replace(/\.$/, "")}. If it stays so, go on in T3 Code` };
         }
         const sent = await runT3(["thread", "send", "--json", thread, "-"], message);
         // It is delivered by now. What fails from here on only makes the agent read it later.

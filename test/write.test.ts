@@ -69,7 +69,7 @@ test("where T3 Code does not let them go, the next message is not sent either an
   hold();
   exit = refusal("Continue the limited thread before resuming its queue.");
   try {
-    assert.deepEqual(await runner.send("first", "Hello"), { delivery: "failed", problem: "T3 Code holds back a message before this one: Continue the limited thread before resuming its queue." });
+    assert.deepEqual(await runner.send("first", "Hello"), { delivery: "failed", problem: "T3 Code holds back a message before this one: Continue the limited thread before resuming its queue. If it stays so, go on in T3 Code" });
     assert.doesNotMatch(calls(), /Hello/);
     // Someone else let them go meanwhile.
     acts = (each) => { t3Acts(db, each); return refusal("Command produced no domain events."); };

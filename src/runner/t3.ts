@@ -60,6 +60,9 @@ const queriesFor = (named: string) => ({
 });
 type Query = keyof ReturnType<typeof queriesFor>;
 
+// Whether a turn waits that T3 Code will not begin by itself.
+const isHeld = (row: Record<string, unknown>) => row.status === "queued" && row.held === 1;
+
 const MOST_READ = 4; // Of how many running threads the items are kept.
 const ENDINGS = ["png", "jpg", "jpeg", "webp", "gif"];
 
@@ -216,7 +219,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
   const thread = (id: string): ReadThread | null => {
     const found = about(id);
     if (!found) return null;
-    const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null, held: row.held === 1 && row.status === "queued" }));
+    const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null, held: isHeld(row) }));
     // One without a worktree works in the checkout of its workspace.
     const workedIn = (found.payload.worktreePath || get("checkout of a thread", id)?.workspace_root || null) as string | null;
     const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
@@ -247,7 +250,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     const rows = all("turns that go on", thread);
     const of = (status: string) => rows.filter((row) => row.status === status).map((row) => String(row.run_id));
     const running = of("running").at(-1) ?? null;
-    return { running: running !== null && get("stop of a turn", thread, running) ? null : running, queued: of("queued"), isHeld: rows.some((row) => row.status === "queued" && row.held === 1) };
+    return { running: running !== null && get("stop of a turn", thread, running) ? null : running, queued: of("queued"), isHeld: rows.some(isHeld) };
   };
 
   const environmentId = () => readFileSync(join(folder, "environment-id"), "utf8").trim();
