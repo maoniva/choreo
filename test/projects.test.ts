@@ -229,6 +229,21 @@ test("what GitHub has not said yet takes back neither a title nor that a project
   assert.deepEqual(row(), ["The menus again", null, null]);
 });
 
+test("what the runs say is kept as a whole or not at all", () => {
+  const folder = fresh();
+  const { projects } = openStore(folder);
+  projects.learn([seen()]);
+  const other = new DatabaseSync(join(folder, "choreo.sqlite"));
+  other.exec("create trigger refuse before insert on projects when new.spec = '941' begin select raise(abort, 'refused'); end");
+  const both = [seen({ title: "New" }), seen({ spec: "941" })];
+  assert.throws(() => projects.learn(both), /refused/);
+  other.exec("drop trigger refuse");
+  other.close();
+  assert.deepEqual(openProjects(folder).all().map((each) => each.title), ["native"]);
+  openProjects(folder).learn(both);
+  assert.deepEqual(openProjects(folder).all().map((each) => each.title), ["New", "native"]);
+});
+
 test("the file is only the owner's, also one that was open to others", () => {
   const folder = fresh();
   const mode = () => statSync(join(folder, "choreo.sqlite")).mode & 0o777;

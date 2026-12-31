@@ -68,7 +68,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
   sandboxed without this page's origin, so they cannot reach the answers.
 - `src/model.ts` turns the runner's rows into specs, tickets, stages and agents. Stages come from step names in
-  `~/.t3/workflows/implement.ts` and `ecos-implement.ts`; a new step name belongs in `stageOfStep`. An unknown one
+  `implement.ts`, `ecos-implement.ts` and `choreo-implement.ts` of `~/.t3/workflows`; a new step name belongs in `stageOfStep`. An unknown one
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
 - `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key

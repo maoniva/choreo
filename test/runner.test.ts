@@ -25,6 +25,16 @@ test("a database that is not there is said to be missing, and is read once it is
   assert.equal(runner.environmentId(), "env");
 });
 
+test("runs that started at the same moment come in the order they were made", () => {
+  const { folder } = at("tied");
+  const db = emptyT3(folder);
+  db.exec("create index workflow_runs_workflow_started on workflow_runs (workflow, started_at)"); // As T3 Code has it, which gives them by workflow.
+  const run = db.prepare("insert into workflow_runs values (?, ?, null, 'completed', null, '{}', null, null, null, '2026-12-30T10:00:00.000Z', null)");
+  for (const [id, workflow] of [["1", "implement-ticket"], ["2", "implement-spec"], ["3", "implement-ticket"]]) run.run(id!, workflow!);
+  db.close();
+  assert.deepEqual(openT3(folder).runs().map((each) => each.run_id), ["1", "2", "3"]);
+});
+
 test("a database that changed is told with what is wrong, and is read once that is right again", () => {
   const { folder } = at("changed");
   const db = askingT3(folder);
