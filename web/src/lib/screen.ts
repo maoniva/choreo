@@ -30,27 +30,28 @@ const GLIDE_MS = 350
 const glides = new WeakMap<HTMLElement, () => void>() // What stops the one that goes on in a scroller.
 const stopGlide = (all: HTMLElement) => glides.get(all)?.()
 // Scrolls there smoothly, each step ours: WebKit's own way leaves something behind in an inner scroller that undoes the next jump, and could not
-// be told from the reader's. A finger, a wheel or a jump stops it. `ended` is called once, however it ends.
-export function glide(to: number, of?: Element | null, ended?: () => void) {
+// be told from the reader's. A finger, a wheel or a jump stops it. `ended` is called once, however it ends, with whether it arrived.
+export function glide(to: number, of?: Element | null, ended?: (arrived: boolean) => void) {
   const all = scroller(of)
   stopGlide(all)
   const from = all.scrollTop
   const way = Math.max(0, Math.min(to, all.scrollHeight - heightOf(all))) - from
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { put(all, from + way); return ended?.() }
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { put(all, from + way); return ended?.(true) }
   const start = performance.now()
   let frame = 0
-  const stop = () => {
+  const end = (arrived: boolean) => {
     cancelAnimationFrame(frame)
     glides.delete(all)
     for (const each of STOPS) all.removeEventListener(each, stop)
-    ended?.()
+    ended?.(arrived)
   }
+  const stop = () => end(false)
   glides.set(all, stop)
   for (const each of STOPS) all.addEventListener(each, stop, { passive: true })
   const step = () => {
     const part = Math.min(1, (performance.now() - start) / GLIDE_MS)
     put(all, from + way * (1 - (1 - part) ** 3))
-    if (part < 1) frame = requestAnimationFrame(step); else stop()
+    if (part < 1) frame = requestAnimationFrame(step); else end(true)
   }
   step()
 }
@@ -133,7 +134,12 @@ export function useStaysAtFoot() {
     const all = scroller(page.current)
     stopGlide(all)
     stays.current = goesToFoot.current = true
-    glide(all.scrollHeight, page.current, () => { goesToFoot.current = false; stays.current = isNearFoot(all); setAtFoot(stays.current) })
+    glide(all.scrollHeight, page.current, (arrived) => {
+      goesToFoot.current = false
+      if (arrived) put(all, all.scrollHeight) // It can have grown just now.
+      stays.current = isNearFoot(all)
+      setAtFoot(stays.current)
+    })
   }, [])
   // What the reader opens stays in its place.
   const holds = useCallback((event: { target: EventTarget }) => { if ((event.target as Element).closest("button")) stays.current = false }, [])

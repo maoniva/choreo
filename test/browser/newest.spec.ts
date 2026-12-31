@@ -41,6 +41,7 @@ test("the chat and the lead thread open at their newest: from a link, a tab, ano
   await expect(page.getByText("first 40.")).toBeInViewport();
   await isAtNewest(page);
   await scrollBy(page, -1500);
+  if (isPhone(page)) await isAway(page); // The row of tabs is in its place again.
   await tab(page, "Chat").click();
   await expect(page.getByText("Title 30.")).toBeInViewport();
   await scrollBy(page, -1500);
@@ -315,6 +316,22 @@ test("\"To the newest\" gets there and follows also while the thread grows, and 
   await grow();
   await isAtNewest(page, of);
   await expect(newest).toHaveCount(0);
+  await up();
+  // It grows in the very frame in which the glide arrives.
+  await newest.evaluate((own) => new Promise<void>((done) => {
+    const all = document.querySelector("[data-page] [data-scrolls]")!, to = all.scrollHeight - all.clientHeight, put = all.scrollTo;
+    all.scrollTo = function (this: Element, ...how: any[]) {
+      (put as any).apply(this, how);
+      if (all.scrollTop < to - 1) return;
+      all.scrollTo = put;
+      const more = document.createElement("div");
+      more.style.cssText = "height: 300px";
+      document.querySelector("[data-page] [data-pictures]")!.append(more);
+      done();
+    } as any;
+    (own as HTMLElement).click();
+  }));
+  await isAtNewest(page, of);
   await up();
   // In one go, as a finger that is put down on the way.
   await newest.evaluate((own) => new Promise<void>((done) => { (own as HTMLElement).click(); setTimeout(() => { document.querySelector("[data-page] [data-scrolls]")!.dispatchEvent(new Event("wheel")); done(); }, 60); }));
