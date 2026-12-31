@@ -1,12 +1,13 @@
 // PROTOTYPE, throwaway, for https://github.com/maoniva/choreo/issues/72: three looks of the artifacts panel in the real page, switched
 // with ?variant=. A is a Finder: everything is a tile, grouped by ticket. B is a wall of photos by day, with the files as rows below.
-// D is between those two: names below, own shapes, no boxes, by day. C is a gallery: one large, the rest small beside or below it. "now" is the list as it is.
+// D is between those two: names below, own shapes, no boxes, by post as in the chat. C is a gallery: one large, the rest small beside or below it. "now" is the list as it is.
 import { useMemo } from "react"
 import { ArtifactsTab } from "@/components/artifacts-tab"
 import { useLive, type Post, type Project, type Spec } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
 import { entriesOf, type Entry } from "./entries"
-import { Blend, Finder } from "./finder"
+import { Blend } from "./blend"
+import { Finder } from "./finder"
 import { Gallery } from "./gallery"
 import { useParam } from "./params"
 import { Wall } from "./wall"

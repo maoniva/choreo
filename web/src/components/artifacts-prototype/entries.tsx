@@ -5,6 +5,7 @@ import type { Post, State } from "@/lib/live"
 export type Kind = "image" | "video" | "page" | "document" | "download" | "link"
 export type Entry = {
   id: string; kind: Kind; name: string; caption: string; href: string; extension: string
+  post: string // The key of the post it came in.
   ticket: string | null; label: string; at: string; title: string // `title`: what the post says they are.
 }
 export const KINDS: Record<Kind, { one: string; many: string; Icon: typeof LinkIcon }> = {
@@ -19,7 +20,7 @@ const isPull = (url: string) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+
 // Newest post first, and what is in one post in the order it was given.
 export const entriesOf = (posts: Post[], workspaces: State["workspaces"]): Entry[] => posts.flatMap((post) => {
   const label = post.ticket === null ? "" : `${workspaces.find(({ id }) => id === post.workspace)?.prefix ?? ""}${post.ticket}`
-  const about = { ticket: post.ticket, label, at: post.postedAt, title: post.title }
+  const about = { post: `${post.kind} ${post.key}`, ticket: post.ticket, label, at: post.postedAt, title: post.title }
   return [
     ...post.artifacts.map((file): Entry => ({
       ...about, id: file.id, name: file.name, caption: file.caption, href: `/media/${file.id}`, extension: /\.(\w{1,6})$/.exec(file.name)?.[1]?.toLowerCase() ?? "file",
