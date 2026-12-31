@@ -263,3 +263,18 @@ test("files that no post names go after a day, and none while a post cannot be r
   assert.equal(store.sweep(), 1);
   assert.deepEqual(files(), [young, "notes.txt", kept!.id].sort());
 });
+
+test("doctor says whether T3 Code can be read, and which queries fail, without what is in it", () => {
+  const good = choreo(["doctor"]);
+  assert.deepEqual([good.code, good.error], [0, ""]);
+  assert.match(good.out, /^T3 Code can be read: all \d+ checks passed\.$/);
+  const other = join(root, "changed");
+  const doctor = () => { const done = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", cli, "doctor"], { encoding: "utf8", env: { ...process.env, CHOREO_FOLDER: folder, T3_FOLDER: other } }); return [done.status, done.stdout, done.stderr.trim()]; };
+  assert.deepEqual(doctor(), [1, "", "T3 Code cannot be read:\ndatabase: its database is not there"]);
+  const db = emptyT3(other);
+  db.exec("insert into workflow_waits values ('r', 'w', 'a secret', null, ''); alter table workflow_waits rename column opened_at to at");
+  db.close();
+  assert.deepEqual(doctor(), [1, "", "T3 Code cannot be read in full:\nopen question: no such column: w.opened_at"]);
+  assert.equal(choreo(["doctor", "x"]).code, 1);
+  assert.equal(existsSync(folder), false);
+});

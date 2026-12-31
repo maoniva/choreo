@@ -3,6 +3,7 @@
 // whatever goes wrong here leaves it to be read in the next turn.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { t3Folder } from "./folder.ts";
 
 type Run = (args: string[]) => Promise<string>;
 export type Turns = (thread: string) => { running: string | null; queued: string[] };
@@ -34,7 +35,7 @@ const dispatch = (origin: string, token: string, command: object) => new Promise
 });
 
 // Tries for a few seconds, since a turn that only starts cannot take a message yet. `sent` is what `t3 thread send --json` said.
-export const sendNow = async (thread: string, sent: string, { run, turns, folder }: { run: Run; turns: Turns; folder: string }): Promise<"next turn" | "this turn"> => {
+export const sendNow = async (thread: string, sent: string, { run, turns }: { run: Run; turns: Turns }): Promise<"next turn" | "this turn"> => {
   const { delivery, runId } = JSON.parse(sent);
   if (delivery !== "queued" || typeof runId !== "string") return "next turn";
   let token = "";
@@ -46,7 +47,7 @@ export const sendNow = async (thread: string, sent: string, { run, turns, folder
     if (running === null) continue;
     // It can do much in T3, so it is only made when needed, lasts two minutes and stays in memory.
     token ||= (await run(["auth", "session", "issue", "--scope", "orchestration:operate", "--ttl", "2m", "--label", "Choreo, send now", "--token-only"])).trim();
-    const { origin } = JSON.parse(readFileSync(`${folder}/server-runtime.json`, "utf8"));
+    const { origin } = JSON.parse(readFileSync(`${t3Folder()}/server-runtime.json`, "utf8"));
     try {
       // `unattended`: refused where joining the turn would stop something, such as a compaction.
       await dispatch(origin, token, { type: "queued-message.promote-to-steer", commandId: `choreo:${randomUUID()}`, threadId: thread, queuedRunId: runId, targetRunId: running, unattended: true });

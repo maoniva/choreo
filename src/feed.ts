@@ -1,6 +1,7 @@
 // Puts what is posted beside what T3 Code says.
-import type { OpenQuestion, Question, Spec, Ticket } from "./model.ts";
-import type { Post } from "./store.ts";
+import { bareSpec, keyOf, type OpenQuestion, type Question, type Sources, type Spec, type Ticket } from "./model.ts";
+import type { Post, Reply } from "./store.ts";
+import { workspaceNamed } from "./workspaces.ts";
 
 const UNANSWERED_MS = 15 * 60_000;
 
@@ -22,4 +23,15 @@ export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boo
 export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): ShownSpec => {
   const left = (question: OpenQuestion) => isLeftToOwner(question, question.hearer !== null, posts, now);
   return { ...spec, questions: spec.questions.filter(left), tickets: spec.tickets.map((ticket) => ({ ...ticket, asks: ticket.questions.length > 0, questions: ticket.questions.filter(left) })) };
+};
+
+// The specs that something was posted or written on, for when no run can be read. Nothing is known of how they stand.
+export const specsSaidOn = (posts: Post[], replies: Reply[], issue: Sources["issue"]): Spec[] => {
+  const said = [...posts.map((post) => ({ ...post, at: post.postedAt })), ...replies].filter((each) => each.spec !== null);
+  return [...Map.groupBy(said, (each) => keyOf(each.workspace, each.spec!))].flatMap(([, all]): Spec[] => {
+    const workspace = workspaceNamed(all[0]!.workspace);
+    if (!workspace) return [];
+    const times = all.map((each) => each.at).sort();
+    return [{ ...bareSpec(workspace, all[0]!.spec!, "", issue), status: "past", ended: "unknown", startedAt: times[0]!, endedAt: times.at(-1)! }];
+  });
 };

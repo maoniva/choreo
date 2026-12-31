@@ -37,10 +37,3 @@ export const pictureAt = (source: string, folder: string | null): string | null 
     return id;
   } catch { return null; }
 };
-
-const ENDINGS = ["png", "jpg", "jpeg", "webp", "gif"];
-export const attachmentAt = (id: string, t3Folder: string): string | null => {
-  if (!/^[\w-]+$/.test(id)) return null;
-  for (const ending of ENDINGS) { const found = pictureAt(join(t3Folder, "attachments", `${id}.${ending}`), null); if (found) return found; }
-  return null;
-};

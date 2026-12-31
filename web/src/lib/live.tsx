@@ -9,7 +9,7 @@ export type { Merge } from "../../../src/merges.ts"
 import type { Details } from "../../../src/details.ts"
 export type { Agent, OpenQuestion, Stage } from "../../../src/model.ts"
 export type { Artifact, Delivery, Reply } from "../../../src/store.ts"
-export type { Icon, Part, Row, Step } from "../../../src/thread.ts"
+export type { Icon, Part, Row, Step } from "../../../src/runner/thread.ts"
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
 export type Post = State["posts"][number]
@@ -103,14 +103,14 @@ export function useLive() {
   return live
 }
 
-// A spec by its key. The state holds past ones without their tickets, so those are read on their own.
-export function useSpec(key: string | null): { spec: Spec | null; missing: boolean; failure: Failure | null } {
+// A spec by its key. The state holds past ones without their tickets, so those are read on their own, which can fail by itself.
+export function useSpec(key: string | null): { spec: Spec | null; missing: boolean; failure: Failure | null; runnerProblem: string | null } {
   const { state } = useLive()
   const known = state.specs.find((spec) => spec.key === key) ?? null
   const { value, fresh, failure } = usePolled<State>(key === null || known ? null : `/api/state?spec=${encodeURIComponent(key)}`)
-  if (known) return { spec: known, missing: false, failure: null }
+  if (known) return { spec: known, missing: false, failure: null, runnerProblem: state.runnerProblem }
   const past = fresh ? ([...(value?.specs ?? []), ...(value?.past ?? [])][0] ?? null) : null
-  return { spec: past, missing: fresh && value !== null && past === null, failure }
+  return { spec: past, missing: fresh && value !== null && past === null, failure, runnerProblem: (fresh ? value?.runnerProblem : null) ?? state.runnerProblem }
 }
 
 // Of a spec or one of its tickets, or without a spec of every one, or every one of a workspace.

@@ -3,14 +3,14 @@ import { execFile } from "node:child_process";
 import type { IncomingHttpHeaders } from "node:http";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
-import type { Question, RunRow, ThreadRow } from "./model.ts";
-import { groupRuns, keyOf, leadNotifyOf, inheritedNotifyOf } from "./model.ts";
-import { sendNow, type Turns } from "./steer.ts";
+import type { Question } from "./model.ts";
+import { groupRuns, keyOf, leadNotifyOf, inheritedNotifyOf, type RunRow } from "./model.ts";
+import type { Snapshot } from "./runner/runner.ts";
+import { sendNow } from "./runner/steer.ts";
 import { checkChoice, heardBy, MAX_REASON, type Answer, type Delivery, type Post, type PostName, type Reply, type Store } from "./store.ts";
 import { workspaceNamed } from "./workspaces.ts";
 
 const T3_CLI = process.env.T3_CLI ?? `${homedir()}/.local/bin/t3`;
-const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
 const run = promisify(execFile);
 // Always ends within its time, since nothing can be sent again before.
 const runT3 = async (args: string[], input = "") => {
@@ -71,7 +71,7 @@ export const answer = async (body: string, question: (run: string, wait: string)
 // --- What the owner answers and writes to the orchestrator thread ----------------------------------
 
 type About = Pick<Post, "workspace" | "spec" | "run"> & Partial<Pick<Post, "waits">>;
-type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
+type T3 = Pick<Snapshot, "runs" | "thread" | "turns">;
 
 // Finds, for any post, the thread that hears from its own run, which comes before the one that the page shows for its spec.
 export const hearersIn = (runs: RunRow[], heard: (thread: string) => string) => {
@@ -146,7 +146,7 @@ const tell = async ({ thread, problem = "" }: Hearer, message: string, t3: () =>
     else {
       const sent = await runT3(["thread", "send", "--json", thread, "-"], message);
       // It is delivered by now. What fails from here on only makes the agent read it later.
-      sendNow(thread, sent, { run: (args) => runT3(args), turns, folder: T3_FOLDER }).catch((error) => console.error(`A message waits for the next turn: ${saidBy(error)}`));
+      sendNow(thread, sent, { run: (args) => runT3(args), turns }).catch((error) => console.error(`A message waits for the next turn: ${saidBy(error)}`));
       delivery = "sent";
     }
   } catch (error) {

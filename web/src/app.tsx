@@ -37,7 +37,7 @@ function Shell() {
   const sidebar = useSidebarWidth()
   const [small, setSmall] = useState(false)
   const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (workspace === null || spec.workspace === workspace.id))?.key ?? null
-  const { spec, missing, failure } = useSpec(key)
+  const { spec, missing, failure, runnerProblem } = useSpec(key)
   useEffect(() => keepDrafts(state.posts), [state.posts])
   useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : "Choreo"}` }, [spec, state.preview])
   return (
@@ -51,14 +51,15 @@ function Shell() {
           {spec ? (
             <>
               <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>
-              <Status />
+              <Status runnerProblem={runnerProblem} />
               {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.coordinator.threadId)}><BotIcon className="size-5" /></ButtonLink>}
             </>
-          ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status /></>}
+          ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
         </header>
         <div data-slot="page-scroll" className="flex flex-1 flex-col">
         {spec ? <SpecPage key={spec.key} spec={spec} route={route} small={small} setSmall={setSmall} />
           : key && !missing ? <Loading failure={failure} />
+          : runnerProblem ? <Nothing title="The runs cannot be shown">{runnerProblem}. What was posted on them is still in the sidebar.</Nothing>
           : <Nothing title={missing ? "There is no such run" : "No workflow is running"}>Pick a past run in the sidebar, or start a workflow in T3 Code.</Nothing>}
         </div>
       </SidebarInset>

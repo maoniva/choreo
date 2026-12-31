@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { build } from "../src/model.ts";
 import { checkPost, openStore } from "../src/store.ts";
-import { openT3 } from "../src/t3.ts";
+import { openT3 } from "../src/runner/t3.ts";
 import { issueAt, shownWorkspaces, workspace, WORKSPACES } from "../src/workspaces.ts";
 import { emptyT3 } from "./fixture.ts";
 
