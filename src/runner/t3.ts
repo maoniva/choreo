@@ -297,7 +297,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     started: (words, since) => { const row = get("thread that begins with", since, words); return row ? { thread: String(row.thread_id), said: String(row.said) } : null; },
     questionState: (thread, id) => { const status = get("state of a question", thread, id)?.status; return status === "pending" ? "open" : status === "resolved" ? "answered" : "closed"; },
     ...openWriter(folder, cli, { isAsking, turns }),
-    usage: openUsage(openCommand(cli)),
+    usage: openUsage(folder, openCommand(cli)),
     check,
     runs: () => all("runs", ...names) as unknown as RunRow[],
     snapshot: () => {
