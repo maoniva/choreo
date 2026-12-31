@@ -122,7 +122,10 @@ function Film({ of }: { of: Artifact }) {
 }
 
 const plain = "absolute inset-0 flex flex-col items-center justify-center gap-2 px-2"
-const Ending = ({ of: { name } }: { of: Artifact }) => <span className={cn(plain, "bg-muted font-mono text-xl font-semibold text-muted-foreground uppercase")}><span className="max-w-full truncate">{/\.(\w{1,20})$/.exec(name)?.[1] ?? "file"}</span></span>
+function Ending({ of: { name } }: { of: Artifact }) {
+  const ending = /\.(\w{1,20})$/.exec(name)?.[1] ?? "file"
+  return <span className={cn(plain, "bg-muted font-mono font-semibold text-muted-foreground uppercase", ending.length > 7 ? "text-xs" : "text-xl")}><span className="max-w-full truncate">{ending}</span></span>
+}
 function Site({ url }: { url: string }) {
   const { protocol, host } = new URL(url)
   const isInstall = protocol === "itms-services:"

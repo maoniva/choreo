@@ -136,6 +136,7 @@ test("each kind shows what it is, and a press does what it did", async ({ page, 
   await expect(app).not.toHaveAttribute("target");
   await expect(video).toContainText("0:00");
   for (const [tile, ending] of [[text, "txt"], [pdf, "pdf"], [html, "html"], [zip, "zip"], [drawing, "excalidraw"]] as const) await expect(tile.locator("[data-frame]")).toHaveText(ending);
+  expect(await drawing.locator("[data-frame] .truncate").evaluate((of) => of.scrollWidth - of.clientWidth)).toBeLessThanOrEqual(0); // Nothing of it is cut.
   for (const tile of [video, text, pdf, html]) await expect(tile).toHaveAttribute("target", "_blank");
   await expect(zip).toHaveAttribute("download", "data.zip");
   await picture.click();
@@ -188,8 +189,13 @@ for (const [where, width] of [["the dock", 1300], ["a narrow window", 700]] as c
         return seen;
       })) widths.add(each);
     }
-    const hasBar = await wall(page).evaluate((panel) => { for (let each: Element | null = panel; each; each = each.parentElement) if (each.scrollHeight > each.clientHeight + 1 && /auto|scroll|visible/.test(getComputedStyle(each).overflowY)) return true; return false; });
-    expect(hasBar).toBe(true);
+    // What scrolls is a panel of the dock, or else the page. Its scrollbar has to be there and take up room, or this would show nothing.
+    const { scrolls, bar } = await wall(page).evaluate((panel) => {
+      const own = panel.closest<HTMLElement>("[data-scrolls]"), root = document.documentElement;
+      return own ? { scrolls: own.scrollHeight > own.clientHeight, bar: own.offsetWidth - own.clientWidth } : { scrolls: root.scrollHeight > root.clientHeight, bar: innerWidth - root.clientWidth };
+    });
+    expect(scrolls).toBe(true);
+    expect(bar).toBeGreaterThan(0);
     expect([...widths]).toHaveLength(1);
   } finally { await browser.close(); }
 });
