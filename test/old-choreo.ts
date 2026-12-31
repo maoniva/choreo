@@ -57,4 +57,4 @@ export const OLD_KEYS = ["notebook-940", "notebook-939", "notebook-950", "ecos-A
 // What the last version without projects said. It called the lead thread of a spec its coordinator, and did not say
 // apart from its phase whether a run was at its end.
 export const oldState = () => JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8").replaceAll('"coordinator":', '"leadThread":'),
-  (_, value) => (typeof value?.phase === "string" ? { ...value, end: value.phase === "Starting" ? "next" : null } : value));
+  (_, value) => (typeof value?.phase === "string" ? { ...value, finalStep: value.phase === "Starting" ? "before" : null } : value));

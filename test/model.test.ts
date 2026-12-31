@@ -304,6 +304,11 @@ test("the bar names the end of a run by the step it is at", () => {
   assert.deepEqual(shown([...fixed, "final-land/1/pr-checks"]), ["Final checks", "1 landed, final checks"]);
   assert.deepEqual(shown(shipped), ["Opening the pull request", "1 landed, final checks"]);
   assert.deepEqual(shown([...shipped, "merge-into-main/1"]), ["Ready to merge into main", "1 landed, final checks"]);
+  // What is said of what the merged fixes left over, before the next agent has its slot.
+  assert.deepEqual(shown([...fixed, "final-land/catch-up", "final-fix/left", "@pool:heavy"], {}, "queue"), ["Final checks", "1 landed, final checks"]);
+  // Also while the coordinator waits for an answer.
+  assert.equal(shown(["coordinate/2"])[0], "Coordinating");
+  assert.equal(shown(["coordinate/2", "question/spec-9/coordinate/2/1"], {}, "ask")[0], "Coordinating");
   // A step that this app has not met is a part of what came before it.
   assert.deepEqual(shown([...shipped, "pushed-head"]), ["pushed-head", "1 landed, final checks"]);
   assert.deepEqual(shown([review, "tidying"]), ["tidying", "1 landed, final review"]);
