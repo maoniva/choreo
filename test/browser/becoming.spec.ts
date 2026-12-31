@@ -18,8 +18,8 @@ const planned = ({ store, db }: Choreo, title = "") => {
   addItem(db, "planner", 1, { type: "user_message", runId: "turn", text: "Margins, please", inputIntent: "turn_start" });
   return store.projects.add({ workspace: "notebook", title, leadThread: "planner" }).id as string;
 };
-const begin = ({ db }: Choreo, spec = 960, workflow = "implement-spec", input: object = { spec, branch: `spec-${spec}` }) =>
-  void db.prepare("insert into workflow_runs values (?, ?, 'x', 'waiting', null, ?, null, null, null, ?, null)").run(`run-${spec}`, workflow, JSON.stringify({ ...input, notify: "planner" }), new Date().toISOString());
+const begin = ({ db }: Choreo, spec = 960, workflow = "implement-spec", input: object = { spec, branch: `spec-${spec}` }, notify: string | null = "planner") =>
+  void db.prepare("insert into workflow_runs values (?, ?, 'x', 'waiting', null, ?, null, null, null, ?, null)").run(`run-${spec}`, workflow, JSON.stringify({ ...input, notify }), new Date().toISOString());
 
 test("an open project becomes the run by itself: Chat opens, the other tabs are there, and a half-written message is kept", async ({ page, choreo }) => {
   const id = planned(choreo, "My margins");
@@ -74,7 +74,8 @@ for (const starts of ["a chain", "a run while another's begins too"]) test(`the 
   if (starts === "a chain") begin(choreo, 1, "implement-specs", { specs: [{ spec: 960, branch: "a" }, { spec: 961, branch: "b" }] });
   else {
     begin(choreo);
-    choreo.db.prepare("insert into workflow_runs values ('other', 'implement-spec', 'x', 'waiting', null, ?, null, null, null, ?, null)").run('{"spec":950,"branch":"other"}', new Date(Date.now() + 1000).toISOString());
+    await page.waitForTimeout(5); // The newer one is the first in the list.
+    begin(choreo, 950, "implement-spec", { spec: 950, branch: "other" }, null);
   }
   await expect(page.getByRole("tab")).toHaveText(TABS);
   await expect(heading(page)).toHaveText("My margins");
@@ -92,7 +93,7 @@ test("a page without an address that went on to a run stays there when the proje
   const reads = async (count: number) => { for (let read = 0; read < count; read += 1) await page.waitForResponse("**/api/state"); };
   await page.goto(`${choreo.url}/#/`);
   await expect(heading(page)).toHaveText("My margins");
-  choreo.db.prepare("insert into workflow_runs values ('other', 'implement-spec', 'x', 'waiting', null, ?, null, null, null, ?, null)").run('{"spec":950,"branch":"other","notify":"first"}', new Date().toISOString());
+  begin(choreo, 950, "implement-spec", { spec: 950, branch: "other" }, "first");
   choreo.store.projects.markDone(id);
   await expect(heading(page)).toHaveText("other");
   const chat = page.getByRole("textbox", { name: "Message to the orchestrator" });
@@ -102,6 +103,18 @@ test("a page without an address that went on to a run stays there when the proje
   await expect.poll(() => choreo.store.projects.byId(id)?.doneAt).toBe(null);
   await reads(2);
   await expect(heading(page)).toHaveText("other");
+  await expect(chat).toHaveValue("Half a thou");
+});
+
+test("a page without an address stays on the run that it shows as a newer one begins", async ({ page, choreo }) => {
+  await page.goto(`${choreo.url}/#/`);
+  await expect(heading(page)).toHaveText("spec-native");
+  const chat = page.getByRole("textbox", { name: "Message to the orchestrator" });
+  await chat.fill("Half a thou");
+  begin(choreo, 950, "implement-spec", { spec: 950, branch: "other" }, "first");
+  await page.waitForResponse(async (answer) => answer.url().endsWith("/api/state") && (await answer.text()).includes("notebook-950"));
+  await page.waitForTimeout(300); // For the page to show it.
+  await expect(heading(page)).toHaveText("spec-native");
   await expect(chat).toHaveValue("Half a thou");
 });
 

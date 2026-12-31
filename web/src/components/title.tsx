@@ -8,10 +8,17 @@ import { titleOf } from "@/lib/words"
 import { MAX_TITLE } from "../../../src/shared.ts"
 
 // A title that is being changed. `before`: what the field was opened on, since the title can be changed elsewhere meanwhile. Null once a new one was sent, which may have arrived.
-// `isSaving`: it is on its way, so it is not sent again, as when Enter is followed by leaving the field.
-type Change = { text: string; before: string | null; error: string | null; isSaving: boolean }
+// `isSaving`: it is on its way, so it is not sent again, as when Enter is followed by leaving the field. `opened`: which opening of the field it is of, which typing keeps.
+type Change = { opened: symbol; text: string; before: string | null; error: string | null; isSaving: boolean }
 // By project, and not in the field itself: the page of a project becomes another one when its run begins, and what is typed goes on there.
 const changes = new Map<string, Change>()
+// The last title of each project that was sent. The next one waits for it, or they could arrive the other way round.
+const sending = new Map<string, Promise<string | null>>()
+const sendTitle = (id: string, title: string) => {
+  const sent = (sending.get(id) ?? Promise.resolve()).then(() => send("project/rename", { id, title }))
+  sending.set(id, sent)
+  return sent
+}
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 const keep = (id: string, to: Change | null) => {
@@ -27,21 +34,22 @@ export function Title({ project, children }: { project: Project; children: React
   if (change === null) return (
     <>
       {children}
-      <Button variant="ghost" size="icon" aria-label="Change the title" title="Change the title" onClick={() => keep(id, { text: project.title, before: project.title, error: null, isSaving: false })}><PencilIcon /></Button>
+      <Button variant="ghost" size="icon" aria-label="Change the title" title="Change the title" onClick={() => keep(id, { opened: Symbol(), text: project.title, before: project.title, error: null, isSaving: false })}><PencilIcon /></Button>
     </>
   )
   const save = async () => {
-    const change = changes.get(id) // The newest, since a press can come before the page shows the last one.
-    if (!change || change.isSaving) return
-    const title = change.text.trim()
-    if (title === change.before) return keep(id, null)
-    if (title === "") return keep(id, { ...change, error: "Give it a title." })
-    const sent = { ...change, before: null, isSaving: true }
+    const newest = changes.get(id) // A press can come before the page shows the last one.
+    if (!newest || newest.isSaving) return
+    const title = newest.text.trim()
+    if (title === newest.before) return keep(id, null)
+    if (title === "") return keep(id, { ...newest, error: "Give it a title." })
+    const sent = { ...newest, before: null, isSaving: true }
     keep(id, sent)
-    const error = await send("project/rename", { id, title })
+    const error = await sendTitle(id, title)
     if (!error) await refresh()
     const now = changes.get(id)
-    if (now) keep(id, now === sent && !error ? null : { ...now, error, isSaving: false }) // More can have been typed meanwhile.
+    // More can have been typed meanwhile, or the field closed and opened again, which this says nothing of.
+    if (now?.opened === sent.opened) keep(id, now === sent && !error ? null : { ...now, error, isSaving: false })
     if (error) void refresh() // It may have arrived. It can be sent again before the page knows.
   }
   return (

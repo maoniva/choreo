@@ -40,10 +40,11 @@ function Shell() {
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
   const since = keySince(state, route.spec)
-  // Without an address, a project stays on the page while it goes on, also once its run or another one begins.
+  // Without an address, what shows stays on the page while it goes on, also once its own run or another one begins.
   const lastShown = useRef<string | null>(null)
-  const goesOn = (each: Project) => each.doneAt === null && !each.isGone && isKept(each)
-  const stays = state.projects.find((each) => each.id === lastShown.current && goesOn(each))
+  const goesOn = (each: Project) => each.doneAt === null && isKept(each)
+  const isThere = (each: Project) => each.spec === null || state.specs.some((spec) => spec.key === keySince(state, each.id))
+  const stays = state.projects.find((each) => each.id === lastShown.current && goesOn(each) && isThere(each))
   const first = () => {
     if (stays) return keySince(state, stays.id) ?? stays.id
     const spec = state.specs.find((each) => hasPage(state, each) && isKept(each))
@@ -52,11 +53,11 @@ function Shell() {
   // The key of a spec or the id of a project without one.
   const key = since ?? route.spec ?? first()
   const project = projects.find((each) => each.id === key) ?? null
-  // Once something else shows it is forgotten, or it would come back over that. While the projects cannot be read there are none, which says nothing.
+  // While the projects cannot be read there are none, which says nothing.
   useEffect(() => {
     if (route.spec !== null) lastShown.current = null
-    else if (!stays && state.projects.length > 0) lastShown.current = project?.id ?? null
-  }, [route.spec, stays, project, state.projects])
+    else if (state.projects.length > 0) lastShown.current = (project ?? projectOf(state, key))?.id ?? null
+  }, [route.spec, project, state, key])
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
   const isOld = since !== null && since !== route.spec
   useLayoutEffect(() => { if (isOld) renameTo(hrefTo(since!, route.tab, route.ticket, route.pull)) }, [isOld, since, route.tab, route.ticket, route.pull])
