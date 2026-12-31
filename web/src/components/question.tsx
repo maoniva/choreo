@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { send, useLive, type Post, type Question, type Spec, type Ticket } from "@/lib/live"
 import { sendsWith } from "@/lib/keys"
 import { hrefTo } from "@/lib/route"
-import { specKeyOf } from "@/lib/posts"
+import { draftOf, specKeyOf } from "@/lib/posts"
 import { store, useAllStored, useStored } from "@/lib/stored"
 import { plural } from "@/lib/words"
 
@@ -28,7 +28,7 @@ const choicesOf = (post: Post): Choice[] => [...post.options.map((option) => ({ 
 const Chosen = ({ choice, reason }: { choice: string; reason: string }) => (
   <span className="min-w-0 wrap-anywhere">{choice === OTHER.value && reason ? reason : <>{choice}{reason && <span className="text-muted-foreground"> · {reason}</span>}</>}</span>
 )
-const again = (posts: Post[]) => send("answer-posts", { answers: posts.map(({ key }) => ({ post: key, again: true })) })
+const again = (posts: Post[]) => send("answer-posts", { answers: posts.map(({ workspace, key }) => ({ workspace, post: key, again: true })) })
 
 // An agent's question. The work goes on with the recommendation, unless a run waits for the answer.
 export function PostedQuestion({ post }: { post: Post }) {
@@ -42,14 +42,13 @@ export function PostedQuestion({ post }: { post: Post }) {
           {answer.by === "page" && <DeliveryLine of={answer} again={() => again([post])} />}
         </>
       ) : post.over ? <p className="text-muted-foreground">No longer waiting for an answer</p> : (
-        <AnswerForm id={idOf(post)} choices={choicesOf(post)} recommendation={post.recommendation} why={post.why} waits={post.waits !== null}
-          send={(choice, reason) => send("answer-posts", { answers: [{ post: post.key, choice, reason }] })} />
+        <AnswerForm id={draftOf(post)} choices={choicesOf(post)} recommendation={post.recommendation} why={post.why} waits={post.waits !== null}
+          send={(choice, reason) => send("answer-posts", { answers: [{ workspace: post.workspace, post: post.key, choice, reason }] })} />
       )}
     </Frame>
   )
 }
 
-const idOf = (post: Post) => `post ${post.key}`
 const REVIEW = "review"
 const NEXT_MS = 220 // Long enough to see what was picked.
 
@@ -58,8 +57,8 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
   const { refresh } = useLive()
   const open = posts.filter((post) => !post.answer && !post.over)
   const answered = posts.filter((post) => post.answer)
-  const picked = useAllStored(open.map((post) => `choice ${idOf(post)}`))
-  const reasons = useAllStored(open.map((post) => `draft ${idOf(post)}`))
+  const picked = useAllStored(open.map((post) => `choice ${draftOf(post)}`))
+  const reasons = useAllStored(open.map((post) => `draft ${draftOf(post)}`))
   const [at, setAt] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -74,8 +73,8 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
   const next = () => { const to = drafts.findIndex(({ chosen }, each) => each > index && !chosen); go(to < 0 ? open.length : to) }
   const submit = async () => {
     setBusy(true)
-    const wrong = await send("answer-posts", { answers: ready.map(({ post, chosen, reason }) => ({ post: post.key, choice: chosen!.value, reason })) })
-    if (!wrong) { for (const { post } of ready) { store(`choice ${idOf(post)}`, ""); store(`draft ${idOf(post)}`, "") } setAt(null) }
+    const wrong = await send("answer-posts", { answers: ready.map(({ post, chosen, reason }) => ({ workspace: post.workspace, post: post.key, choice: chosen!.value, reason })) })
+    if (!wrong) { for (const { post } of ready) { store(`choice ${draftOf(post)}`, ""); store(`draft ${draftOf(post)}`, "") } setAt(null) }
     await refresh()
     setError(wrong)
     setBusy(false)
@@ -107,7 +106,7 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
       {current ? (
         <>
           <Title about={ticketOf(current.post)}>{current.post.title}</Title>
-          <AnswerForm key={current.post.key} id={idOf(current.post)} choices={choicesOf(current.post)} recommendation={current.post.recommendation} why={current.post.why} waits={current.post.waits !== null} next={next} />
+          <AnswerForm key={current.post.key} id={draftOf(current.post)} choices={choicesOf(current.post)} recommendation={current.post.recommendation} why={current.post.why} waits={current.post.waits !== null} next={next} />
         </>
       ) : (
         <>
@@ -121,7 +120,7 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" className="rounded-full bg-blue-600 text-white hover:bg-blue-600/90" disabled={busy || ready.length === 0} onClick={() => void submit()}>{busy && <Spinner />}Send {plural(ready.length, "answer")}</Button>
-            {left.length > 0 && <Button size="sm" variant="ghost" className="rounded-full" disabled={busy} onClick={() => { for (const { post } of left) store(`choice ${idOf(post)}`, post.recommendation) }}>{ready.length > 0 ? "Accept the rest" : "Accept all"}</Button>}
+            {left.length > 0 && <Button size="sm" variant="ghost" className="rounded-full" disabled={busy} onClick={() => { for (const { post } of left) store(`choice ${draftOf(post)}`, post.recommendation) }}>{ready.length > 0 ? "Accept the rest" : "Accept all"}</Button>}
           </div>
           {error && <FieldError>{error}</FieldError>}
         </>

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { issueAt } from "./workspaces.ts";
 
 const run = promisify(execFile);
 const FRESH_MS = 45_000;
@@ -39,13 +40,14 @@ const readLinear = async (url: string, id: string, keyFile: string): Promise<Det
 export const openDetails = (folder: string) => {
   const known = new Map<string, { at: number; details: Promise<Details> }>();
   const read = async (url: string): Promise<Details> => {
-    const [, repository, kind, number] = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)$/.exec(url) ?? [];
-    const ticket = /^https:\/\/linear\.app\/([\w-]+)\/issue\/([A-Z]+-\d+)$/.exec(url);
-    const linear = ticket ? await readLinear(url, ticket[2]!, join(folder, "linear-keys", ticket[1]!)) : null;
+    const issue = issueAt(url);
+    const linear = issue?.tracker.kind === "Linear" ? await readLinear(url, issue.id, join(folder, "linear-keys", issue.tracker.at)) : null;
     if (linear) return linear;
-    if (!repository) return { url, title: "", state: "", body: null, at: "", pull: null };
-    const pull = kind === "pull";
-    const { stdout } = await run(process.env.GH_CLI ?? "gh", [pull ? "pr" : "issue", "view", number!, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], { timeout: 20_000, maxBuffer: 1 << 24 });
+    const pullRequest = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/.exec(url);
+    const pull = pullRequest !== null;
+    const [repository, number] = pullRequest ? [pullRequest[1]!, pullRequest[2]!] : issue?.tracker.kind === "GitHub" ? [issue.tracker.at, issue.id] : [];
+    if (!repository || !number) return { url, title: "", state: "", body: null, at: "", pull: null };
+    const { stdout } = await run(process.env.GH_CLI ?? "gh", [pull ? "pr" : "issue", "view", number, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], { timeout: 20_000, maxBuffer: 1 << 24 });
     const said = JSON.parse(stdout);
     return {
       url, title: String(said.title), state: String(said.state), body: String(said.body ?? ""), at: String(said.createdAt),

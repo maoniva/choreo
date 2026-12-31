@@ -6,7 +6,7 @@ import { addItem, checkPost, expect, test } from "./stand-in.ts";
 const SPEC = "#/notebook-940";
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
-const ask = { key: "q1", project: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
+const ask = { key: "q1", workspace: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
   options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "A finger covers what is below" };
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
@@ -15,6 +15,7 @@ test("the sidebar leads to a run, and each of its tabs shows something", async (
   if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
   await page.getByRole("link", { name: /940/ }).first().click();
   await expect(page).toHaveURL(/#\/notebook-940/);
+  await expect(page.getByText(/^Notebook #940/)).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message to the orchestrator" })).toBeVisible();
   await tab(page, "Tickets").click();
   await expect(page.getByText("The iPhone's menus once more").first()).toBeVisible();
@@ -25,7 +26,7 @@ test("the sidebar leads to a run, and each of its tabs shows something", async (
 });
 
 test("nothing is wider than the screen", async ({ page, choreo }) => {
-  choreo.store.post(checkPost({ key: "long", project: "notebook", spec: "940", kind: "message", title: "A".repeat(300), text: `\`${"b".repeat(400)}\`` }));
+  choreo.store.post(checkPost({ key: "long", workspace: "notebook", spec: "940", kind: "message", title: "A".repeat(300), text: `\`${"b".repeat(400)}\`` }));
   for (const each of ["", "/tickets", "/timeline", "/artifacts"]) {
     await page.goto(`${choreo.url}/${SPEC}${each}`);
     await expect(page.getByRole("tab").first()).toBeVisible();
@@ -49,7 +50,27 @@ test("a question is answered with one of its options", async ({ page, choreo }) 
   await page.getByRole("radio", { name: /Below/ }).click();
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect.poll(choreo.sent).toContain("The owner chose: Below");
-  expect(choreo.store.find("q1")!.answer!.choice).toBe("Below");
+  expect(choreo.store.find({ workspace: "notebook", key: "q1" })!.answer!.choice).toBe("Below");
+});
+
+test("the sidebar keeps to the workspace that this browser chose before", async ({ page, choreo }) => {
+  const add = choreo.db.prepare("insert into workflow_runs values (?, 'choreo-implement-spec', 'x', 'waiting', null, ?, null, null, null, '2026-12-30T10:00:00Z', null)");
+  add.run("c", '{"spec":12,"branch":"spec-other","notify":"first"}');
+  await page.addInitScript(() => localStorage.setItem("project", "Choreo"));
+  await page.goto(`${choreo.url}/`);
+  if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
+  await expect(page.getByRole("link", { name: /spec-other #12/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /940/ })).toBeHidden();
+  await page.getByRole("button", { name: "Project: Choreo" }).click();
+  await page.getByRole("menuitem", { name: "All projects" }).click();
+  await expect(page.getByRole("link", { name: /940/ })).toBeVisible();
+});
+
+test("what was written for a question under its key alone is still there", async ({ page, choreo }) => {
+  choreo.store.post(checkPost(ask));
+  await page.addInitScript(() => localStorage.setItem("draft post q1", "Beside the word"));
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByText("Beside the word")).toBeVisible();
 });
 
 test("a ticket opens with its description, and going back closes it", async ({ page, choreo }) => {
@@ -57,6 +78,7 @@ test("a ticket opens with its description, and going back closes it", async ({ p
   await page.getByRole("link", { name: /The iPhone's menus once more/ }).first().click();
   await expect(page).toHaveURL(/tickets\/1200/);
   await expect(page.getByText("Do this first")).toBeVisible();
+  await expect(page.getByLabel("Open in GitHub")).toBeVisible();
   await page.goBack();
   await expect(page.getByText("Do this first")).toBeHidden();
 });
@@ -72,7 +94,7 @@ test("an agent's thread is read in the page", async ({ page, choreo }) => {
 test("a posted picture is shown", async ({ page, choreo }) => {
   const file = join(choreo.root, "menu.png");
   writeFileSync(file, PIXEL);
-  choreo.store.post(checkPost({ key: "pic", project: "notebook", spec: "940", kind: "message", title: "The new menu", artifacts: [{ path: file }] }));
+  choreo.store.post(checkPost({ key: "pic", workspace: "notebook", spec: "940", kind: "message", title: "The new menu", artifacts: [{ path: file }] }));
   await page.goto(`${choreo.url}/${SPEC}`);
   await expect(page.getByText("The new menu")).toBeVisible();
   await expect.poll(() => page.locator("img[src^='/media/']").first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);

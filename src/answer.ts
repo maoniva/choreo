@@ -6,7 +6,8 @@ import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
 import { groupRuns } from "./model.ts";
 import { sendNow, type Turns } from "./steer.ts";
-import { checkChoice, heardBy, isProject, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
+import { checkChoice, heardBy, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
+import { workspaceNamed } from "./workspaces.ts";
 
 const T3_CLI = process.env.T3_CLI ?? `${homedir()}/.local/bin/t3`;
 const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
@@ -57,7 +58,7 @@ export const answer = async (body: string, question: (run: string, wait: string)
 
 // --- What the owner answers and writes to the orchestrator thread ----------------------------------
 
-type About = Pick<Post, "project" | "spec" | "run">;
+type About = Pick<Post, "workspace" | "spec" | "run">;
 type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
 
 // The notify thread of the post's run, or of its spec's last run.
@@ -69,13 +70,13 @@ export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) =>
   const byId = new Map(runs.map((run) => [run.run_id, run]));
   let run = post.run === null ? undefined : byId.get(post.run);
   while (run && notifyOf(run) === null && run.parent_run_id) run = byId.get(run.parent_run_id);
-  const group = groupRuns(runs).find((each) => each.project.name.toLowerCase() === post.project && each.id === post.spec);
+  const group = groupRuns(runs).find((each) => each.workspace.id === post.workspace && each.id === post.spec);
   const notify = notifyOf(run) ?? notifyOf(group?.specRuns.at(-1));
   return notify === null ? null : heard(notify);
 };
 
-const whereOf = (at: { project: string; spec: string | null; ticket?: string | null }) =>
-  [at.project, at.spec && `spec ${at.spec}`, at.ticket && `ticket ${at.ticket}`].filter(Boolean).join(", ");
+const whereOf = (at: { workspace: string; spec: string | null; ticket?: string | null }) =>
+  [at.workspace, at.spec && `spec ${at.spec}`, at.ticket && `ticket ${at.ticket}`].filter(Boolean).join(", ");
 
 const answerLines = (post: Post, { choice, reason }: Answer) => [
   `Question: ${post.title}`,
@@ -98,7 +99,7 @@ export const replyMessage = (reply: Reply, post: Post | null) => [
   `They say: ${reply.text}`,
   "",
   `They read your answer in Choreo, not in this thread: post it there with \`~/.local/bin/choreo post\`, as JSON on stdin: ${JSON.stringify({
-    key: "<a new name>", project: post?.project ?? reply.project, ...((post ? post.spec : reply.spec) ? { spec: post ? post.spec : reply.spec } : {}), kind: "message", title: "<your answer to what they say, in one line>", text: "<Markdown, if one line is not enough>",
+    key: "<a new name>", workspace: reply.workspace, ...((post ? post.spec : reply.spec) ? { spec: post ? post.spec : reply.spec } : {}), kind: "message", title: "<your answer to what they say, in one line>", text: "<Markdown, if one line is not enough>",
   })}. Answer what they say, not with news that would make sense without it. An install link they are waiting for goes in its "links". Answer now, before you go on with other work, also when all you can say yet is that you are on it.`,
 ].join("\n");
 
@@ -123,12 +124,18 @@ const tell = async (store: Store, about: About, message: string, t3: () => T3): 
 
 const deliverAnswers = async (store: Store, posts: Post[], t3: () => T3) => {
   const told = await tell(store, posts[0]!, answerMessage(posts), t3);
-  for (const { key, answer } of posts) store.answer(key, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...told } : null));
+  for (const { answer, ...post } of posts) store.answer(post, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...told } : null));
 };
 const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
-  const post = reply.to === null ? null : store.find(reply.to);
+  const post = reply.to === null ? null : store.find({ workspace: reply.workspace, key: reply.to });
   const told = await tell(store, post ?? { ...reply, run: null }, replyMessage(reply, post), t3);
   store.changeReply(reply.id, (now) => (now.at === reply.at ? { ...now, ...told } : null));
+};
+
+// The post that the page names. One opened before posts had a workspace gives only the key, which is enough while it is one post's.
+const postNamed = (store: Store, kind: Post["kind"], key: string, workspace: unknown): Post | null => {
+  const found = store.withKey(key).filter((each) => each.kind === kind && (workspace === undefined || each.workspace === workspaceNamed(workspace)?.id));
+  return found.length === 1 ? found[0]! : null;
 };
 
 const STUCK_MS = 90_000;
@@ -138,7 +145,7 @@ const canGoAgain = ({ delivery, at }: Delivery) => delivery === "failed" || (del
 export const replyFromPage = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The reply is not JSON." }; }
-  const { to = null, project, spec, text, again, id } = input ?? {};
+  const { to = null, project, workspace = project, spec, text, again, id } = input ?? {};
   let reply: Reply | null;
   if (typeof again === "string") {
     reply = store.changeReply(again, (now) => (canGoAgain(now) ? { ...now, ...startAgain() } : null));
@@ -149,10 +156,13 @@ export const replyFromPage = async (body: string, store: Store, t3: () => T3): P
     if (id !== undefined && (typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id))) return { status: 400, error: "The reply's id is not one." };
     // The page asks again with the same id when it did not hear whether the reply arrived.
     if (id !== undefined && store.hasReply(id)) return { status: 200 };
-    const post = typeof to === "string" ? store.find(to) : null;
-    if (to !== null && post?.kind !== "message") return { status: 409, error: "This message is no longer there." };
-    if (!post && (!isProject(project) || typeof spec !== "string" || !/^(([A-Z]+-)?\d+|on:[\w./-]{1,200})$/.test(spec))) return { status: 400, error: "The reply needs a message or a spec." };
-    reply = store.reply({ to, project: post?.project ?? project, spec: post ? post.spec : spec, text: text.trim() }, id);
+    const post = typeof to === "string" ? postNamed(store, "message", to, workspace) : null;
+    if (to !== null && !post) return { status: 409, error: "This message is no longer there." };
+    const of = workspaceNamed(workspace);
+    const isSpec = typeof spec === "string" && (of?.valid(spec) || /^on:[\w./-]{1,200}$/.test(spec));
+    const at = post ?? (of && isSpec ? { workspace: of.id, spec } : null);
+    if (!at) return { status: 400, error: "The reply needs a message or a spec." };
+    reply = store.reply({ to, workspace: at.workspace, spec: at.spec, text: text.trim() }, id);
   }
   return { status: 200, delivery: deliverReply(store, reply, t3) };
 };
@@ -166,28 +176,31 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
   const answers: any[] = Array.isArray(input?.answers) ? input.answers : [];
   if (answers.length === 0 || answers.length > MAX_ANSWERS) return { status: 400, error: "The answer needs a post and a choice." };
   for (const each of answers) {
-    const { post: key, choice, reason = "", again = false } = each ?? {};
+    const { post: key, workspace, choice, reason = "", again = false } = each ?? {};
     if (typeof key !== "string" || typeof reason !== "string" || (again !== true && typeof choice !== "string")) return { status: 400, error: "The answer needs a post and a choice." };
-    const post = again === true ? null : store.find(key);
-    const wrong = post?.kind === "question" && !post.answer ? checkChoice(post, choice, reason) : null;
+    const post = again === true ? null : postNamed(store, "question", key, workspace);
+    const wrong = post && !post.answer ? checkChoice(post, choice, reason) : null;
     if (wrong) return { status: 400, error: wrong };
   }
   let refused: Outcome = { status: 409, error: "This question is no longer there." };
-  const taken = answers.flatMap(({ post: key, choice, reason = "", again = false }) => store.answer(key, (now) => {
-    const { answer } = now;
-    if (again) {
-      if (answer?.by === "page" && canGoAgain(answer)) return { ...answer, ...startAgain() };
-      refused = { status: 409, error: "There is nothing to send again." };
-      return null;
-    }
-    if (answer) { refused = { status: 409, error: "This question is already answered." }; return null; }
-    const wrong = checkChoice(now, choice, reason);
-    if (wrong) { refused = { status: 400, error: wrong }; return null; }
-    return { choice, reason: reason.trim(), by: "page", ...startAgain() };
-  }) ?? []);
+  const taken = answers.flatMap(({ post: key, workspace, choice, reason = "", again = false }) => {
+    const post = postNamed(store, "question", key, workspace);
+    return (post && store.answer(post, (now) => {
+      const { answer } = now;
+      if (again) {
+        if (answer?.by === "page" && canGoAgain(answer)) return { ...answer, ...startAgain() };
+        refused = { status: 409, error: "There is nothing to send again." };
+        return null;
+      }
+      if (answer) { refused = { status: 409, error: "This question is already answered." }; return null; }
+      const wrong = checkChoice(now, choice, reason);
+      if (wrong) { refused = { status: 400, error: wrong }; return null; }
+      return { choice, reason: reason.trim(), by: "page", ...startAgain() };
+    })) ?? [];
+  });
   if (taken.length === 0) return refused;
   // Those of one run on one spec have the same reader.
-  const together = Map.groupBy(taken, ({ project, spec, run }) => JSON.stringify([project, spec, run]));
+  const together = Map.groupBy(taken, ({ workspace, spec, run }) => JSON.stringify([workspace, spec, run]));
   const deliver = async () => { for (const posts of together.values()) await deliverAnswers(store, posts, t3); };
   return { status: 200, delivery: deliver() };
 };
