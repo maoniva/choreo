@@ -25,9 +25,10 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/workspaces.ts` is the one list of workspaces: name, tracker, the exact names of the workflows, how an issue is checked, labelled and linked, and
   the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
 - `src/runner/` has all that knows T3 Code's database, folder, tools and attachments. Choreo reads through the interface in `runner.ts`, which
-  gives runs and steps as T3's own rows, for `src/model.ts`. Sending does not go through it yet: `src/answer.ts` calls `steer.ts`. `t3.ts` reads the database (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a
-  failure or when another file is in its place. While it cannot, the page says why, and shows the runs as they last were (`src/last-runs.ts`),
-  with the other specs that something was posted on.
+  gives runs and steps as T3's own rows. Sending does not go through it yet: `src/answer.ts` calls `steer.ts`. `t3.ts` reads the database
+  (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place.
+- `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, with the other specs that something was
+  posted on. It is only in memory, so after a restart no runs show, and a question that was answered elsewhere counts as open until T3 Code is back.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.

@@ -33,5 +33,5 @@ export const specsSaidOn = (posts: Post[], replies: Reply[], issue: Sources["iss
     if (!workspace) return [];
     const times = all.map((each) => each.at).sort();
     return [{ ...bareSpec(workspace, all[0]!.spec!, "", issue), status: "past", ended: "unknown", startedAt: times[0]!, endedAt: times.at(-1)! }];
-  }).sort((a, b) => (a.endedAt! < b.endedAt! ? 1 : -1));
+  });
 };

@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { checkPost, openStore } from "../src/store.ts";
 import { askingT3, t3Command, WAIT } from "./fixture.ts";
@@ -14,6 +15,7 @@ const file = join(folder, "statev2.sqlite");
 const store = openStore(join(root, "store"));
 let server: ChildProcess;
 let url = "";
+let log = "";
 const get = async (path: string) => { const response = await fetch(url + path); return { status: response.status, body: await response.json() as any }; };
 const state = async (spec?: string) => (await get(`/api/state${spec ? `?spec=${spec}` : ""}`)).body;
 const send = async (path: string, body: object) => {
@@ -21,6 +23,7 @@ const send = async (path: string, body: object) => {
   return { status: response.status, body: await response.json() as any };
 };
 const later = () => new Promise((done) => setTimeout(done, 2050));
+const change = (sql: string) => { const db = new DatabaseSync(file); db.exec(sql); db.close(); };
 const keys = (specs: any[]) => specs.map((each) => each.key);
 const question = { workspace: "notebook", spec: "940", kind: "question", title: "Above or below?", options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers" };
 
@@ -31,7 +34,8 @@ before(async () => {
   writeFileSync(gh, `#!/bin/sh\necho '{"data":{}}'\n`);
   chmodSync(gh, 0o755);
   server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../src/server.ts")], {
-    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: folder, CHOREO_FOLDER: store.folder, T3_CLI: t3Command(root), GH_CLI: gh }, stdio: ["ignore", "pipe", "ignore"] });
+    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: folder, CHOREO_FOLDER: store.folder, T3_CLI: t3Command(root), GH_CLI: gh }, stdio: ["ignore", "pipe", "pipe"] });
+  server.stderr!.on("data", (chunk) => { log += chunk; });
   url = await new Promise<string>((done, failed) => { server.stdout!.once("data", (chunk) => done(String(chunk).trim().split(" ").at(-1)!)); server.once("exit", () => failed(new Error("the server stopped"))); });
 });
 after(() => { server.kill(); rmSync(root, { recursive: true, force: true }); });
@@ -66,10 +70,7 @@ test("after a change it cannot read, the runs stay as they were beside what is w
   const other = askingT3(join(root, "other"));
   other.exec("update workflow_runs set title = 'x'; delete from workflow_runs where run_id = 'ticket'");
   other.close();
-  const { DatabaseSync } = await import("node:sqlite");
-  const db = new DatabaseSync(file);
-  db.exec("alter table workflow_steps rename column kind to sort");
-  db.close();
+  change("alter table workflow_steps rename column kind to sort");
   await later();
   const changed = await state();
   assert.match(changed.runnerProblem, /^T3 Code could not be read: no such column: kind/);
@@ -81,8 +82,6 @@ test("after a change it cannot read, the runs stay as they were beside what is w
 });
 
 test("after a good read, a failure keeps what was over, adds what is posted since, and shows no ended run as running", async () => {
-  const { DatabaseSync } = await import("node:sqlite");
-  const change = (sql: string) => { const db = new DatabaseSync(file); db.exec(sql); db.close(); };
   store.post(checkPost({ key: "over", ...question, waits: { run: "ticket", wait: "question/elsewhere/1" } }));
   const over = async () => (await state()).posts.filter((each: any) => each.over).map((each: any) => each.key);
   await later();
@@ -96,16 +95,14 @@ test("after a good read, a failure keeps what was over, adds what is posted sinc
   await later();
   const away = await state();
   assert.match(away.runnerProblem, /no such column: detail/);
-  assert.deepEqual([await over(), keys(away.specs), keys(away.past).sort()], [["over"], [], ["ecos-AVH-26", "notebook-940", "notebook-941"]]);
+  assert.deepEqual([await over(), keys(away.specs), keys(away.past)], [["over"], [], ["notebook-941", "ecos-AVH-26", "notebook-940"]]);
   assert.deepEqual(keys((await state("notebook-941")).past), ["notebook-941"]);
   const own = await state("notebook-940");
   assert.deepEqual([own.specs, own.past.map((each: any) => each.status)], [[], ["past"]]);
+  change("alter table workflow_runs rename column more to detail");
 });
 
 test("a past run that was opened keeps its tickets", async () => {
-  const { DatabaseSync } = await import("node:sqlite");
-  const change = (sql: string) => { const db = new DatabaseSync(file); db.exec(sql); db.close(); };
-  change("alter table workflow_runs rename column more to detail");
   await later();
   const tickets = async () => (await state("notebook-940")).past[0].tickets.length;
   assert.deepEqual([await tickets(), (await state()).runnerProblem], [2, null]);
@@ -113,4 +110,25 @@ test("a past run that was opened keeps its tickets", async () => {
   await later();
   await state();
   assert.equal(await tickets(), 2);
+  change("alter table workflow_runs rename column more to detail");
+});
+
+test("each time T3 Code cannot be read is logged once for what is asked, also when the same is wrong again", async () => {
+  await later();
+  assert.equal((await state()).runnerProblem, null);
+  const before = log.length;
+  for (let time = 0; time < 2; time += 1) {
+    change("alter table workflow_runs rename column detail to more");
+    await later(); await state(); await later(); await state();
+    change("alter table workflow_runs rename column more to detail");
+    await later();
+    assert.equal((await state()).runnerProblem, null);
+  }
+  assert.deepEqual(log.slice(before).split("\n").filter(Boolean), Array(2).fill("T3 Code could not be read: no such column: detail"));
+});
+
+test("a spec without a name is none, and does not empty the list", async () => {
+  await later();
+  assert.deepEqual((await (await fetch(`${url}/api/state?spec=`)).json() as any).past, []);
+  assert.deepEqual(keys((await state()).past), ["notebook-940"]);
 });

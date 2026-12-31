@@ -498,6 +498,9 @@ const chainQuestions = (runs: RunRow[], from: Sources) =>
     return [{ specRun: chainAt(chain, runs).last?.run_id, nextKey: nextKeyOf(chain, runs), questions }];
   });
 
+// The newest first.
+export const byEnd = (a: Spec, b: Spec) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1);
+
 export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[] } => {
   const groups = groupRuns(from.runs);
   const held = chainQuestions(from.runs, from);
@@ -525,6 +528,6 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
   const rank = { running: 0, stopped: 1, next: 2, past: 3 };
   const idle = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
   specs.sort((a, b) => rank[a.status] - rank[b.status] || idle(a) - idle(b) || (a.startedAt < b.startedAt ? 1 : -1));
-  past.sort((a, b) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1));
+  past.sort(byEnd);
   return { specs, past };
 };

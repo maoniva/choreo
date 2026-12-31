@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { keepRuns } from "../src/last-runs.ts";
+import type { Spec } from "../src/model.ts";
+import { checkPost } from "../src/store.ts";
+
+const spec = (id: string, more: Partial<Spec> = {}): Spec => ({
+  key: `notebook-${id}`, id, label: `#${id}`, title: "Old title", url: null, branch: "b", workspace: "notebook", status: "past", ended: "failed", phase: "", reason: null,
+  startedAt: "2026-12-30T10:00:00Z", endedAt: "2026-12-30T11:00:00Z", questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null, ...more,
+});
+const ticket = { id: "1200" } as Spec["tickets"][number];
+const past = (...all: Spec[]) => ({ specs: [], past: all });
+const none = () => undefined;
+
+test("an older copy of a past run gives only its detail, and what the list read later stays", () => {
+  const last = keepRuns();
+  last.keep(past(spec("940", { tickets: [ticket] })), [], () => true, "notebook-940");
+  last.keep(past(spec("940", { ended: "done", title: "New title" })), [], () => true);
+  for (const only of [undefined, "notebook-940"]) {
+    const [shown] = last.last([], [], none, only).past;
+    assert.deepEqual([shown!.ended, shown!.title, shown!.tickets], ["done", "New title", [ticket]]);
+  }
+});
+
+test("a copy from before the run went on and ended again gives nothing, and one read after the list replaces it", () => {
+  const last = keepRuns();
+  last.keep(past(spec("940", { tickets: [ticket] })), [], () => true, "notebook-940");
+  last.keep(past(spec("940", { endedAt: "2026-12-30T12:00:00Z" })), [], () => true);
+  assert.deepEqual(last.last([], [], none).past.map((each) => each.tickets), [[]]);
+  last.keep(past(spec("940", { ended: "done", tickets: [ticket] })), [], () => true, "notebook-940");
+  assert.deepEqual(last.last([], [], none).past.map((each) => [each.ended, each.tickets]), [["done", [ticket]]]);
+});
+
+test("a failed look at the waits leaves all as it was, and past runs are newest first with those only posted on", () => {
+  const last = keepRuns();
+  const post = { ...checkPost({ key: "q", workspace: "notebook", spec: "941", kind: "question", title: "Which?", options: [{ label: "A" }, { label: "B" }], recommendation: "A", why: "x", waits: { run: "r", wait: "w" } }), artifacts: [], postedAt: "2026-12-30T11:30:00Z", answer: null };
+  last.keep(past(spec("940"), spec("939", { endedAt: "2026-12-29T11:00:00Z" })), [post], () => false);
+  assert.throws(() => last.keep(past(), [post], () => { throw new Error("away"); }));
+  const shown = last.last([post], [], none);
+  assert.deepEqual([shown.past.map((each) => each.id), shown.posts.map((each) => each.over)], [["941", "940", "939"], [true]]);
+});

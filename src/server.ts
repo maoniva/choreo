@@ -50,25 +50,28 @@ const cached = (key: string, make: () => object) => {
 };
 export type State = ReturnType<typeof stateNow>;
 const lastRuns = keepRuns();
-// What is wrong is asked about every few seconds, so the log has each only once an hour.
-const logged = new Map<string, number>();
-const logProblem = (problem: string, error: unknown = problem) => {
-  if (Date.now() - (logged.get(problem) ?? 0) < 3_600_000) return;
-  logged.set(problem, Date.now());
+const stateKey = (only?: string) => JSON.stringify(["state", only]); // An empty name is a spec that is not there, and not all of them.
+// Each thing is asked for every few seconds, so what is wrong with it is logged once, until it was read well or something else is wrong.
+const logged = new Map<string, string>();
+const logProblem = (of: string, problem: string, error: unknown = problem) => {
+  if (logged.get(of) === problem) return;
+  if (logged.size > 100) logged.clear();
+  logged.set(of, problem);
   console.error(error);
 };
 // The runs, beside the posts. Whatever goes wrong with reading the runs, what was posted still shows.
 const runsWith = (posts: Post[], replies: Reply[], only?: string) => {
+  const name = stateKey(only);
   try {
     const runs = build({ ...runner.snapshot(), issue: github.issue, pr: github.pr, heardBy: heardBy(store) }, Date.now(), only);
-    const fed = lastRuns.fed(posts, (run, wait) => runner.question(run, wait) !== null);
-    lastRuns.keep(runs, only);
-    return { ...runs, posts: fed, runnerProblem: null };
+    const kept = lastRuns.keep(runs, posts, (run, wait) => runner.question(run, wait) !== null, only);
+    logged.delete(name);
+    return { ...kept, runnerProblem: null };
   } catch (error) {
     const away = error instanceof RunnerProblem;
     // Another message than the runner's could quote what a thread holds.
     const runnerProblem = away ? error.message : "What T3 Code says could not be understood, and Choreo's log says why";
-    logProblem((error as Error).message, away ? undefined : error);
+    logProblem(name, runnerProblem, away ? undefined : error);
     return { ...lastRuns.last(posts, replies, github.issue, only), runnerProblem };
   }
 };
@@ -81,7 +84,7 @@ const stateNow = (only?: string) => {
   const page = existsSync(`${PAGE}/index.html`) ? pageFiles(readFileSync(`${PAGE}/index.html`, "utf8")) : [];
   return { page, preview: process.env.CHOREO_PREVIEW === "1", apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, workspaces: shownWorkspaces(), posts: fed, replies, specs: specs.map(left), past: past.map(left) };
 };
-const state = (only?: string) => cached(`state ${only ?? ""}`, () => stateNow(only));
+const state = (only?: string) => cached(stateKey(only), () => stateNow(only));
 const limitIn = (query: URLSearchParams) => Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
 const timelineOf = (query: URLSearchParams) => {
   const spec = query.get("spec") ?? "";
@@ -157,6 +160,7 @@ const readFirst = async () => {
 const serve = async (request: IncomingMessage, response: ServerResponse) => {
   const send = (status: number, type: string, body: string | Buffer, lasts = "no-cache") => {
     const tag = `"${createHash("sha1").update(body).digest("base64url")}"`;
+    if (status < 500) logged.delete(request.url ?? "");
     const headers = {
       "content-type": type, etag: tag, "cache-control": lasts, "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer", "x-frame-options": "DENY",
@@ -205,7 +209,7 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     send(200, TYPES[page.split(".").at(-1)!]!, readFileSync(`${PAGE}/${page}`), page.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache");
   } catch (error) {
     const away = error instanceof RunnerProblem;
-    if (away) logProblem(error.message); else console.error(error);
+    if (away) logProblem(request.url ?? "", error.message); else console.error(error);
     if (response.headersSent) return void response.destroy();
     if (away) return send(503, "application/json", JSON.stringify({ error: `${error.message}.` }));
     send(500, "application/json", '{"error":"Something went wrong in Choreo. Its log says what."}');
