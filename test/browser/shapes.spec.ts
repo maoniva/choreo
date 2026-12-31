@@ -2,12 +2,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { PLAYS, png, svg } from "../media.ts";
+import { PLAYS, PLAYS_UNSAID, PLAYS_WIDE, png, pngChunk, svg, tiff } from "../media.ts";
 import { checkPost, expect, test, type Choreo } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const start = Date.now() - 10 * 60_000;
-const FILES: Record<string, Buffer | string> = { "wide.png": png(900, 300), "flat.png": png(300, 200), "tall.png": png(200, 900), "thin.png": png(20, 400), "drawn.svg": svg('viewBox="0 0 40 60"'), "turned.mp4": PLAYS };
+const FILES: Record<string, Buffer | string> = { "wide.png": png(900, 300), "flat.png": png(300, 200), "tall.png": png(200, 900), "thin.png": png(20, 400), "drawn.svg": svg('viewBox="0 0 40 60"'), "turned.mp4": PLAYS, "wide.mp4": PLAYS_WIDE, "unsaid.mp4": PLAYS_UNSAID };
 const post = ({ root, store }: Choreo, key: string, minute: number, names: string[], caption = "") => {
   for (const name of names) writeFileSync(join(root, name), FILES[name]!);
   store.post(checkPost({ key, workspace: "notebook", spec: "940", ticket: "1200", kind: "message", title: `Title of ${key}`, artifacts: names.map((name) => ({ path: join(root, name), caption })) }), new Date(start + minute * 60_000));
@@ -27,7 +27,7 @@ const boxes = (page: Page) => page.evaluate(() => [...document.querySelectorAll(
 test("nothing in the chat moves as its pictures and videos load, and each has its own shape before", async ({ page, choreo }) => {
   post(choreo, "row", 0, ["wide.png", "flat.png", "tall.png", "thin.png", "drawn.svg"]);
   post(choreo, "said", 1, ["thin.png"], "What the menu looks like now");
-  post(choreo, "video", 2, ["turned.mp4"], "How it opens");
+  post(choreo, "video", 2, ["turned.mp4", "wide.mp4", "unsaid.mp4"], "How it opens");
   post(choreo, "last", 3, []);
   const go = await hold(page);
   await page.goto(`${choreo.url}/${SPEC}`);
@@ -37,11 +37,13 @@ test("nothing in the chat moves as its pictures and videos load, and each has it
   const sizes = before.filter(([name]) => name === "A").map(([, , , width, height]) => [width, height]);
   // 208 pixels high, and never wider than 288.
   expect(sizes).toEqual([[288, 208], [288, 208], [46.2, 208], [10.4, 208], [138.7, 208], [10.4, 208]]);
-  expect(before.find(([name]) => name === "VIDEO")!.at(-1)).toBe(384);
+  const videos = before.filter(([name]) => name === "VIDEO").map(([, , , width, height]) => [width as number, height as number]);
+  expect(videos[0]![1]).toBe(384);
+  for (const [width, height] of videos.slice(1)) expect(height! / width!).toBeCloseTo(36 / 64, 2);
   go();
   // Those that are out of sight load only once they are not.
   for (const each of await page.locator("[role=log] a[data-picture] img").all()) { await each.scrollIntoViewIfNeeded(); await expect(each).toHaveCSS("opacity", "1"); }
-  await expect.poll(() => page.locator("[role=log] video").evaluate((of: HTMLVideoElement) => [of.videoWidth, of.videoHeight])).toEqual([36, 64]);
+  await expect.poll(() => page.locator("[role=log] video").evaluateAll((all) => all.map((of) => [(of as HTMLVideoElement).videoWidth, (of as HTMLVideoElement).videoHeight]))).toEqual([[36, 64], [64, 36], [64, 36]]);
   // Seen from the first message, since the chat may have scrolled meanwhile, and its row of pictures too.
   const from = (all: typeof before) => all.map(([name, , y, width, height]) => [name, Math.round((y as number) - (all[0]![2] as number)), width, height]);
   expect(from(await boxes(page))).toEqual(from(before));
@@ -59,6 +61,16 @@ test("the viewer opens a picture in its own shape before it is loaded, and it st
   await expect.poll(() => page.locator(".pswp__item[aria-hidden=false] img.pswp__img").evaluateAll((all) => all.some((each) => (each as HTMLImageElement).naturalWidth === 300))).toBe(true);
   await expect(page.locator(".pswp__item[aria-hidden=false] .pswp__img--placeholder")).toHaveCount(0);
   expect(await box()).toEqual([300, 200]);
+});
+
+test("a picture that a browser shows in another shape than the server read is not cropped once it is loaded", async ({ page, choreo }) => {
+  FILES["other.png"] = png(300, 200, pngChunk("eXIf", tiff(6, "MM"))); // Not every browser turns it.
+  post(choreo, "other", 0, ["other.png"]);
+  await page.goto(`${choreo.url}/${SPEC}`);
+  const image = page.locator("a[data-picture] img");
+  await expect(image).toHaveCSS("opacity", "1");
+  const own = await image.evaluate((of: HTMLImageElement) => of.naturalWidth / of.naturalHeight);
+  await expect.poll(async () => { const { width, height } = (await page.locator("a[data-picture]").boundingBox())!; return Math.abs(width - Math.min(288, height * own)); }).toBeLessThan(1);
 });
 
 test("a picture whose shape cannot be read still has its place, and says that it could not be loaded", async ({ page, choreo }) => {

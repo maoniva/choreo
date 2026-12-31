@@ -16,9 +16,10 @@ export const png = (width: number, height: number, more: Buffer = Buffer.alloc(0
 };
 
 // What a camera says of a photo, of which only how it is turned is here, after a tag of another kind.
-export const tiff = (turn: number, order: "II" | "MM") => {
+// `type` is that of the entry: 3, a short number, is the only one that counts.
+export const tiff = (turn: number, order: "II" | "MM", type = 3) => {
   const swaps = order === "II";
-  const words = be16(0x2a, 0, 8, 2, 0x10f, 2, 0, 1, 0, 0, 0x112, 3, 0, 1, turn, 0, 0, 0);
+  const words = be16(0x2a, 0, 8, 2, 0x10f, 2, 0, 1, 0, 0, 0x112, type, 0, 1, turn, 0, 0, 0);
   if (!swaps) return Buffer.concat([Buffer.from(order), words]);
   // The same with each value the other way round: a long one is two words, whose order changes too.
   const out = Buffer.alloc(words.length);
@@ -32,7 +33,12 @@ export const jpeg = (width: number, height: number, { exif, frame = 0xc0 }: { ex
   segment(0xc4, Buffer.alloc(20)), segment(frame, Buffer.concat([Buffer.from([8]), be16(height, width), Buffer.from([1, 1, 0x11, 0])])), segment(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.from([0, 0xff, 0xd9]),
 ]);
 
-export const gif = (width: number, height: number) => { const out = Buffer.alloc(14); out.write("GIF89a"); out.writeUInt16LE(width, 6); out.writeUInt16LE(height, 8); out[13] = 0x3b; return out; };
+// `frame`: the place and size of its first picture, which is as large as the whole unless said otherwise. A comment comes before it.
+export const gif = (width: number, height: number, frame = [0, 0, width, height]) => {
+  const words = (...values: number[]) => { const out = Buffer.alloc(2 * values.length); values.forEach((each, index) => out.writeUInt16LE(each, 2 * index)); return out; };
+  return Buffer.concat([Buffer.from("GIF89a"), words(width, height), Buffer.from([0x80, 0, 0]), Buffer.from([70, 130, 180, 0, 0, 0]),
+    Buffer.from([0x21, 0xfe, 3, 0x2c, 0x2c, 0x2c, 1, 0x2c, 0]), Buffer.from([0x2c]), words(...frame), Buffer.from([0, 2, 2, 0x44, 1, 0, 0x3b])]);
+};
 
 export const webp = (kind: "VP8 " | "VP8L" | "VP8X", width: number, height: number) => {
   const data = Buffer.alloc(20);
@@ -49,15 +55,19 @@ export const svg = (attributes: string) => `<svg xmlns="http://www.w3.org/2000/s
 export const box = (type: string, data: Buffer, size: "short" | "long" = "short") =>
   Buffer.concat([be32(size === "long" ? 1 : data.length + 8), Buffer.from(type), size === "long" ? be32(0, data.length + 16) : Buffer.alloc(0), data]);
 const ONE = 0x10000;
-const TURNS = { 0: [ONE, 0, 0, ONE], 90: [0, ONE, -ONE, 0], 180: [-ONE, 0, 0, -ONE], 270: [0, -ONE, ONE, 0] };
+const TURNS = { 0: [ONE, 0, 0, ONE], 90: [0, ONE, -ONE, 0], 180: [-ONE, 0, 0, -ONE], 270: [0, -ONE, ONE, 0], none: [0, 0, 0, 0] };
+const matrixOf = (turn: keyof typeof TURNS) => { const [a, b, c, d] = TURNS[turn] as [number, number, number, number]; return be32(a, b, 0, c, d, 0, 0, 0, 0x40000000); };
 export const track = (width: number, height: number, { turn = 0, kind = "vide", version = 0 }: { turn?: keyof typeof TURNS; kind?: string; version?: 0 | 1 } = {}) => {
-  const [a, b, c, d] = TURNS[turn] as [number, number, number, number];
-  const head = Buffer.concat([be32((version << 24) | 3), Buffer.alloc(version ? 48 : 36), be32(a, b, 0, c, d, 0, 0, 0, 0x40000000, width * ONE, height * ONE)]);
+  const head = Buffer.concat([be32((version << 24) | 3), Buffer.alloc(version ? 48 : 36), matrixOf(turn), be32(width * ONE, height * ONE)]);
   return box("trak", Buffer.concat([box("tkhd", head), box("mdia", Buffer.concat([box("mdhd", Buffer.alloc(24)), box("hdlr", Buffer.concat([Buffer.alloc(8), Buffer.from(kind), Buffer.alloc(13)]))]))]));
 };
-// `before`: what is in the file before it says what it holds.
-export const video = (tracks: Buffer[], before: Buffer = Buffer.alloc(0)) =>
-  Buffer.concat([box("ftyp", Buffer.from("isom\0\0\0\0isom")), before, box("moov", Buffer.concat([box("mvhd", Buffer.alloc(100)), ...tracks]))]);
+// `before`: what is in the file before it says what it holds. `turn`: how all of it is turned, beside each track.
+export const video = (tracks: Buffer[], before: Buffer = Buffer.alloc(0), turn: keyof typeof TURNS = 0) =>
+  Buffer.concat([box("ftyp", Buffer.from("isom\0\0\0\0isom")), before, box("moov", Buffer.concat([box("mvhd", Buffer.concat([Buffer.alloc(36), matrixOf(turn), Buffer.alloc(28)])), ...tracks]))]);
 
 // A video that plays, 64 by 36 and turned, so that it is seen as 36 by 64.
 export const PLAYS = Buffer.from("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAAC5tZGF0AAAAImWIhAA///7mdfgUoKykhh+DdK6xVynnAWznTQ4fVSgMZ3MAAALybW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAMgAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAkF0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAMgAAAAAAAAAAAAAAAAAAAAAAAAAAP//AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAABAAAAAAEAAAAAkAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAADIAAAAAAABAAAAAAG5bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAACABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABZG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAASRzdGJsAAAAwHN0c2QAAAAAAAAAAQAAALBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAJABIAAAASAAAAAAAAAABDExhdmMgbGlieDI2NAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAANmF2Y0MBZAAK/+EAGWdkAAqs2UR/nwEQAAADABAAAAMAoPEiWWABAAZo6+PLIsD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAcZgAAAXwAAAAGHN0dHMAAAAAAAAAAQAAAAEAAAgAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAABAAAAAQAAABRzdHN6AAAAAAAAACYAAAABAAAAFHN0Y28AAAAAAAAAAQAAADAAAAA9dWR0YQAAADVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAAhpbHN0", "base64");
+const withMatrix = (content: Buffer, turn: keyof typeof TURNS) => { const out = Buffer.from(content); matrixOf(turn).copy(out, out.indexOf("tkhd") + 44); return out; };
+// The same as it was before it was turned, 64 by 36, and with a matrix that says nothing.
+export const PLAYS_WIDE = withMatrix(PLAYS, 0);
+export const PLAYS_UNSAID = withMatrix(PLAYS, "none");

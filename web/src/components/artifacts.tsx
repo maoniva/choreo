@@ -6,20 +6,36 @@ import { Spinner } from "@/components/ui/spinner"
 import { app } from "@/lib/app"
 import type { Artifact } from "@/lib/live"
 import { cn } from "@/lib/utils"
+import type { Shape } from "../../../src/shared.ts"
 
 // Its frame is `relative`, and holds the mark of a picture still on its way or one that cannot be shown.
-export function Picture({ src, alt }: { src: string; alt: string }) {
+export function Picture({ src, alt, onSize }: { src: string; alt: string; onSize?: (size: Shape) => void }) {
   const [is, setIs] = useState<"loading" | "shown" | "failed">("loading")
   return (
     <>
-      <img src={src} alt={alt} loading="lazy" className={cn(is !== "shown" && "opacity-0")} onLoad={() => setIs("shown")} onError={() => setIs("failed")} />
+      <img src={src} alt={alt} loading="lazy" className={cn(is !== "shown" && "opacity-0")} onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => { setIs("shown"); onSize?.({ width, height }) }} onError={() => setIs("failed")} />
       {is !== "shown" && <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">{is === "loading" ? <Spinner /> : <ImageOffIcon role="img" aria-label="Could not be loaded" className="size-4" />}</span>}
     </>
   )
 }
 
 // As wide as the picture in it will be, before it is loaded: 13rem high, and at most 18rem wide. One whose shape is not known gets its width as it loads.
-const roomFor = ({ width, height }: Artifact) => (width === null ? undefined : { width: `min(18rem, ${(13 * width) / height}rem)` })
+const roomFor = ({ width, height }: Shape) => (width === null ? undefined : { width: `min(18rem, ${(13 * width) / height}rem)` })
+
+const isAlike = (a: Shape, b: Shape) => a.width !== null && b.width !== null && Math.abs((a.width * b.height) / (a.height * b.width) - 1) < 0.02
+
+function Photo({ of }: { of: Artifact }) {
+  // Once it is loaded it is its own shape that counts, should the server have read another. What is only rounded otherwise moves nothing.
+  const [loaded, setLoaded] = useState<Shape | null>(null)
+  const shape = loaded?.width && !isAlike(of, loaded) ? loaded : of
+  const src = `/media/${of.id}`
+  const title = of.caption || of.name
+  return (
+    <a href={src} {...pictureLink(of)} aria-label={`Open ${title}`} style={roomFor(shape)} className={cn("relative block h-52 rounded-xl outline-none [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/50 has-[span]:bg-muted [&_img]:h-full [&_img]:rounded-xl [&_img]:object-cover", shape.width === null ? "w-fit has-[span]:min-w-24 [&_img]:w-auto [&_img]:max-w-72" : "[&_img]:w-full")}>
+      <Picture src={src} alt={title} onSize={setLoaded} />
+    </a>
+  )
+}
 
 export function Artifacts({ of }: { of: Artifact[] }) {
   const pictures = of.filter((each) => each.shown === "image")
@@ -34,9 +50,7 @@ export function Artifacts({ of }: { of: Artifact[] }) {
         <AttachmentGroup className="scroll-fade-none scroll-px-(--gutter) px-(--gutter)">
           {pictures.map((each) => (
             <figure key={each.id} className="flex-none snap-start has-[figcaption]:min-w-40">
-              <a href={src(each)} {...pictureLink(each)} aria-label={`Open ${each.caption || each.name}`} style={roomFor(each)} className={cn("relative block h-52 rounded-xl outline-none [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/50 has-[span]:bg-muted [&_img]:h-full [&_img]:rounded-xl [&_img]:object-cover", each.width === null ? "w-fit has-[span]:min-w-24 [&_img]:w-auto [&_img]:max-w-72" : "[&_img]:w-full")}>
-                <Picture src={src(each)} alt={each.caption || each.name} />
-              </a>
+              <Photo of={each} />
               {/* It adds nothing to the width, which is the picture's, or 10rem below a narrower one. */}
               {each.caption && <figcaption className="pt-1 text-[13px] wrap-anywhere text-muted-foreground contain-inline-size">{each.caption}</figcaption>}
             </figure>

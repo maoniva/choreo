@@ -6,6 +6,7 @@ import type { Shape } from "./shared.ts";
 
 const MOST_READS = 2000;
 const MOST = 65_535; // Pixels on a side. No browser shows a larger picture.
+const MOST_EXIF = 65_535; // Bytes.
 const NONE: Shape = { width: null, height: null };
 type Size = [width: number, height: number];
 // Gives `length` bytes from `from`, and fails where there are fewer.
@@ -22,20 +23,23 @@ const isOnSide = (tiff: Buffer): boolean => {
     const list = isLittle ? tiff.readUInt32LE(4) : tiff.readUInt32BE(4);
     for (let index = 0; index < short(list); index += 1) {
       const entry = list + 2 + 12 * index;
-      if (short(entry) === 0x112) return short(entry + 8) >= 5 && short(entry + 8) <= 8;
+      if (short(entry) !== 0x112) continue;
+      const isShort = short(entry + 2) === 3; // Browsers pass over any other kind of number.
+      return isShort && short(entry + 8) >= 5 && short(entry + 8) <= 8;
     }
   } catch { /* It ends too soon. */ }
   return false;
 };
 const seen = ([width, height]: Size, onSide: boolean): Size => (onSide ? [height, width] : [width, height]);
 
+// One that says it is turned is seen so in Chromium. The WebKit of the tests does not turn it.
 const png = (read: Read): Size => {
   const head = read(16, 8);
   const size: Size = [head.readUInt32BE(0), head.readUInt32BE(4)];
   for (let at = 33; ;) {
     const chunk = read(at, 8);
     const [length, type] = [chunk.readUInt32BE(0), chunk.toString("latin1", 4)];
-    if (type === "eXIf") return seen(size, isOnSide(read(at + 8, Math.min(length, MOST))));
+    if (type === "eXIf") return seen(size, isOnSide(read(at + 8, Math.min(length, MOST_EXIF))));
     if (type === "IDAT" || type === "IEND") return size;
     at += 12 + length;
   }
@@ -60,7 +64,23 @@ const jpeg = (read: Read): Size => {
   }
 };
 
-const gif = (read: Read): Size => { const head = read(6, 4); return [head.readUInt16LE(0), head.readUInt16LE(2)]; };
+const gif = (read: Read): Size => {
+  const head = read(6, 7);
+  const [width, height, flags] = [head.readUInt16LE(0), head.readUInt16LE(2), head[4]!];
+  let at = 13 + (flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0);
+  // What comes before the first picture, each in parts that say how long they are, up to an empty one.
+  while (read(at, 1)[0] === 0x21) {
+    at += 2;
+    for (let length; (length = read(at, 1)[0]!) > 0;) at += 1 + length;
+    at += 1;
+  }
+  const first = read(at, 9);
+  if (first[0] !== 0x2c) return damaged();
+  const [left, top, across, down] = [1, 3, 5, 7].map((each) => first.readUInt16LE(each)) as [number, number, number, number];
+  if (left + across <= width && top + down <= height) return [width, height];
+  // Browsers make room for one that does not fit, but not all the same way unless it covers the whole.
+  return left === 0 && top === 0 && across >= width && down >= height ? [across, down] : damaged();
+};
 
 // What a camera wrote in a WebP is left out, as browsers do.
 const webp = (read: Read): Size => {
@@ -71,12 +91,13 @@ const webp = (read: Read): Size => {
   return damaged();
 };
 
-const UNITS: Record<string, number> = { "": 1, px: 1, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6, pt: 96 / 72, pc: 16, em: 16, rem: 16 };
-// In pixels, or null where it leaves that open, as a percentage does.
-const lengthOf = (value = ""): number | null => {
+const UNITS: Record<string, number> = { "": 1, px: 1, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6, pt: 96 / 72, pc: 16 };
+// In pixels, or null where it leaves that open, as a percentage does. What cannot be told from it alone, as with `em`, is no shape.
+const lengthOf = (value = "auto"): number | null => {
+  if (/^\s*(?:auto|\+?(?:\d+(?:\.\d*)?|\.\d+)%)\s*$/i.test(value)) return null;
   const [, number, unit = ""] = /^\s*\+?(\d+(?:\.\d*)?(?:e[+-]?\d+)?|\.\d+)([a-z]*)\s*$/i.exec(value) ?? [];
   const pixels = UNITS[unit.toLowerCase()];
-  return number === undefined || pixels === undefined ? null : Number(number) * pixels;
+  return number === undefined || pixels === undefined ? damaged() : Number(number) * pixels;
 };
 const svg = (head: string): Size => {
   const text = head.replace(PROLOGUE, "");
@@ -87,8 +108,9 @@ const svg = (head: string): Size => {
   for (let found; (found = attribute.exec(text)); end = attribute.lastIndex) about.set(found[1]!, found[2] ?? found[3]!);
   if (!/^\s*\/?>/.test(text.slice(end))) return damaged();
   const [width, height] = [lengthOf(about.get("width")), lengthOf(about.get("height"))];
-  const [, , across = 0, down = 0] = (about.get("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
-  const ratio = across > 0 && down > 0 ? across / down : null;
+  const box = about.get("viewBox")?.trim().split(/[\s,]+/).map(Number);
+  if (box && !(box.length === 4 && box.every(Number.isFinite) && box[2]! > 0 && box[3]! > 0)) return damaged();
+  const ratio = box ? box[2]! / box[3]! : null;
   // As CSS has it for what does not say its size: the rest from its ratio, or else within 300 by 150.
   if (width === null && height === null) return ratio === null ? [300, 150] : [Math.min(300, 150 * ratio), Math.min(150, 300 / ratio)];
   return [width ?? (ratio === null ? 300 : height! * ratio), height ?? (ratio === null ? 150 : width! / ratio)];
@@ -111,9 +133,14 @@ function* boxes(read: Read, from: number, end = Infinity): Generator<Box> {
 }
 const inside = (read: Read, of: Box | undefined, type: string) => { if (of) for (const each of boxes(read, of.from, of.end)) if (each.type === type) return each; };
 
+// Whether a matrix of nine turns what it is for on its side. One of only zeros says nothing.
+const turnsOnSide = (matrix: Buffer) => { const [a, b, c, d] = [0, 4, 12, 16].map((each) => matrix.readInt32BE(each)); return a === 0 && d === 0 && b !== 0 && c !== 0; };
 const video = (read: Read): Size => {
   for (const movie of boxes(read, 0)) {
     if (movie.type !== "moov") continue;
+    // Not every browser turns a video for what is said of all of it, and not of its track.
+    const all = inside(read, movie, "mvhd");
+    if (all && turnsOnSide(read(all.from + (read(all.from, 1)[0] === 1 ? 48 : 36), 36))) return damaged();
     for (const track of boxes(read, movie.from, movie.end)) {
       if (track.type !== "trak") continue;
       const kind = inside(read, inside(read, track, "mdia"), "hdlr");
@@ -121,8 +148,7 @@ const video = (read: Read): Size => {
       if (!head || !kind || read(kind.from + 8, 4).toString("latin1") !== "vide") continue;
       // How it is turned, as a matrix of nine, and then its size. The second version has longer times before them.
       const about = read(head.from + (read(head.from, 1)[0] === 1 ? 52 : 40), 44);
-      const [a, d] = [about.readInt32BE(0), about.readInt32BE(16)];
-      return seen([about.readUInt32BE(36) / 0x10000, about.readUInt32BE(40) / 0x10000], a === 0 && d === 0);
+      return seen([about.readUInt32BE(36) / 0x10000, about.readUInt32BE(40) / 0x10000], turnsOnSide(about));
     }
     break;
   }

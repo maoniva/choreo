@@ -151,7 +151,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     const isWhole = typeof post.waits?.run === "string" && typeof post.waits.wait === "string";
     return { ...post, options: listOf(post.options), links: listOf(post.links), artifacts: listOf(post.artifacts).filter(isNamed).map(withShape), waits: isWhole ? post.waits : null };
   };
-  // One from before its shape was kept gets it as its post is read, which is once while that stays as it is.
+  // One from before its shape was kept gets it as its post is read, which `posts` does once while that stays as it is.
   const withShape = (artifact: Artifact): Artifact => {
     const { width, height } = artifact;
     const isKept = (width === null && height === null) || [width, height].every((each) => Number.isInteger(each) && each! > 0);

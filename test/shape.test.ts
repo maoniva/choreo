@@ -24,23 +24,33 @@ test("PNG, JPEG, GIF and WebP pictures have the shape that their content gives",
   for (const kind of ["VP8 ", "VP8L", "VP8X"] as const) assert.deepEqual(of("image/webp", webp(kind, 300, 200)), [300, 200], kind);
 });
 
+test("a GIF is as large as its first picture where that does not fit in it", () => {
+  assert.deepEqual(of("image/gif", gif(100, 100, [0, 0, 300, 200])), [300, 200]);
+  assert.deepEqual(of("image/gif", gif(100, 100, [10, 20, 95, 30])), null); // Here browsers differ.
+  assert.deepEqual(of("image/gif", gif(300, 200, [10, 20, 30, 40])), [300, 200]);
+});
+
 test("a photo that is turned by its own data has the shape in which it is seen", () => {
   for (const turn of [1, 2, 3, 4, 5, 6, 7, 8]) {
     const seen = turn > 4 ? [200, 300] : [300, 200];
     for (const order of ["II", "MM"] as const) assert.deepEqual(of("image/jpeg", jpeg(300, 200, { exif: tiff(turn, order) })), seen, `${turn} ${order}`);
     assert.deepEqual(of("image/png", png(300, 200, pngChunk("eXIf", tiff(turn, "MM")))), seen, `${turn} png`);
   }
+  for (const order of ["II", "MM"] as const) assert.deepEqual(of("image/jpeg", jpeg(300, 200, { exif: tiff(6, order, 4) })), [300, 200]); // A browser takes only a short number.
   // What says how it is turned can be damaged, and the picture is still shown.
   for (const exif of [Buffer.from("II"), Buffer.from("MM\0*\xff\xff\xff\xff", "latin1"), tiff(6, "II").subarray(0, 14)]) assert.deepEqual(of("image/jpeg", jpeg(300, 200, { exif })), [300, 200]);
 });
 
 test("an SVG has the shape that a browser gives it", () => {
   for (const [attributes, seen] of [
-    ['width="60" height="40"', [60, 40]], ["width='60px' height = '40.4'", [60, 40]], ['width="6cm" height="40mm"', [227, 151]], ['width="6em" height="1in"', [96, 96]],
+    ['width="60" height="40"', [60, 40]], ["width='60px' height = '40.4'", [60, 40]], ['width="6cm" height="40mm"', [227, 151]], ['width="1in" height="6pc"', [96, 96]],
     ['width="120" viewBox="0 0 60 40"', [120, 80]], ['height="120" viewBox="0 0 60 40"', [180, 120]],
     // One without a size of its own fills what a browser takes for that, 300 by 150.
     ['viewBox="0 0 60 40"', [225, 150]], ['viewBox="0,0,600,40" width="100%" height="100%"', [300, 20]], ["", [300, 150]], ['width="60"', [60, 150]],
     ['stroke-width="5" data-a="width=7" viewBox="0 0 40 60"', [100, 150]],
+    ['width="50%" height="40" viewBox="0 0 60 40"', [60, 40]], ['width="auto" height="40" viewBox="0 0 60 40"', [60, 40]],
+    // What depends on the font, or cannot be read, is not taken as if it were not there.
+    ['width="20ex" height="60ex"', null], ['width="6em" height="4em"', null], ['width="&#54;0" height="400"', null], ['width="60" viewBox="0 0 &#54;0 40"', null], ['viewBox="0 0 60"', null],
     ['width="0" height="40"', null], ['width="1e9" height="40"', null], ['width="60" height="40', null],
   ] as const) assert.deepEqual(of("image/svg+xml", svg(attributes)), seen, attributes);
   assert.deepEqual(of("image/svg+xml", `\uFEFF<?xml version="1.0"?>\n<!-- <svg width="1" height="1"> -->\n${svg('width="60" height="40"')}`), [60, 40]);
@@ -51,6 +61,9 @@ test("MP4 and QuickTime videos have the shape in which they are seen, wherever t
     assert.deepEqual(of(type, video([track(640, 360)])), [640, 360]);
     for (const [turn, seen] of [[90, [360, 640]], [180, [640, 360]], [270, [360, 640]]] as const) assert.deepEqual(of(type, video([track(640, 360, { turn })])), seen, String(turn));
   }
+  assert.deepEqual(of("video/mp4", video([track(640, 360, { turn: "none" })])), [640, 360]);
+  // Where all of it is turned, and not the track alone, browsers differ.
+  for (const [all, turn, seen] of [[90, 0, null], [90, 90, null], [180, 90, [360, 640]], ["none", 0, [640, 360]]] as const) assert.deepEqual(of("video/mp4", video([track(640, 360, { turn })], undefined, all)), seen, `${all} ${turn}`);
   const [media, long] = [box("mdat", Buffer.alloc(5000)), box("mdat", Buffer.alloc(5000), "long")];
   for (const before of [media, long]) assert.deepEqual(of("video/mp4", video([track(640, 360)], before)), [640, 360]);
   assert.deepEqual(of("video/mp4", video([track(0, 0, { kind: "soun" }), track(100, 20, { kind: "sbtl" }), track(640, 360, { version: 1 })])), [640, 360]);
@@ -75,7 +88,7 @@ test("what is damaged, or made to mislead, has no shape, and soon", () => {
     ["video/mp4", Buffer.concat(Array(1_000_000).fill(small))],
     ["image/jpeg", Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(8_000_000, 0xff)])],
     ["image/jpeg", Buffer.concat([Buffer.from([0xff, 0xd8]), ...Array(500_000).fill(segment(0xe2, Buffer.alloc(0)))])],
-    ["image/svg+xml", svg(`width="${"1".repeat(60_000)}x" height="4"`)], ["image/svg+xml", `<svg${" ".repeat(60_000)}`], ["image/svg+xml", `<svg ${"a".repeat(60_000)}`],
+    ["image/svg+xml", svg(`width="${"1".repeat(60_000)}x" height="4"`)], ["image/svg+xml", `<svg${" ".repeat(60_000)}`], ["image/svg+xml", svg(`width="${"1".repeat(60_000)}x%"`)], ["image/svg+xml", `<svg ${"a".repeat(60_000)}`],
   ] as const) of(type, content);
   assert.ok(performance.now() - began < 3000);
   assert.deepEqual(shapeOf(join(root, "gone"), "image/png"), { width: null, height: null });
