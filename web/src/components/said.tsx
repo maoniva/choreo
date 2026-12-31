@@ -23,7 +23,7 @@ type OnReply = (post: Post) => void
 const replyTo = (said: Asked, onReply?: OnReply) => (onReply && said.kind === "post" && said.post.kind === "message" ? () => onReply(said.post) : undefined)
 
 // What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, closer together where one goes
-// on. Below each are its time and Reply. With a mouse they show while it is hovered or has the focus. By touch they show below the last one
+// on. Below each is its time, and Reply where one can. With a mouse they show while it is hovered or has the focus. By touch they show below the last one
 // before a pause and the agent's last, and a press on any other shows them, until it or another is pressed.
 // `className` gives the margins at its sides, and `--gutter` says how wide they are.
 export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply?: OnReply; className?: string; children?: ReactNode }) {
@@ -32,14 +32,17 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
   return (
     <div data-pictures className="@container flex flex-1 flex-col overflow-x-clip">
       <div role="log" aria-label="Messages" className={cn("flex w-full flex-1 flex-col", className)}>
-        {placed(inSets(said)).map(({ said, day, timed, starts, name }, index) => (
-          <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-7" : said.kind === "reply" ? "mt-5" : "mt-6"))}>
-            {day && <Marker className={cn("justify-center pb-3 text-xs font-medium", index > 0 && "pt-2")}><MarkerContent>{dayOf(said.at, now)}</MarkerContent></Marker>}
-            {/* Each question of a set can still be gone to. */}
-            {said.kind === "set" && said.posts.map((post) => <i key={post.key} data-said={`${post.kind} ${post.key}`} className={cn(PLACE, "absolute top-0")} />)}
-            <WithTime at={said.at} shows={timed || pressed === said.id} onPress={timed ? undefined : () => setPressed(pressed === said.id ? null : said.id)} onReply={replyTo(said, onReply)} align={said.kind === "reply" ? "end" : "start"}><SaidRow said={said} spec={spec} starts={starts} name={name} onReply={replyTo(said, onReply)} /></WithTime>
-          </div>
-        ))}
+        {placed(inSets(said)).map(({ said, day, timed, starts, name }, index) => {
+          const reply = replyTo(said, onReply)
+          return (
+            <div key={said.id} data-said={said.id} className={cn(PLACE, "relative flex flex-col", index > 0 && (starts ? "mt-7" : said.kind === "reply" ? "mt-5" : "mt-6"))}>
+              {day && <Marker className={cn("justify-center pb-3 text-xs font-medium", index > 0 && "pt-2")}><MarkerContent>{dayOf(said.at, now)}</MarkerContent></Marker>}
+              {/* Each question of a set can still be gone to. */}
+              {said.kind === "set" && said.posts.map((post) => <i key={post.key} data-said={`${post.kind} ${post.key}`} className={cn(PLACE, "absolute top-0")} />)}
+              <WithFoot at={said.at} showsByTouch={timed || pressed === said.id} onPress={timed ? undefined : () => setPressed(pressed === said.id ? null : said.id)} onReply={reply} align={said.kind === "reply" ? "end" : "start"}><SaidRow said={said} spec={spec} starts={starts} name={name} onReply={reply} /></WithFoot>
+            </div>
+          )
+        })}
         {children}
       </div>
     </div>
@@ -49,8 +52,7 @@ export function SaidList({ said, spec, onReply, className, children }: { said: S
 // What does something of its own when pressed.
 const PRESSED = "a, button, label, input, textarea, video, form, [data-popup-open]"
 
-// `shows` is for touch alone.
-function WithTime({ at, shows, onPress, onReply, align, children }: { at: string; shows: boolean; onPress?: () => void; onReply?: () => void; align: "start" | "end"; children: ReactNode }) {
+function WithFoot({ at, showsByTouch, onPress, onReply, align, children }: { at: string; showsByTouch: boolean; onPress?: () => void; onReply?: () => void; align: "start" | "end"; children: ReactNode }) {
   const press = (event: MouseEvent) => {
     if ((event.target as Element).closest(PRESSED) || getSelection()?.isCollapsed === false) return
     onPress?.()
@@ -58,14 +60,14 @@ function WithTime({ at, shows, onPress, onReply, align, children }: { at: string
   return (
     <div className="group/said relative">
       <div onClick={onPress && press}>{children}</div>
-      {/* In the room before the next one, so that nothing moves for it. Hidden, it is still there for a screen reader and the keyboard. */}
-      <div data-slot="said-foot" data-shows={shows || undefined} className={cn(
+      {/* In the room before the next one, so that nothing moves for it. For a finger Reply reaches further, but not up over the message. Hidden, it is still there for a screen reader and the keyboard. */}
+      <div data-slot="said-foot" data-shows={showsByTouch || undefined} className={cn(
         "pointer-events-none absolute top-full flex h-5 items-center gap-1 text-xs text-muted-foreground tabular-nums opacity-0 transition-opacity duration-200",
         "has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:data-shows:pointer-events-auto pointer-coarse:data-shows:opacity-100",
         "pointer-fine:group-focus-within/said:pointer-events-auto pointer-fine:group-focus-within/said:opacity-100 pointer-fine:group-hover/said:pointer-events-auto pointer-fine:group-hover/said:opacity-100",
         align === "end" ? "right-1" : "left-0")}>
         <time dateTime={at}>{clock(at)}</time>
-        {onReply && <Button variant="ghost" size="icon-xs" className="relative size-5 pointer-coarse:after:absolute pointer-coarse:after:-inset-2" aria-label="Reply" onClick={onReply}><ReplyIcon /></Button>}
+        {onReply && <Button variant="ghost" size="icon-xs" className="relative size-5 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:top-0 pointer-coarse:after:-bottom-2" aria-label="Reply" onClick={onReply}><ReplyIcon /></Button>}
       </div>
     </div>
   )

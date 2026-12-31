@@ -128,3 +128,17 @@ test("Reply is beside the time, by pointer and by keyboard, and in the menu", as
   await page.getByRole("menuitem", { name: "Reply" }).click();
   await expect(isReplying).toBeVisible();
 });
+
+test("Reply takes no press from a link that ends the message above it", async ({ page, choreo }) => {
+  post(choreo.store, "link", 0, { links: [{ label: "The preview of this menu", url: "https://preview.test/" }] });
+  await page.goto(`${choreo.url}/${SPEC}`);
+  const link = row(page, "link").getByRole("link", { name: "The preview of this menu" });
+  if (!isTouch(page)) await link.hover();
+  await expect(foot(row(page, "link"))).toHaveCSS("opacity", "1");
+  const [above, reply] = [await box(link), await box(row(page, "link").getByRole("button", { name: "Reply" }))];
+  const x = reply.x + reply.width / 2;
+  expect(x).toBeLessThan(above.x + above.width); // Else it would show nothing.
+  for (const up of [1, 4, 7]) {
+    expect(await link.evaluate((of, [x, y]) => of.contains(document.elementFromPoint(x!, y!)), [x, above.y + above.height - up]), `${up}px above its lower edge`).toBe(true);
+  }
+});
