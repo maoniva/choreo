@@ -1,11 +1,9 @@
 import { Editor } from "@tiptap/core"
 import { Slice, type Schema } from "@tiptap/pm/model"
 import type { EditorView } from "@tiptap/pm/view"
-import { BoldIcon, CodeIcon, HeadingIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, TextQuoteIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react"
+import { BoldIcon, CodeIcon, HeadingIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, TextQuoteIcon, type LucideIcon } from "lucide-react"
 import { useEffect, useReducer, useRef, useState } from "react"
-import { Prose } from "@/components/prose"
 import { TryAgain } from "@/components/status"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
@@ -25,39 +23,18 @@ export function Notes({ project }: { project: string }) {
   return <Page {...notes} text={notes.text} />
 }
 
-const SAYS: Record<NotesState["status"], string> = { saved: "Saved", saving: "Saving…", waiting: "Not saved yet", refused: "Not saved", conflict: "Not saved yet" }
-type PageProps = Omit<NotesState, "text"> & { text: string; write: (text: string) => void; settle: (which: "mine" | "other" | "both") => void }
-function Page({ text, given, status, problem, other, write, settle }: PageProps) {
+const SAYS: Record<NotesState["status"], string> = { saved: "Saved", saving: "Saving…", waiting: "Not saved yet", refused: "Not saved" }
+type PageProps = Omit<NotesState, "text"> & { text: string; write: (text: string) => void }
+function Page({ text, given, status, problem, write }: PageProps) {
   const { place, editor } = useEditor(text, given, write)
   return (
     <div className="flex flex-1 flex-col">
       <div className="sticky top-[calc(var(--top)+2.5rem+1px)] z-10 border-b bg-background">
         <Toolbar editor={editor}><p role="status" className="shrink-0 pr-4 pl-2 text-xs text-muted-foreground">{SAYS[status]}</p></Toolbar>
-        {problem && status !== "conflict" && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{problem} {status === "waiting" ? "What you write is kept on this device and saved once it can be." : "What you write is kept on this device."}</p>}
+        {problem && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{problem} {status === "waiting" ? "What you write is kept on this device and saved once it can be." : "What you write is kept on this device."}</p>}
       </div>
-      {other && <Conflict other={other.text} settle={settle} />}
       <div ref={place} className="flex flex-1 flex-col" />
     </div>
-  )
-}
-
-function Conflict({ other, settle }: { other: string; settle: PageProps["settle"] }) {
-  return (
-    <Alert className="mx-4 mt-4 w-auto">
-      <TriangleAlertIcon />
-      <AlertTitle>Another device changed these notes too</AlertTitle>
-      <AlertDescription>
-        <p>Below is what you wrote here. It is kept on this device until you choose.</p>
-        <details className="mb-3"><summary className="cursor-pointer py-1 text-foreground">What the other device saved</summary>
-          {other === "" ? <p>Nothing: it emptied them.</p> : <Prose text={other} className="mt-1 max-h-72 overflow-y-auto rounded-md border p-3 text-foreground" />}
-        </details>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => settle("both")}>Keep both</Button>
-          <Button size="sm" variant="outline" onClick={() => settle("mine")}>Only what is here</Button>
-          <Button size="sm" variant="outline" onClick={() => settle("other")}>Only the other</Button>
-        </div>
-      </AlertDescription>
-    </Alert>
   )
 }
 

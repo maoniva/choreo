@@ -196,6 +196,19 @@ test("bold and italic of a page that has them as styles, such as Google Docs, ar
   await savedAs(choreo, id, "Plain **bold** *italic*");
 });
 
+test("bold that is only in the styles of spans is kept, and line breaks at the end leave no sign", async ({ page, choreo }) => {
+  const id = await open(page, choreo);
+  await box(page).click();
+  await paste(page, { "text/plain": "Bold rest", "text/html": `<span style="font-weight: 700">Bold</span><span> rest</span>` });
+  await savedAs(choreo, id, "**Bold** rest");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("x");
+  await savedAs(choreo, id, "**Bold** rest\\\n\\\nx");
+  await page.keyboard.press("Backspace");
+  await savedAs(choreo, id, "**Bold** rest");
+});
+
 test("notes are saved as the page or the tab is left", async ({ page, choreo }) => {
   const id = await open(page, choreo);
   await box(page).click();
@@ -233,7 +246,7 @@ test("without a connection the text stays, the page says so, and it is saved onc
   await savedAs(choreo, id, "Offline again");
 });
 
-test("another device's notes show here, and when both wrote neither text is lost", async ({ page, choreo }) => {
+test("another device's notes show here, and when both wrote, both are there", async ({ page, choreo }) => {
   const id = await open(page, choreo, "First\n\nLast");
   await box(page).getByText("Last").click();
   await page.keyboard.press("End");
@@ -248,19 +261,12 @@ test("another device's notes show here, and when both wrote neither text is lost
   await expect(status(page)).toHaveText("Not saved yet");
   choreo.store.projects.saveNotes(id, "Theirs", 3);
   await mend(page);
-  const says = page.getByRole("alert").filter({ hasText: "Another device changed these notes too" });
-  await expect(says).toBeVisible();
-  await expect(box(page)).toContainText("Last! Mine");
-  expect(kept(choreo, id)).toBe("Theirs");
-  await page.reload();
-  await expect(says).toBeVisible();
-  await expect(box(page)).toContainText("Last! Mine");
-  await says.getByText("What the other device saved").click();
-  await expect(says.getByText("Theirs", { exact: true })).toBeVisible();
-  await says.getByRole("button", { name: "Keep both" }).click();
-  await savedAs(choreo, id, "Theirs\n\n---\n\nFirst from the phone\n\nLast! Mine");
-  await expect(says).toHaveCount(0);
+  const both = "Theirs\n\nFirst from the phone\n\nLast! Mine";
+  await savedAs(choreo, id, both);
+  await expect(status(page)).toHaveText("Saved");
   await expect(box(page)).toContainText("Theirs");
+  await expect(box(page)).toContainText("Last! Mine");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("with little room left by a keyboard, what is typed at the end stays in view", async ({ page, choreo }) => {

@@ -212,23 +212,23 @@ const writeApart = (line: Node): string => {
   })
   return out
 }
-// What can be told of a line by looking at it: each sign with its marks. Not whether a space is bold, nor that an address became a link.
-const lookOf = (line: Node, links?: string[]): string[] => {
-  const look: string[] = []
+// What can be told of a line by looking at it: each sign with its marks. Not whether a space is bold.
+const lookOf = (line: Node) => {
+  const look: { sign: string; marks: string; href: string }[] = []
   line.forEach((node) => {
-    const href = linkOf(node)?.attrs.href ?? ""
-    const marks = ["bold", "italic", "strike", "code"].filter((name) => has(node, name))
-    for (const sign of node.text ?? "\\\n") { look.push(`${sign}${/\s/.test(sign) ? "" : marks.join()}`); links?.push(href) }
+    const marks = ["bold", "italic", "strike", "code"].filter((name) => has(node, name)).join()
+    const href = String(linkOf(node)?.attrs.href ?? "")
+    for (const sign of isBreak(node) ? ["break"] : node.text!) look.push({ sign, marks: /^(\s|break)$/.test(sign) ? "" : marks, href })
   })
-  while (/^\s+$|^\\\n$/.test(look.at(-1) ?? "")) look.pop()
+  while (/^(\s|break)$/.test(look.at(-1)?.sign ?? "")) look.pop()
   return look
 }
 const isSame = (line: Node, text: string) => {
   const back = fromMarkdown(text, line.type.schema)
   if (back.childCount !== 1 || back.firstChild!.type.name !== "paragraph") return false
-  const [had, has]: [string[], string[]] = [[], []]
-  const [look, now] = [lookOf(line, had), lookOf(back.firstChild!, has)]
-  return look.length === now.length && look.every((each, at) => each === now[at] && (had[at] === "" || had[at] === has[at]))
+  const [wanted, found] = [lookOf(line), lookOf(back.firstChild!)]
+  // An address without a link becomes one.
+  return wanted.length === found.length && wanted.every(({ sign, marks, href }, at) => sign === found[at]!.sign && marks === found[at]!.marks && (href === "" || href === found[at]!.href))
 }
 // The words of a paragraph or a heading. A node never changes, so each is written and checked once, and typing in long notes stays quick.
 const written = new WeakMap<Node, string>()
@@ -240,6 +240,7 @@ const lineOf = (node: Node): string => {
   const words: Node[] = []
   const isHeading = node.type.name === "heading"
   node.forEach((each) => words.push(!isHeading ? each : isBreak(each) ? schema.text(" ") : schema.text(each.text!.replace(/\n/g, " "), each.marks)))
+  while (isBreak(words.at(-1)) || (words.length > 1 && /^\s+$/.test(words.at(-1)?.text ?? ""))) words.pop() // Markdown has none at the end.
   const line = schema.nodes.paragraph!.create(null, Fragment.from(words))
   const first = lineWriter.serialize(schema.topNodeType.create(null, line))
   let made = line.childCount === 0 || isSame(line, first) ? first : writeApart(line)
@@ -287,7 +288,12 @@ export const partToMarkdown = ({ content, openStart, openEnd }: Slice, schema: S
   for (let depth = Math.min(openStart, openEnd); depth > 0 && part.childCount === 1; depth -= 1) {
     const { type, content: inside } = part.firstChild!
     if (type.spec.code) return inside.textBetween(0, inside.size)
-    if (type.isTextblock) return toMarkdown(schema.topNodeType.create(null, schema.nodes.paragraph!.create(null, inside)))
+    if (type.isTextblock) {
+      // Its first spaces begin no line, so they are copied as they are.
+      const first = inside.firstChild!
+      const spaces = first.isText && !has(first, "code") ? /^\s*/.exec(first.text!)![0] : ""
+      return spaces + toMarkdown(schema.topNodeType.create(null, schema.nodes.paragraph!.create(null, inside.cut(spaces.length))))
+    }
     part = inside
   }
   return toMarkdown(schema.topNodeType.create(null, content))

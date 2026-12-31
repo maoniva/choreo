@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { keyOf } from "./model.ts";
 import { lineOf } from "./runner/runner.ts";
-import type { Notes, Project, Save, SavedNotes } from "./shared.ts";
+import type { Notes, Project, SavedNotes, SaveName } from "./shared.ts";
 
 type Change = (db: DatabaseSync) => void;
 // Each takes the tables from one version to the next, and the file says how many it has had. A new one goes at the end. It only adds:
@@ -102,16 +102,16 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     })),
     // Both give null where there is no such project, and throw while the file cannot be read, which must not look like empty notes.
     notes: (id: string) => using("read", (db) => notesOf(db, id)),
-    // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back. Only what the
-    // same page saved, without having heard so, may be replaced, but by nothing that it sent before that.
-    saveNotes: (id: string, text: string, from: number, save: Save | null = null, now = new Date()) => using("write", (db) => atOnce(db, (): SavedNotes | null => {
+    // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back, unless that is
+    // an earlier save of the same draft, or the same text. A save that comes after a later one of its draft changes nothing either.
+    saveNotes: (id: string, text: string, from: number, name: SaveName | null = null, now = new Date()) => using("write", (db) => atOnce(db, (): SavedNotes | null => {
       const before = notesOf(db, id);
       if (!before) return null;
-      if (before.text === text) return { saved: true, ...before };
-      const isOwn = () => save?.after && db.prepare("select 1 from notes where project = ? and saved_by = ? and save_number <= ?").get(id, save.after.by, save.after.number);
-      if (before.version !== from && !isOwn()) return { saved: false, ...before };
+      const last = name && db.prepare("select save_number as number from notes where project = ? and saved_by = ?").get(id, name.by);
+      const isNext = last ? Number(last.number) < name!.number : before.version === from || before.text === text;
+      if (!isNext) return { saved: false, ...before };
       const version = before.version + 1;
-      db.prepare("insert or replace into notes (project, text, version, saved_at, saved_by, save_number) values (?, ?, ?, ?, ?, ?)").run(id, text, version, now.toISOString(), save?.by ?? null, save?.number ?? null);
+      db.prepare("insert or replace into notes (project, text, version, saved_at, saved_by, save_number) values (?, ?, ?, ?, ?, ?)").run(id, text, version, now.toISOString(), name?.by ?? null, name?.number ?? null);
       return { saved: true, text, version };
     })),
     // Makes the project of each spec that has none, and keeps the others as their runs now are. One made here is called what the

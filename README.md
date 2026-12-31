@@ -45,7 +45,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
   empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread.
   The notes of each project, also of a spec, are there too, as Markdown. Each save is a new version and says which one it was made from: if another was saved since, nothing
-  changes, and the page gets what is there. Only an earlier save of the same page, whose answer it did not hear, is replaced all the same.
+  changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
 - `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to delete it and to save its notes.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
   projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question
@@ -101,7 +101,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   A project without a spec has a page of its own (`components/project-page.tsx`), with the tabs Thread and Notes.
   The notes (`components/notes.tsx`) are edited with Tiptap, whose own styles are in `style.css`. `lib/notes-markdown.ts` says what they can hold, and reads and
   writes it as Markdown. `lib/notes-keeper.ts` saves them while they are typed: what is not saved yet stays in the browser and is sent again,
-  and when another device saved in between, the owner chooses. `lib/notes.ts` keeps those drafts in the browser, and sends them as the page is left and when Choreo is
+  and when another device saved in between, both versions of what differs are kept, one after the other. `lib/notes.ts` keeps those drafts in the browser, and sends them as the page is left and when Choreo is
   opened again. `lib/notes-paste.ts` takes the styles out of pasted html, or takes the text beside it where the html has only a code editor's colours.
   Markdown has no empty paragraphs and no line break in a heading, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`

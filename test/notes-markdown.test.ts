@@ -91,6 +91,24 @@ test("a part of one line is copied without the sign of its block, and more than 
   assert.equal(partToMarkdown(all.slice(start + 3, start + list.nodeSize - 3, true), schema), "- [ ] milk\n- [ ] **oat** milk");
 });
 
+test("line breaks at the end of a line leave nothing behind", () => {
+  const lineBreak = { type: "hardBreak" };
+  for (const kind of [{ type: "paragraph" }, { type: "heading", attrs: { level: 2 } }]) for (const end of [[lineBreak], [lineBreak, lineBreak], [lineBreak, says(" "), lineBreak]])
+    for (const words of [[says("x")], [says("a"), says("b.", "bold"), says("c", "italic")]]) assert.equal(fromMarkdown(toMarkdown(doc({ ...kind, content: [...words, ...end] })), schema).textContent.trimEnd(), words.map((each) => each.text).join(""));
+  assert.equal(toMarkdown(doc(paragraph(says("x"), lineBreak, lineBreak))), "x");
+  assert.equal(toMarkdown(doc(paragraph(says("x"), lineBreak, lineBreak, says("y")))), "x\\\n\\\ny");
+});
+
+test("a part of a line that begins with a space is copied with that space", () => {
+  for (const [text, copied] of [["Buy oat milk", " oat"], ["Buy** oat** milk", " oat"], ["Buy ** oat** milk", " oat"]] as const) {
+    const all = fromMarkdown(text, schema);
+    const from = 1 + all.textContent.indexOf(" oat");
+    assert.equal(partToMarkdown(all.slice(from, from + 4, true), schema), copied);
+  }
+  const bold = doc(paragraph(says("Buy"), says(" oat", "bold")));
+  assert.equal(partToMarkdown(bold.slice(4, 8, true), schema), " **oat**");
+});
+
 test("bold beside other signs stays bold", () => {
   for (const content of [[says("Note:", "bold"), says(" text")], [says("Note:", "bold"), says("text")], [says("a"), says("(b)", "italic"), says("c")], [says("a "), says(" b ", "bold"), says("c")]]) {
     const back = fromMarkdown(toMarkdown(doc(paragraph(...content))), schema);
