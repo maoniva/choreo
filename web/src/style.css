@@ -200,6 +200,13 @@
   [data-stage=landed] { --stage: light-dark(oklch(0.52 0.15 145), oklch(0.73 0.16 145)); }
 }
 
+/* The colour of what is left of Claude's week. */
+@layer base {
+  [data-usage=ahead] { --usage: light-dark(oklch(0.52 0.15 145), oklch(0.73 0.16 145)); }
+  [data-usage=behind] { --usage: light-dark(oklch(0.55 0.14 65), oklch(0.79 0.16 75)); }
+  [data-usage=empty] { --usage: var(--destructive); }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

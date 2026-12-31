@@ -1,6 +1,6 @@
 // Stand-ins for T3 Code: its database, with one spec whose ticket waits on a question, its command and its socket.
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -78,13 +78,33 @@ export const askingT3 = (folder: string) => {
   return db;
 };
 
+// What T3's command says of the limits of the accounts, all made up. Of Claude's week 62% is left with three days to go, and of Fable's 29%.
+const WEEK_MINUTES = 7 * 24 * 60;
+export const EMAIL = "someone@example.com", PLAN = "made-up-plan", ACCOUNT = "made-up-account";
+export const limitsWindow = (id: string, usedPercent: number, daysLeft: number) => ({
+  id, label: id, usedPercent, remainingPercent: 100 - usedPercent, resetsAt: new Date(Date.now() + daysLeft * 86_400_000).toISOString(), windowDurationMins: id === "five_hour" ? 300 : WEEK_MINUTES,
+});
+export const madeUpLimits = (windows: object[] = [limitsWindow("five_hour", 12, 0.1), limitsWindow("seven_day", 38, 3), limitsWindow("seven_day_fable", 71, 3)], checkedAt = new Date().toISOString()) => {
+  const account = (driver: string, windows: object[]) => ({ id: `${ACCOUNT}-${driver}`, driver, email: EMAIL, plan: PLAN, limits: { checkedAt, windows } });
+  return { accounts: [account("codex", [limitsWindow("seven_day", 99, 1)]), account("claudeAgent", windows)] };
+};
+// Another answer of the stand-in in `folder` to `t3 usage limits`, or null for a T3 Code that has no such command.
+export const setLimits = (folder: string, says: object | string | null) => {
+  if (says === null) rmSync(join(folder, "limits.json"), { force: true });
+  else writeFileSync(join(folder, "limits.json"), typeof says === "string" ? says : JSON.stringify(says));
+};
+// How often it was asked for them.
+export const limitsAsked = (folder: string) => (existsSync(join(folder, "limits-asked")) ? readFileSync(join(folder, "limits-asked"), "utf8").trim().split("\n").length : 0);
+
 // A stand-in for T3's command. It adds to `<folder>/calls` each argument on a line of its own, so a split or a shell would show,
 // and what it reads for a `-`. As T3 does, it refuses more than 120,000 characters. Files in the folder change what it does:
 // `hold` makes it wait, `die` makes it end without a word once it has the message, and `queued` lets the message wait for a turn.
 // `thread start` makes a thread in `<folder>/t3`. With `refuse` it makes none and says why, with `lost` it makes one and then ends without a word, and
 // with `closed` it makes one and then says that it failed. With `late` it ends without a word and makes one a moment later.
+// `usage limits` gives `limits.json`, which `setLimits` changes, and is in `limits-asked` instead of `calls`, since each open page asks. `hold-limits` makes it wait.
 export const t3Command = (folder: string) => {
   const path = join(folder, "fake-t3");
+  setLimits(folder, madeUpLimits());
   writeFileSync(join(folder, "fake-start.mjs"), `import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 const [database, id, said] = process.argv.slice(2);
@@ -97,6 +117,12 @@ db.close();
 `);
   writeFileSync(path, `#!/bin/sh
 cd '${folder}'
+if [ "$*" = "usage limits" ]; then
+  echo asked >> limits-asked
+  while [ -e hold-limits ]; do sleep 0.02; done
+  [ -e limits.json ] || { echo 'Unknown subcommand "usage"' >&2; exit 1; }
+  exec cat limits.json
+fi
 for each in "$@"; do printf '%s\\n' "$each" >> calls; last=$each; done
 [ "$1" = auth ] && { echo a-token; exit; }
 if [ "$last" = - ]; then

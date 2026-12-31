@@ -1,7 +1,7 @@
 // What Choreo knows of the runner that its threads run on. T3 Code is the only one, and only this folder knows its
 // database, folder, command, socket, tools and attachments. Runs and steps come as T3's own rows.
 import type { RunRow, StepRow, ThreadRow } from "../model.ts";
-import type { Doing, Part, PartAnswer, Question, Row, ThreadQuestion } from "../shared.ts";
+import type { Doing, Part, PartAnswer, Question, Row, ThreadQuestion, Usage } from "../shared.ts";
 
 // The runner cannot be read. Its message says why, for the owner, and never quotes what the runner holds.
 export class RunnerProblem extends Error {}
@@ -53,5 +53,7 @@ export type Runner = {
   // Answers such a question, with what each of its parts gets, by the part's id. Never throws.
   respond: (thread: string, question: string, answers: Record<string, PartAnswer>) => Promise<Sent>;
   interrupt: (thread: string, run: string) => Promise<Sent>; // Stops a run and what it started, and holds the messages that wait until the next one is sent. Never throws.
+  // How much of Claude's limits is used, or null where none are known. It is read at most every five minutes, and only when this is asked.
+  usage: () => Promise<Usage | null>;
   check: () => Check[]; // Whether each thing that Choreo reads can be read, without reading any of it.
 };

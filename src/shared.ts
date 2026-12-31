@@ -191,6 +191,13 @@ export const answerTo = ({ options, several, least, most, takesWords, required }
 export type Thread = { title: string; model: string | null; running: boolean; asking: boolean; run: string | null; question: ThreadQuestion | null; rows: Row[] };
 export type StepParts = { parts: Part[] };
 
+// --- How much of Claude's limits is used
+
+// `used` is in percent, and `minutes` is how long the window lasts, up to `resetsAt`.
+export type UsageWindow = { used: number; resetsAt: string; minutes: number };
+// The week for all models and the one for Fable, each null where it is not known. `checkedAt`: when the runner itself heard of them.
+export type Usage = { checkedAt: string; week: UsageWindow | null; fable: UsageWindow | null };
+
 // --- All of it at once
 
 export type State = {

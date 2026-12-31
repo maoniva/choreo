@@ -2,8 +2,8 @@ import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, u
 import type { Heard } from "./notes-keeper"
 import { grouped, specKeyOf, withOpen, type Groups } from "./posts"
 import { isOwners } from "../../../src/shared.ts"
-import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
-export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
+import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage, Usage } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn, UsageWindow } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
@@ -12,6 +12,7 @@ export type { State, Thread }
 
 const REFRESH_MS = 4000
 const THREAD_MS = 2000
+const USAGE_MS = 60_000
 const CLOCK_MS = 15_000
 
 // A restart or a phone waking up fails a read or two, which the next ones put right.
@@ -156,6 +157,9 @@ export function useStep(thread: string, item: string, running: boolean) {
   const { value, fresh, failure } = usePolled<StepParts>(`/api/step?${new URLSearchParams({ thread, item })}`, running ? THREAD_MS : "once")
   return { value: fresh ? value : null, failure }
 }
+
+// How much of Claude's limits is used, or null where that is not known.
+export const useUsage = () => usePolled<Usage | null>("/api/usage", USAGE_MS).value
 
 export function useNotesRead(project: string) {
   const { value, fresh, failure } = usePolled<Notes>(`/api/notes?${new URLSearchParams({ project })}`)

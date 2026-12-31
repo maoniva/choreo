@@ -62,6 +62,7 @@ const NO_THREAD = "There is no such thread here.";
 // The first that fits answers.
 export const ROUTES: Route[] = [
   read("/api/state", (board, query) => board.state(query.get("spec") ?? undefined)),
+  { method: "GET", path: "/api/usage", answer: async ({ send }, { board }) => send(200, "application/json", await board.usage()) },
   read("/api/activity", (board, query) => board.activity(query)),
   read("/api/timeline", (board, query) => board.timeline(query)),
   find("/api/thread", (board, query) => board.thread(query), NO_THREAD),
