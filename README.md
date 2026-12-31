@@ -128,6 +128,7 @@ write in a project without a run goes to its lead thread, which the first messag
   and Ctrl Shift Tab do in the Mac app. The key ` alone fills the page with the panel in focus and brings the others back, except while something is typed.
   The brackets go by their place on the keyboard as well as by their sign. On a German one these are ü and +, so there Cmd or Ctrl with + changes the tab in the dock and does not zoom the browser.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
+  It has all projects under the headings of their workspaces (`components/workspace-fold.tsx`), what needs the owner first in each. The browser keeps which are folded.
   The ring at the foot of the sidebar (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   Once a workflow builds it, its address leads to that of the spec, where Chat opens, or Notes where those were open. A title that is being
@@ -138,7 +139,7 @@ write in a project without a run goes to its lead thread, which the first messag
   opened again. `lib/notes-paste.ts` takes the styles out of pasted html, or takes the text beside it where the html has only a code editor's colours.
   Markdown has no empty paragraphs, and no line break in a heading or at the end of a paragraph, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
-  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
+  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` what workspaces and their issues are called. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 

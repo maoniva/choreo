@@ -7,7 +7,8 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/c
 import { Spinner } from "@/components/ui/spinner"
 import { send, useLive } from "@/lib/live"
 import { projectHref } from "@/lib/route"
-import { byName, useWorkspace } from "@/lib/workspace"
+import { store } from "@/lib/stored"
+import { byName, foldKey } from "@/lib/workspace"
 import type { ShownWorkspace } from "../../../src/shared.ts"
 
 const DOUBLE_TAP_MS = 500
@@ -15,7 +16,6 @@ const DOUBLE_TAP_MS = 500
 // Makes a project in the workspace that is tapped, and opens it.
 export function NewProject() {
   const { state, refresh } = useLive()
-  const { workspace: kept, setWorkspace } = useWorkspace()
   const { setOpenMobile } = useSidebar()
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<{ of: string; text: string } | null>(null)
@@ -41,7 +41,7 @@ export function NewProject() {
     else {
       unsure.current.delete(workspace.id)
       await refresh()
-      if (kept && kept.id !== workspace.id) setWorkspace(workspace) // Else the list would not have it.
+      store(foldKey(workspace.id), "") // Else the list would not show it.
       location.hash = projectHref(id)
       setOpenMobile(false)
     }

@@ -20,7 +20,7 @@ import { hasPage, LiveProvider, OpenSpec, keySince, projectOf, projectsIn, useLi
 import { keepDrafts } from "@/lib/posts"
 import { hrefTo, projectHref, renameTo, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
 import { progressOf, projectState, titleOf } from "@/lib/words"
-import { nameIn, useWorkspace } from "@/lib/workspace"
+import { nameIn } from "@/lib/workspace"
 
 export function App() {
   return (
@@ -36,15 +36,13 @@ function Shell() {
   const { state } = useLive()
   useNewestPage(state)
   const route = useRoute()
-  const { workspace } = useWorkspace()
   const sidebar = useSidebarWidth()
   const [small, setSmall] = useState(false)
-  const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
   const since = keySince(state, route.spec)
   // Without an address, what shows stays on the page while it goes on, also once its own run or another one begins.
   const lastShown = useRef<{ project: string | null; key: string } | null>(null)
-  const goesOn = (each: Project) => each.doneAt === null && isKept(each)
+  const goesOn = (each: Project) => each.doneAt === null
   // No spec builds it, or one that is still among those that go on.
   const isOfNoneOrLiveSpec = (each: Project) => each.spec === null || state.specs.some((spec) => spec.key === keySince(state, each.id))
   const stays = state.projects.find((each) => each.id === lastShown.current?.project && goesOn(each) && isOfNoneOrLiveSpec(each))
@@ -52,9 +50,9 @@ function Shell() {
   const first = () => {
     if (stays) return keySince(state, stays.id) ?? stays.id
     // Where no project was known as it showed, the spec's key is what is known of it.
-    const last = areUnread || lastShown.current?.project === null ? state.specs.find((each) => each.key === lastShown.current?.key && isKept(each)) : undefined
+    const last = areUnread || lastShown.current?.project === null ? state.specs.find((each) => each.key === lastShown.current?.key) : undefined
     if (last && (projectOf(state, last.key)?.doneAt ?? null) === null) return last.key
-    const spec = state.specs.find((each) => hasPage(state, each) && isKept(each))
+    const spec = state.specs.find((each) => hasPage(state, each))
     return spec?.key ?? projects.find(goesOn)?.id ?? null
   }
   // The key of a spec or the id of a project without one.

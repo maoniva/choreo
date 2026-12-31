@@ -34,6 +34,10 @@ export const parse = (text: string | null | undefined): any => {
   try { return JSON.parse(text); } catch { return null; }
 };
 const minute = (time: string) => `${time.slice(0, 16)}:00.000Z`;
+// The last of some times, or empty where there is none.
+export const newestOf = (times: Iterable<string | null | undefined>): string => { let newest = ""; for (const at of times) if (at && at > newest) newest = at; return newest; };
+// When something last happened in a thread. To the minute, or two that work at the same time would change places in the list at every read.
+export const activeIn = (thread: Pick<ThreadRow, "updatedAt"> | undefined) => (thread?.updatedAt ? minute(thread.updatedAt) : "");
 const byStart = (a: { started_at: string }, b: { started_at: string }) =>
   a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0;
 
@@ -369,6 +373,31 @@ export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result"
     return [text === "" ? null : { text, at: step.ended_at, turn }];
   });
 
+// When the last of a run's steps began that took it into another phase.
+const phaseSince = (run: RunRow, from: Sources) => {
+  let phase = "", since = run.started_at;
+  for (const step of from.stepsOf(run.run_id)) {
+    const next = phaseOfStep(askedIn(step.name))?.phase ?? phase;
+    if (next !== phase) since = step.started_at;
+    phase = next;
+  }
+  return since;
+};
+// When something last happened in the runs. Of the steps only what agents and questions do counts, and a change of stage: others look again and again
+// whether anything did. Those of one that is over are not read, since nothing in it comes after its end.
+const lastActivityOf = (group: Group, spec: Spec, from: Sources, full: boolean): string => {
+  const runs = [...group.specRuns, ...group.ticketRuns, ...group.others];
+  const ends = runs.flatMap((run) => [run.started_at, run.ended_at]);
+  const lead = spec.status === "past" || !spec.leadThread ? "" : activeIn(from.thread(spec.leadThread.threadId));
+  if (!full) return newestOf([...ends, lead]);
+  const steps = runs.flatMap((run) => from.stepsOf(run.run_id)).filter((step) => step.kind === "agent" || step.kind === "ask" || step.name === "cloud-session" || step.name.includes("/cloud/wait/"));
+  const agents = [...spec.agents, ...spec.tickets.flatMap((ticket) => ticket.agents)];
+  return newestOf([
+    ...ends, lead, ...steps.flatMap((step) => [step.started_at, step.ended_at]), ...agents.map((agent) => agent.lastActivity),
+    ...group.specRuns.map((run) => phaseSince(run, from)), ...group.ticketRuns.map((run) => stageOfRun(run, from.stepsOf(run.run_id)).since),
+  ]);
+};
+
 // Whether an id stands for the tickets that were started on a branch without a spec.
 export const isLoose = (id: string) => id.startsWith("on:");
 // A spec by its id alone.
@@ -392,10 +421,10 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   const spec: Spec = {
     ...bareSpec(workspace, id, group.branch, from.issue),
     status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, ...phaseOf(group, status, from), reason: status === "stopped" ? last.detail : null,
-    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at,
+    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, activeAt: "",
     leadThread: leadThreadOf(group.key, groups, from),
   };
-  if (!full) return spec;
+  if (!full) return { ...spec, activeAt: lastActivityOf(group, spec, from, full) };
 
   const own = [...group.specRuns, ...group.others].sort(byStart);
   spec.questions = openQuestions(own, from);
@@ -429,6 +458,7 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   const ids = new Set([...titles.keys(), ...runsOf.keys()]);
   spec.tickets = [...ids].map((each) => ticketOf(each, workspace, runsOf.get(each) ?? [], graph, landed, titles.get(each) ?? "", from))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+  spec.activeAt = lastActivityOf(group, spec, from, full);
   return spec;
 };
 
@@ -474,10 +504,10 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
       .filter((each: any) => !groups.some((group) => group.workspace === workspace && group.id === String(each.spec)))
       .map((each: any): Spec => {
         const id = String(each.spec);
-        const key = keyOf(workspace.id, id);
+        const leadThread = leadThreadOf(keyOf(workspace.id, id), groups, from);
         return {
           ...bareSpec(workspace, id, each.branch, from.issue), status: "next", ended: "", phase: "Up next",
-          startedAt: run.started_at, endedAt: null, leadThread: leadThreadOf(key, groups, from),
+          startedAt: run.started_at, endedAt: null, activeAt: newestOf([run.started_at, leadThread && activeIn(from.thread(leadThread.threadId))]), leadThread,
         };
       });
   });
@@ -506,6 +536,7 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
   const hold = (spec: Spec, asked: typeof held) => {
     if (asked.length === 0) return;
     spec.questions.push(...asked.flatMap(({ questions }) => questions));
+    spec.activeAt = newestOf([spec.activeAt, ...spec.questions.map(({ askedAt }) => askedAt)]);
     if (spec.status === "past" || spec.status === "next") spec.status = "stopped";
   };
   for (const group of groups) {
