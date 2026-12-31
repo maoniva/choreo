@@ -2,7 +2,7 @@ import { ArrowDownToLineIcon, ChevronLeftIcon, ChevronRightIcon, CircleHelpIcon 
 import { useLayoutEffect, useRef } from "react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
-import { NewProject, showMade } from "@/components/new-project"
+import { NewProjectBar, showMade } from "@/components/new-project"
 import { Path } from "@/components/path"
 import { SidebarResizer } from "@/components/sidebar-resizer"
 import { StageBar } from "@/components/stage-bar"
@@ -53,7 +53,8 @@ export function AppSidebar({ current }: { current: string | null }) {
   const closeAfterLink = (event: React.MouseEvent) => { if ((event.target as Element).closest("a")) setOpenMobile(false) }
   const inside = (
     <>
-      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><NewProject /></SidebarHeader>
+      {/* Only room: for an iPhone's status bar, and for the buttons of the Mac's window (style.css), which is dragged by it. */}
+      <SidebarHeader data-tauri-drag-region="deep" className="p-0 pt-[env(safe-area-inset-top)]" />
       {/* What gets the focus scrolls clear of the heading at the top. */}
       <SidebarContent className="scroll-fade-b scroll-pt-10 max-md:scroll-pt-12" onClick={closeAfterLink}>
         {state.workspaces.toSorted(byName).map((workspace) => {
@@ -62,10 +63,13 @@ export function AppSidebar({ current }: { current: string | null }) {
         })}
       </SidebarContent>
       <SidebarFooter className="gap-1 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
-        <div className="flex flex-wrap items-center justify-between gap-1 empty:hidden">
-          <UsageMeter />
-          {toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
-        </div>
+        <NewProjectBar>
+          {/* Where the sidebar is too narrow for both, the link is above the meter. */}
+          <div className="flex min-w-0 flex-1 flex-wrap-reverse gap-1 *:h-8">
+            <UsageMeter />
+            {toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
+          </div>
+        </NewProjectBar>
       </SidebarFooter>
     </>
   )
