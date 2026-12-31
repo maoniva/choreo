@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { activity } from "./activity.ts";
 import { newestBuilds, pageFiles, sendApp } from "./apps.ts";
-import { answer, answerPosts, replyFromPage, sameOrigin } from "./answer.ts";
+import { answer, answerPosts, postNow, replyFromPage, replyNow, sameOrigin } from "./answer.ts";
 import { openDetails } from "./details.ts";
 import { feed, withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
@@ -54,12 +54,12 @@ const cached = (key: string, make: () => object) => {
 export type State = ReturnType<typeof stateNow>;
 const stateNow = (only?: string) => {
   const from = { ...t3.snapshot(), issue: github.issue, pr: github.pr, heardBy: heardBy(store) };
-  const posts = store.posts();
+  const posts = store.posts().map(postNow);
   const { specs, past } = build(from, Date.now(), only);
   const left = (each: (typeof specs)[number]) => withQuestionsLeft(each, posts, Date.now());
   // What the app needs to know that it, or the page it shows, is no longer the newest.
   const page = existsSync(`${PAGE}/index.html`) ? pageFiles(readFileSync(`${PAGE}/index.html`, "utf8")) : [];
-  return { page, preview: process.env.CHOREO_PREVIEW === "1", apps: newestBuilds(store.folder), environmentId: t3.environmentId, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies(), specs: specs.map(left), past: past.map(left) };
+  return { page, preview: process.env.CHOREO_PREVIEW === "1", apps: newestBuilds(store.folder), environmentId: t3.environmentId, problem: github.problem(), posts: feed(posts, (run, wait) => t3.question(run, wait) !== null), replies: store.replies().map(replyNow), specs: specs.map(left), past: past.map(left) };
 };
 const state = (only?: string) => cached(`state ${only ?? ""}`, () => stateNow(only));
 const limitIn = (query: URLSearchParams) => Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
@@ -115,10 +115,11 @@ const detailsOf = async (query: URLSearchParams) => {
   return url ? details(url) : null;
 };
 
+const MAX_BODY = 3_000_000; // A hundred answers with the longest texts, where JSON writes one character as six.
 const readBody = async (request: IncomingMessage) => {
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of request) { size += chunk.length; if (size > 100_000) return null; chunks.push(chunk); }
+  for await (const chunk of request) { size += chunk.length; if (size > MAX_BODY) return null; chunks.push(chunk); }
   return Buffer.concat(chunks).toString("utf8");
 };
 
@@ -189,6 +190,11 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     send(500, "application/json", '{"error":"Something went wrong in Choreo. Its log says what."}');
   }
 };
+
+const SWEEP_MS = 3_600_000;
+const sweep = () => { try { store.sweep(); } catch (error) { console.error(error); } };
+sweep();
+setInterval(sweep, SWEEP_MS).unref();
 
 const ready = readFirst().catch((error) => console.error(error));
 createServer((request, response) => void serve(request, response)).listen(PORT, "127.0.0.1", function (this: Server) { console.log(`Choreo on http://127.0.0.1:${(this.address() as AddressInfo).port}`); });

@@ -11,7 +11,12 @@ import { checkChoice, heardBy, isProject, MAX_REASON, type Answer, type Delivery
 const T3_CLI = process.env.T3_CLI ?? `${homedir()}/.local/bin/t3`;
 const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
 const run = promisify(execFile);
-const runT3 = async (args: string[]) => (await run(T3_CLI, args, { timeout: 60_000 })).stdout;
+// Always ends within its time, since nothing can be sent again before.
+const runT3 = async (args: string[], input = "") => {
+  const going = run(T3_CLI, args, { timeout: 60_000, killSignal: "SIGKILL" });
+  going.child.stdin?.on("error", () => {}).end(input); // One that ends without reading it says why by itself.
+  return (await going).stdout;
+};
 const sending = new Set<string>();
 
 // Another website can make a browser send a request here, but not with this page's origin and a JSON body.
@@ -85,11 +90,18 @@ const answerLines = (post: Post, { choice, reason }: Answer) => [
   ...(reason ? [`In their words: ${reason}`] : []),
   ...(post.waits ? [`Run ${post.waits.run} waits for this at ${post.waits.wait}: signal it.`] : []),
 ];
-// Several answered at once are one message.
+// Several answered at once are one message, as far as T3 Code takes one of that length.
 export const answerMessage = (posts: Post[]) => [
   posts.length === 1 ? "The owner answered a question in Choreo." : `The owner answered ${posts.length} questions in Choreo.`,
   ...posts.flatMap((post) => [...(posts.length === 1 ? [] : [""]), ...answerLines(post, post.answer!)]),
 ].join("\n");
+
+const MAX_MESSAGE = 100_000; // T3 Code refuses one of more than 120,000 characters.
+const inMessages = (posts: Post[]) => posts.reduce<Post[][]>((messages, post) => {
+  const last = messages.at(-1);
+  if (last && answerMessage([...last, post]).length <= MAX_MESSAGE) last.push(post); else messages.push([post]);
+  return messages;
+}, []);
 
 // An agent that is not told where to answer does so in its own thread, where the owner does not look.
 export const replyMessage = (reply: Reply, post: Post | null) => [
@@ -106,6 +118,7 @@ export const replyMessage = (reply: Reply, post: Post | null) => [
 const tell = async (store: Store, about: About, message: string, t3: () => T3): Promise<Pick<Delivery, "delivery" | "thread" | "problem">> => {
   let thread: string | null = null;
   let problem = "";
+  let delivery: Delivery["delivery"] = "failed";
   try {
     const { runs, thread: read, turns } = t3();
     thread = hearerOf(about, runs, heardBy(store));
@@ -113,35 +126,61 @@ const tell = async (store: Store, about: About, message: string, t3: () => T3): 
     // T3 would take the message as the answer to that thread's own question.
     else if (read(thread)?.asking) problem = "its thread is waiting for an answer to a question of its own; answer that first";
     else {
-      const sent = await runT3(["thread", "send", "--json", thread, message]);
+      const sent = await runT3(["thread", "send", "--json", thread, "-"], message);
       // It is delivered by now. What fails from here on only makes the agent read it later.
-      sendNow(thread, sent, { run: runT3, turns, folder: T3_FOLDER }).catch((error) => console.error(`A message waits for the next turn: ${saidBy(error)}`));
+      sendNow(thread, sent, { run: (args) => runT3(args), turns, folder: T3_FOLDER }).catch((error) => console.error(`A message waits for the next turn: ${saidBy(error)}`));
+      delivery = "sent";
     }
-  } catch (error) { problem = saidBy(error); }
-  return { thread, problem, delivery: problem ? "failed" : "sent" };
+  } catch (error) {
+    problem = saidBy(error);
+    // Stopped on its way, it may have handed the message over.
+    if ((error as { signal?: string | null }).signal) delivery = "unsure";
+  }
+  return { thread, problem, delivery };
 };
 
-const deliverAnswers = async (store: Store, posts: Post[], t3: () => T3) => {
-  const told = await tell(store, posts[0]!, answerMessage(posts), t3);
-  for (const { key, answer } of posts) store.answer(key, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...told } : null));
+// What this process is sending or is about to send. What is stored as being sent and is not here was left by a restart.
+const going = new Set<string>();
+const answerName = (key: string) => `answer ${key}`;
+const replyName = (id: string) => `reply ${id}`;
+const startAgain = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
+const canGoAgain = (name: string, { delivery }: Delivery) => delivery !== "sent" && !going.has(name);
+const deliveryNow = <A extends Delivery>(name: string, of: A): A =>
+  (of.delivery === "sending" && !going.has(name) ? { ...of, delivery: "unsure", problem: "Choreo stopped before T3 Code had answered" } : of);
+export const postNow = (post: Post): Post => (post.answer?.by === "page" ? { ...post, answer: deliveryNow(answerName(post.key), post.answer) } : post);
+export const replyNow = (reply: Reply): Reply => deliveryNow(replyName(reply.id), reply);
+
+// One message after the other, each stamped when it is its turn. An answer that was changed while it waited is left out.
+const deliverAnswers = async (store: Store, messages: Post[][], t3: () => T3) => {
+  const change = ({ key, answer }: Post, to: Partial<Delivery>) => store.answer(key, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...to } : null)) ?? [];
+  for (const { key } of messages.flat()) going.add(answerName(key));
+  for (const posts of messages) {
+    try {
+      const started = posts.flatMap((post) => change(post, startAgain()));
+      if (started.length === 0) continue;
+      const told = await tell(store, started[0]!, answerMessage(started), t3);
+      for (const post of started) change(post, told);
+    } catch (error) { console.error(error); } finally { for (const { key } of posts) going.delete(answerName(key)); }
+  }
 };
 const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
-  const post = reply.to === null ? null : store.find(reply.to);
-  const told = await tell(store, post ?? { ...reply, run: null }, replyMessage(reply, post), t3);
-  store.changeReply(reply.id, (now) => (now.at === reply.at ? { ...now, ...told } : null));
+  going.add(replyName(reply.id));
+  try {
+    const post = reply.to === null ? null : store.find(reply.to);
+    const told = await tell(store, post ?? { ...reply, run: null }, replyMessage(reply, post), t3);
+    store.changeReply(reply.id, (now) => (now.at === reply.at ? { ...now, ...told } : null));
+  } finally { going.delete(replyName(reply.id)); }
 };
 
-const STUCK_MS = 90_000;
-const startAgain = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
-const canGoAgain = ({ delivery, at }: Delivery) => delivery === "failed" || (delivery === "sending" && Date.now() - Date.parse(at) > STUCK_MS);
-
+const STILL_GOING: Outcome = { status: 409, error: "This is still being sent." };
 export const replyFromPage = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The reply is not JSON." }; }
   const { to = null, project, spec, text, again, id } = input ?? {};
   let reply: Reply | null;
   if (typeof again === "string") {
-    reply = store.changeReply(again, (now) => (canGoAgain(now) ? { ...now, ...startAgain() } : null));
+    if (going.has(replyName(again))) return STILL_GOING;
+    reply = store.changeReply(again, (now) => (canGoAgain(replyName(again), now) ? { ...now, ...startAgain() } : null));
     if (!reply) return { status: 409, error: "There is nothing to send again." };
   } else {
     if (typeof text !== "string" || text.trim() === "") return { status: 400, error: "Write something first." };
@@ -172,11 +211,13 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
     const wrong = post?.kind === "question" && !post.answer ? checkChoice(post, choice, reason) : null;
     if (wrong) return { status: 400, error: wrong };
   }
+  if (new Set(answers.map(({ post }) => post)).size < answers.length) return { status: 400, error: "A question can be answered only once." };
   let refused: Outcome = { status: 409, error: "This question is no longer there." };
   const taken = answers.flatMap(({ post: key, choice, reason = "", again = false }) => store.answer(key, (now) => {
     const { answer } = now;
+    if (going.has(answerName(key))) { refused = STILL_GOING; return null; }
     if (again) {
-      if (answer?.by === "page" && canGoAgain(answer)) return { ...answer, ...startAgain() };
+      if (answer?.by === "page" && canGoAgain(answerName(key), answer)) return { ...answer, ...startAgain() };
       refused = { status: 409, error: "There is nothing to send again." };
       return null;
     }
@@ -188,6 +229,5 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
   if (taken.length === 0) return refused;
   // Those of one run on one spec have the same reader.
   const together = Map.groupBy(taken, ({ project, spec, run }) => JSON.stringify([project, spec, run]));
-  const deliver = async () => { for (const posts of together.values()) await deliverAnswers(store, posts, t3); };
-  return { status: 200, delivery: deliver() };
+  return { status: 200, delivery: deliverAnswers(store, [...together.values()].flatMap(inMessages), t3) };
 };

@@ -15,8 +15,8 @@ const wrong = (reason: string): never => { throw new InputError(reason); };
 export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
 export type Link = { label: string; url: string };
 export type Option = { label: string; description: string };
-// How far what the owner wrote has come on its way to the orchestrator thread.
-export type Delivery = { delivery: "sending" | "sent" | "failed"; at: string; thread: string | null; problem: string };
+// How far what the owner wrote has come on its way to the orchestrator thread. `unsure`: nobody heard whether it arrived.
+export type Delivery = { delivery: "sending" | "sent" | "failed" | "unsure"; at: string; thread: string | null; problem: string };
 // An answer given in chat was heard by the orchestrator itself, so it has no delivery.
 export type Answer = { choice: string; reason: string } & (({ by: "page" } & Delivery) | { by: "chat"; at: string });
 // What the owner wrote back: on a message, or on the spec as a whole.

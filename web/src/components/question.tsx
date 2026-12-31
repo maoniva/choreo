@@ -82,8 +82,10 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
   }
   const name = posts[0]!.from || "Questions"
   const undelivered = answered.filter(({ answer }) => answer?.by === "page" && answer.delivery !== "sent")
-  const late = undelivered[0]?.answer
-  const delivery = late?.by === "page" && <DeliveryLine of={late} again={() => again(undelivered)} />
+  // They can have several readers, so some may still be on their way when others can be sent again.
+  const stopped = undelivered.filter(({ answer }) => answer?.by === "page" && answer.delivery !== "sending")
+  const late = (stopped[0] ?? undelivered[0])?.answer
+  const delivery = late?.by === "page" && <DeliveryLine of={late} again={() => again(stopped)} />
   const done = answered.length > 0 && (
     <Collapsible className="group/done flex flex-col">
       <CollapsibleTrigger className="flex items-center gap-2 text-left text-muted-foreground outline-none focus-visible:underline">

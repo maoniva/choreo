@@ -43,6 +43,16 @@ test("a message goes to the orchestrator and stays in the chat", async ({ page, 
   await expect.poll(choreo.sent).toContain("They say: How long still?");
 });
 
+test("what a restart left on its way may have arrived, and is sent again when asked", async ({ page, choreo }) => {
+  choreo.store.reply({ to: null, project: "notebook", spec: "940", text: "Did you get this?" });
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByText("This may have arrived: Choreo stopped before T3 Code had answered.")).toBeVisible();
+  expect(choreo.sent()).toBe("");
+  await page.getByRole("button", { name: "Send again" }).click();
+  await expect.poll(choreo.sent).toContain("They say: Did you get this?");
+  await expect(page.getByText("This may have arrived")).toBeHidden();
+});
+
 test("a question is answered with one of its options", async ({ page, choreo }) => {
   choreo.store.post(checkPost(ask));
   await page.goto(`${choreo.url}/${SPEC}`);

@@ -21,10 +21,13 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 
 - `src/t3.ts` reads T3 Code's database (`~/.t3/userdata/statev2.sqlite`), opened read-only.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
+  A file in its media folder that no post names goes after a day.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` is all that the page writes to T3 Code: answers and replies with `t3 thread send`, and with
   `t3 workflow signal` the answer to a run's own question. It takes only same-origin JSON. It holds a message back while
-  the thread waits on a question of its own, since T3 Code would take the message as the answer.
+  the thread waits on a question of its own, since T3 Code would take the message as the answer. Messages go over stdin, and many long
+  answers as several, since T3 Code refuses more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
+  timeout cut off can, and the page says that it may have arrived.
 - `src/guard.ts` decides who is answered: the owner, as Tailscale names them, under this machine's own name, and programs on this machine.
   A tagged device is nobody's, so it is refused.
 - `src/steer.ts` then moves the message into the turn the agent is in, as "Send now" does, with a token of two minutes over the
