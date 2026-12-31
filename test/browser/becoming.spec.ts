@@ -39,6 +39,53 @@ test("an open project becomes the run by itself: Chat opens, the other tabs are 
   await expect(page.getByRole("link", { name: /My margins.+/ })).toHaveCount(1); // The heading is a link too, with nothing after the title.
 });
 
+test("a half-written title is kept as the run begins, and can then be saved and changed again", async ({ page, choreo }) => {
+  const id = planned(choreo, "Old title");
+  const field = page.getByRole("textbox", { name: "Title" });
+  const change = page.getByRole("button", { name: "Change the title" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  await change.click();
+  await field.fill("My better ti");
+  begin(choreo);
+  await expect(page).toHaveURL(/#\/notebook-960$/);
+  await expect(tab(page, "Tickets")).toBeVisible();
+  await expect(field).toHaveValue("My better ti");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type("tle");
+  await page.keyboard.press("Enter");
+  await expect(heading(page)).toHaveText("My better title");
+  expect(choreo.store.projects.byId(id)?.title).toBe("My better title");
+  await change.click();
+  await field.fill("The best title");
+  await tab(page, "Notes").click();
+  await expect(heading(page)).toHaveText("The best title");
+  await page.goto(`${choreo.url}/#/notebook-940`); // Choreo made this one for its spec.
+  await expect(tab(page, "Tickets")).toBeVisible();
+  await expect(change).toHaveCount(0);
+});
+
+for (const starts of ["a chain", "a run while another's begins too"]) test(`the project that shows without an address stays there as its thread starts ${starts}`, async ({ page, choreo }) => {
+  choreo.db.exec("delete from workflow_runs");
+  planned(choreo, "My margins");
+  await page.goto(`${choreo.url}/#/`);
+  await expect(heading(page)).toHaveText("My margins");
+  await box(page).fill("Half a thou");
+  if (starts === "a chain") begin(choreo, 1, "implement-specs", { specs: [{ spec: 960, branch: "a" }, { spec: 961, branch: "b" }] });
+  else {
+    begin(choreo);
+    choreo.db.prepare("insert into workflow_runs values ('other', 'implement-spec', 'x', 'waiting', null, ?, null, null, null, ?, null)").run('{"spec":950,"branch":"other"}', new Date(Date.now() + 1000).toISOString());
+  }
+  await expect(page.getByRole("tab")).toHaveText(TABS);
+  await expect(heading(page)).toHaveText("My margins");
+  await tab(page, "Thread").click();
+  await expect(box(page)).toHaveValue("Half a thou");
+  if (starts !== "a chain") return;
+  await page.goto("about:blank");
+  await page.goto(`${choreo.url}/#/`);
+  await expect(heading(page)).toHaveText("My margins");
+});
+
 test("notes that are not saved yet as the run begins are kept, and their tab stays open", async ({ page, choreo }) => {
   const id = planned(choreo);
   await page.goto(`${choreo.url}/#/${id}/notes`);

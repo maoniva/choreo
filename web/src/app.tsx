@@ -1,5 +1,5 @@
 import { SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
 import { ButtonLink, useThreadUrl } from "@/components/links"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
@@ -14,7 +14,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
-import { LiveProvider, OpenSpec, keySince, projectOf, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
+import { hasPage, LiveProvider, OpenSpec, keySince, projectOf, projectsIn, useLive, useSpec, type Failure, type Project } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
 import { hrefTo, projectHref, renameTo, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
 import { progressOf, titleOf } from "@/lib/words"
@@ -39,10 +39,16 @@ function Shell() {
   const [small, setSmall] = useState(false)
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
-  // The key of a spec or the id of a project without one.
   const since = keySince(state, route.spec)
-  const key = since ?? route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find((each) => each.doneAt === null && isKept(each))?.id ?? null
+  // Without an address, a project stays on the page while it goes on, also once its run or another one begins.
+  const before = useRef<string | null>(null)
+  const goesOn = (each: Project) => each.doneAt === null && !each.isGone && isKept(each)
+  const stays = state.projects.find((each) => each.id === before.current && goesOn(each))
+  const first = () => (stays ? keySince(state, stays.id) ?? stays.id : state.specs.find((spec) => hasPage(state, spec) && isKept(spec))?.key ?? projects.find(goesOn)?.id ?? null)
+  // The key of a spec or the id of a project without one.
+  const key = since ?? route.spec ?? first()
   const project = projects.find((each) => each.id === key) ?? null
+  useEffect(() => { if (route.spec !== null) before.current = null; else if (project) before.current = project.id }, [route.spec, project])
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
   const isOld = since !== null && since !== route.spec
   useLayoutEffect(() => { if (isOld) renameTo(hrefTo(since!, route.tab, route.ticket, route.pull)) }, [isOld, since, route.tab, route.ticket, route.pull])

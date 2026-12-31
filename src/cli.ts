@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { chainAt, groupRuns, isLive, type RunRow } from "./model.ts";
+import { chainAt, groupRuns, isLive, isLoose, type RunRow } from "./model.ts";
 import { callingThread } from "./runner/command.ts";
 import { checkAttachment, checkChoice, checkPost, heardBy, InputError, openStore, type PostInput } from "./store.ts";
 import { examplesListed, fullExamplesListed, kindOf, workspaceNamed, workspaceOf, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
@@ -78,7 +78,7 @@ const place = async (input: PostInput) => {
   const runs = (await t3()).runs();
   const groups = groupRuns(runs);
   if (id === null) {
-    const built = groups.filter((each) => each.workspace.id === input.workspace && !each.id.startsWith("on:")
+    const built = groups.filter((each) => each.workspace.id === input.workspace && !isLoose(each.id)
       && each.ticketRuns.some((run) => String(inputOf(run).ticket) === input.ticket));
     input.spec = built.at(-1)?.id ?? null;
     return;

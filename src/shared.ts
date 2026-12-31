@@ -18,6 +18,8 @@ export const MAX_MESSAGE = 20_000;
 
 // The id of a project or a message of the owner's, as the page makes them. A project that Choreo made for a spec has the spec's key as its id.
 export const isId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
+// Whether the owner made it, and not Choreo for a spec.
+export const isOwners = ({ id }: Pick<Project, "id">) => isId(id);
 
 export type Project = {
   id: string; workspace: string;

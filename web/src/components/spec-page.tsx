@@ -11,12 +11,14 @@ import { StageBar, StageCounts } from "@/components/stage-bar"
 import { TabRow } from "@/components/tab-row"
 import { Tickets } from "@/components/tickets"
 import { Timeline } from "@/components/timeline"
+import { Title } from "@/components/title"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { projectOf, useLive, type Project, type Spec } from "@/lib/live"
 import { hrefTo, replaceWith, SPEC, TABS, type Route, type Tab } from "@/lib/route"
 import { innerScroller, useFits, useSummary } from "@/lib/screen"
 import { cn } from "@/lib/utils"
+import { isOwners } from "../../../src/shared.ts"
 
 const BOARD_WIDTH = 1000 // Five columns of tickets that can still be read.
 const wide = "mx-auto flex max-w-4xl flex-col pb-[calc(env(safe-area-inset-bottom)+2.5rem)] sm:gap-1 sm:px-4 sm:pt-3"
@@ -66,9 +68,11 @@ function TicketsPanel({ spec }: { spec: Spec }) {
 }
 
 function Summary({ spec, tab }: { spec: Spec; tab: Tab }) {
+  const project = projectOf(useLive().state, spec.key)
+  const heading = <h1 className="min-w-0 flex-1 font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
   return (
     <div className="flex flex-col gap-2 px-4 pt-3">
-      <h1 className="font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
+      {project && isOwners(project) ? <div className="flex items-start gap-1"><Title project={project}>{heading}</Title></div> : heading}
       {spec.tickets.length > 0 && <StageBar spec={spec} />}
       <div className="flex gap-3 text-xs text-muted-foreground">
         <p className="flex flex-1 flex-wrap gap-x-3">{spec.url && <span>{spec.label}</span>}<StageCounts spec={spec} /></p>

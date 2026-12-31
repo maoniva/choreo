@@ -67,6 +67,15 @@ test("a title of the owner's stays, also where the page shows the spec, and any 
   assert.equal(title(), "The beds");
 });
 
+test("a project of the owner's can be given a title also with a spec, and one that Choreo made for a spec cannot", () => {
+  const projects = openProjects(folder());
+  const { id } = projects.add(idea);
+  projects.learn([seen(), seen({ spec: "961", startedAt: "2026-12-29T11:00:00.000Z" })], true);
+  assert.deepEqual([projects.rename(id, "Mine"), projects.rename("notebook-961", "Mine"), projects.rename("nobody", "Mine")], ["done", "refused", "missing"]);
+  projects.learn([seen({ title: "Theirs" })], true);
+  assert.equal(projects.byId(id)!.title, "Mine");
+});
+
 test("a second spec from the same thread gets a project of its own, also where both began before anyone looked", async () => {
   const { store, state, run, end } = await started();
   const { id } = store.projects.add(idea);
@@ -94,6 +103,19 @@ test("a chain of specs gives each its own project, and the first is there before
   run("b", { ...specs[1], notify: "planner" }, 12, "implement-spec", "both");
   assert.deepEqual(await now(), ["960", undefined, "961"]);
   assert.equal(store.projects.byId("notebook-961")!.leadThread, "planner");
+});
+
+test("a chain that begins with a spec that has a project already leaves both as they are, and the next one has its own", async () => {
+  const { store, state, run, end } = await started();
+  const { id } = store.projects.add(idea);
+  const specs = [{ spec: 939, branch: "menus" }, { spec: 961, branch: "b" }];
+  const now = async () => specsOf((await state()).projects, id, "notebook-939", "notebook-961");
+  run("both", { specs, notify: "planner" }, 10, "implement-specs");
+  run("a", { ...specs[0], notify: "planner" }, 11, "implement-spec", "both");
+  assert.deepEqual(await now(), [null, "939", "961"]);
+  end("a");
+  run("b", { ...specs[1], notify: "planner" }, 12, "implement-spec", "both");
+  assert.deepEqual(await now(), [null, "939", "961"]);
 });
 
 test("a run that another thread takes over changes no project", async () => {

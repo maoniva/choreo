@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isLoose, keyOf } from "./model.ts";
 import { lineOf } from "./runner/runner.ts";
-import { isId, MAX_TITLE, type Delivery, type Message, type Notes, type Project, type SavedNotes, type SaveName } from "./shared.ts";
+import { isOwners, MAX_TITLE, type Delivery, type Message, type Notes, type Project, type SavedNotes, type SaveName } from "./shared.ts";
 
 type Change = (db: DatabaseSync) => void;
 // Each takes the tables from one version to the next, and the file says how many it has had. A new one goes at the end. It only adds:
@@ -110,8 +110,8 @@ export const openProjects = (folder: string, later: Change[] = []) => {
         insert(db, { id, workspace, title, titleFrom: title === "" ? null : "owner", leadThread, spec: null, madeAt: now.toISOString(), doneAt: null, ended: null, seenAt: null, isGone: false });
         return projectIn(rowOf(db, id)!);
       }),
-    // All but `see` are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
-    rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ?, title_from = 'owner' where id = ? and spec is null").run(title, id))),
+    // Of one with a spec, only the owner's own has a title that they can change. All others but `see` are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
+    rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ?, title_from = 'owner' where id = ? and (spec is null or ?)").run(title, id, Number(isOwners({ id }))))),
     markDone: (id: string, now = new Date()) => using("write", (db) => changed(db, id, db.prepare("update projects set done_at = coalesce(done_at, ?), ended = 'done' where id = ? and spec is null").run(now.toISOString(), id))),
     // A page that knew less takes nothing back.
     see: (id: string, at: string) => using("write", (db) => changed(db, id, db.prepare("update projects set seen_at = max(coalesce(seen_at, ''), ?) where id = ?").run(at, id))),
@@ -181,7 +181,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       const free = new Set(all.filter((each) => each.spec === null));
       const freeFor = ({ workspace, spec, leadThread }: Seen) => {
         const own = [...free].find((each) => each.id === keyOf(workspace, spec));
-        return own ?? (leadThread === null || isLoose(spec) ? undefined : [...free].find((each) => isId(each.id) && each.leadThread === leadThread));
+        return own ?? (leadThread === null || isLoose(spec) ? undefined : [...free].find((each) => isOwners(each) && each.leadThread === leadThread));
       };
       const set = (before: Project, to: Partial<Project>) => {
         if ((Object.keys(to) as (keyof Project)[]).every((name) => to[name] === before[name])) return;
@@ -192,7 +192,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       const seen = new Set(specs.map((each) => keyOf(each.workspace, each.spec)));
       if (isAll) for (const [key, each] of known) {
         if (seen.has(key)) continue;
-        if (isId(each.id) || (notesOf(db, each.id)?.text ?? "") !== "") { set(each, { spec: null, isGone: false }); free.add({ ...each, spec: null, isGone: false }); }
+        if (isOwners(each) || (notesOf(db, each.id)?.text ?? "") !== "") { set(each, { spec: null, isGone: false }); free.add({ ...each, spec: null, isGone: false }); }
         else if (specs.length > 0) set(each, { isGone: true });
       }
       // The first of a thread comes first, since that one is its project's.
@@ -207,7 +207,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
         const isNewer = taken !== undefined || isDoneSure || before.doneAt === null || (doneAt !== null && doneAt > before.doneAt);
         const end = isNewer ? { doneAt, ended } : { doneAt: before.doneAt, ended: before.ended };
         const named = before.titleFrom === "owner" || (!isTitleSure && before.title !== "") ? {} : { title, titleFrom: null };
-        set(before, { workspace, spec, ...named, leadThread: leadThread ?? (isId(before.id) ? before.leadThread : null), ...end, isGone: false });
+        set(before, { workspace, spec, ...named, leadThread: leadThread ?? (isOwners(before) ? before.leadThread : null), ...end, isGone: false });
       }
     })),
   };

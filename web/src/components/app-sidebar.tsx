@@ -14,7 +14,7 @@ import {
   SidebarMenuButton, SidebarMenuItem, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar"
 import { appLink } from "@/lib/app"
-import { projectOf, projectsIn, useLive, type Project, type Spec } from "@/lib/live"
+import { hasPage, projectsIn, useLive, type Project, type Spec } from "@/lib/live"
 import { nameIn, useWorkspace } from "@/lib/workspace"
 import { hrefTo, projectHref } from "@/lib/route"
 import { useSwipeToList } from "@/lib/swipe"
@@ -133,9 +133,8 @@ function ProjectItem({ project, active }: { project: Project; active: boolean })
 
 function SpecItem({ spec, active, unread, needs }: { spec: Spec; active: boolean; unread: number; needs: number }) {
   const { state } = useLive()
-  // One that a chain has yet to start has nothing to show, except where it is the owner's project, with its thread and notes.
-  const hasPage = spec.status !== "next" || !spec.url || (projectOf(state, spec.key)?.id ?? spec.key) !== spec.key
-  const link = hasPage ? <a href={hrefTo(spec.key)} /> : <OutLink href={spec.url!} />
+  const isOpenable = hasPage(state, spec)
+  const link = isOpenable ? <a href={hrefTo(spec.key)} /> : <OutLink href={spec.url!} />
   const live = spec.status === "running" || spec.status === "stopped"
   return (
     <SidebarMenuItem>
@@ -149,7 +148,7 @@ function SpecItem({ spec, active, unread, needs }: { spec: Spec; active: boolean
           {needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
         </span>
         <Unread count={unread} />
-        {hasPage && <ChevronRightIcon className="text-muted-foreground md:hidden" />}
+        {isOpenable && <ChevronRightIcon className="text-muted-foreground md:hidden" />}
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
