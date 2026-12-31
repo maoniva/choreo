@@ -138,8 +138,9 @@ const isSecond = (parent: Node, index: number) => {
 }
 
 // Puts a backslash before each sign that would be read as formatting, and writes the first space of a line as a number, or it would be lost or begin code.
+// A single _ within a word is none, but __ can be.
 const escaped = (text: string, startsLine: boolean) => {
-  const inside = text.replace(/[`*\\~[\]_]|<(?=[a-z/!?])|&(?=#?\w+;)/gi, (sign, at: number) => (sign === "_" && /\w/.test(text[at - 1] ?? "") && /\w/.test(text[at + 1] ?? "") ? sign : `\\${sign}`)).replace(/[ \t]+(?=\n)/g, "")
+  const inside = text.replace(/[`*\\~[\]_]|<(?=[a-z/!?])|&(?=#?\w+;)/gi, (sign, at: number) => (sign === "_" && /[^\W_]/.test(text[at - 1] ?? "") && /[^\W_]/.test(text[at + 1] ?? "") ? sign : `\\${sign}`)).replace(/[ \t]+(?=\n)/g, "")
   return inside.split("\n").map((line, at) => (at === 0 && !startsLine ? line
     : line.replace(/^(\s*)(?=>|#{1,6}(?:\s|$)|[-+](?:\s|$)|-[-\s]*$|=+\s*$)/, "$1\\").replace(/^(\s*\d{1,9})(?=[.)](?:\s|$))/, "$1\\")
       .replace(/^\s/, (space) => `&#${space.charCodeAt(0)};`))).join("\n")

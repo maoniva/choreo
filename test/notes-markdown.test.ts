@@ -37,7 +37,7 @@ const KINDS: [string, string, string][] = [
 for (const [name, text, has] of KINDS) test(`${name} comes back the same`, () => { assert.equal(again(text), text); assert.equal(kinds(text), has); });
 
 test("what was typed without meaning any formatting stays plain", () => {
-  for (const text of ["*a* _b_ **c** `d` ~~e~~ [f](g.test)", "# a", "- a", "+ a", "* a", "-", "1. a", "12) a", "> a", "---", "***", "===", "- - -", "```", "~~~", "<b>a</b>", "</b>",
+  for (const text of ["x.__init__()", "see __init__.py", "a__b__c", "a___b", "*a* _b_ **c** `d` ~~e~~ [f](g.test)", "# a", "- a", "+ a", "* a", "-", "1. a", "12) a", "> a", "---", "***", "===", "- - -", "```", "~~~", "<b>a</b>", "</b>",
     "&amp; &#42; & b", "a\\b", "[ ] a", "[x]: a.test", "![a](c.png)", "a_b_c", "2 * 3 * 4", "|a|b|", "Hi! [there]"]) {
     for (const made of [doc(paragraph(says(text))), doc(paragraph(says("x"), { type: "hardBreak" }, says(text))), doc(paragraph(says(`x\n${text}`))), doc({ type: "bulletList", content: [{ type: "listItem", content: [paragraph(says(text))] }] })])
       assert.deepEqual(fromMarkdown(toMarkdown(made), schema).toJSON(), made.toJSON(), toMarkdown(made));
