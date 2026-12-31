@@ -1,10 +1,11 @@
-// PROTOTYPE of issue 71, throwaway. While a ticket is pointed at in the timeline, the rows of others between its own are folded into three dots
-// with a count, as many as it takes for all of its rows to be seen. What is under the pointer stays there.
+// PROTOTYPE of issue 71, throwaway. A ticket that the mouse is on in the timeline is lit. With the mouse on its number, or after a tap on that, the rows
+// of others between its own are also folded into three dots with a count, as many as it takes for all of its rows to be seen. What is under the pointer
+// stays there, and the rows stay folded for as long as the mouse is on that ticket, or until its number or the dots are tapped again.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { scroller } from "./screen"
 
-export const FOLDED = 28 // How high the dots are.
-const REST_MS = 220 // How long the pointer stays with a ticket before the rows move. The dimming does not wait.
+export const FOLDED = 20 // How high the dots are.
+const REST_MS = { fold: 130, unfold: 220 } // How long the mouse rests before the rows move. The dimming does not wait.
 const EDGE = 6
 type Entry = { id: string; ticket: string | null }
 export type Fold = { ticket: string; hidden: ReadonlySet<string> }
@@ -23,18 +24,26 @@ const hideFrom = (others: number[], height: (index: number) => number, wanted: n
   return { hidden: gaps.flatMap(hiddenIn), fits: won() >= wanted }
 }
 
-export function useFold(page: RefObject<HTMLElement | null>, entries: Entry[], { on, pause, resume }: { on: boolean; pause: () => void; resume: () => void }) {
+// What of the page can be seen of the timeline. Where the page scrolls as a whole, its header and tabs stick over it.
+const viewOf = (scrolls: HTMLElement) => {
+  if (scrolls !== document.documentElement) return scrolls.getBoundingClientRect()
+  const top = document.querySelector("[role=tablist]")?.getBoundingClientRect().bottom ?? 0
+  return { top, bottom: innerHeight, height: innerHeight - top }
+}
+
+export function useFold(page: RefObject<HTMLElement | null>, entries: Entry[], { pause, resume }: { pause: () => void; resume: () => void }) {
   const [over, setOver] = useState<string | null>(null)
   const [fold, setFold] = useState<Fold | null>(null)
   const heights = useRef(new Map<string, number>())
   const pointer = useRef({ x: -1, y: -1 })
   const settledFor = useRef<string | null | undefined>(null)
   const timer = useRef(0)
+  const touched = useRef(false) // Whether the last press or move was not of a mouse.
   const next = useRef<{ row: string; y: number; before: Map<string, number> } | null>(null)
   const ownScroll = useRef(-1) // Where it was last put from here, which is not the reader who scrolls.
   const origin = useRef<number | null>(null) // Where the page was before anything was folded, unless the reader has scrolled since.
-  const known = useRef({ entries, fold })
-  known.current = { entries, fold }
+  const known = useRef({ entries, fold, over })
+  known.current = { entries, fold, over }
 
   const rowsShown = () => [...page.current!.querySelectorAll<HTMLElement>("[data-row]")]
   const settle = (ticket: string | null) => {
@@ -44,10 +53,12 @@ export function useFold(page: RefObject<HTMLElement | null>, entries: Entry[], {
     const shown = rowsShown()
     const tops = new Map(shown.map((each) => { const { top, height } = each.getBoundingClientRect(); heights.current.set(each.dataset.row!, height); return [each.dataset.row!, top] }))
     const { x, y } = pointer.current
-    const view = scroller(page.current).getBoundingClientRect()
+    const view = viewOf(scroller(page.current))
     const under = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-row]")
     const nearest = under && page.current.contains(under) ? under.dataset.row! : [...tops].sort((a, b) => Math.abs(a[1] - y) - Math.abs(b[1] - y))[0]?.[0]
     if (nearest === undefined) return
+    // Back to where the page was, unless the mouse went on to another row.
+    if (ticket === null && under && page.current.contains(under) && !touched.current) origin.current = null
     const go = (to: Fold | null, row: string, at: number) => { if (to === null && fold === null) return; if (fold === null) origin.current = scroller(page.current).scrollTop; next.current = { row, y: at, before: tops }; pause(); setFold(to) }
     const stay = tops.get(nearest)!
     if (ticket === null) return go(null, nearest, stay)
@@ -111,26 +122,44 @@ export function useFold(page: RefObject<HTMLElement | null>, entries: Entry[], {
 
   useLayoutEffect(() => {
     const own = page.current
-    if (!own || !on) return
+    if (!own) return
     const scrolls = scroller(own)
-    const point = (ticket: string | null) => {
+    const point = (ticket: string | null, isNumber = false) => {
       setOver(ticket)
       clearTimeout(timer.current)
-      if (ticket !== settledFor.current) timer.current = window.setTimeout(() => latest.current(ticket), REST_MS)
+      const to = isNumber || ticket === known.current.fold?.ticket ? ticket : null
+      if (to !== settledFor.current) timer.current = window.setTimeout(() => latest.current(to), to ? REST_MS.fold : REST_MS.unfold)
     }
+    let touchedAt = -Infinity // Some browsers tell of a mouse right after a touch.
+    const pressed = (event: PointerEvent) => { if (event.pointerType !== "mouse") touchedAt = event.timeStamp; touched.current = event.pointerType !== "mouse" }
     const move = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return
+      if (event.pointerType !== "mouse" || event.timeStamp - touchedAt < 800) return
+      touched.current = false
       const moved = event.clientX !== pointer.current.x || event.clientY !== pointer.current.y
       pointer.current = { x: event.clientX, y: event.clientY }
       if (!moved) return // The page moved under it.
-      point((event.target as Element).closest<HTMLElement>("[data-of]")?.dataset.of ?? null)
+      const target = event.target as Element
+      point(target.closest<HTMLElement>("[data-of]")?.dataset.of ?? null, target.closest("[data-number]") !== null)
     }
-    const leave = () => point(null)
-    const scrolled = () => { if (Math.abs(scrolls.scrollTop - ownScroll.current) > 2) { settledFor.current = undefined; origin.current = null } }
+    const leave = (event: PointerEvent) => { if (event.pointerType !== "mouse") return; pointer.current = { x: event.clientX, y: event.clientY }; point(null) }
+    const scrolled = () => { if (Math.abs(scrolls.scrollTop - ownScroll.current) > 2) { if (known.current.fold === null) settledFor.current = undefined; origin.current = null } }
+    const told = scrolls === document.documentElement ? document : scrolls // The page as a whole says it there.
+    own.addEventListener("pointerdown", pressed, true)
     own.addEventListener("pointermove", move)
     own.addEventListener("pointerleave", leave)
-    scrolls.addEventListener("scroll", scrolled, { passive: true })
-    return () => { clearTimeout(timer.current); own.removeEventListener("pointermove", move); own.removeEventListener("pointerleave", leave); scrolls.removeEventListener("scroll", scrolled) }
-  }, [page, on])
-  return { over, fold }
+    told.addEventListener("scroll", scrolled, { passive: true })
+    return () => { clearTimeout(timer.current); own.removeEventListener("pointerdown", pressed, true); own.removeEventListener("pointermove", move); own.removeEventListener("pointerleave", leave); told.removeEventListener("scroll", scrolled) }
+  }, [page])
+  // A tap on a ticket's number lights it, and another one on that, or on the dots, puts all back. A press of the mouse is none.
+  const tap = (ticket: string | null, at: Element) => {
+    if (!touched.current) return false
+    const { left, top, width, height } = at.getBoundingClientRect()
+    pointer.current = { x: left + width / 2, y: top + height / 2 }
+    const to = ticket === known.current.over ? null : ticket
+    clearTimeout(timer.current)
+    setOver(to)
+    settle(to)
+    return true
+  }
+  return { over, fold, tap }
 }

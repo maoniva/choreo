@@ -53,7 +53,9 @@ function Shown({ spec, mobile, rows: newestFirst }: { spec: Spec; mobile: boolea
     return { row, first: ticketOf(row) !== null && row.turn !== null && /^Build/.test(row.turn.agent.role), day: !above || dayOf(above.at, now) !== day ? day : null }
   }), [newestFirst, today]) // eslint-disable-line
   const entries = useMemo(() => said.map(({ row }) => ({ id: row.id, ticket: ticketOf(row) })), [said])
-  const { over: focus, fold } = useFold(page, entries, { on: !mobile, pause, resume })
+  const { over: focus, fold, tap } = useFold(page, entries, { pause, resume })
+  const list = useRef<HTMLDivElement>(null)
+  const place = usePlace(list, said, fold !== null)
   if (said.length === 0) return <div ref={page}><div ref={box} /></div>
   const open = (row: TimelineRow) => setOpened(row.turn ? { event: null, turn: row.turn } : { event: { event: row.event, view: row.event.link ? "pull" : row.event.notes.length > 0 ? "update" : "issue" }, turn: null })
   const waiting = spec.tickets.filter((each) => each.firstAt === null).length
@@ -66,7 +68,7 @@ function Shown({ spec, mobile, rows: newestFirst }: { spec: Spec; mobile: boolea
     if (fold?.hidden.has(row.id)) {
       const from = index
       while (index + 1 < said.length && fold.hidden.has(said[index + 1]!.row.id)) index += 1
-      shown.push(<Folded key={`folded ${row.id}`} ticket={fold.ticket} focus={focus} count={index - from + 1} above={comingIn(row)} below={goingOut(said[index]!.row)} />)
+      shown.push(<Folded key={`folded ${row.id}`} onTap={(at) => tap(fold.ticket, at)} ticket={fold.ticket} focus={focus} count={index - from + 1} above={comingIn(row)} below={goingOut(said[index]!.row)} />)
       continue
     }
     const id = ticketOf(row)
@@ -76,9 +78,9 @@ function Shown({ spec, mobile, rows: newestFirst }: { spec: Spec; mobile: boolea
         <div className="flex pl-3">
           {/* A press there opens the row, as one on its words does. */}
           <div className="flex shrink-0" onClick={() => open(row)}><Graph said={said[index]!} focus={focus} width={widthOf(lanesOf(row))} /></div>
-          <div data-words data-of={id ?? undefined} className={cn("relative min-w-0 flex-1 transition-opacity hover:bg-muted/50 has-[>button:active]:bg-muted", focus !== null && id !== null && id !== focus && "opacity-25")}>
+          <div data-words data-of={id ?? undefined} className={cn("group relative min-w-0 flex-1 transition-opacity has-[>button:active]:bg-muted", focus !== null && id !== null && id !== focus && "opacity-25")}>
             <button type="button" aria-label={`${id ? `${shortName(id)} ` : ""}${row.turn ? row.turn.agent.role : row.event.title}`} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={() => open(row)} />
-            <Words spec={spec} said={said[index]!} />
+            <Words spec={spec} said={said[index]!} place={place} isLit={id !== null && id === focus} onNumber={(at) => { if (!tap(id, at)) open(row) }} />
           </div>
         </div>
       </div>,
@@ -90,7 +92,7 @@ function Shown({ spec, mobile, rows: newestFirst }: { spec: Spec; mobile: boolea
       <TurnPane spec={spec} turn={opened?.turn ?? null} />
       <div className="absolute inset-y-0 left-3"><div ref={graphColumn} /></div>
       <Bounce of={graphColumn} focus={focus} width={mobile ? 120 : 200} above={comingIn(said[0]!.row)} below={goingOut(last)} />
-      <div role="list" className="relative pt-3">{shown}</div>
+      <div ref={list} role="list" className="relative z-0 pt-3">{shown}</div>
       {waiting > 0 && between(goingOut(last), <p className="px-2 py-3 text-xs text-muted-foreground">{waiting} more have not started</p>)}
       {between(goingOut(last), null, "min-h-20 flex-1")}
       <div ref={box} className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto">
@@ -101,13 +103,13 @@ function Shown({ spec, mobile, rows: newestFirst }: { spec: Spec; mobile: boolea
 }
 
 // The rows of other tickets that make way: three dots and how many they are. The pointer is still on the ticket there.
-function Folded({ ticket, focus, count, above, below }: { ticket: string; focus: string | null; count: number; above: Lane[]; below: Lane[] }) {
+function Folded({ onTap, ticket, focus, count, above, below }: { onTap: (at: Element) => void; ticket: string; focus: string | null; count: number; above: Lane[]; below: Lane[] }) {
   const goOn = (lanes: Lane[], others: Lane[], y1: string, y2: string) => lanes.map((each) => {
     const whole = others.some(({ lane, ticket }) => lane === each.lane && ticket === each.ticket)
     return whole && y1 !== "0" ? null : <Straight key={`${each.lane} ${y1}`} of={each} focus={focus} y1={y1} y2={whole ? "100%" : y2} dashed />
   })
   return (
-    <div data-of={ticket} className="flex pl-3" style={{ height: FOLDED }}>
+    <div data-of={ticket} className="flex pl-3" style={{ height: FOLDED }} onClick={(event) => onTap(event.currentTarget)}>
       <Drawing width={widthOf([...above, ...below])}><Trunk dashed />{goOn(above, below, "0", "50%")}{goOn(below, above, "50%", "100%")}</Drawing>
       <p role="listitem" aria-label={`${count} of other tickets`} className="flex items-center gap-1.5 pl-2 text-xs text-muted-foreground tabular-nums"><EllipsisIcon aria-hidden className="size-4" />{count}</p>
     </div>
@@ -217,34 +219,43 @@ function Time({ at, small = false }: { at: string; small?: boolean }) {
 }
 
 // The number in a circle, the ticket's title, and small what was done and for how long: on one line where there is room, and otherwise on two. The
-// time is at the right of the title, unless that needs the room: then it is smaller, at the right of the line below.
+// time is at the right of the title, unless a title needs the room: then all times are smaller, at the right of the line below.
+type Place = "line" | "beside" | "below"
 const ONE_LINE = 480
-function Words(props: RowProps) {
+// The same for all rows, by the one with the least room.
+function usePlace(list: RefObject<HTMLElement | null>, said: Said[], isFolded: boolean) {
+  const [place, setPlace] = useState<Place>("beside")
+  useLayoutEffect(() => {
+    if (isFolded || !list.current) return
+    const look = () => {
+      const rows = [...list.current!.querySelectorAll<HTMLElement>("[data-room]")].map((each) => ({ room: each.clientWidth, needs: (each.querySelector<HTMLElement>("[data-title] > *")?.getBoundingClientRect().width ?? 0) + 56 }))
+      if (rows.every(({ room }) => room === 0)) return // Hidden.
+      setPlace(rows.every(({ room }) => room >= ONE_LINE) ? "line" : rows.every(({ room, needs }) => needs <= room) ? "beside" : "below")
+    }
+    look()
+    const resized = new ResizeObserver(look)
+    resized.observe(list.current)
+    return () => resized.disconnect()
+  }, [list, said, isFolded])
+  return place
+}
+function Words({ place, isLit, onNumber, ...props }: RowProps & { place: Place; isLit: boolean; onNumber: (at: Element) => void }) {
   const { row, first } = props.said
   const id = ticketOf(row)
   const words = useWords(props)
   const title = id && knownTicket(id)?.title
-  const box = useRef<HTMLDivElement>(null)
-  const [place, setPlace] = useState<"line" | "beside" | "below">("beside")
-  useLayoutEffect(() => {
-    const own = box.current!
-    const look = () => {
-      const room = own.clientWidth
-      const needs = (own.querySelector<HTMLElement>("[data-title] > *")?.getBoundingClientRect().width ?? 0) + 56
-      setPlace(room >= ONE_LINE ? "line" : needs <= room ? "beside" : "below")
-    }
-    look()
-    const resized = new ResizeObserver(look)
-    resized.observe(own)
-    return () => resized.disconnect()
-  }, [title])
   const what = <span className={cn(words.alarms && "font-medium text-destructive")}>{words.title}</span>
   const about = <>{[words.took, words.more].filter(Boolean).map((each) => ` · ${each}`).join("")}{words.cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}<Found of={words.notes} /></>
   return (
     <div className="flex min-h-8 items-start gap-2 py-1.5 pr-4 pl-1.5 text-sm leading-5">
-      {id && <TicketNumber id={id} label={`#${id}`} />}
-      <div ref={box} className={cn("flex min-w-0 flex-1", place === "line" ? "gap-2" : "flex-col")}>
-        {!title ? <div className="flex min-w-0 flex-1 gap-2"><p className="min-w-0 flex-1"><Title running={words.running}>{what}</Title><span className="text-xs text-muted-foreground">{about}</span></p><Time at={row.at} /></div>
+      {id && (
+        // It swells a little with the mouse on its row, and more with the mouse on itself, where it does something.
+        <button type="button" data-number aria-pressed={isLit} aria-label={`All of ${shortName(id)}`} className="relative z-10 -my-0.5 flex shrink-0 rounded-full transition-transform duration-150 outline-none group-hover:scale-112 hover:scale-130! focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5" onClick={(event) => onNumber(event.currentTarget)}>
+          <TicketNumber id={id} label={`#${id}`} />
+        </button>
+      )}
+      <div data-room className={cn("flex min-w-0 flex-1", place === "line" ? "gap-2" : "flex-col")}>
+        {!title ? <div className="flex min-w-0 flex-1 items-end gap-2"><p className="min-w-0 flex-1"><Title running={words.running}>{what}</Title><span className="text-xs text-muted-foreground">{about}</span></p><Time at={row.at} small={place === "below"} /></div>
           : place === "line" ? (
             <>
               <p data-title className={cn("min-w-0 truncate", first && "font-medium")}><span><Title running={words.running}>{title}</Title></span></p>
