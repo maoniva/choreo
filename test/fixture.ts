@@ -41,6 +41,17 @@ export const addQuestion = (db: DatabaseSync, thread: string, id: string, ordina
   db.prepare("insert into orchestration_v2_projection_runtime_requests values (?, 'pending', ?, ?, ?, ?)").run(thread, id, kind, `2026-12-30T10:00:${String(ordinal).padStart(2, "0")}.000Z`, JSON.stringify({ id, kind, status: "pending", responseCapability: { type: capability } }));
   addItem(db, thread, ordinal, { type: kind === "user_input" ? "user_input_request" : "approval_request", requestId: id, status: "waiting", runId: run, ...(kind === "user_input" ? { questions } : { prompt: "May it?" }) });
 };
+export const clock = (minute: number) => `2026-12-30T10:${String(minute).padStart(2, "0")}:00.000Z`;
+// A turn of a thread, in the place of the one that had its number.
+export const setTurn = (db: DatabaseSync, thread: string, ordinal: number, status: string, completedAt: string | null = null) => {
+  db.prepare("delete from orchestration_v2_projection_runs where thread_id = ? and ordinal = ?").run(thread, ordinal);
+  db.prepare("insert into orchestration_v2_projection_runs values (?, ?, ?, ?, ?, ?, '{}')").run(`${thread}-turn-${ordinal}`, thread, status, ordinal, clock(0), completedAt);
+};
+// That the thread's own agent asked something in that minute and waits for the answer, without what it asks.
+export const addOpenQuestion = (db: DatabaseSync, thread: string, minute: number) => {
+  db.prepare("insert into orchestration_v2_projection_runtime_requests (thread_id, status) values (?, 'pending')").run(thread);
+  addItem(db, thread, minute, { type: "user_input_request", status: "waiting", startedAt: clock(minute) });
+};
 export const askingT3 = (folder: string) => {
   const db = emptyT3(folder);
   const time = new Date(Date.now() - 12 * 60_000).toISOString();

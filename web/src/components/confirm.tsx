@@ -3,11 +3,11 @@ import type { ReactElement } from "react"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 
-type Props = { trigger: ReactElement; title: string; text: string; action: string; busy: boolean; error: string | null; onConfirm: () => void; onOpen: () => void }
+type Props = { trigger: ReactElement; title: string; text: string; action: string; busy: boolean; error: string | null; onConfirm: () => void; onOpen: (isOpen: boolean) => void }
 // Asks before something that cannot be undone. It stays open until what holds it goes, or the owner closes it, so that it can say what went wrong.
 export function Confirm({ trigger, title, text, action, busy, error, onConfirm, onOpen }: Props) {
   return (
-    <AlertDialog.Root onOpenChange={(to) => { if (to) onOpen() }}>
+    <AlertDialog.Root onOpenChange={onOpen}>
       <AlertDialog.Trigger render={trigger} />
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs" />

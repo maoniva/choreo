@@ -41,7 +41,7 @@ function Shell() {
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
   // The key of a spec or the id of a project without one.
-  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find(isKept)?.id ?? null
+  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find((each) => each.doneAt === null && isKept(each))?.id ?? null
   const project = projects.find((each) => each.id === key) ?? null
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.

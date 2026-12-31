@@ -18,6 +18,8 @@ write in a project without a run goes to its lead thread, which the first messag
   meant: `choreo/12` for a spec, `--workspace choreo` for a key.
 - `choreo follow <spec> --thread <thread>` makes a thread the one that hears from the spec's live run. The workflows
   look it up in `threads.json`, by the `notify` thread the run began with, so every run with that thread follows.
+- `choreo notes [<project>]` prints the owner's notes on a project as Markdown. A project is named by its id or its spec. Without a name it is the
+  one whose lead thread the command runs in, which T3 Code says in `T3CODE_THREAD_ID`. Where several fit it takes the only one that is not done, or else lists them and exits 1.
 - `choreo doctor` tells whether Choreo can read this T3 Code, as after an update of it: it prepares every query, names those that fail, and
   shows none of what is in the database.
 
@@ -44,7 +46,11 @@ write in a project without a run goes to its lead thread, which the first messag
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
   empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread and none is
   being started. The file also says whether the owner gave a title or it came from the first message, and has what the owner writes in a project until T3 Code has it.
-- `src/project-requests.ts` takes what the page asks of these: to make one, to rename it and to delete it.
+  The notes of each project, also of a spec, are there too, as Markdown. Each save is a new version and says which one it was made from: if another was saved since, nothing
+  changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
+  Of one without a spec it also keeps when the owner marked it done, which a message in it takes back, and until when they saw what its agent finished or
+  asked, so that the dot goes away on every device. What the agent does is asked of the runner each time (`doing`).
+- `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to mark it seen or done, to delete it and to save its notes.
 - `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and
   then what the agent has to know of the project; the others go into that thread as they are. T3 Code takes no id of ours, so a start that nobody heard
   the end of is looked for in its database, by the project's id in that first message, and nothing is started again before that.
@@ -106,8 +112,13 @@ write in a project without a run goes to its lead thread, which the first messag
   Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   A project without a spec has a page of its own (`components/project-page.tsx`), with the tabs Thread and Notes.
+  The notes (`components/notes.tsx`) are edited with Tiptap, whose own styles are in `style.css`. `lib/notes-markdown.ts` says what they can hold, and reads and
+  writes it as Markdown. `lib/notes-keeper.ts` saves them while they are typed: what is not saved yet stays in the browser and is sent again,
+  and when another device saved in between, both versions of all from the first difference to the last are kept, one after the other. `lib/notes.ts` keeps those drafts in the browser, and sends them as the page is left and when Choreo is
+  opened again. `lib/notes-paste.ts` takes the styles out of pasted html, or takes the text beside it where the html has only a code editor's colours.
+  Markdown has no empty paragraphs, and no line break in a heading or at the end of a paragraph, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
-  counts what is new, `lib/stored.ts` has what the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
+  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 

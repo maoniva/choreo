@@ -2,8 +2,8 @@ import { useEffect, useRef, type RefObject } from "react"
 import { flushSync } from "react-dom"
 
 const STARTS = 8
-// What scrolls sideways itself, such as a row of pictures, keeps doing so.
-const SIDEWAYS = "pre, table, [data-slot=attachment-group], textarea"
+// What scrolls sideways itself, such as a row of pictures, keeps doing so, and a finger can mark words in what is being written.
+const SIDEWAYS = "pre, table, [data-slot=attachment-group], [data-sideways], textarea, .ProseMirror-focused"
 
 const FLICK = 0.3 // Pixels a millisecond.
 

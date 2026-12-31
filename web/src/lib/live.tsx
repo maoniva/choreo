@@ -1,7 +1,8 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import type { Heard } from "./notes-keeper"
 import { grouped, withOpen, type Groups } from "./posts"
-import type { ActivityPage, Details, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
-export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Project, Reply, Row, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
+import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
@@ -141,8 +142,21 @@ export function useStep(thread: string, item: string, running: boolean) {
   return { value: fresh ? value : null, failure }
 }
 
+export function useNotesRead(project: string) {
+  const { value, fresh, failure } = usePolled<Notes>(`/api/notes?${new URLSearchParams({ project })}`)
+  return { value: fresh ? value : null, failure }
+}
+const KEEPALIVE = 60_000 // The most bytes that a browser still sends for a page that is left, of all requests on their way together. Longer notes, or two saves of long ones, may then wait in this browser until Choreo is opened in it again.
+export async function saveNotes(notes: { project: string; save: SaveName } & Notes): Promise<Heard> {
+  const body = new TextEncoder().encode(JSON.stringify(notes))
+  try {
+    const response = await fetch("/api/notes/save", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < KEEPALIVE, signal: AbortSignal.timeout(TIMEOUT_MS) })
+    return response.ok ? ((await response.json()) as SavedNotes) : { problem: (await refusal(response)).message, status: response.status }
+  } catch { return { problem: "Choreo is out of reach." } }
+}
+
 // Null once it went through, and otherwise what went wrong, in words for the page.
-export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/delete" | "project/message" | "project/message-again" | "project/answer" | "project/stop", body: object): Promise<string | null> {
+export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/seen" | "project/done" | "project/delete" | "project/message" | "project/message-again" | "project/answer" | "project/stop", body: object): Promise<string | null> {
   try {
     const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
     if (response.ok) return null

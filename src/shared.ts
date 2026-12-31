@@ -23,10 +23,27 @@ export type Project = {
   spec: string | null; // The spec that it builds, or null for none.
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
+  // One without a spec is "done" when the owner says so, until they write in it again.
   doneAt: string | null; ended: string | null;
+  seenAt: string | null; // Until when the owner has seen what its agent finished or asked.
   // No run has its spec any more, such as where a chain was cancelled before it. It then shows nowhere, also while the runs cannot be read.
   isGone: boolean;
 };
+
+// What a project's agent does: `waits` is for an answer of the owner's. `newsAt`: when it last finished, or last asked while a question is
+// open, whichever came later, or null for neither.
+export type AgentState = "works" | "waits" | "finished";
+export type Doing = { state: AgentState; newsAt: string | null };
+// Both are only for one without a spec. `agent` is null where there is no thread or its state is not known, and `news` where the owner has seen the last.
+export type ShownProject = Project & { agent: AgentState | null; news: string | null };
+
+// The notes of a project, in Markdown. Each save makes the next version, and 0 is that of a project without any.
+export const MAX_NOTES = 400_000;
+export type Notes = { text: string; version: number };
+// A save is named by its draft and its number there, so that the last one stays, in whatever order they arrive and whether or not the page hears of it.
+export type SaveName = { by: string; number: number };
+// Not saved: something else was saved since the version that the text was made from, by another device or later by the same draft, and this is it.
+export type SavedNotes = Notes & { saved: boolean };
 
 // --- Specs
 
@@ -181,5 +198,5 @@ export type State = {
   saidAt: Record<string, string[]>; // When each post of a spec that is over was made, by the spec's key.
   specs: ShownSpec[]; past: ShownSpec[];
   messages: Message[]; // Those that the runner does not have yet, the oldest first.
-  projects: Project[]; // All of them, also those without a spec and those that are gone, which `specs` and `past` do not have.
+  projects: ShownProject[]; // All of them, also those without a spec and those that are gone, which `specs` and `past` do not have.
 };

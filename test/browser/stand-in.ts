@@ -5,10 +5,10 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkPost, openStore } from "../../src/store.ts";
-import { addItem, addQuestion, addRun, askingT3, t3Acts, t3Command, t3Socket } from "../fixture.ts";
+import { addItem, addQuestion, addRun, addThread, askingT3, t3Acts, t3Command, t3Socket } from "../fixture.ts";
 
 type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
-export { addItem, addQuestion, addRun, checkPost, expect };
+export { addItem, addQuestion, addRun, addThread, checkPost, expect };
 // By how many pixels the page is wider than the screen.
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp | null }>({

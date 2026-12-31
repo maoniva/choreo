@@ -11,7 +11,7 @@ import type { Messages } from "./messages.ts";
 import type { Page } from "./page.ts";
 import { pictureById } from "./pictures.ts";
 import type { Problems } from "./problems.ts";
-import type { ProjectRequests } from "./project-requests.ts";
+import { NO_PROJECT, type ProjectRequests } from "./project-requests.ts";
 import { lineOf } from "./runner/runner.ts";
 import type { Store } from "./store.ts";
 
@@ -72,11 +72,21 @@ export const ROUTES: Route[] = [
   take("/api/reply", ({ answering }, body) => answering.reply(body)),
   take("/api/project/add", ({ projects }, body) => projects.add(body)),
   take("/api/project/rename", ({ projects }, body) => projects.rename(body)),
+  take("/api/project/seen", ({ projects }, body) => projects.seen(body)),
+  take("/api/project/done", ({ projects }, body) => projects.done(body)),
   take("/api/project/delete", ({ projects }, body) => projects.delete(body)),
   take("/api/project/message", ({ messages }, body) => messages.take(body)),
   take("/api/project/message-again", ({ messages }, body) => messages.again(body)),
   take("/api/project/answer", ({ lead }, body) => lead.answer(body)),
   take("/api/project/stop", ({ lead }, body) => lead.stop(body)),
+  { method: "GET", path: "/api/notes", answer: ({ send, query }, { store }) => {
+    const notes = store.projects.notes(query.get("project") ?? "");
+    return notes ? send(200, "application/json", JSON.stringify(notes)) : sendError(send, 404, NO_PROJECT);
+  } },
+  { method: "POST", path: "/api/notes/save", answer: ({ send, body }, { projects }) => {
+    const done = projects.saveNotes(body);
+    return "status" in done ? sendError(send, done.status, done.error!) : send(200, "application/json", JSON.stringify(done));
+  } },
   { method: "GET", path: "/media/*", answer: ({ request, response, send, path }, { store }) => {
     const id = /^\/media\/([0-9a-f]{32})$/.exec(path)?.[1];
     const artifact = id ? store.artifact(id) ?? pictureById(id) : null;
