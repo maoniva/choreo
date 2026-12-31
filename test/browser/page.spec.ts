@@ -41,6 +41,11 @@ test("while T3 Code is away, the sidebar has the projects from their own rows", 
   await expect(page.locator("header").getByText(/^Notebook \/ #938 · State not known/)).toBeVisible();
 });
 
+test("a reload that cuts off what the page reads is no error", async ({ page, choreo }) => {
+  await page.goto(choreo.url);
+  for (let again = 0; again < 8; again += 1) await page.reload();
+});
+
 test("nothing is wider than the screen", async ({ page, choreo }) => {
   choreo.store.post(checkPost({ key: "long", workspace: "notebook", spec: "940", kind: "message", title: "A".repeat(300), text: `\`${"b".repeat(400)}\`` }));
   for (const each of ["", "/tickets", "/timeline", "/artifacts"]) {

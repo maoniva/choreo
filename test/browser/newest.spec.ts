@@ -28,6 +28,8 @@ const scrolls = (page: Page, of = "[role=log]:visible") => page.locator(of).firs
 });
 const left = async (page: Page, of?: string) => (await scrolls(page, of)).evaluate((all) => Math.round(all.scrollHeight - all.scrollTop - (all === document.documentElement ? innerHeight : all.clientHeight)));
 const isAtNewest = (page: Page, of?: string) => expect.poll(async () => { const all = await scrolls(page, of); return (await all.evaluate((each) => each.scrollHeight > each.clientHeight + 500)) ? await left(page, of) : Infinity; }).toBeLessThanOrEqual(1);
+// Text can be a fraction of a pixel high, which differs with the fonts of the machine, so what is left can be one more or less.
+const isFromNewest = (page: Page, by: number, of?: string) => expect.poll(async () => Math.abs((await left(page, of)) - by)).toBeLessThanOrEqual(1);
 const scrollBy = async (page: Page, by: number) => { await (await scrolls(page)).evaluate((all, by) => all.scrollBy({ top: by, behavior: "instant" }), by); };
 
 test("the chat and the lead thread open at their newest: from a link, a tab, another project and after a reload", async ({ page, choreo }) => {
@@ -86,13 +88,13 @@ test("in the dock a tab opens at the newest, and one that was only covered is wh
   await page.goto(`${choreo.url}/${SPEC}`);
   await isAtNewest(page);
   await scrollBy(page, -1500);
-  await expect.poll(() => left(page)).toBe(1500);
+  await isFromNewest(page, 1500);
   await tab(page, "Tickets").click();
   await page.keyboard.press("Backquote");
   await expect(page.locator("[data-scrolls][data-panel=chat]")).toBeHidden();
   await page.keyboard.press("Backquote");
   await expect(page.locator("[data-scrolls][data-panel=chat]")).toBeVisible();
-  await expect.poll(() => left(page, "[data-panel=chat] [role=log]")).toBe(1500);
+  await isFromNewest(page, 1500, "[data-panel=chat] [role=log]");
   await tab(page, "Thread").click();
   await isAtNewest(page, "[data-panel=thread] [role=log]");
   await tab(page, "Chat").click();
@@ -268,7 +270,7 @@ test("a wheel over the message box scrolls the chat, and what is written in the 
   await isAtNewest(page);
   await composer(page).hover();
   await page.mouse.wheel(0, -400);
-  await expect.poll(() => left(page)).toBe(400);
+  await isFromNewest(page, 400);
   await page.mouse.wheel(0, 400);
   await isAtNewest(page);
   await composer(page).fill("Line\n".repeat(30));
@@ -277,7 +279,7 @@ test("a wheel over the message box scrolls the chat, and what is written in the 
   await composer(page).hover();
   await page.mouse.wheel(0, -100);
   await expect.poll(() => composer(page).evaluate((own) => own.scrollHeight - own.clientHeight - own.scrollTop)).toBeGreaterThan(50);
-  expect(await left(page)).toBe(0);
+  expect(await left(page)).toBeLessThanOrEqual(1);
 });
 
 test("going to the thread by its address leaves the top part as it is", async ({ page, choreo }) => {
@@ -340,7 +342,7 @@ test("\"To the newest\" gets there and follows also while the thread grows, and 
   await page.waitForTimeout(500);
   await grow();
   await page.waitForTimeout(300);
-  expect(await left(page, of)).toBe(at + 300);
+  expect(Math.abs(await left(page, of) - at - 300)).toBeLessThanOrEqual(1);
 });
 
 test("after a press on the header, a press on the open tab goes to its start", async ({ page, choreo }) => {
@@ -384,7 +386,7 @@ test("a press on the open chat gets to the newest also while it grows", async ({
   await page.goto(`${choreo.url}/${SPEC}`);
   await isAtNewest(page);
   await scrollBy(page, -1500);
-  await expect.poll(() => left(page)).toBe(1500);
+  await isFromNewest(page, 1500);
   await tab(page, "Chat").evaluate((own) => new Promise<void>((done) => {
     (own as HTMLElement).click();
     setTimeout(() => {
