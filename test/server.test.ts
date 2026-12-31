@@ -234,7 +234,7 @@ test("an answer that cannot be delivered is kept, and can be sent again", async 
   assert.deepEqual([pageAnswer("p4").choice, pageAnswer("p4").delivery, pageAnswer("p4").problem], ["Below", "failed", "no thread hears from this run"]);
 
   posted("p5");
-  db.exec("insert into orchestration_v2_projection_runtime_requests values ('first', 'pending')");
+  db.exec("insert into orchestration_v2_projection_runtime_requests (thread_id, status) values ('first', 'pending')");
   await reply({ post: "p5", choice: "Below" });
   assert.match(pageAnswer("p5").problem, /waiting for an answer/);
   assert.equal(existsSync(calls), false);
@@ -348,7 +348,7 @@ test("the state tells the page of the workspaces", async () => {
 });
 
 test("a reply that cannot be delivered is kept, and can be sent again once", async () => {
-  db.exec("insert into orchestration_v2_projection_runtime_requests values ('first', 'pending')");
+  db.exec("insert into orchestration_v2_projection_runtime_requests (thread_id, status) values ('first', 'pending')");
   await write({ to: "m1", text: "Held back" });
   db.exec("delete from orchestration_v2_projection_runtime_requests");
   assert.deepEqual([written("Held back").delivery, existsSync(calls)], ["failed", false]);

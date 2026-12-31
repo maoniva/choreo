@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./stand-in.ts";
+import { expect, overflow, test } from "./stand-in.ts";
 
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const box = (page: Page) => page.getByRole("textbox", { name: "Notes" });
@@ -110,7 +110,7 @@ test("each button formats, a box is ticked, and a link is made and taken away", 
   await savedAs(choreo, id, "- [ ] Words");
   await box(page).getByRole("checkbox").check();
   await savedAs(choreo, id, "- [x] Words");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test("copying gives Markdown as plain text, and pasted Markdown is formatted", async ({ page, choreo }) => {

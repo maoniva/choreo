@@ -1,5 +1,5 @@
 // Takes what the page asks of a project that no workflow builds: to make one, to give it a title, to mark it seen or done, and to delete it. Notes are of every project.
-import type { Outcome } from "./answer.ts";
+import { DONE, type Outcome } from "./answer.ts";
 import type { Projects } from "./projects.ts";
 import { MAX_NOTES, MAX_TITLE, type SavedNotes, type SaveName } from "./shared.ts";
 import { WORKSPACES } from "./workspaces.ts";
@@ -8,7 +8,6 @@ export const wrong = (status: number, error: string): Outcome => ({ status, erro
 // As the page makes them.
 export const isId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
 const isTime = (at: unknown): at is string => typeof at === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(at);
-const DONE: Outcome = { status: 200 };
 export const NO_PROJECT = "There is no such project.";
 
 // Reads the fields of a request for `work`. One that is not known is refused, so that nobody takes it to do something.

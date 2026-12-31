@@ -32,7 +32,7 @@ write in a project without a run goes to its lead thread, which the first messag
   The state has the posts and replies only of the specs that go on, with the few posts of others that these need: the one that a reply names, and a question with the same key. Of one that is over it says when each post was made, for the unread marks, and the page gets the
   posts from the state of that spec alone, once it is open.
 - `src/cli.ts` is the `choreo` command. It reads and writes the same folder as the server, and works while that is stopped.
-- `src/shared.ts` has the types of what the server tells the page, and the longest title and message that both take. The page imports no other file of the server.
+- `src/shared.ts` has the types of what the server tells the page, and what both keep to: the longest title and message, and what an answer comes to (`answerTo`). The page imports no other file of the server.
 - `src/problems.ts` logs what goes wrong with a request, and with what the server does by itself: once until it went well or something else is wrong
   with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time; `src/delivery.ts` does the same for an answer.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
@@ -66,12 +66,17 @@ write in a project without a run goes to its lead thread, which the first messag
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` takes what the owner answers and writes on the page, checks it and stores it. An answer to a run's own
   question is taken only for a run of a workspace's workflow.
+- `src/lead-requests.ts` takes the answer to what the agent of a project's lead thread asks, and a stop. Both go to the thread that hears from the project, and
+  only while that question is open there, or the run that the page shows still goes on. `src/runner/question.ts` reads such a question, and `answerTo` in
+  `src/shared.ts` says, for the page and the server, what the owner picked and wrote comes to. An approval can only be given in T3 Code.
 - `src/delivery.ts` decides which thread hears a message (the one that the message's own run tells, or else the lead thread of its project), words it,
   and keeps how far it is. Many long answers go as several messages, since T3 Code refuses one of more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
   timeout cut off can, and the page says that it may have arrived.
-- `src/runner/write.ts` is the only way in which the page writes to T3 Code: new threads with `t3 thread start` and messages with `t3 thread send`, over stdin, and the answer to a run's
-  own question with `workflows.answer` over the socket, since `t3 workflow signal` takes it only as an argument, which other users of the machine
+- `src/runner/write.ts` is the only way in which the page writes to T3 Code: new threads with `t3 thread start` and messages with `t3 thread send`, over stdin, the answer to a
+  thread's question and a stop with T3's own commands over the socket (`runtime-request.respond`, `run.interrupt`), and the answer to a run's
+  own question with `workflows.answer` there too, since `t3 workflow signal` takes it only as an argument, which other users of the machine
   can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
+  After a stop T3 Code holds the messages that waited. The page shows them as held back, and they are let go (`queue.resume`) before the next one is sent.
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
   then: if this fails, the log says so and the agent reads it in its next turn.
 - `src/runner/socket.ts` asks over the socket of T3's own page. The token for it lasts two minutes, is made only when needed and is never written down.

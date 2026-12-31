@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { addQuestion, clock, setTurn, WAIT } from "../fixture.ts";
-import { addThread, checkPost, expect, test } from "./stand-in.ts";
+import { addOpenQuestion, clock, setTurn, WAIT } from "../fixture.ts";
+import { addThread, checkPost, expect, overflow, test } from "./stand-in.ts";
 
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const toList = async (page: Page) => { if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click(); };
@@ -48,7 +48,7 @@ test("one tap on a workspace makes a project and opens it, with an empty thread 
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveText("");
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveText("");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
   await expect(inList(other, /New project.*Ecos/)).toBeVisible();
   await toList(page);
   await inList(page, /New project.*Ecos/).click();
@@ -241,7 +241,9 @@ test("a project that got a thread meanwhile is not deleted, and the page says wh
 // --- What the agent of each does
 
 type Choreo = { store: any; db: DatabaseSync };
-const withThread = ({ store, db }: Choreo, title: string): string => { addThread(db, title); return store.projects.add({ workspace: "notebook", title, leadThread: title }).id; };
+// Each is made a second after the one before, since two of the same moment are in no order.
+let lastMade = Date.now() - 3_600_000;
+const withThread = ({ store, db }: Choreo, title: string): string => { addThread(db, title); return store.projects.add({ workspace: "notebook", title, leadThread: title }, new Date(lastMade += 1000)).id; };
 // On the spec, whose run waits for the answer.
 const postQuestion = ({ store }: { store: { post: (post: ReturnType<typeof checkPost>) => unknown } }) => store.post(checkPost({ key: "q", workspace: "notebook", spec: "940", kind: "question", title: "Above or below?", options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", waits: { run: "ticket", wait: WAIT } }));
 const entry = (page: Page, title: string) => page.getByRole("link", { name: new RegExp(title) });
@@ -250,7 +252,7 @@ const titles = async (page: Page) => (await page.locator("[data-slot=sidebar-con
 test("the list says what each agent does, and has what waits for the owner first", async ({ page, choreo }) => {
   for (const title of ["Asks", "Works", "Ended"]) withThread(choreo, title);
   choreo.store.projects.add({ workspace: "notebook", title: "Only an idea" });
-  addQuestion(choreo.db, "Asks", 1);
+  addOpenQuestion(choreo.db, "Asks", 1);
   setTurn(choreo.db, "Works", 1, "running");
   setTurn(choreo.db, "Ended", 1, "completed", clock(2));
   postQuestion(choreo);
@@ -263,7 +265,7 @@ test("the list says what each agent does, and has what waits for the owner first
   const [first, second, ...rest] = await titles(page);
   expect([first, second]).toEqual(["Asks", "spec-native"]); // Whose run waits for an answer.
   expect(rest).toEqual(["Only an idea", "Ended", "Works"]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test("a run whose state is not known says that it needs the owner where that puts it first", async ({ page, choreo }) => {
@@ -302,7 +304,7 @@ test("the dot comes when the agent asks while its project is not on the screen, 
   await expect(heading(page)).toHaveText("Margins");
   // On a phone the list then lies over the project, which nobody sees there.
   if (isPhone(page)) await toList(page); else await page.goto(`${choreo.url}/#/notebook-940`);
-  addQuestion(choreo.db, "Margins", 3);
+  addOpenQuestion(choreo.db, "Margins", 3);
   await expect(entry(page, "Margins").locator("[data-news]")).toHaveCount(1);
   await entry(page, "Margins").click();
   await toList(page);

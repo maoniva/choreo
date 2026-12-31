@@ -7,7 +7,7 @@ export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
 export type Post = State["posts"][number]
-export type { State }
+export type { State, Thread }
 
 const REFRESH_MS = 4000
 const THREAD_MS = 2000
@@ -133,8 +133,8 @@ export function useDetails({ spec, ticket, view }: { spec: string; ticket: strin
 }
 
 export function useThread(thread: string | null) {
-  const { value, fresh, failure } = usePolled<Thread>(thread === null ? null : `/api/thread?${new URLSearchParams({ thread })}`, THREAD_MS)
-  return { value: fresh ? value : null, failure }
+  const { value, fresh, failure, refresh } = usePolled<Thread>(thread === null ? null : `/api/thread?${new URLSearchParams({ thread })}`, THREAD_MS)
+  return { value: fresh ? value : null, failure, refresh }
 }
 // What a step put in and out, which changes only while it runs.
 export function useStep(thread: string, item: string, running: boolean) {
@@ -156,7 +156,7 @@ export async function saveNotes(notes: { project: string; save: SaveName } & Not
 }
 
 // Null once it went through, and otherwise what went wrong, in words for the page.
-export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/seen" | "project/done" | "project/delete" | "project/message" | "project/message-again", body: object): Promise<string | null> {
+export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/seen" | "project/done" | "project/delete" | "project/message" | "project/message-again" | "project/answer" | "project/stop", body: object): Promise<string | null> {
   try {
     const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
     if (response.ok) return null

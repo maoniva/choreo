@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
-import { addQuestion, addThread, clock, setTurn } from "./fixture.ts";
+import { addOpenQuestion, addThread, clock, setTurn } from "./fixture.ts";
 import { makeOld, serveOld } from "./old-choreo.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-project-requests-"));
@@ -69,7 +69,7 @@ test("a project is deleted as long as it has neither a thread nor a spec", async
 const inT3 = (work: (db: DatabaseSync) => void) => { const db = new DatabaseSync(join(root, "t3/statev2.sqlite"), { timeout: 2000 }); try { work(db); } finally { db.close(); } };
 const withThread = (thread: string) => { inT3((db) => addThread(db, thread)); return served.store.projects.add({ workspace: "choreo", title: thread, leadThread: thread }).id; };
 const turn = (thread: string, ordinal: number, status: string, completedAt: string | null = null) => inT3((db) => setTurn(db, thread, ordinal, status, completedAt));
-const asks = (thread: string, minute: number) => inT3((db) => addQuestion(db, thread, minute));
+const asks = (thread: string, minute: number) => inT3((db) => addOpenQuestion(db, thread, minute));
 const isAnswered = (thread: string) => inT3((db) => db.prepare("update orchestration_v2_projection_runtime_requests set status = 'resolved' where thread_id = ?").run(thread));
 const shown = async (id: string, from = served) => { const { agent, news } = (await from.state()).projects.find((each: any) => each.id === id); return [agent, news]; };
 
@@ -88,6 +88,15 @@ test("a project says whether its agent works, waits for the owner or is finished
   assert.deepEqual(await shown(id), ["finished", clock(4)]);
   turn("states", 3, "running");
   assert.deepEqual(await shown(id), ["works", clock(4)]); // It finished meanwhile, which nobody has seen.
+});
+
+test("an agent that was stopped does not work because of a message that is held back", async () => {
+  const id = withThread("held");
+  turn("held", 1, "interrupted", clock(2));
+  turn("held", 2, "queued");
+  assert.deepEqual(await shown(id), ["works", clock(2)]);
+  inT3((db) => db.exec("update orchestration_v2_projection_runs set payload_json = '{\"queueHeld\":true}' where thread_id = 'held' and ordinal = 2"));
+  assert.deepEqual(await shown(id), ["finished", clock(2)]);
 });
 
 test("an agent whose only message was taken back does not work", async () => {

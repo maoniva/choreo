@@ -189,7 +189,7 @@ test("a check prepares every query, and names those that fail", () => {
   assert.ok(all.length > 10 && all.every((each) => each.problem === null));
   db.exec("alter table workflow_waits rename column signalled_at to answered; drop table orchestration_v2_projection_turn_items");
   const failed = runner.check().filter((each) => each.problem);
-  assert.deepEqual(failed.map((each) => each.problem), ["no such column: w.signalled_at", ...Array(6).fill("no such table: orchestration_v2_projection_turn_items")]);
+  assert.deepEqual(failed.map((each) => each.problem), ["no such column: w.signalled_at", ...Array(8).fill("no such table: orchestration_v2_projection_turn_items")]);
 });
 
 test("only the runner's folder names T3 Code's database, tables, folder, command, socket, tools or attachments", () => {

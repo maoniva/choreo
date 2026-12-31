@@ -5,10 +5,12 @@ import { t3Tool } from "./t3-tools.ts";
 import type { Icon, Part, Row, Step, Subagent } from "../shared.ts";
 
 export type Item = { id: string; type: string; status: string; runId: string | null; startedAt: string | null; completedAt: string | null; updatedAt: string; title: string | null; [more: string]: any };
-export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null };
+// `held`: its message waits, and begins no turn by itself.
+export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null; held?: boolean };
 type Kept = Row extends infer Each ? (Each extends Row ? Omit<Each, "in"> : never) : never;
 
 export const ACTIVE = new Set(["preparing", "starting", "running", "waiting"]);
+export const activeRun = (runs: Run[]): Run | null => runs.findLast((run) => ACTIVE.has(run.status)) ?? null;
 const LIVE = new Set(["pending", "running", "waiting"]);
 const TOOLS = new Set(["command_execution", "file_change", "file_search", "web_search", "dynamic_tool", "thread_created", "user_input_request", "approval_request"]);
 const CARDS = new Set(["fork", "handoff", "run_interrupt_request", "run_interrupt_result", "secret_request", "link_request", "subagent"]);
@@ -241,7 +243,7 @@ export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About
   // A thought ends where something else begins.
   const items = seen.map((item, index) => (item.type === "reasoning" && index < seen.length - 1 && LIVE.has(item.status) ? { ...item, status: "completed" } : item));
 
-  const unsettled = runs.findLast((run) => ACTIVE.has(run.status)) ?? null;
+  const unsettled = activeRun(runs);
   const latest = runs.findLast((run) => run.status !== "queued" && run.status !== "cancelled") ?? null;
   const working = unsettled !== null;
   const asked = items.findLastIndex(startsAnswer);
@@ -341,6 +343,13 @@ export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About
 
   const rows: Row[] = [];
   const push = (row: Kept, under: string | null = null) => { rows.push({ ...row, in: under } as Row); };
+  const pushMessage = (item: Item, under: string | null, held = false) => {
+    const text = String(item.text ?? item.markdown ?? "");
+    const attached = (item.attachments ?? []).flatMap((each: any) => { const id = each?.type === "image" ? attachment(String(each.id)) : null; return id ? [{ id, name: String(each.name ?? "Picture") }] : []; });
+    if (text.trim() === "" && attached.length === 0) return;
+    const last = item.type === "assistant_message" && lastWords.get(ownRun.get(item.id)!) === item.id && !active.has(ownRun.get(item.id)!);
+    push({ kind: "message", id: item.id, at: startOf(item), from: item.type === "user_message" ? "user" : "agent", by: item.createdBy ?? null, text, pictures: picturesIn(text, picture), attached, last, held }, under);
+  };
   const since = unsettled && (startsAnswer(items[asked] ?? { type: "" } as Item) ? unsettled.startedAt ?? startOf(items[asked]!) : unsettled.startedAt);
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index]!;
@@ -350,12 +359,8 @@ export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About
     if (fold) push(fold);
     const under = foldOf.get(item.id) ?? null;
     if (inTail.has(item.id)) continue;
-    if (item.type === "user_message" || item.type === "assistant_message" || item.type === "proposed_plan") {
-      const text = String(item.text ?? item.markdown ?? "");
-      const attached = (item.attachments ?? []).flatMap((each: any) => { const id = each?.type === "image" ? attachment(String(each.id)) : null; return id ? [{ id, name: String(each.name ?? "Picture") }] : []; });
-      if (text.trim() === "" && attached.length === 0) continue;
-      push({ kind: "message", id: item.id, at, from: item.type === "user_message" ? "user" : "agent", by: item.createdBy ?? null, text, pictures: picturesIn(text, picture), attached, last: item.type === "assistant_message" && lastWords.get(ownRun.get(item.id)!) === item.id && !active.has(ownRun.get(item.id)!) }, under);
-    } else if (item.type === "subagent") {
+    if (item.type === "user_message" || item.type === "assistant_message" || item.type === "proposed_plan") pushMessage(item, under);
+    else if (item.type === "subagent") {
       const agent: Subagent = { id: item.id, title: words(item.title) || "Subagent", status: item.status, thread: item.childThreadId ?? null, startedAt: item.startedAt, endedAt: item.completedAt };
       const last = rows.at(-1);
       if (last?.kind === "agents" && last.in === under && items[index - 1]?.type === "subagent" && items[index - 1]!.providerTurnId === item.providerTurnId) last.agents.push(agent);
@@ -382,6 +387,7 @@ export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About
     const compacting = items.some((item) => item.type === "compaction" && isLive(item));
     if ((tailShown.length === 0 || isStuck) && !compacting && !rows.some((row) => row.kind === "group" && row.live)) push({ kind: "thinking", id: "thinking", at: unsettled!.startedAt ?? "" });
   }
+  for (const item of all) if (item.type === "user_message" && item.status === "pending" && item.runId !== null && runOf.get(item.runId)?.held) pushMessage(item, null, true);
   return rows;
 };
 

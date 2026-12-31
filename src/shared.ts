@@ -1,4 +1,4 @@
-// The types of what the server tells the page, and the limits that both keep to. The page imports no other file of the server, and this one imports nothing.
+// The types of what the server tells the page, and the limits and rules that both keep to. The page imports no other file of the server, and this one imports nothing.
 
 // --- Workspaces, and what GitHub and Linear say
 
@@ -145,9 +145,9 @@ export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }
 export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
 export type Step = { id: string; at: string; label: string; icon: Icon; failed: boolean; running: boolean; opens: boolean };
 export type Subagent = { id: string; title: string; status: string; thread: string | null; startedAt: string | null; endedAt: string | null };
-// `pictures` has the id under which each picture the text names is served.
+// `pictures` has the id under which each picture the text names is served. One that is `held` has not reached the agent, and goes with the next message.
 export type Row = { id: string; at: string; in: string | null } & (
-  | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean }
+  | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean; held: boolean }
   | { kind: "fold"; label: string }
   | { kind: "group"; label: string; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
   | { kind: "step"; step: Step }
@@ -158,8 +158,31 @@ export type Row = { id: string; at: string; in: string | null } & (
   | { kind: "thinking" }
 );
 export type Part = { name: string; kind: "code" | "diff" | "words" | "picture"; text: string; pictures?: Record<string, string> };
+// What a thread's agent asks, which can have several parts that are answered at once. `takesWords`: also something else than an option answers it.
+// `least` and `most` are how many options can be picked where `several` can. `required` is null where the agent did not say.
+export type QuestionPart = {
+  id: string; header: string; text: string; options: { value: string; label: string; description: string }[];
+  several: boolean; least: number; most: number | null; takesWords: boolean; required: boolean | null; initial: string;
+};
+export type ThreadQuestion = { id: string; parts: QuestionPart[] };
+// What the owner has picked and written for one part so far.
+export type AnswerDraft = { picked: string[]; words: string };
+export type PartAnswer = string | string[];
+// What that comes to, or null while it is no answer yet. Words beside an option go along with its label, since the agent gets either an option or words.
+export const answerTo = ({ options, several, least, most, takesWords, required }: QuestionPart, { picked, words }: AnswerDraft): { is: PartAnswer } | "skipped" | null => {
+  const chosen = options.filter((option) => picked.includes(option.value));
+  const said = takesWords ? words.trim() : "";
+  if (said !== "") return { is: chosen.length > 0 ? `${chosen.map((option) => option.label).join(", ")}: ${said}` : said };
+  if (chosen.length > 0) {
+    if (!several) return { is: chosen[0]!.value };
+    return chosen.length >= least && (most === null || chosen.length <= most) ? { is: chosen.map((option) => option.value) } : null;
+  }
+  if (required === false) return several ? { is: [] } : options.length === 0 ? { is: "" } : "skipped";
+  return several && !takesWords && required === null ? { is: [] } : null; // None of them, which nothing else could say.
+};
 // A thread's rows, without what its steps put out: `/api/step` gives that for one. Only of a thread that belongs to the board.
-export type Thread = { title: string; model: string | null; running: boolean; asking: boolean; rows: Row[] };
+// `run` is the one that goes on and can be stopped. `question` is the oldest open one, or null where only T3 Code can take what it is `asking` for.
+export type Thread = { title: string; model: string | null; running: boolean; asking: boolean; run: string | null; question: ThreadQuestion | null; rows: Row[] };
 export type StepParts = { parts: Part[] };
 
 // --- All of it at once

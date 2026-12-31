@@ -144,14 +144,14 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     const thread = threadIn(query);
     if (!thread) return null;
     const id = query.get("thread")!;
-    const { version, title, model, running, asking } = thread;
+    const { version, title, model, running, asking, run, question } = thread;
     let known = derived.get(id);
     if (known?.version !== version) {
       known = { version, rows: thread.rows() };
       if (derived.size > 20) derived.clear();
       derived.set(id, known);
     }
-    return { title, model, running, asking, rows: known.rows };
+    return { title, model, running, asking, run, question, rows: known.rows };
   };
 
   // Each gives JSON, or null for what is not there.
