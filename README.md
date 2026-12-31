@@ -102,7 +102,7 @@ write in a project without a run goes to its lead thread, which the first messag
   In a browser a spec's page scrolls as a whole, so that Safari shrinks its bar, and nothing
   of ours follows the keyboard: Safari moves the message box itself. In the iPhone app a part of the page scrolls below
   the header and `lib/keyboard.ts` follows the keyboard (`docs/app.md`); `scroller()` in `lib/screen.ts` is whichever scrolls.
-  On a wide screen a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
+  On a wide screen, except in the iPad's app, a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.
   On a phone they are in one row, which scrolls sideways where they do not fit (`components/tab-row.tsx`).

@@ -221,3 +221,15 @@ test("notes in the dock are where they were, and so is the cursor, once their ta
   await expect(notes(page).getByText("Line 21!?")).toBeVisible();
   expect(Math.abs((await topOf(page, "Line 25")) - before)).toBeLessThan(2);
 });
+
+test("the thread of a spec whose runs are gone is still read in the pane", async ({ page, choreo }) => {
+  addItem(choreo.db, "first", 1, { type: "assistant_message", text: "I started the run" });
+  choreo.db.prepare("insert into workflow_runs values ('old', 'implement-spec', 'x', 'completed', null, ?, null, null, null, '2026-12-29T10:00:00Z', '2026-12-29T11:00:00Z')").run('{"spec":930,"branch":"spec-old","notify":"first"}');
+  const row = async () => (await (await page.request.get(`${choreo.url}/api/state`)).json()).projects.find((each: { spec: string | null }) => each.spec === "930");
+  await expect.poll(async () => (await row())?.leadThread).toBe("first");
+  choreo.db.exec("delete from workflow_runs where run_id = 'old'");
+  await expect.poll(async () => (await row()).isGone).toBe(true);
+  await page.goto(`${choreo.url}/#/notebook-930?thread=first`);
+  await expect(page.getByRole("dialog").getByText("I started the run")).toBeVisible();
+  await expect(page).toHaveURL(/\?thread=first$/);
+});

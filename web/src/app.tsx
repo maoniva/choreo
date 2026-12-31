@@ -43,8 +43,10 @@ function Shell() {
   const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find((each) => each.doneAt === null && isKept(each))?.id ?? null
   const project = projects.find((each) => each.id === key) ?? null
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
-  // The lead thread is read in its tab, also where a link or an address from before names it as any other thread.
-  const lead = (project ?? projectOf(state, key))?.leadThread ?? null
+  // The lead thread is read in its tab, also where a link or an address from before names it as any other thread. One whose
+  // runs are gone has no page, so no tab either.
+  const owner = project ?? projectOf(state, key)
+  const lead = owner && !owner.isGone ? owner.leadThread : null
   const isLeadNamed = useThreadRoute() === lead && lead !== null
   useLayoutEffect(() => { if (isLeadNamed) replaceWith(project ? projectHref(project.id) : hrefTo(key!, "thread")) }, [isLeadNamed, project, key])
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.
