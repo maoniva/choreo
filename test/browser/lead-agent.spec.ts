@@ -192,13 +192,13 @@ test("the next question is answered while the answer to the one before has not b
 });
 
 // Holds back what the page hears of its thread, from its next read on, until the given function is called. `begun`: that read has its answer.
-// `first`: what happens just before it.
-const holdsReads = async (page: Page, first = () => {}) => {
+// `first`: what happens just before it. `times`: how many reads are held back, or all.
+const holdsReads = async (page: Page, { first = () => {}, times }: { first?: () => void; times?: number } = {}) => {
   let release = () => {};
   let begin = () => {};
   const held = new Promise<void>((done) => { release = done; });
   const begun = new Promise<void>((done) => { begin = done; });
-  await page.route("**/api/thread?*", async (route) => { first(); first = () => {}; const response = await route.fetch(); begin(); await held; await route.fulfill({ response }).catch(() => {}); });
+  await page.route("**/api/thread?*", async (route) => { first(); first = () => {}; const response = await route.fetch(); begin(); await held; await route.fulfill({ response }).catch(() => {}); }, { times });
   return { begun, release };
 };
 const hide = (page: Page) => page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
@@ -285,10 +285,10 @@ test("what is typed just as the next question comes is given back, and not lost 
   await open(page, choreo);
   addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
   await expect(card(page)).toBeVisible();
-  const reads = await holdsReads(page, () => {
+  const reads = await holdsReads(page, { first: () => {
     closeQuestion(choreo.db);
     addQuestion(choreo.db, "first", "q2", 3, [NAME], { run: "run-1" });
-  });
+  } });
   await reads.begun;
   await own(page).fill("Neither");
   // No read after this one is heard of.
@@ -406,17 +406,13 @@ test("a late read of the page that was left does not clear the answer being type
   await own(page).fill("Neither");
   await answer(page).click();
   const back = await leaves(page, choreo);
-  let begin = () => {};
-  let release = () => {};
-  const begun = new Promise<void>((done) => { begin = done; });
-  const held = new Promise<void>((done) => { release = done; });
-  await page.route("**/api/thread?*", async (route) => { const response = await route.fetch(); begin(); await held; await route.fulfill({ response }); }, { times: 1 });
+  const reads = await holdsReads(page, { times: 1 });
   hear();
-  await begun;
+  await reads.begun;
   addQuestion(choreo.db, "first", "q2", 3, [NAME], { run: "run-1" });
   await back();
   await own(page).fill("Ann");
-  release();
+  reads.release();
   await threadRead(page);
   await threadRead(page);
   await expect(own(page)).toHaveValue("Ann");
