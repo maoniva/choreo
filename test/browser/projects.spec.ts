@@ -240,6 +240,8 @@ test("a project that got a thread meanwhile is not deleted, and the page says wh
 
 type Choreo = { store: any; db: DatabaseSync };
 const withThread = ({ store, db }: Choreo, title: string): string => { addThread(db, title); return store.projects.add({ workspace: "notebook", title, leadThread: title }).id; };
+// On the spec, whose run waits for the answer.
+const postQuestion = ({ store }: { store: { post: (post: ReturnType<typeof checkPost>) => unknown } }) => store.post(checkPost({ key: "q", workspace: "notebook", spec: "940", kind: "question", title: "Above or below?", options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", waits: { run: "ticket", wait: WAIT } }));
 const entry = (page: Page, title: string) => page.getByRole("link", { name: new RegExp(title) });
 const titles = async (page: Page) => (await page.locator("[data-slot=sidebar-content]").getByRole("link").allInnerTexts()).map((each) => each.split("\n")[0]);
 
@@ -249,7 +251,7 @@ test("the list says what each agent does, and has what waits for the owner first
   addQuestion(choreo.db, "Asks", 1);
   setTurn(choreo.db, "Works", 1, "running");
   setTurn(choreo.db, "Ended", 1, "completed", clock(2));
-  choreo.store.post(checkPost({ key: "q", workspace: "notebook", spec: "940", kind: "question", title: "Above or below?", options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", waits: { run: "ticket", wait: WAIT } }));
+  postQuestion(choreo);
   await page.goto(`${choreo.url}/#/notebook-940`);
   await toList(page);
   await expect(entry(page, "Asks")).toHaveAccessibleName(/Waits for you.*Notebook.*new/);
@@ -264,8 +266,10 @@ test("the list says what each agent does, and has what waits for the owner first
 
 test("a run whose state is not known says that it needs the owner where that puts it first", async ({ page, choreo }) => {
   choreo.store.projects.add({ workspace: "notebook", title: "Only an idea" });
+  postQuestion(choreo);
   const state = await (await page.request.get(`${choreo.url}/api/state`)).json();
-  Object.assign(state.specs[0], { status: "unknown", paused: "Until tomorrow" });
+  // As the server gives one that it has only a row of.
+  Object.assign(state.specs[0], { status: "unknown", phase: "", questions: [], paused: null, agents: [], tickets: [] });
   await page.route("**/api/state", (route) => route.fulfill({ json: state }));
   await page.goto(`${choreo.url}/#/notebook-940`);
   await toList(page);
