@@ -18,7 +18,7 @@ import type { Question } from "../shared.ts";
 // `named` has a ? for each workflow of a workspace. Results can be long, so of the steps only those the board reads are loaded.
 const queriesFor = (named: string) => ({
   "runs": `select run_id, workflow, title, status, detail, input_json, result_json, parent_run_id,
-    parent_wait, started_at, ended_at from workflow_runs where workflow in (${named}) order by started_at`,
+    parent_wait, started_at, ended_at from workflow_runs where workflow in (${named}) order by started_at, rowid`,
   "steps of a run": `select run_id, name, kind, status, detail, thread_id, started_at, ended_at,
     case when name like 'graph/%' or name like 'open-pr%' or name like 'ship%' or name in ('cloud-session', 'find-pr') then result_json end as result_json
     from workflow_steps where run_id = ? order by started_at, rowid`,
