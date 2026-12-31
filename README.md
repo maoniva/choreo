@@ -129,7 +129,8 @@ write in a project without a run goes to its lead thread, which the first messag
   The brackets go by their place on the keyboard as well as by their sign. On a German one these are ü and +, so there Cmd or Ctrl with + changes the tab in the dock and does not zoom the browser.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   It has all projects under the headings of their workspaces (`components/workspace-fold.tsx`), what needs the owner first in each. The browser keeps which are folded.
-  The ring at the foot of the sidebar (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
+  At its foot is one slim bar, with the usage meter at the left and a plus for a new project at the right (`components/new-project.tsx`).
+  The meter's ring (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   Once a workflow builds it, its address leads to that of the spec, where Chat opens, or Notes where those were open. A title that is being
   changed meanwhile goes on there (`components/title.tsx`).

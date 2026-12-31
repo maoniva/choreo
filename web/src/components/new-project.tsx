@@ -1,9 +1,10 @@
 import { FolderIcon, PlusIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { FieldError } from "@/components/ui/field"
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar"
+import { useSidebar } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { send, useLive } from "@/lib/live"
 import { projectHref } from "@/lib/route"
@@ -25,8 +26,8 @@ export const showMade = (id: string, row: HTMLElement) => {
   scroller.scrollTop += own.top - list.top - (list.height - own.height) / 2
 }
 
-// Makes a project in the workspace that is tapped, and opens it.
-export function NewProject() {
+// A bar with a plus at its right, beside what it is given. The plus makes a project in the workspace that is tapped, and opens it.
+export function NewProject({ children }: { children: ReactNode }) {
   const { state, refresh } = useLive()
   const { setOpenMobile } = useSidebar()
   const [making, setMaking] = useState(false)
@@ -62,18 +63,19 @@ export function NewProject() {
     setMaking(false)
   }
   return (
-    <SidebarMenu>
+    <>
       {/* The menu closes on the first tap, so a second would open what lies under it. */}
       {isTapped && createPortal(<div aria-hidden className="fixed inset-0 z-50" />, document.body)}
-      <SidebarMenuItem>
+      {error && <FieldError className="px-2 py-1">{error.text}</FieldError>}
+      <div className="flex items-end gap-2">
+        {children}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton disabled={making} />}>{making ? <Spinner /> : <PlusIcon />}New project</DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-(--anchor-width)">
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="New project" disabled={making} className="relative ml-auto after:absolute pointer-coarse:after:-inset-[7px]" />}>{making ? <Spinner /> : <PlusIcon />}</DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="w-auto max-w-(--available-width) min-w-48">
             {state.workspaces.toSorted(byName).map((each) => <DropdownMenuItem key={each.id} onClick={() => void make(each)}><FolderIcon />{each.name}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
-        {error && <FieldError className="px-2 pt-1">{error.text}</FieldError>}
-      </SidebarMenuItem>
-    </SidebarMenu>
+      </div>
+    </>
   )
 }
