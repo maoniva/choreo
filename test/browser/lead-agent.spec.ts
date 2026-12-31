@@ -78,6 +78,7 @@ test("in the iPhone app the question moves up with the keyboard", async ({ page,
 });
 
 test("a question with several parts is answered whole", async ({ page, choreo }) => {
+  test.slow(); // It has many steps, and WebKit took up to 20 s for them on a busy machine.
   await open(page, choreo);
   addQuestion(choreo.db, "first", "q", 2, [SIDE, SHOWN, NAME], { run: "run-1" });
   await expect(card(page).getByText("1 of 3")).toBeVisible();
