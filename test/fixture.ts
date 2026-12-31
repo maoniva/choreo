@@ -16,7 +16,7 @@ export const WAIT = "question/1200/implement/1";
 export const emptyT3 = (folder: string) => {
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "environment-id"), "env");
-  const db = new DatabaseSync(join(folder, "statev2.sqlite"));
+  const db = new DatabaseSync(join(folder, "statev2.sqlite"), { timeout: 5000 });
   db.exec(`create table workflow_runs (run_id, workflow, title, status, detail, input_json, result_json, parent_run_id, parent_wait, started_at, ended_at);
     create table workflow_steps (run_id, name, kind, status, detail, thread_id, started_at, ended_at, result_json);
     create table workflow_waits (run_id, name, request_json, signalled_at, opened_at);
