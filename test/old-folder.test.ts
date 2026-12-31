@@ -29,8 +29,8 @@ const files = () => readdirSync(join(folder, "posts")).sort();
 test("old posts and replies are read with their workspace, and reading rewrites nothing", () => {
   const before = files().map((name) => readFileSync(join(folder, "posts", name), "utf8"));
   const store = openStore(folder);
-  assert.deepEqual(store.posts().map((each) => [each.kind, each.workspace, each.spec, "project" in each]).sort(), [["attachment", "notebook", "940", false], ["message", "notebook", "940", false], ["question", "notebook", "940", false]]);
-  assert.deepEqual(store.replies().map((each) => [each.workspace, each.to, "project" in each]), [["notebook", "m", false]]);
+  assert.deepEqual(store.posts().map((each) => [each.kind, each.workspace, each.spec, each.project]).sort(), [["attachment", "notebook", "940", null], ["message", "notebook", "940", null], ["question", "notebook", "940", null]]);
+  assert.deepEqual(store.replies().map((each) => [each.workspace, each.to, each.project]), [["notebook", "m", null]]);
   assert.equal(store.find({ workspace: "notebook", key: "m" })!.title, "Said before");
   assert.deepEqual(files().map((name) => readFileSync(join(folder, "posts", name), "utf8")), before);
 });

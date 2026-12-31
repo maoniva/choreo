@@ -1,7 +1,7 @@
 // Puts what is posted beside what T3 Code says.
-import { bareSpec, keyOf, type Sources } from "./model.ts";
+import { bareSpec, LEAD_THREAD, type Sources } from "./model.ts";
 import { workspaceNamed } from "./workspaces.ts";
-import type { OpenQuestion, Post, Question, Reply, ShownSpec, Spec } from "./shared.ts";
+import type { OpenQuestion, Post, Project, Question, ShownSpec, Spec } from "./shared.ts";
 
 const UNANSWERED_MS = 15 * 60_000;
 
@@ -23,13 +23,12 @@ export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): Shown
   return { ...spec, questions: spec.questions.filter(left), tickets: spec.tickets.map((ticket) => ({ ...ticket, asks: ticket.questions.length > 0, questions: ticket.questions.filter(left) })) };
 };
 
-// The specs that something was posted or written on, for when no run can be read. Nothing is known of how they stand.
-export const specsSaidOn = (posts: Post[], replies: Reply[], issue: Sources["issue"]): Spec[] => {
-  const said = [...posts.map((post) => ({ ...post, at: post.postedAt })), ...replies].filter((each) => each.spec !== null);
-  return [...Map.groupBy(said, (each) => keyOf(each.workspace, each.spec!))].flatMap(([, all]): Spec[] => {
-    const workspace = workspaceNamed(all[0]!.workspace);
-    if (!workspace) return [];
-    const times = all.map((each) => each.at).sort();
-    return [{ ...bareSpec(workspace, all[0]!.spec!, "", issue), status: "past", ended: "unknown", startedAt: times[0]!, endedAt: times.at(-1)! }];
-  });
+// A project as its own row has it, for when its runs cannot be read. How one that is not done stands is not known.
+export const specFromRow = ({ workspace: name, spec, title, leadThread, madeAt, doneAt, ended, isGone }: Project, heard: (thread: string) => string, issue: Sources["issue"]): Spec[] => {
+  const workspace = workspaceNamed(name);
+  if (!workspace || spec === null || isGone) return [];
+  return [{
+    ...bareSpec(workspace, spec, "", issue), title, status: doneAt === null ? "unknown" : "past", ended: ended ?? "", startedAt: madeAt, endedAt: doneAt,
+    coordinator: leadThread === null ? null : { threadId: heard(leadThread), title: LEAD_THREAD },
+  }];
 };

@@ -61,9 +61,9 @@ const replyFromPage = async (body: string, store: Store, deliveries: Deliveries)
     if (to !== null && !post) return { status: 409, error: "This message is no longer there." };
     const of = workspaceNamed(workspace);
     const isSpec = typeof spec === "string" && (of?.valid(spec) || /^on:[\w./-]{1,200}$/.test(spec));
-    const at = post ?? (of && isSpec ? { workspace: of.id, spec } : null);
+    const at = post ?? (of && isSpec ? { workspace: of.id, spec, project: null } : null);
     if (!at) return { status: 400, error: "The reply needs a message or a spec." };
-    reply = store.reply({ to, workspace: at.workspace, spec: at.spec, text: text.trim() }, id);
+    reply = store.reply({ to, workspace: at.workspace, project: at.project, spec: at.spec, text: text.trim() }, id);
   }
   return { status: 200, delivery: deliveries.sendReply(reply) };
 };

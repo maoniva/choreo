@@ -111,8 +111,9 @@ export const openGitHub = (cli = process.env.GH_CLI ?? "gh") => {
       });
       problem = null;
     } catch (error) {
+      const isNew = problem === null;
       problem = `GitHub could not be read: ${String((error as Error).message).split("\n")[0]!.slice(0, 120)}`;
-      console.error(problem);
+      if (isNew) console.error(problem); // Once, until it went well.
     } finally { busy = false; }
   };
   setInterval(() => void refresh(), 1500).unref();

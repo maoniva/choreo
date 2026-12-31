@@ -8,6 +8,8 @@ import {
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { typeOf } from "./artifact.ts";
+import { keyOf } from "./model.ts";
+import { openProjects } from "./projects.ts";
 import { workspaceNamed, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 import type { Answer, Artifact, Post, Reply, Waits } from "./shared.ts";
 
@@ -16,7 +18,7 @@ const wrong = (reason: string): never => { throw new InputError(reason); };
 
 // What tells a message or a question from every other: two workspaces can use the same key. An attachment can share both with one of them.
 export type PostName = Pick<Post, "workspace" | "key">;
-export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer"> & { artifacts: { path: string; caption: string }[] };
+export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer" | "project"> & { artifacts: { path: string; caption: string }[] };
 export const OTHER_ANSWER = "Something else";
 export const MAX_REASON = 4000;
 
@@ -133,12 +135,22 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     writeFileSync(next, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx" });
     renameSync(next, path);
   };
-  // Before it was a workspace it was called a project, and what was stored then stays as it is until it changes.
+  // Where a file names no workspace, its `project` is what the workspace was called. What was stored then stays as it is until it changes.
   const readFrom = <A>(path: string): A | null => {
     try {
-      const { project, ...value } = JSON.parse(readFileSync(path, "utf8"));
-      return { ...value, workspace: value.workspace ?? project };
+      const { project = null, ...value } = JSON.parse(readFileSync(path, "utf8"));
+      return value.workspace === undefined ? { ...value, workspace: project, project: null } : { ...value, project };
     } catch { return null; }
+  };
+  const projects = openProjects(folder);
+  // With the id of its project, also where the file is from before that was made.
+  type Placed = Pick<Post, "workspace" | "spec" | "project">;
+  const placed = <A extends Placed>(value: A, idOf: (workspace: string, spec: string) => string | undefined): A =>
+    (value.project !== null || value.spec === null ? value : { ...value, project: idOf(value.workspace, value.spec) ?? null });
+  const withProject = <A extends Placed>(value: A): A => placed(value, (workspace, spec) => projects.ofSpec(workspace, spec)?.id);
+  const allWithProject = <A extends Placed>(values: A[]): A[] => {
+    const ids = new Map(projects.all().flatMap((each) => (each.spec === null ? [] : [[keyOf(each.workspace, each.spec), each.id]])));
+    return values.map((value) => placed(value, (workspace, spec) => ids.get(keyOf(workspace, spec))));
   };
   const hashed = (name: string) => join(posts, `${createHash("sha256").update(name).digest("hex")}.json`);
   // Where a post is, or would be. Attachments have keys of their own, so one never takes a message's place. A file from when its
@@ -149,7 +161,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     const old = hashed(isAttachment ? `attachment\n${key}` : key);
     return !existsSync(path) && readFrom<Post>(old)?.workspace === workspace ? old : path;
   };
-  const find = (name: PostName, kind = "") => readFrom<Post>(fileOf(name, kind));
+  const readPlaced = <A extends Placed>(path: string): A | null => { const value = readFrom<A>(path); return value && withProject(value); };
+  const find = (name: PostName, kind = "") => readPlaced<Post>(fileOf(name, kind));
   const mediaPath = (artifact: { id: string }) => join(media, artifact.id);
 
   const keepArtifact = ({ path, caption }: { path: string; caption: string }): Artifact => {
@@ -252,7 +265,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
   };
 
   return {
-    folder,
+    folder, projects,
     // Copies the artifacts, then puts the post in place of any earlier one with its key. The same question
     // posted again, as by a step that ran twice, keeps its answer.
     post: (input: PostInput, now = new Date()): Post => {
@@ -262,7 +275,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         return inTurn(() => {
           const path = fileOf(input, input.kind);
           const before = readFrom<Post>(path);
-          const post: Post = { ...input, artifacts: kept, postedAt: now.toISOString(), answer: before && sameQuestion(input, before) ? before.answer : null };
+          const post: Post = { ...withProject({ ...input, project: null }), artifacts: kept, postedAt: now.toISOString(), answer: before && sameQuestion(input, before) ? before.answer : null };
           write(path, post);
           for (const artifact of before?.artifacts ?? []) rmSync(mediaPath(artifact), { force: true });
           return post;
@@ -279,7 +292,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // Changes a question's answer from what it is at that moment; null from `change` leaves it alone.
     answer: (name: PostName, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
       const path = fileOf(name);
-      const post = readFrom<Post>(path);
+      const post = readPlaced<Post>(path);
       if (post?.kind !== "question") return null;
       const answer = change(post);
       if (answer === null) return null;
@@ -288,14 +301,14 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       return next;
     }),
     // Newest first.
-    posts: () => readPosts().sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
+    posts: () => allWithProject(readPosts()).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
     artifact(id: string): (Artifact & { path: string }) | null {
-      const found = this.posts().flatMap((post) => post.artifacts).find((each) => each.id === id);
+      const found = readPosts().flatMap((post) => post.artifacts).find((each) => each.id === id);
       return found && existsSync(mediaPath(found)) ? { ...found, path: mediaPath(found) } : null;
     },
-    replies: () => readReplies().sort((a, b) => (a.at < b.at ? 1 : -1)),
-    reply: (to: Pick<Reply, "to" | "workspace" | "spec" | "text">, id = randomBytes(16).toString("hex"), now = new Date()): Reply => {
-      const reply: Reply = { ...to, id, delivery: "sending", at: now.toISOString(), thread: null, problem: "" };
+    replies: () => allWithProject(readReplies()).sort((a, b) => (a.at < b.at ? 1 : -1)),
+    reply: (to: Pick<Reply, "to" | "workspace" | "spec" | "text"> & Partial<Pick<Reply, "project">>, id = randomBytes(16).toString("hex"), now = new Date()): Reply => {
+      const reply: Reply = { ...withProject({ project: null, ...to }), id, delivery: "sending", at: now.toISOString(), thread: null, problem: "" };
       write(join(replies, `${reply.id}.json`), reply);
       return reply;
     },
@@ -303,7 +316,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // As `answer`, for a reply.
     changeReply: (id: string, change: (reply: Reply) => Reply | null): Reply | null => inTurn(() => {
       const path = join(replies, `${id}.json`);
-      const reply = /^[0-9a-f]{32}$/.test(id) ? readFrom<Reply>(path) : null;
+      const reply = /^[0-9a-f]{32}$/.test(id) ? readPlaced<Reply>(path) : null;
       const next = reply && change(reply);
       if (next) write(path, next);
       return next;

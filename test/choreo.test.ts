@@ -185,7 +185,7 @@ test("post and attach still take a workspace as project, and store it as workspa
   assert.equal(post({ ...rest, project: "notebook" }).code, 0);
   assert.equal(post({ ...rest, key: "e", project: "EcosConnect", spec: "avh-1" }).code, 0);
   assert.equal(choreo(["attach"], JSON.stringify({ key: "k", project: "notebook", spec: "940", links: [{ label: "x", url: "https://x.test" }] })).code, 0);
-  assert.deepEqual(posts().map((each) => [each.key, each.kind, each.workspace, each.spec, "project" in each]).sort(), [["e", "message", "ecos", "AVH-1", false], ["k", "attachment", "notebook", "940", false], ["k", "message", "notebook", "940", false]]);
+  assert.deepEqual(posts().map((each) => [each.key, each.kind, each.workspace, each.spec, each.project]).sort(), [["e", "message", "ecos", "AVH-1", null], ["k", "attachment", "notebook", "940", null], ["k", "message", "notebook", "940", null]]);
 });
 
 test("questions asks which workspace is meant where a number has open ones in two", () => {

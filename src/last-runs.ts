@@ -1,9 +1,9 @@
 // The runs as they last were, for while the runner cannot be read.
-import { feed, specsSaidOn } from "./feed.ts";
-import { byEnd, byRank, detailOf, type build, type Sources } from "./model.ts";
-import type { Post, Reply, Spec } from "./shared.ts";
+import { feed } from "./feed.ts";
+import { byEnd, byRank, detailOf, type build } from "./model.ts";
+import type { Post, Spec } from "./shared.ts";
 
-type Runs = ReturnType<typeof build>;
+type Runs = Pick<ReturnType<typeof build>, "specs" | "past">;
 const MOST = 20;
 const waitOf = (run: string, wait: string) => JSON.stringify([run, wait]);
 
@@ -30,8 +30,8 @@ export const keepRuns = () => {
       }
       return shown;
     },
-    // With the specs that something was said on and that are in no run which was read.
-    last: (posts: Post[], replies: Reply[], issue: Sources["issue"], only?: string) => {
+    // With the `others`, from their own rows, that are in no run which was read.
+    last: (posts: Post[], others: Spec[], only?: string) => {
       const known = new Map(list.all.map((spec) => [spec.key, spec]));
       for (const [key, { read, spec }] of own) {
         const listed = known.get(key);
@@ -39,7 +39,7 @@ export const keepRuns = () => {
         // An older one gives a run that had ended by then its detail, which may be old. The rest is as the list read it later.
         else if (listed?.status === "past" && spec.status === "past" && listed.endedAt === spec.endedAt) known.set(key, { ...listed, ...detailOf(spec) });
       }
-      for (const spec of specsSaidOn(posts, replies, issue)) if (!known.has(spec.key)) known.set(spec.key, spec);
+      for (const spec of others) if (!known.has(spec.key)) known.set(spec.key, spec);
       const asked = [...known.values()].filter((spec) => only === undefined || spec.key === only);
       return {
         specs: asked.filter((spec) => spec.status !== "past").sort(byRank), past: asked.filter((spec) => spec.status === "past").sort(byEnd),

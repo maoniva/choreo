@@ -34,7 +34,7 @@ export type Workspace = ReturnType<typeof workspace>;
 
 export const WORKSPACES: Workspace[] = [
   workspace({
-    id: "notebook", name: "Notebook", tracker: { kind: "GitHub", at: "maoniva/notebook" }, example: "940", folder: "code/notebook",
+    id: "notebook", name: "Notebook", tracker: { kind: "GitHub", at: "maoniva/notebook" }, example: "940", folder: "code/notebook-rust",
     workflows: { "implement-spec": "implement-spec", "implement-specs": "implement-specs", "implement-ticket": "implement-ticket", "merge-ticket": "merge-ticket" },
   }),
   workspace({
@@ -44,7 +44,7 @@ export const WORKSPACES: Workspace[] = [
   workspace({
     id: "ecos", name: "Ecos", alsoCalled: ["ecosconnect"], tracker: { kind: "Linear", at: "avhenig-ecos" }, example: "AVH-26", folder: "code/ecosconnect",
     workflows: {
-      "ecos-implement-spec": "implement-spec", "ecos-implement-specs": "implement-specs", "ecos-implement-ticket": "implement-ticket",
+      "ecos-implement-spec": "implement-spec", "ecos-implement-ticket": "implement-ticket",
       "ecos-merge-ticket": "merge-ticket", "ecos-spec-pr": "spec-pr", "ecos-ios-check": "ios-check", "ecos-ios-fix": "ios-fix",
     },
   }),

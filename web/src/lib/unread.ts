@@ -13,7 +13,7 @@ export function useUnread(specs: Spec[]): number[] {
   useEffect(() => { if (since === "") setSince(new Date().toISOString()) })
   return specs.map((spec, index) => {
     if (spec.status === "next") return 0
-    const after = seen[index] || (spec.status === "past" ? since || "9" : "")
+    const after = seen[index] || (spec.status === "past" || spec.status === "unknown" ? since || "9" : "")
     return conversation(state, spec).filter((said) => isTheirs(said) && said.at > after).length
   })
 }
