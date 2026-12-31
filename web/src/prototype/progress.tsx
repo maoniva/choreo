@@ -37,7 +37,7 @@ export function HeaderProgress({ spec, small }: { spec: Spec; small: boolean }) 
             <span className="shrink-0 font-medium text-foreground tabular-nums max-md:ml-auto md:order-1">{shareOf(spec)}</span>
             <ChevronDownIcon className="size-3.5 shrink-0 md:order-2" />
           </span>
-          <StageBar spec={spec} className="h-1 md:h-1.5 md:w-auto md:min-w-0 md:flex-1" />
+          <StageBar spec={spec} className="h-1.5 md:h-2 md:w-auto md:min-w-0 md:flex-1" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-60">
           <p className="px-2 py-1.5 text-xs text-muted-foreground">{stateOf(spec)}</p>

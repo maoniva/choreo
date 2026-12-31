@@ -16,11 +16,15 @@ await Promise.all(["light", "dark"].flatMap((theme) => (["wide", "phone"] as con
   const take = async (name: string) => { await page.waitForTimeout(500); isTaking = true; await page.screenshot({ path: join(folder, `${name}-${size}-${theme}.png`) }); await page.waitForTimeout(50); isTaking = false; };
   await page.goto(`${base}?theme=${theme}#/notebook-940/tickets`);
   await page.waitForSelector("[data-prototype]"); await page.waitForTimeout(700);
-  say(await page.locator("header").getByRole("link", { name: "Open in T3 Code" }).count() === 0, "the button to T3 is still in the header");
+  say(await page.locator('header a[href^="t3code:"]').count() === 0, "the button to T3 is still in the header");
   say(await page.locator("h1 + div [data-stage]").count() > 0, "no counts below the title");
   const progress = (await page.getByRole("button", { name: "Progress" }).boundingBox())!, head = (await page.locator("header").first().boundingBox())!;
   say(head.x + head.width - progress.x - progress.width <= 16, `the bar leaves ${head.x + head.width - progress.x - progress.width} at the right`);
   await take("top");
+  await page.getByRole("tab", { name: "Thread" }).click(); await page.waitForTimeout(500);
+  say(await page.locator('[data-panel=thread] a[href^="t3code:"]').count() === 1, "no link to T3 Code in the Thread tab");
+  await take("thread");
+  await page.getByRole("tab", { name: "Tickets" }).click(); await page.waitForTimeout(500);
   if (size === "phone") {
     await page.evaluate(() => scrollTo(0, 420)); await take("scrolled");
     say(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the page is wider than the screen");
@@ -43,6 +47,7 @@ await Promise.all(["light", "dark"].flatMap((theme) => (["wide", "phone"] as con
   say(last.y + last.height <= button.y + 1, "the button lies over the last project");
   const meter = (await page.getByText("Room for the usage meter").boundingBox())!;
   say(Math.abs(meter.y + meter.height / 2 - button.y - button.height / 2) <= 1, "the button is not in line with the meter");
+  say(await list.getByText(/^(Choreo|Ecos|Notebook) (#|·|AVH)/).count() === 0, "a project still says its workspace");
   await add.click(); await take("new");
   if (theme === "light") {
     const before = page.url();

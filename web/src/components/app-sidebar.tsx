@@ -88,8 +88,8 @@ const lastOf = (spec: Spec) => [spec.startedAt, spec.endedAt, ...spec.questions.
 
 type More = { at: string; time?: boolean; dim?: boolean }
 const Since = ({ at }: { at: string }) => <span className="ml-auto shrink-0 pl-1 text-xs font-normal text-muted-foreground tabular-nums">{age(at, useNow())}</span>
-// The workspace, while all of them are shown.
-const useOf = () => { const { state } = useLive(); const { workspace } = useWorkspace(); return (each: { workspace: string }) => (workspace === null ? nameIn(state.workspaces, each.workspace) : "") }
+// The workspace, but not below a heading that says it.
+const useOf = () => { const { state } = useLive(); const list = useVariant("list"); return (each: { workspace: string }) => (list !== "b" ? nameIn(state.workspaces, each.workspace) : "") }
 
 // One that no workflow builds.
 function ProjectItem({ project, active, at, time, dim }: { project: Project; active: boolean } & More) {
