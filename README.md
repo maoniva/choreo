@@ -122,6 +122,7 @@ restarts the service and asks for the page, and goes back to the one before if i
 
 `tools/deploy.sh preview <commit>` does the same for a second one on port 4748, marked "Preview", from `main` or a spec's branch. It
 shows the real runs and has a copy of Choreo's folder (`~/.local/share/choreo-preview`). What is sent from it does reach the agents.
+The projects made in it stay while it goes on with the same spec. They are not in the running Choreo: carry them over when the spec goes live.
 
 The logs: `journalctl --user -u choreo`, and `-u choreo-preview`.
 

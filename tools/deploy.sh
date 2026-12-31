@@ -40,12 +40,21 @@ if [ "$place" = preview ]; then
         rm -rf "${data:?}-preview/$each"
         [ ! -e "$data/$each" ] || cp -a --reflink=auto "$data/$each" "$data-preview/$each"
     done
-    # Not a plain copy, which could catch the database in the middle of a write. Under another name first, since the preview that still
-    # runs can make the file again at any moment.
-    rm -f "$data-preview"/next.sqlite*
-    [ ! -e "$data/choreo.sqlite" ] || (umask 077; node -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1], { readOnly: true, timeout: 5000 }).prepare("vacuum into ?").run(process.argv[2])' "$data/choreo.sqlite" "$data-preview/next.sqlite")
-    rm -f "$data-preview"/choreo.sqlite*
-    [ ! -e "$data-preview/next.sqlite" ] || mv -fT "$data-preview/next.sqlite" "$data-preview/choreo.sqlite"
+    # The projects made in the preview stay for as long as it goes on with the same work. Once that is live, or when it changes to other
+    # work, whose tables can differ, it starts again from a copy of the real ones, and the file with them is kept as last.sqlite.
+    shown=$(git -C "$link" rev-parse HEAD 2>/dev/null || true)
+    is_in() { git -C "$repo" merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
+    if [ -n "$shown" ] && [ -e "$data-preview/choreo.sqlite" ] && is_in "$shown" "$commit" && ! is_in "$shown" "$(git -C "$home/current" rev-parse HEAD)"; then
+        log "the preview keeps its projects"
+    else
+        # Not a plain copy, which could catch the database in the middle of a write. Under another name first, since the preview that still
+        # runs can make the file again at any moment.
+        rm -f "$data-preview"/next.sqlite*
+        [ ! -e "$data/choreo.sqlite" ] || (umask 077; node -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1], { readOnly: true, timeout: 5000 }).prepare("vacuum into ?").run(process.argv[2])' "$data/choreo.sqlite" "$data-preview/next.sqlite")
+        [ ! -e "$data-preview/choreo.sqlite" ] || mv -fT "$data-preview/choreo.sqlite" "$data-preview/last.sqlite"
+        rm -f "$data-preview"/choreo.sqlite*
+        [ ! -e "$data-preview/next.sqlite" ] || mv -fT "$data-preview/next.sqlite" "$data-preview/choreo.sqlite"
+    fi
 fi
 
 point() { ln -sfn "$1" "$link.next"; mv -T "$link.next" "$link"; }
