@@ -56,6 +56,7 @@ test("a closed issue that could not be read again is tried again within a minute
   says(data({ q0: issue("OPEN") }));
   now += MINUTE;
   github.issue("Choreo/1");
+  // Not settle(), which stops while a problem stands.
   for (let tries = 0; tries < 100 && github.problem(); tries += 1) await new Promise((done) => setTimeout(done, 50));
   assert.equal(github.issue("Choreo/1")!.closed, false);
 });
@@ -69,6 +70,32 @@ test("what gh gives before it exits with an error is used", async () => {
     await github.settle();
     assert.equal(github.problem(), null);
     assert.deepEqual([github.pr(PULL)?.passed, github.issue("Choreo/1")?.title], [passed, "One"]);
+  }
+});
+
+test("checks that gh could not read this time stay as they were known", async () => {
+  const [passed, failed] = [{ conclusion: "SUCCESS" }, { conclusion: "FAILURE" }];
+  const { github, read } = open();
+  const next = async (output: object, code = 0) => { says(JSON.stringify(output), code); now += MINUTE; await read(); const { state, ...counts } = github.pr(PULL)!; return [state, ...Object.values(counts)]; };
+  const answer = (state: string, commits: unknown, errors?: unknown) => ({ data: { q0: issue("OPEN"), q1: pull(state, commits) }, errors });
+  const noRollup = { nodes: [{ commit: { statusCheckRollup: null } }] };
+  assert.deepEqual(await next(answer("OPEN", checks([passed, failed]))), ["OPEN", 1, 1, 0]);
+  assert.deepEqual(await next(answer("OPEN", null), 1), ["OPEN", 1, 1, 0]);
+  assert.deepEqual(await next(answer("OPEN", checks([passed, null])), 1), ["OPEN", 1, 1, 0]);
+  const path = ["q1", "pullRequest", "commits", "nodes", 0, "commit", "statusCheckRollup"];
+  assert.deepEqual(await next(answer("OPEN", noRollup, [{ message: "x", path }]), 1), ["OPEN", 1, 1, 0]);
+  // A commit without checks is no gap, and what is read whole counts again.
+  assert.deepEqual(await next(answer("OPEN", noRollup)), ["OPEN", 0, 0, 0]);
+  assert.deepEqual(await next(answer("OPEN", checks([passed, passed]))), ["OPEN", 2, 0, 0]);
+  assert.deepEqual(await next(answer("CLOSED", null), 1), ["CLOSED", 2, 0, 0]);
+});
+
+test("where one check may never be read, the others still move on", async () => {
+  const { github, read } = open();
+  for (const [conclusion, counts] of [[null, [0, 1]], ["SUCCESS", [1, 0]]] as const) {
+    says(data({ q0: issue("OPEN"), q1: pull("OPEN", checks([{ conclusion }, null])) }), 1);
+    now += MINUTE; await read();
+    assert.deepEqual([github.pr(PULL)!.passed, github.pr(PULL)!.pending], counts);
   }
 });
 

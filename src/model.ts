@@ -288,12 +288,16 @@ const ticketOf = (
 
 export type Group = { key: string; id: string; project: Project; branch: string; specRuns: RunRow[]; ticketRuns: RunRow[]; others: RunRow[] };
 
+// A spec's name in addresses and in what the browser keeps.
+export const keyOf = (project: string, id: string) => `${project.toLowerCase()}-${id}`;
+const lastRunOf = (group: Group) => group.specRuns.at(-1) ?? group.ticketRuns.at(-1);
+
 export const groupRuns = (runs: RunRow[]): Group[] => {
   const sorted = [...runs].sort(byStart);
   const groups = new Map<string, Group>();
   const specOfRun = new Map<string, Group>();
   const group = (project: Project, id: string, branch: string) => {
-    const key = `${project.name.toLowerCase()}-${id}`;
+    const key = keyOf(project.name, id);
     let found = groups.get(key);
     if (!found) groups.set(key, (found = { key, id, project, branch, specRuns: [], ticketRuns: [], others: [] }));
     return found;
@@ -376,7 +380,7 @@ export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result"
 const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec => {
   const { project, id } = group;
   const loose = id.startsWith("on:");
-  const last = group.specRuns.at(-1) ?? [...group.ticketRuns].at(-1)!;
+  const last = lastRunOf(group)!;
   const status = statusOf(group, from, now);
   const spec: Spec = {
     key: group.key, id, label: loose ? group.branch : project.label(id),
@@ -384,7 +388,7 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
     url: loose ? null : project.url(id), branch: group.branch, project: project.name,
     status, ended: from.issue(`${project.name}/${id}`)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, questions: [], paused: null,
-    coordinator: coordinatorOf(last, from),
+    coordinator: leadThreadOf(group.key, group, from),
     pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
   };
   if (!full) return spec;
@@ -433,16 +437,25 @@ export const chainAt = (chain: RunRow, runs: RunRow[]): { last: RunRow | undefin
   return { last, next: last || first === undefined ? undefined : String(first) };
 };
 
-const nextKey = (chain: RunRow, runs: RunRow[]) => {
+const nextKeyOf = (chain: RunRow, runs: RunRow[]) => {
   const { next } = chainAt(chain, runs);
-  return next === undefined ? undefined : `${projectOf(chain).name.toLowerCase()}-${next}`;
+  return next === undefined ? undefined : keyOf(projectOf(chain).name, next);
 };
-// The live chain whose first spec this is, as long as it has not started it.
-export const chainBefore = (key: string, runs: RunRow[]) => chainsIn(runs).find((chain) => nextKey(chain, runs) === key);
 
-const coordinatorOf = (run: RunRow, from: Sources): Spec["coordinator"] => {
-  const notify = parse(run.input_json)?.notify;
-  if (typeof notify !== "string") return null;
+export const notifyOf = (run: RunRow | undefined): string | null => {
+  const notify = parse(run?.input_json)?.notify;
+  return typeof notify === "string" ? notify : null;
+};
+// The notify thread of a spec, for what the page shows as well as for what the owner writes: that of its last run while it is
+// live, or else of a chain that is about to start the spec, or else of that last run.
+export const notifyOfSpec = (key: string, group: Group | undefined, runs: RunRow[]): string | null => {
+  const last = group && lastRunOf(group);
+  if (last && isLive(last)) return notifyOf(last);
+  return notifyOf(chainsIn(runs).find((chain) => nextKeyOf(chain, runs) === key)) ?? notifyOf(last);
+};
+const leadThreadOf = (key: string, group: Group | undefined, from: Sources): Spec["coordinator"] => {
+  const notify = notifyOfSpec(key, group, from.runs);
+  if (notify === null) return null;
   const threadId = from.heardBy(notify);
   return { threadId, title: from.thread(threadId)?.title ?? "Coordinator" };
 };
@@ -455,10 +468,10 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
     return (input?.specs ?? [])
       .filter((each: any) => !groups.some((group) => group.project === project && group.id === String(each.spec)))
       .map((each: any): Spec => ({
-        key: `${project.name.toLowerCase()}-${each.spec}`, id: String(each.spec), label: project.label(String(each.spec)),
+        key: keyOf(project.name, String(each.spec)), id: String(each.spec), label: project.label(String(each.spec)),
         title: from.issue(`${project.name}/${each.spec}`)?.title ?? each.branch, url: project.url(String(each.spec)),
         branch: each.branch, project: project.name, status: "next", ended: "", phase: "Up next", reason: null,
-        startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+        startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: leadThreadOf(keyOf(project.name, String(each.spec)), undefined, from), pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
       }));
   });
 
@@ -467,7 +480,7 @@ const chainQuestions = (runs: RunRow[], from: Sources) =>
   chainsIn(runs).flatMap((chain) => {
     const questions = openQuestions([chain], from);
     if (questions.length === 0) return [];
-    return [{ specRun: chainAt(chain, runs).last?.run_id, next: nextKey(chain, runs), chain, questions }];
+    return [{ specRun: chainAt(chain, runs).last?.run_id, nextKey: nextKeyOf(chain, runs), questions }];
   });
 
 export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[] } => {
@@ -475,24 +488,23 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
   const held = chainQuestions(from.runs, from);
   const specs: Spec[] = [];
   const past: Spec[] = [];
-  const hold = (spec: Spec, { next, chain, questions }: (typeof held)[number]) => {
-    spec.questions.push(...questions);
+  const hold = (spec: Spec, asked: typeof held) => {
+    if (asked.length === 0) return;
+    spec.questions.push(...asked.flatMap(({ questions }) => questions));
     if (spec.status === "past" || spec.status === "next") spec.status = "stopped";
-    // Before the first spec, only the chain says who hears of its question.
-    if (next !== undefined) spec.coordinator = coordinatorOf(chain, from);
   };
   for (const group of groups) {
     if (only !== undefined && group.key !== only) continue;
-    const asked = held.find((each) => each.next === group.key || group.specRuns.some((run) => run.run_id === each.specRun));
-    const status = asked ? "stopped" : statusOf(group, from, now);
+    const asked = held.filter((each) => each.nextKey === group.key || group.specRuns.some((run) => run.run_id === each.specRun));
+    const status = asked.length > 0 ? "stopped" : statusOf(group, from, now);
     const spec = specOf(group, from, now, only !== undefined || status !== "past");
-    if (asked) hold(spec, asked);
+    hold(spec, asked);
     (spec.status === "past" ? past : specs).push(spec);
   }
   for (const spec of upNext(from.runs, groups, from)) {
-    if (only !== undefined && spec.key !== only) continue;
-    const asked = held.find((each) => each.next === spec.key);
-    if (asked) hold(spec, asked);
+    // Two chains can name the same spec.
+    if ((only !== undefined && spec.key !== only) || specs.some((each) => each.key === spec.key)) continue;
+    hold(spec, held.filter((each) => each.nextKey === spec.key));
     specs.push(spec);
   }
   const rank = { running: 0, stopped: 1, next: 2, past: 3 };

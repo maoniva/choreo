@@ -4,7 +4,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
-import { chainBefore, groupRuns } from "./model.ts";
+import { groupRuns, keyOf, notifyOf, notifyOfSpec } from "./model.ts";
 import { sendNow, type Turns } from "./steer.ts";
 import { checkChoice, heardBy, isProject, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
 
@@ -60,17 +60,13 @@ export const answer = async (body: string, question: (run: string, wait: string)
 type About = Pick<Post, "project" | "spec" | "run">;
 type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
 
-// The notify thread of the post's run, of the chain that is about to start its spec, or of its spec's last run.
+// The notify thread of the post's run, or of its spec.
 export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) => string): string | null => {
-  const notifyOf = (run: RunRow | undefined): string | null => {
-    const notify = run && JSON.parse(run.input_json ?? "{}").notify;
-    return typeof notify === "string" ? notify : null;
-  };
   const byId = new Map(runs.map((run) => [run.run_id, run]));
   let run = post.run === null ? undefined : byId.get(post.run);
   while (run && notifyOf(run) === null && run.parent_run_id) run = byId.get(run.parent_run_id);
-  const group = groupRuns(runs).find((each) => each.project.name.toLowerCase() === post.project && each.id === post.spec);
-  const notify = notifyOf(run) ?? notifyOf(chainBefore(`${post.project}-${post.spec}`, runs)) ?? notifyOf(group?.specRuns.at(-1));
+  const key = keyOf(post.project, post.spec ?? "");
+  const notify = notifyOf(run) ?? notifyOfSpec(key, groupRuns(runs).find((each) => each.key === key), runs);
   return notify === null ? null : heard(notify);
 };
 

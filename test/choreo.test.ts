@@ -103,6 +103,7 @@ test("a question of a chain before its first spec is posted on the spec that com
   const { spec, ticket, run, ...bare } = question;
   const done = post({ ...bare, waits: { run: "chain", wait: "question/start/1" } });
   assert.deepEqual([done.code, posts()[0]?.spec, posts()[0]?.ticket], [0, "950", null], done.error);
+  assert.match(post({ ...message, spec: undefined, run: "chain" }).error, /no spec was found/);
   assert.match(post({ ...bare, project: "ecos", waits: { run: "chain", wait: "question/start/1" } }).error, /belongs to notebook, not ecos/);
 });
 

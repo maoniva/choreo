@@ -16,6 +16,7 @@ const dataIn = (output: unknown): Record<string, any> | null => {
 export const openGitHub = () => {
   const issues = new Map<string, IssueInfo>();
   const prs = new Map<string, PrInfo>();
+  const readWhole = new Set<string>(); // The pull requests of which all checks are known.
   const dueAt = new Map<string, number>();
   const wanted = new Set<string>();
   let busy = false;
@@ -56,6 +57,8 @@ export const openGitHub = () => {
       const { stdout } = await run(process.env.GH_CLI ?? "gh", ["api", "graphql", "-f", `query=${query}`], { timeout: 20_000, maxBuffer: 1 << 24 })
         .catch((error) => { if (dataIn(error.stdout)) return error; throw error; });
       const data = dataIn(stdout);
+      const errors = JSON.parse(stdout).errors;
+      const gaps = (Array.isArray(errors) ? errors : []).map((each) => (Array.isArray(each?.path) ? each.path.join("/") : ""));
       if (!data) throw new Error("gh gave no data");
       keys.forEach((key, index) => {
         const { issue, pullRequest } = data[`q${index}`] ?? {};
@@ -64,8 +67,17 @@ export const openGitHub = () => {
           if (issue.state === "CLOSED") dueAt.set(key, Date.now() + CLOSED_MS);
         }
         if (pullRequest) {
-          const nodes = pullRequest.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? [];
-          prs.set(key, { state: pullRequest.state, ...counts(nodes.filter((node: unknown) => node !== null)) });
+          const commits = pullRequest.commits?.nodes;
+          const rollup = commits?.[0]?.commit?.statusCheckRollup;
+          const nodes: unknown[] | undefined = rollup?.contexts?.nodes;
+          // Null is what could not be read, except that a commit without checks has no rollup, which is no error.
+          const unread = !commits || commits.some((each: any) => !each?.commit) || (rollup && !nodes) || nodes?.includes(null)
+            || gaps.some((path) => path.startsWith(`q${index}/pullRequest/`));
+          if (!unread) readWhole.add(key);
+          const readable = (nodes ?? []).filter((node) => node !== null);
+          // Checks that were known are not gone because they could not be read this time.
+          const known = unread && (readWhole.has(key) || readable.length === 0) ? prs.get(key) : undefined;
+          prs.set(key, { ...(known ?? counts(readable)), state: pullRequest.state });
           if (pullRequest.state !== "OPEN") dueAt.set(key, pullRequest.state === "MERGED" ? Infinity : Date.now() + CLOSED_MS);
         }
       });

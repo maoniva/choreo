@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { chainAt, groupRuns, isLive, projectOf, type RunRow } from "./model.ts";
+import { chainAt, groupRuns, isLive, kindOf, projectOf, type RunRow } from "./model.ts";
 import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
@@ -23,7 +23,8 @@ The JSON of post, for a message. Fields marked ? can be left out; an unknown fie
               HTML must hold all it needs, since it cannot load anything.
   spec?, ticket?, run?, from?
               Strings: spec and ticket numbers, a workflow run's id, and who writes. A run or a ticket
-              alone finds its spec. One of the three is needed.
+              alone finds its spec; a question that a chain of specs waits for before its first finds
+              that first spec. One of the three is needed.
 
 The JSON of post, for a question. Put anything else in a message beside it, with the same run and from.
   key, project, spec?, ticket?, run?, from?    As above
@@ -73,18 +74,16 @@ const place = async (input: PostInput) => {
     input.spec = built.at(-1)?.id ?? null;
     return;
   }
-  let run = runs.find((each) => each.run_id === id);
-  if (!run) throw new InputError(`T3 Code has no workflow run ${id}`);
+  const named = runs.find((each) => each.run_id === id);
+  if (!named) throw new InputError(`T3 Code has no workflow run ${id}`);
   // A chain asks about the spec it ran last or, before its first, the one that comes next.
-  if (/(^|-)implement-specs$/.test(run.workflow)) {
-    const { last, next } = chainAt(run, runs);
-    const project = projectOf(run).name.toLowerCase();
-    if (project !== input.project) throw new InputError(`run ${id} belongs to ${project}, not ${input.project}`);
-    if (!last) { input.spec ??= next ?? null; return; }
-    run = last;
-  }
+  const chain = kindOf(named) === "implement-specs" ? chainAt(named, runs) : null;
+  const run = chain?.last ?? named;
   const group = groups.find((each) => [...each.specRuns, ...each.ticketRuns, ...each.others].includes(run));
-  if (group && group.project.name.toLowerCase() !== input.project) throw new InputError(`run ${id} belongs to ${group.project.name.toLowerCase()}, not ${input.project}`);
+  const project = (chain ? projectOf(named) : group?.project)?.name.toLowerCase();
+  if (project && project !== input.project) throw new InputError(`run ${id} belongs to ${project}, not ${input.project}`);
+  // Only its question brings that spec onto the board before it starts.
+  if (chain?.next !== undefined && input.waits) input.spec ??= chain.next;
   if (group) input.spec ??= group.id;
   if (group?.ticketRuns.includes(run)) input.ticket ??= String(inputOf(run).ticket);
 };
