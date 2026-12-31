@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { addItem, checkPost, expect, test } from "./stand-in.ts";
 
@@ -53,13 +53,21 @@ test("what a restart left on its way may have arrived, and is sent again when as
   await expect(page.getByText("This may have arrived")).toBeHidden();
 });
 
-test("in a set, an answer that may have arrived is told apart from one that did not, and each goes again by itself", async ({ page, choreo }) => {
+test("in a set, an answer that may have arrived is told apart from one that did not and one on its way, and each goes again by itself", async ({ page, choreo }) => {
   const answered = { failed: "its thread is busy", unsure: "T3 Code did not answer in time" } as const;
   for (const key of ["failed", "unsure", "sent"] as const) {
     choreo.store.post(checkPost({ ...ask, key, from: "Grilling", title: `Which, ${key}?` }));
     choreo.store.answer(key, () => ({ choice: "Below", reason: "", by: "page", delivery: key, at: new Date().toISOString(), thread: null, problem: key === "sent" ? "" : answered[key] }));
   }
+  choreo.store.post(checkPost({ ...ask, key: "going", from: "Grilling", title: "Which, going?" }));
+  const hold = join(choreo.root, "hold");
+  writeFileSync(hold, "");
+  expect((await page.request.post(`${choreo.url}/api/answer-posts`, { headers: { origin: choreo.url }, data: { answers: [{ post: "going", choice: "Below" }] } })).status()).toBe(200);
   await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByRole("status").filter({ hasText: "Sending…" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send again" })).toHaveCount(2);
+  rmSync(hold);
+  await expect(page.getByText("Sending…")).toBeHidden();
   const line = (text: string) => page.getByText(text).locator("..");
   await expect(line("This may have arrived: T3 Code did not answer in time.")).toBeVisible();
   await line("Not delivered: its thread is busy.").getByRole("button", { name: "Send again" }).click();

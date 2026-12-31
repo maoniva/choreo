@@ -17,8 +17,12 @@ const runT3 = async (args: string[], input = "") => {
   command.child.stdin?.on("error", () => {}).end(input); // One that ends without reading it says why by itself.
   return (await command).stdout;
 };
-// What this process is sending or is about to send. What is stored as being sent and is not here was left by a restart.
+// What this process is sending or is about to send: answers, replies, and answers to a run's own question. An answer or a reply that
+// is stored as being sent and is not here was left by a restart.
 const underway = new Set<string>();
+const answerName = (key: string) => `answer ${key}`;
+const replyName = (id: string) => `reply ${id}`;
+const signalName = (run: string, wait: string) => `signal ${run} ${wait}`;
 
 // Another website can make a browser send a request here, but not with this page's origin and a JSON body.
 export const sameOrigin = (headers: IncomingHttpHeaders): boolean => {
@@ -51,7 +55,7 @@ export const answer = async (body: string, question: (run: string, wait: string)
   const chosen = asked.choices.find((each) => each.value === choice);
   if (!chosen) return { status: 400, error: "That is not one of the question's options." };
   if (chosen.requireReason && reason.trim() === "") return { status: 400, error: "Write your answer in the text field." };
-  const key = `signal ${id} ${wait}`;
+  const key = signalName(id, wait);
   if (underway.has(key)) return STILL_UNDERWAY;
   underway.add(key);
   try {
@@ -99,7 +103,8 @@ export const answerMessage = (posts: Post[]) => [
   ...posts.flatMap((post) => [...(posts.length === 1 ? [] : [""]), ...answerLines(post, post.answer!)]),
 ].join("\n");
 
-// T3 Code refuses a message of more than 120,000 UTF-16 units, counted after it has written out what is quoted in it.
+// T3 Code refuses a message of more than 120,000 UTF-16 units, counted after it has written out what is quoted
+// in it. The 20,000 below that are room for the writing out.
 const MAX_MESSAGE = 100_000;
 const inMessages = (posts: Post[]) => posts.reduce<Post[][]>((messages, post) => {
   const last = messages.at(-1);
@@ -143,10 +148,7 @@ const tell = async (store: Store, about: About, message: string, t3: () => T3): 
   return { thread, problem, delivery };
 };
 
-const answerName = (key: string) => `answer ${key}`;
-const replyName = (id: string) => `reply ${id}`;
 const stamp = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
-const canGoAgain = ({ delivery }: Delivery) => delivery !== "sent"; // Unless it is underway.
 const deliveryNow = <A extends Delivery>(name: string, of: A): A =>
   (of.delivery === "sending" && !underway.has(name) ? { ...of, delivery: "unsure", problem: "Choreo stopped before T3 Code had answered" } : of);
 export const postNow = (post: Post): Post => (post.answer?.by === "page" ? { ...post, answer: deliveryNow(answerName(post.key), post.answer) } : post);
@@ -157,15 +159,16 @@ const deliverAnswers = async (store: Store, messages: Post[][], t3: () => T3) =>
   const change = ({ key, answer }: Post, to: Partial<Delivery>) => store.answer(key, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...to } : null));
   for (const { key } of messages.flat()) underway.add(answerName(key));
   for (const posts of messages) {
-    const now = new Map(posts.map((post) => [post.key, post]));
-    let told: Partial<Delivery>;
     try {
-      for (const post of posts) { const stamped = change(post, stamp()); if (stamped) now.set(post.key, stamped); else now.delete(post.key); }
-      const started = [...now.values()];
-      told = started.length === 0 ? {} : await tell(store, started[0]!, answerMessage(started), t3);
-    } catch (error) { told = { delivery: "failed", problem: saidBy(error) }; } // Nothing was sent: `tell` does not throw.
-    try { for (const post of now.values()) change(post, told); } catch (error) { console.error(error); }
-    for (const { key } of posts) underway.delete(answerName(key));
+      const now = new Map(posts.map((post) => [post.key, post]));
+      let told: Partial<Delivery>;
+      try {
+        for (const post of posts) { const stamped = change(post, stamp()); if (stamped) now.set(post.key, stamped); else now.delete(post.key); }
+        const started = [...now.values()];
+        told = started.length === 0 ? {} : await tell(store, started[0]!, answerMessage(started), t3);
+      } catch (error) { told = { delivery: "failed", problem: saidBy(error) }; } // Nothing was sent: `tell` does not throw.
+      for (const post of now.values()) change(post, told);
+    } catch (error) { console.error(error); } finally { for (const { key } of posts) underway.delete(answerName(key)); }
   }
 };
 const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
@@ -184,7 +187,7 @@ export const replyFromPage = async (body: string, store: Store, t3: () => T3): P
   let reply: Reply | null;
   if (typeof again === "string") {
     if (underway.has(replyName(again))) return STILL_UNDERWAY;
-    reply = store.changeReply(again, (now) => (canGoAgain(now) ? { ...now, ...stamp() } : null));
+    reply = store.changeReply(again, (now) => (now.delivery !== "sent" ? { ...now, ...stamp() } : null));
     if (!reply) return { status: 409, error: "There is nothing to send again." };
   } else {
     if (typeof text !== "string" || text.trim() === "") return { status: 400, error: "Write something first." };
@@ -221,7 +224,7 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
     const { answer } = now;
     if (underway.has(answerName(key))) { refused = STILL_UNDERWAY; return null; }
     if (again) {
-      if (answer?.by === "page" && canGoAgain(answer)) return { ...answer, ...stamp() };
+      if (answer?.by === "page" && answer.delivery !== "sent") return { ...answer, ...stamp() };
       refused = { status: 409, error: "There is nothing to send again." };
       return null;
     }

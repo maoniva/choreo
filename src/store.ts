@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync,
-  utimesSync, writeFileSync,
+  utimesSync, writeFileSync, type Stats,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
@@ -177,7 +177,6 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     const own = join(folder, `lock-${randomBytes(6).toString("hex")}`);
     mkdirSync(own, { mode: 0o700 });
     writeFileSync(join(own, "held"), "");
-    const { ino } = statSync(own);
     const lockNow = () => statSync(lock, { throwIfNoEntry: false });
     const moved = (from: string, to: string) => {
       try { renameSync(from, to); return true; } catch (error) {
@@ -185,32 +184,39 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         throw error;
       }
     };
-    // Moves away the lock with this inode and no other. One that took its place at the last moment is put back.
-    const moveAway = (seen: number, to: string) => {
-      if (lockNow()?.ino === seen && moved(lock, to) && statSync(to, { throwIfNoEntry: false })?.ino !== seen) moved(to, lock);
+    // Some filesystems give a new folder the inode of one that is gone, so the time tells them apart too. A move keeps both.
+    const isSame = (a: Stats | undefined, b: Stats | undefined) => a?.ino === b?.ino && a?.mtimeMs === b?.mtimeMs;
+    // Moves away this lock and no other. One that took its place at the last moment is put back.
+    const moveAway = (seen: Stats, to: string) => {
+      if (isSame(lockNow(), seen) && moved(lock, to) && !isSame(statSync(to, { throwIfNoEntry: false }), seen)) moved(to, lock);
     };
     // Moves it to a name made from the lock that was seen. Whoever saw the same one but comes later finds that name taken, and so
     // cannot move away the lock of the one who was first.
-    const takeOver = (seen: number) => {
-      // Choreo's earlier versions left it empty.
-      try { if (readdirSync(lock).length === 0) writeFileSync(join(lock, "held"), ""); } catch { return; }
-      moveAway(seen, join(folder, `lock-left-${seen}`));
+    const takeOver = (seen: Stats) => {
+      let left = seen;
+      try {
+        // Choreo's earlier versions left it empty. Filling it changes its time.
+        if (readdirSync(lock).length === 0) { writeFileSync(join(lock, "held"), ""); left = statSync(lock); }
+      } catch { return; }
+      if (left.ino === seen.ino) moveAway(left, join(folder, `lock-left-${seen.ino}`));
     };
     try {
       // How long it has waited for the lock that is there: while others only go first, it does not give up.
-      let waited = { for: 0, since: Date.now() };
+      let waited: { lock?: Stats; since: number } = { since: Date.now() };
+      let mine: Stats;
       for (;;) {
         const held = lockNow();
         if (!held) {
           utimesSync(own, new Date(), new Date()); // It counts as left by its age.
+          mine = statSync(own);
           if (moved(own, lock)) break;
-        } else if (held.ino !== waited.for) waited = { for: held.ino, since: Date.now() };
+        } else if (!isSame(held, waited.lock)) waited = { lock: held, since: Date.now() };
         const isLeft = held !== undefined && Date.now() - held.mtimeMs > LEFT_MS;
-        if (isLeft) takeOver(held.ino);
+        if (isLeft) takeOver(held);
         if (Date.now() - waited.since > 2 * LEFT_MS) throw new Error(`${lock} is held by another command`);
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, held && !isLeft ? 50 : 1);
       }
-      try { return work(); } finally { moveAway(ino, own); }
+      try { return work(); } finally { moveAway(mine, own); }
     } finally { rmSync(own, { recursive: true, force: true }); }
   };
   const sameQuestion = (a: PostInput, b: Post) =>
@@ -298,8 +304,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       return next;
     }),
     // Removes the media that no post names, once they are a day old: a post copies its files before it is written. A post that
-    // cannot be read may name any of them, so then all stay. Gives back how many went. What is left of old locks goes too, by the
-    // time they were moved, since their own is that of the lock.
+    // cannot be read may name any of them, so then all stay. Gives back how many went. What is left of old locks goes too, by
+    // `ctime`, which is when they were moved: their `mtime` is when the lock was taken.
     sweep: (now = Date.now()): number => inTurn(() => {
       const isOld = (at: number | undefined) => at !== undefined && now - at > UNNAMED_MS;
       for (const name of readdirSync(folder)) {

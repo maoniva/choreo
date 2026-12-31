@@ -81,11 +81,10 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
     setBusy(false)
   }
   const name = posts[0]!.from || "Questions"
-  const undelivered = answered.filter(({ answer }) => answer?.by === "page" && answer.delivery !== "sent")
   // They are sent at different times or in several messages, so how far they came can differ. What may have arrived is never sent
   // again along with what did not.
   const delivery = (["failed", "unsure", "sending"] as const).map((state) => {
-    const those = undelivered.filter(({ answer }) => answer?.by === "page" && answer.delivery === state)
+    const those = answered.filter(({ answer }) => answer?.by === "page" && answer.delivery === state)
     const first = those[0]?.answer
     return first?.by === "page" && <DeliveryLine key={state} of={first} again={() => again(those)} />
   })

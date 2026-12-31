@@ -394,7 +394,7 @@ test("a message that T3's command was stopped with may have arrived too", async 
 
 test("an answer that could not be stamped was not sent, and says why", async () => {
   posted("unstamped");
-  let changes = 0;
+  let changes = 0; // The first takes the answer, and the second stamps it as its sending starts.
   const failing = { ...store, answer: ((key, change) => { if ((changes += 1) === 2) throw new Error("the disk is full"); return store.answer(key, change); }) as typeof store.answer };
   const { status, delivery } = await answerPosts(JSON.stringify({ answers: [{ post: "unstamped", choice: "Below" }] }), failing, () => { throw new Error("nothing may be sent"); });
   await delivery;

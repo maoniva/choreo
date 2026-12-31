@@ -53,41 +53,51 @@ const amid = (work: () => void, { when = () => false, first = () => {}, waits = 
   syncBuiltinESMExports();
   try { work(); } finally { fs.renameSync = rename; syncBuiltinESMExports(); Atomics.wait = wait; }
 };
-// The one who held it is done, and another has it now. The old folder stays, so that the new one is not given its inode.
-const passOn = () => { fs.cpSync(join(folder, "lock"), join(folder, "next"), { recursive: true }); renameSync(join(folder, "lock"), join(folder, "before")); renameSync(join(folder, "next"), join(folder, "lock")); return statSync(join(folder, "lock")).ino; };
+const mark = () => { const at = statSync(join(folder, "lock"), { throwIfNoEntry: false }); return at && `${at.ino} ${at.mtimeMs}`; };
+// The one who held it is done, and another has it now. Some filesystems give the new folder the inode of the one before.
+const passOn = (sameInode: boolean, at = new Date()) => {
+  const lock = join(folder, "lock");
+  if (!sameInode) { renameSync(lock, join(folder, "before")); mkdirSync(lock); writeFileSync(join(lock, "held"), ""); }
+  utimesSync(lock, at, at);
+  return mark();
+};
 
-test("a lock that changed hands while it was judged as left stays with its new holder", () => {
-  const store = openStore(folder);
-  lockFrom(60_000);
-  let theirs = 0;
-  const found: (number | undefined)[] = [];
-  amid(() => store.follow("a", "x"), {
-    when: (_, to) => to.includes("lock-left-"), first: () => { theirs = passOn(); },
-    waits: () => { found.push(statSync(join(folder, "lock"), { throwIfNoEntry: false })?.ino); rmSync(join(folder, "lock"), { recursive: true, force: true }); },
+for (const sameInode of [false, true]) {
+  const which = sameInode ? ", also under the same inode" : "";
+  test(`a lock that changed hands while it was judged as left stays with its new holder${which}`, () => {
+    const store = openStore(folder);
+    lockFrom(60_000);
+    let theirs: string | undefined;
+    const found: (string | undefined)[] = [];
+    amid(() => store.follow("a", "x"), {
+      when: (_, to) => to.includes("lock-left-"), first: () => { theirs = passOn(sameInode); },
+      waits: () => { found.push(mark()); rmSync(join(folder, "lock"), { recursive: true, force: true }); },
+    });
+    assert.ok(theirs);
+    assert.deepEqual([found, followed()], [[theirs], ["a"]]);
   });
-  assert.deepEqual([found, followed()], [[theirs], ["a"]]);
-});
 
-test("a holder whose lock was taken over leaves the new one alone", () => {
-  const store = openStore(folder);
-  let theirs = 0;
-  amid(() => store.follow("a", "x"), { when: (from) => from === join(folder, "lock"), first: () => { theirs = passOn(); } });
-  assert.ok(theirs > 0);
-  assert.equal(statSync(join(folder, "lock"), { throwIfNoEntry: false })?.ino, theirs);
-});
+  test(`a holder whose lock was taken over leaves the new one alone${which}`, () => {
+    const store = openStore(folder);
+    let theirs: string | undefined;
+    amid(() => store.follow("a", "x"), { when: (from) => from === join(folder, "lock"), first: () => { theirs = passOn(sameInode, new Date(Date.now() + 5)); } });
+    assert.ok(theirs);
+    assert.equal(mark(), theirs);
+  });
 
-test("a writer that others were before waits as long for the last of them", () => {
-  const store = openStore(folder);
-  lockFrom(0);
-  const start = Date.now();
-  mock.timers.enable({ apis: ["Date"], now: start });
-  let passed = false;
-  try {
-    amid(() => store.follow("a", "x"), { waits: () => {
-      mock.timers.tick(500);
-      // Its holder changes after 9 seconds, and this one crashes.
-      if (!passed && Date.now() - start >= 9_000) { passed = true; passOn(); const at = new Date(Date.now() + 9_000); utimesSync(join(folder, "lock"), at, at); }
-    } });
-  } finally { mock.timers.reset(); }
-  assert.deepEqual([passed, followed()], [true, ["a"]]);
-});
+  test(`a writer that others were before waits as long for the last of them${which}`, () => {
+    const store = openStore(folder);
+    lockFrom(0);
+    const start = Date.now();
+    mock.timers.enable({ apis: ["Date"], now: start });
+    let passed = false;
+    try {
+      amid(() => store.follow("a", "x"), { waits: () => {
+        mock.timers.tick(500);
+        // Its holder changes after 9 seconds, and this one crashes.
+        if (!passed && Date.now() - start >= 9_000) { passed = true; passOn(sameInode, new Date(Date.now() + 9_000)); }
+      } });
+    } finally { mock.timers.reset(); }
+    assert.deepEqual([passed, followed()], [true, ["a"]]);
+  });
+}
