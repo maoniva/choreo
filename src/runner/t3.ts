@@ -1,5 +1,6 @@
-// T3 Code as the runner: this reads its database, and `write.ts` writes to it. The database is opened read-only, and each query is short so T3's writes never wait. It is T3's own and undocumented:
-// it is opened when first needed, and again after anything went wrong or once another file is in its place.
+// T3 Code as the runner: this reads its database, and `write.ts` has what is written to it. The database is opened read-only, and each
+// query is short so T3's writes never wait. It is T3's own and undocumented: it is opened when first needed, and again after anything
+// went wrong or once another file is in its place.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";

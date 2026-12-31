@@ -1,5 +1,5 @@
 // What Choreo knows of the runner that its threads run on. T3 Code is the only one, and only this folder knows its
-// database, folder, tools and attachments. Runs and steps come as T3's own rows.
+// database, folder, command, socket, tools and attachments. Runs and steps come as T3's own rows.
 import type { Question, RunRow, StepRow, ThreadRow } from "../model.ts";
 import type { Part, Row } from "./thread.ts";
 
