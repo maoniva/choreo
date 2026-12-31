@@ -10,7 +10,8 @@ import { Pane } from "@/components/pane"
 import { StageBar, StageCounts } from "@/components/stage-bar"
 import { TabRow } from "@/components/tab-row"
 import { Tickets } from "@/components/tickets"
-import { Timeline } from "@/components/timeline"
+import { Pointed, PrototypeBar, TimelinePrototype as Timeline } from "@/components/timeline-prototype"
+import { learn } from "@/lib/numbers"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { projectOf, useLive, type Project, type Spec } from "@/lib/live"
@@ -33,7 +34,8 @@ const threadOf = (spec: Spec) => <OfProject spec={spec} show={(project) => <Lead
 const notesOf = (spec: Spec) => <OfProject spec={spec} show={(project) => <Notes key={project.id} project={project.id} />} />
 
 export function SpecPage(props: Props) {
-  return useHasDock() ? <DockedPage {...props} /> : <TabbedPage {...props} />
+  learn(props.spec)
+  return <>{useHasDock() ? <DockedPage {...props} /> : <TabbedPage {...props} />}<Pointed /><PrototypeBar /></>
 }
 
 function DockedPage({ spec, route, setSmall }: Props) {

@@ -254,7 +254,7 @@ const ticketOf = (
     questions: openQuestions(runs, from), paused: pausedReason(runs), cloud, blockedBy: blockedBy.map(workspace.label), pr,
     round: latestBuild ? stageOfRun(latestBuild, buildSteps).round : 0,
     failedChecks: buildSteps.filter((step) => step.kind !== "queue" && /^(checks-fix|gate\/fix)\/\d+(\/cloud\/send)?$/.test(step.name)).length,
-    agents: agentsOf(runs, from), runs: runs.filter((run) => kindOf(run) === "implement-ticket").length, took,
+    agents: agentsOf(runs, from), runs: runs.filter((run) => kindOf(run) === "implement-ticket").length, took, firstAt: runs[0]?.started_at ?? null,
   };
 };
 

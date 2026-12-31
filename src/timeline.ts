@@ -73,7 +73,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
 };
 
 type Row = { at: string } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Began });
-type Line = { endedAt: string | null; dots: number[] }; // `dots` are the indexes of its rows.
+type Line = { ticket: string; endedAt: string | null; dots: number[] }; // `dots` are the indexes of its rows.
 // Which line each row is on, if not on the run's. A ticket that lands in parts has a line for each.
 const linesOf = (rows: Row[], group: Group): Map<Row, Line> => {
   const lines = new Map<Row, Line>();
@@ -83,9 +83,9 @@ const linesOf = (rows: Row[], group: Group): Map<Row, Line> => {
   const ofTickets = Map.groupBy(rows, ({ event, turn }) => (event?.kind === "warning" ? undefined : (turn ?? event)!.ticket?.id));
   for (const [id, own] of ofTickets) {
     if (id === undefined) continue;
-    let line: Line & { landed: boolean } = { endedAt: null, dots: [], landed: false };
+    let line: Line & { landed: boolean } = { ticket: id, endedAt: null, dots: [], landed: false };
     own.forEach((row, index) => {
-      if (index === 0 || (line.landed && row.at >= line.endedAt!)) line = { endedAt: row.at, dots: [], landed: false };
+      if (index === 0 || (line.landed && row.at >= line.endedAt!)) line = { ticket: id, endedAt: row.at, dots: [], landed: false };
       lines.set(row, line);
       line.dots.push(indexOf.get(row)!);
       const endedAt = row.turn ? row.turn.agent.endedAt : row.merge ? row.merge.endedAt : row.at;
@@ -123,18 +123,18 @@ export const timeline = (from: Reads, spec: string, limit: number, most = Infini
 
   const lines = linesOf(all, group);
   const stageAt = (index: number) => (all[index]!.turn ?? all[index]!.event)!.stage;
-  const drawn = [...new Set(lines.values())].map(({ endedAt, dots }) => {
+  const drawn = [...new Set(lines.values())].map(({ ticket, endedAt, dots }) => {
     // It ends at the last row before something else happens.
     let end = dots.at(-1)!;
     while (endedAt !== null && end + 1 < all.length && Date.parse(endedAt) > Date.parse(all[end + 1]!.at)) end += 1;
     let stage: Stage | null = null;
     const stages = dots.map((index) => (stage = stageAt(index) ?? stage));
-    return { dots, end: endedAt === null ? null : end, stages };
+    return { ticket, dots, end: endedAt === null ? null : end, stages };
   });
   // From all of it, so that a ticket keeps its lane however much of this is shown.
   const lanes = all.map((): Pick<TimelineRow, "passing" | "ending" | "on"> => ({ passing: [], ending: [], on: null }));
   let width = 0;
-  for (const { line: { dots, end, stages }, lane, from, to } of layOut(drawn, all.length, most)) {
+  for (const { line: { ticket, dots, end, stages }, lane, from, to } of layOut(drawn, all.length, most)) {
     width = Math.max(width, lane);
     // One that is not drawn to its end still comes back to the run's line, from its last dot.
     const ends = end !== null && (to === end || to === dots.at(-1));
@@ -142,9 +142,9 @@ export const timeline = (from: Reads, spec: string, limit: number, most = Infini
     for (let index = from; index <= to; index += 1) {
       const row = lanes[index]!;
       if (index > from && dots[dot + 1] === index) dot += 1;
-      const at = { lane, stage: stages[dot]! };
+      const at = { lane, stage: stages[dot]!, ticket };
       const last = index === to;
-      if (dots[dot] === index) row.on = { ...at, before: dot === 0 ? null : { lane, stage: stages[dot - 1]! }, cut: { above: last && !ends && index < all.length - 1, below: index === from && dot > 0 } };
+      if (dots[dot] === index) row.on = { ...at, before: dot === 0 ? null : { lane, stage: stages[dot - 1]!, ticket }, cut: { above: last && !ends && index < all.length - 1, below: index === from && dot > 0 } };
       if (last && ends) row.ending.push(at);
       else if (dots[dot] !== index) row.passing.push(at);
     }

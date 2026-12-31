@@ -42,7 +42,9 @@ export function useStaysAtFoot() {
     const panel = page.current!.closest("[data-scrolls]")
     const sizeOf = () => panel && `${panel.scrollHeight} ${panel.clientHeight}`
     let size: string | null = panel && "" // Until `grown` first hears of it.
-    const look = () => {
+    const look = (event?: Event) => {
+      const by = event?.target
+      if (by instanceof Element && by !== scroller(page.current)) return // Something else on the page, such as a row that scrolls sideways.
       // As a panel is resized it scrolls by itself, before `grown` hears of it. That is not the reader who scrolls up.
       if (stays.current && sizeOf() !== size) return
       const all = scroller(page.current)
@@ -85,7 +87,7 @@ export function useFits(of: RefObject<HTMLElement | null>, width: number) {
 }
 
 // The tabs that open where the newest is.
-export const OPENS_AT_FOOT: readonly Tab[] = ["chat", "thread"]
+export const OPENS_AT_FOOT: readonly Tab[] = ["chat", "timeline", "thread"]
 
 // What a press on a tab does to the summary above the tabs: it stays as the reader left it, shown or hidden. A chat or a thread ends up at
 // its foot, so there a summary that shows is pinned above it. Where there is room for the board it `stays`, pinned on every tab.

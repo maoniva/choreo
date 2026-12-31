@@ -3,6 +3,8 @@ import { ActivityFeed, Notes } from "@/components/activity-feed"
 import { Description, Lines, Outside, PullRequest } from "@/components/description"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Age } from "@/components/links"
+import { TicketNumber } from "@/components/ticket-number"
+import { renamed, useVariant } from "@/lib/numbers"
 import { SaidList } from "@/components/said"
 import { Failed } from "@/components/status"
 import { Agents, CloudMark } from "@/components/tickets"
@@ -21,6 +23,7 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   // What it showed stays while it slides away.
   const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
   if (given && subject) last.current = { spec: given, subject }
+  const variant = useVariant()
   if (waiting) return (
     <DetailSheet open onClose={onClose} title={waiting.title}>
       <div className="p-4 pt-0 text-sm">{waiting.failure?.lasting ? <Failed of={waiting.failure} /> : <Lines />}</div>
@@ -30,11 +33,11 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   const { spec, subject: shown } = last.current
   const { ticket, event } = shown
   const about = ticket
-    ? <>{stageText(ticket)}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
+    ? <>{renamed(stageText(ticket), variant)}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
     : <>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>
   const { label, title } = ticket ?? spec
   return (
-    <DetailSheet open={subject !== null} onClose={onClose} title={<><span className="text-muted-foreground">{label}</span> {title}</>} about={about}>
+    <DetailSheet open={subject !== null} onClose={onClose} title={<>{ticket ? <TicketNumber id={ticket.id} label={label} /> : <span className="text-muted-foreground">{label}</span>} {title}</>} about={about}>
       <Views key={`${ticket?.id} ${event?.id} ${shown.view}`} spec={spec} subject={shown} />
     </DetailSheet>
   )

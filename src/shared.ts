@@ -61,7 +61,7 @@ export type Ticket = {
   id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
   stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
   blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
-  agents: Agent[]; runs: number;
+  agents: Agent[]; runs: number; firstAt: string | null; // PROTOTYPE: when its first run started.
   // From the start of its first run to the end of its merge, once it landed.
   took: { from: string; to: string } | null;
 };
@@ -127,7 +127,7 @@ export type Merge = {
   checks: { startedAt: string; endedAt: string | null; passed: boolean; failed: string[] } | null;
 };
 // Lane 0 is the run's own line, so tickets have those from 1 up. The stage is what the ticket is at there.
-export type Lane = { lane: number; stage: Stage | null };
+export type Lane = { lane: number; stage: Stage | null; ticket: string };
 // What an agent did from one start to its end. The same thread can work more than once.
 export type Turn = { id: string; ticket: { id: string; label: string } | null; stage: Stage | null; agent: Agent; notes: Note[] };
 export type TimelineRow = {

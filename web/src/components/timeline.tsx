@@ -5,6 +5,7 @@ import { DetailSheet } from "@/components/detail-sheet"
 import { ButtonLink, agentUrl } from "@/components/links"
 import { Failed, Title } from "@/components/status"
 import { CloudMark } from "@/components/tickets"
+import { TicketNumber } from "@/components/ticket-number"
 import { StageIcon } from "@/components/stage-icon"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -160,7 +161,7 @@ function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity;
   )
 }
 
-function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
+export function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
   const now = useNow()
   // What it showed stays while it slides away.
   const last = useRef(turn)
@@ -170,13 +171,13 @@ function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
   const { agent, ticket, notes } = shown
   const title = ticket && spec.tickets.find((each) => each.id === ticket.id)?.title
   return (
-    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<>{ticket && <span className="text-muted-foreground">{ticket.label} </span>}{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
+    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<>{ticket && <><TicketNumber id={ticket.id} label={ticket.label} /> </>}{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
       <div className="flex flex-col gap-5 p-4 pt-0 text-sm">
         <div className="flex flex-wrap gap-2">
           <ButtonLink href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&_dt]:text-muted-foreground">
-          {ticket && <><dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}>{ticket.label}{title && ` ${title}`}</a></dd></>}
+          {ticket && <><dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}><TicketNumber id={ticket.id} label={ticket.label} />{title && ` ${title}`}</a></dd></>}
           <dt>Started</dt><dd>{dayOf(agent.startedAt, now)}, {clock(agent.startedAt)}</dd>
           <dt>Ended</dt><dd>{agent.endedAt ? `${dayOf(agent.endedAt, now)}, ${clock(agent.endedAt)}` : agent.asking ? "Waits for an answer" : "Still running"}</dd>
         </dl>
