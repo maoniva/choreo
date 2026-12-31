@@ -28,12 +28,13 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   `src/guard.ts` first, and then to the one list in `src/routes.ts`. `src/board.ts` has what the page reads there, and `src/page.ts` the page's own files.
   The state has the posts and replies only of the specs that go on, with the few posts of others that these need: the one that a reply names, and a question with the same key. Of one that is over it says when each post was made, for the unread marks, and the page gets the
   posts from the state of that spec alone, once it is open.
+- `src/cli.ts` is the `choreo` command. It reads and writes the same folder as the server, and works while that is stopped.
 - `src/shared.ts` has the types of what the server tells the page, which imports no other file of the server.
 - `src/problems.ts` logs what goes wrong with a request, and with what the server does by itself: once until it went well or something else is wrong
   with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time; `src/delivery.ts` does the same for an answer.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
   in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
-  (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place.
+  (`~/.t3/userdata/statev2.sqlite`), read-only, `folder.ts` says where T3's folder is, and `command.ts` runs its command. It opens it when it is first needed, and again after a failure or when another file is in its place.
 - `src/projects.ts` keeps the projects in `choreo.sqlite`, in Choreo's folder: workspace, title, lead thread, the spec it builds or none, and when it was
   made and done. A spec gets its project once a run is of it or a chain names it as next, with the spec's name in addresses (`notebook-940`) as its
   id, and later runs are the same one's. They are kept as their runs are each time the state is read, which the server does each minute also while no
@@ -47,6 +48,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   Posts and replies have the id of their project, if there was one when they were written. One without it gets it when it is read.
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
+  A post that lost its lists or its `waits` is read with empty ones, and no file goes while one lacks its list of files.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` takes what the owner answers and writes on the page, checks it and stores it. An answer to a run's own
   question is taken only for a run of a workspace's workflow.
@@ -90,6 +92,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs.
   Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
+  `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
+  counts what is new, and `lib/stored.ts` has what the browser keeps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
 The database is T3 Code's own and undocumented, so an update can change it: `choreo doctor` says whether Choreo can still read it.
