@@ -13,6 +13,7 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu,
   SidebarMenuButton, SidebarMenuItem, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar"
+import { UsageMeter } from "@/components/usage-meter"
 import { appLink } from "@/lib/app"
 import { hasPage, projectsIn, useLive, type Project, type Spec } from "@/lib/live"
 import { nameIn, useWorkspace } from "@/lib/workspace"
@@ -69,7 +70,10 @@ export function AppSidebar({ current }: { current: string | null }) {
             </CollapsibleContent>
           </Collapsible>
         )}
-        {toApp && <ButtonLink variant="ghost" className="self-end" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
+        <div className="flex flex-wrap items-center justify-between gap-1 empty:hidden">
+          <UsageMeter />
+          {toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
+        </div>
       </SidebarFooter>
     </>
   )
@@ -144,7 +148,7 @@ function SpecItem({ spec, active, unread, needs }: { spec: Spec; active: boolean
           <span className="truncate text-xs text-muted-foreground">
             {spec.label} · {stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length} landed`}
           </span>
-          {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-1.5" />}
+          {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-1" />}
           {needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
         </span>
         <Unread count={unread} />

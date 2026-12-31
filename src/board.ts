@@ -158,6 +158,17 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
   // Each gives JSON, or null for what is not there.
   return {
     state,
+    // Null also while it cannot be read, which only the log says.
+    usage: async (): Promise<string> => {
+      try {
+        const usage = await runner.usage();
+        problems.clear("the usage");
+        return JSON.stringify(usage);
+      } catch (error) {
+        problems.logOnce("the usage", error);
+        return "null";
+      }
+    },
     timeline: (query: URLSearchParams) => {
       const spec = query.get("spec") ?? "";
       const limit = limitIn(query);

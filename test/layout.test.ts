@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupsIn, layoutFrom as layoutOf, shownIn, withShown } from "../web/src/lib/layout.ts";
+import { goingFrom, groupsIn, layoutFrom as layoutOf, shownIn, withShown } from "../web/src/lib/layout.ts";
 import { PROJECT_TABS, TABS, type Tab } from "../web/src/lib/route.ts";
 
 const layoutFrom = (stored: string, tab: Tab) => layoutOf(stored, TABS, tab);
@@ -45,4 +45,33 @@ test("a group that fills the page makes way for a tab of another", () => {
   assert.deepEqual(shownIn(model), ["tickets"]);
   assert.equal(withShown(model, "tickets"), model);
   assert.deepEqual(shownIn(withShown(model, "artifacts")), ["artifacts", "tickets", "timeline"]);
+});
+
+// The tabs that a way through the arrangement comes past, until it is back where it began.
+const way = (model: ReturnType<typeof layoutFrom>, from: string, step: 1 | -1, staysInGroup = false) => {
+  const past: string[] = [];
+  let at = { model, group: from };
+  do {
+    const { group, tab } = goingFrom(at.model, at.group, step, staysInGroup);
+    past.push(tab);
+    at = { model: withShown(at.model, tab), group };
+  } while (past.length < 9 && past.at(-1) !== "chat");
+  return past;
+};
+
+test("going on comes past the tabs of each group and then the next group's, and around at the end, both ways", () => {
+  const model = layoutFrom(kept(split), "chat");
+  assert.deepEqual(way(model, "left", 1), ["artifacts", "thread", "notes", "tickets", "timeline", "chat"]);
+  assert.deepEqual(way(model, "left", -1), ["timeline", "tickets", "notes", "thread", "artifacts", "chat"]);
+});
+
+test("going on within a group stays in it", () => {
+  const model = layoutFrom(kept(split), "chat");
+  assert.deepEqual(way(model, "left", 1, true), ["artifacts", "thread", "notes", "chat"]);
+  assert.deepEqual(way(model, "left", -1, true), ["notes", "thread", "artifacts", "chat"]);
+  assert.deepEqual(goingFrom(model, "up", 1, true), { group: "up", tab: "tickets" });
+});
+
+test("going on starts at the group that fills the page, whichever the reader was in", () => {
+  assert.deepEqual(goingFrom(layoutFrom(kept(split, { maximizedTabsetId: "up" }), "tickets"), "left", 1, false), { group: "down", tab: "timeline" });
 });

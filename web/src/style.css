@@ -189,15 +189,22 @@
 .pswp--ui-visible .pswp__tools { opacity: 1; }
 .pswp:not(.pswp--ui-visible) .pswp__tools * { pointer-events: none; }
 
-/* A stage's colour, for whatever is inside something that names its stage. */
+/* A stage's colour, for whatever is inside something that names its stage. In the dark they are calm, but light enough for text. */
 @layer base {
-  [data-stage=blocked], [data-stage=queued] { --stage: light-dark(oklch(0.53 0 0), oklch(0.72 0 0)); }
-  [data-stage=building] { --stage: light-dark(oklch(0.52 0.19 260), oklch(0.7 0.15 260)); }
-  [data-stage=review] { --stage: light-dark(oklch(0.52 0.21 300), oklch(0.73 0.15 300)); }
-  [data-stage=fixing] { --stage: light-dark(oklch(0.53 0.13 60), oklch(0.77 0.15 70)); }
-  [data-stage=checks] { --stage: light-dark(oklch(0.51 0.1 205), oklch(0.76 0.11 205)); }
-  [data-stage=merging] { --stage: light-dark(oklch(0.52 0.18 345), oklch(0.74 0.15 345)); }
-  [data-stage=landed] { --stage: light-dark(oklch(0.52 0.15 145), oklch(0.73 0.16 145)); }
+  [data-stage=blocked], [data-stage=queued] { --stage: light-dark(oklch(0.52 0 0), oklch(0.68 0 0)); }
+  [data-stage=building] { --stage: light-dark(oklch(0.52 0.19 260), oklch(0.68 0.09 260)); }
+  [data-stage=review] { --stage: light-dark(oklch(0.52 0.21 300), oklch(0.69 0.09 300)); }
+  [data-stage=fixing] { --stage: light-dark(oklch(0.53 0.13 60), oklch(0.73 0.09 70)); }
+  [data-stage=checks] { --stage: light-dark(oklch(0.51 0.1 205), oklch(0.72 0.07 205)); }
+  [data-stage=merging] { --stage: light-dark(oklch(0.52 0.18 345), oklch(0.7 0.09 345)); }
+  [data-stage=landed] { --stage: light-dark(oklch(0.5 0.15 145), oklch(0.68 0.09 150)); }
+}
+
+/* The colour of what is left of Claude's week. */
+@layer base {
+  [data-usage=ahead] { --usage: light-dark(oklch(0.52 0.15 145), oklch(0.73 0.16 145)); }
+  [data-usage=behind] { --usage: light-dark(oklch(0.55 0.14 65), oklch(0.79 0.16 75)); }
+  [data-usage=empty] { --usage: var(--destructive); }
 }
 
 @layer base {
