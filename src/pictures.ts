@@ -37,7 +37,7 @@ export const pictureAt = (source: string, folder: string | null, within: string[
     const { type, shown } = typeOf(headOf(path), name);
     if (shown !== "image") return null;
     if (known.size >= MOST) known.delete(known.keys().next().value!);
-    known.set(id, { id, path, name, type, shown, caption: "" } as Artifact & { path: string });
+    known.set(id, { id, path, name, type, shown, caption: "", width: null, height: null } as Artifact & { path: string });
     return id;
   } catch { return null; }
 };
