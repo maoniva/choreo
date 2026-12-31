@@ -12,6 +12,12 @@ test("an address names a spec, a tab and a ticket, and is read back the same", (
   assert.deepEqual(parseRoute(""), { spec: null, tab: "chat", ticket: null, pull: false });
 });
 
+test("a spec has six tabs, of which Thread and Notes are two", () => {
+  assert.deepEqual(TABS, ["chat", "tickets", "timeline", "artifacts", "thread", "notes"]);
+  assert.equal(hrefTo("notebook-940", "thread"), "#/notebook-940/thread");
+  assert.equal(parseRoute("#/notebook-940/notes").tab, "notes");
+});
+
 test("addresses of the feed and the messages of every spec, which are gone, lead to the start", () => {
   for (const old of ["#/feed", "#/messages"]) assert.deepEqual(parseRoute(old), parseRoute(""));
 });

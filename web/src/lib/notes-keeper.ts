@@ -64,6 +64,8 @@ export const openKeeper = ({ save, read, write }: Uses) => {
   const stop = () => { clearTimeout(timer); timer = undefined }
   const drop = () => { draft = null; problem = null; stop() }
   // What the server now has, which may be something else than the draft was made from.
+  // The same text ends the draft, though one of its saves whose answer was lost may still arrive and make another version. What is typed before that is then
+  // merged with the page's own text, so a paragraph can be there twice. It is rare, and nothing is lost.
   const meet = (there: Notes) => {
     if (!draft) return
     if (there.text === draft.text) drop()
