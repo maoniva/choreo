@@ -2,24 +2,10 @@
 // (its session-logic.ts, MessagesTimeline.logic.ts and work-log/presentation.ts). Left out is what no workflow's thread has: an attempt that
 // another took the place of. An item's output is not in a row, since most are never opened: `partsOf` gives it.
 import { t3Tool } from "./t3-tools.ts";
+import type { Icon, Part, Row, Step, Subagent } from "../shared.ts";
 
 export type Item = { id: string; type: string; status: string; runId: string | null; startedAt: string | null; completedAt: string | null; updatedAt: string; title: string | null; [more: string]: any };
 export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null };
-export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
-export type Step = { id: string; at: string; label: string; icon: Icon; failed: boolean; running: boolean; opens: boolean };
-export type Subagent = { id: string; title: string; status: string; thread: string | null; startedAt: string | null; endedAt: string | null };
-// `pictures` has the id under which each picture the text names is served.
-export type Row = { id: string; at: string; in: string | null } & (
-  | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean }
-  | { kind: "fold"; label: string }
-  | { kind: "group"; label: string; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
-  | { kind: "step"; step: Step }
-  | { kind: "agents"; agents: Subagent[] }
-  | { kind: "mark"; label: string }
-  | { kind: "failure"; label: string; text: string; mild: boolean }
-  | { kind: "working" }
-  | { kind: "thinking" }
-);
 type Kept = Row extends infer Each ? (Each extends Row ? Omit<Each, "in"> : never) : never;
 
 const ACTIVE = new Set(["preparing", "starting", "running", "waiting"]);
@@ -401,7 +387,6 @@ export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About
 
 // --- What a step opens to
 
-export type Part = { name: string; kind: "code" | "diff" | "words" | "picture"; text: string; pictures?: Record<string, string> };
 const MOST = 60_000;
 const cut = (text: string) => (text.length <= MOST ? text : `${text.slice(0, MOST)}\n… ${text.length - MOST} more characters, which T3 Code has.`);
 const asText = (value: unknown): string => {

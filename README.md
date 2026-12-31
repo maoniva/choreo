@@ -24,6 +24,10 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 
 - `src/workspaces.ts` is the one list of workspaces: name, tracker, the exact names of the workflows, how an issue is checked, labelled and linked, and
   the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
+- `src/server.ts` makes the server from the runner, the store and GitHub, and listens only when it is run. Each request goes through the checks of
+  `src/guard.ts` first, and then to the one list in `src/routes.ts`. `src/board.ts` has what the page reads there, and `src/page.ts` the page's own files.
+- `src/shared.ts` has the types of what the server tells the page, which imports no other file of the server.
+- `src/problems.ts` logs what goes wrong with a request, once until the same was answered or something else is wrong with it.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
   in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place.
@@ -34,7 +38,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
-- `src/answer.ts` takes what the owner answers and writes on the page, only as same-origin JSON, checks it and stores it. An answer to a run's own
+- `src/answer.ts` takes what the owner answers and writes on the page, checks it and stores it. An answer to a run's own
   question is taken only for a run of a workspace's workflow.
 - `src/delivery.ts` decides which thread hears a message, words it, and keeps how far it is. Many long answers go as several messages, since T3 Code
   refuses one of more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
@@ -45,8 +49,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
   then: if this fails, the log says so and the agent reads it in its next turn.
 - `src/runner/socket.ts` asks over the socket of T3's own page. The token for it lasts two minutes, is made only when needed and is never written down.
-- `src/guard.ts` decides who is answered: the owner, as Tailscale names them, under this machine's own name, and programs on this machine.
-  A tagged device is nobody's, so it is refused.
+- `src/guard.ts` checks each request. It decides who is answered: the owner, as Tailscale names them, under this machine's own name, and programs on this machine.
+  A tagged device is nobody's, so it is refused. What is posted must come from Choreo's own page.
 - `src/feed.ts` decides what shows. A run's own question shows only when its orchestrator has not posted it within 15
   minutes, or has not passed the answer on within 15 minutes, or when no thread hears from the run.
 - `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
@@ -63,7 +67,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
 - `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab.
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
-  T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names. Only threads of the board are read: a workflow's agents,
+  T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from its
+  worktree, T3 Code's attachments and the temporary folder, wherever links lead. Only threads of the board are read: a workflow's agents,
   the thread that hears from a run, and those that either started. To write in one, the page links to T3 Code.
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,

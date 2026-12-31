@@ -1,0 +1,135 @@
+// The types of what the server tells the page. The page imports no other file of the server, and this one imports nothing.
+
+// --- Workspaces, and what GitHub and Linear say
+
+// What the page needs of each, which it gets with the state.
+export type ShownWorkspace = { id: string; name: string; site: string; prefix: string; tracker: string };
+export type PrInfo = { state: string; passed: number; failed: number; pending: number };
+export type CheckState = "passed" | "failed" | "pending";
+export type Check = { name: string; state: CheckState };
+export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
+// `body` is null where Choreo cannot read it, as in a Linear workspace without a key.
+export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
+
+// --- Specs
+
+export type Choice = { value: string; description: string; requireReason: boolean };
+export type Question = { run: string; wait: string; text: string; choices: Choice[]; recommendation: string; why: string; askedAt: string };
+// `hearer`: the thread that the run which asks tells, itself or through the runs above it, or null for none. Nobody then knows of
+// the question, so it is the owner's at once, though an answer to a post about it still goes to the spec's lead thread.
+export type OpenQuestion = Question & { hearer: string | null };
+export type Stage = "blocked" | "queued" | "building" | "review" | "fixing" | "checks" | "merging" | "landed";
+export type Agent = {
+  role: string; cloud: boolean; running: boolean; threadId: string | null; url: string | null;
+  model: string | null; startedAt: string; endedAt: string | null; lastActivity: string | null; asking: boolean;
+};
+export type Ticket = {
+  id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
+  stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
+  blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
+  agents: Agent[]; runs: number;
+  // From the start of its first run to the end of its merge, once it landed.
+  took: { from: string; to: string } | null;
+};
+export type Spec = {
+  key: string; id: string; label: string; title: string; url: string | null; branch: string; workspace: string;
+  status: "running" | "stopped" | "past" | "next"; ended: string; phase: string; reason: string | null;
+  startedAt: string; endedAt: string | null; questions: OpenQuestion[]; paused: string | null;
+  coordinator: { threadId: string; title: string } | null;
+  pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
+  // Issues outside the spec that its run waits for, with nothing for anyone to do here.
+  waitsFor: { label: string; title: string; url: string }[];
+  // What the coordinator said the last time it looked, if it found the spec off track.
+  offTrack: { text: string; at: string } | null;
+};
+// `asks`: a question of it is open, also one that shows only as its orchestrator put it.
+export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boolean })[] };
+
+// --- What is posted, and what the owner wrote
+
+// How an artifact is shown.
+export type Shown = "image" | "video" | "open" | "download";
+export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
+export type Link = { label: string; url: string };
+export type Option = { label: string; description: string };
+// How far what the owner wrote has come on its way to the orchestrator thread. `unsure`: nobody heard whether it arrived.
+export type Delivery = { delivery: "sending" | "sent" | "failed" | "unsure"; at: string; thread: string | null; problem: string };
+// An answer given in chat was heard by the orchestrator itself, so it has no delivery.
+export type Answer = { choice: string; reason: string } & (({ by: "page" } & Delivery) | { by: "chat"; at: string });
+// What the owner wrote back: on a message, which `to` names by its key, or on the spec as a whole.
+export type Reply = { id: string; to: string | null; workspace: string; spec: string | null; text: string } & Delivery;
+export type Waits = { run: string; wait: string };
+export type Post = {
+  key: string; workspace: string; spec: string | null; ticket: string | null; run: string | null;
+  kind: "message" | "question" | "attachment"; title: string; text: string; from: string;
+  options: Option[]; recommendation: string; why: string;
+  // The blocking question of a run that this one puts to the owner.
+  waits: Waits | null;
+  links: Link[]; artifacts: Artifact[]; postedAt: string; answer: Answer | null;
+};
+// `over`: its run goes on, since the question was answered elsewhere.
+export type ShownPost = Post & { over: boolean };
+
+// --- What happened on a spec
+
+export type Note = { text: string; label: string };
+export type Activity = {
+  id: string; at: string; ticket: { id: string; label: string } | null; stage: Stage | null;
+  kind: "stage" | "stopped" | "question" | "warning" | "run"; title: string; notes: Note[];
+  link: { label: string; url: string } | null; now: boolean;
+};
+// Each event says which spec it is of.
+export type SpecActivity = Activity & { spec: string };
+export type ActivityPage = { total: number; events: SpecActivity[] };
+export type Merge = {
+  endedAt: string | null; // Null while it goes on.
+  outcome: "landed" | "part" | "stopped" | "waiting" | "nothing" | null;
+  // `failed` has the names of what failed, once for each time the checks did. `endedAt` is null while they run.
+  checks: { startedAt: string; endedAt: string | null; passed: boolean; failed: string[] } | null;
+};
+// Lane 0 is the run's own line, so tickets have those from 1 up. The stage is what the ticket is at there.
+export type Lane = { lane: number; stage: Stage | null };
+// What an agent did from one start to its end. The same thread can work more than once.
+export type Turn = { id: string; ticket: { id: string; label: string } | null; stage: Stage | null; agent: Agent; notes: Note[] };
+export type TimelineRow = {
+  id: string; at: string;
+  passing: Lane[]; // The lines of other tickets, from the row below to the row above.
+  ending: Lane[]; // From the row below, or from this row's own dot, back to the run's line.
+  // The line this is on, unless it is the run's: what its ticket is at from here on, and was `before`, or null where the line starts.
+  // It is `cut` where it goes on but is not drawn until its next dot, because too many others are.
+  on: (Lane & { before: Lane | null; cut: { above: boolean; below: boolean } }) | null;
+} & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
+export type TimelinePage = { total: number; width: number; rows: TimelineRow[] };
+
+// --- One thread
+
+export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
+export type Step = { id: string; at: string; label: string; icon: Icon; failed: boolean; running: boolean; opens: boolean };
+export type Subagent = { id: string; title: string; status: string; thread: string | null; startedAt: string | null; endedAt: string | null };
+// `pictures` has the id under which each picture the text names is served.
+export type Row = { id: string; at: string; in: string | null } & (
+  | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean }
+  | { kind: "fold"; label: string }
+  | { kind: "group"; label: string; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
+  | { kind: "step"; step: Step }
+  | { kind: "agents"; agents: Subagent[] }
+  | { kind: "mark"; label: string }
+  | { kind: "failure"; label: string; text: string; mild: boolean }
+  | { kind: "working" }
+  | { kind: "thinking" }
+);
+export type Part = { name: string; kind: "code" | "diff" | "words" | "picture"; text: string; pictures?: Record<string, string> };
+// A thread's rows, without what its steps put out: `/api/step` gives that for one. Only of a thread that belongs to the board.
+export type Thread = { title: string; model: string | null; running: boolean; asking: boolean; rows: Row[] };
+export type StepParts = { parts: Part[] };
+
+// --- All of it at once
+
+export type State = {
+  page: string[]; // The names of the page's files, which tell a page or an app that it is no longer the newest, as `apps` does.
+  apps: { mac: number | null; ios: number | null };
+  preview: boolean; environmentId: string;
+  problem: string | null; runnerProblem: string | null; // Why GitHub or the runner cannot be read.
+  workspaces: ShownWorkspace[];
+  posts: ShownPost[]; replies: Reply[]; specs: ShownSpec[]; past: ShownSpec[];
+};

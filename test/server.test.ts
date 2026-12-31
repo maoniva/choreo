@@ -1,25 +1,38 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, beforeEach, test } from "node:test";
-import type { DatabaseSync } from "node:sqlite";
+import { after, beforeEach, test } from "node:test";
+import { openDetails } from "../src/details.ts";
+import { openGitHub } from "../src/github.ts";
+import { openGuard } from "../src/guard.ts";
+import { ROUTES } from "../src/routes.ts";
+import { openT3 } from "../src/runner/t3.ts";
+import { makeServer } from "../src/server.ts";
 import { checkPost, openStore } from "../src/store.ts";
-import { addItem, askingT3, SOCKET_DONE, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
+import { addItem, askingT3, listen, SOCKET_DONE, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-server-"));
-const PORT = await new Promise<number>((done) => {
-  const free = createServer().listen(0, "127.0.0.1", () => { const { port } = free.address() as AddressInfo; free.close(() => done(port)); });
-});
-const HOST = `127.0.0.1:${PORT}`;
 const calls = join(root, "calls");
 const unnamed = join(root, "store/media", "f".repeat(32)); // A file in the media folder that no post names.
-let server: ChildProcess;
-let db: DatabaseSync;
 const store = openStore(join(root, "store"));
+
+const command = (name: string, says: string) => { const path = join(root, name); writeFileSync(path, `#!/bin/sh\n${says}\n`); chmodSync(path, 0o755); return path; };
+const db = askingT3(join(root, "t3"));
+writeFileSync(unnamed, "x"); utimesSync(unnamed, new Date(0), new Date(0));
+const gh = command("fake-gh", `case "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; *) exit 1;; esac`);
+const tailscale = command("fake-tailscale", `echo '{"Self":{"DNSName":"machine.tail.ts.net.","UserID":1},"User":{"1":{"LoginName":"owner@example.com"}}}'`);
+for (const each of ["page/assets", "tmp"]) mkdirSync(join(root, each), { recursive: true });
+writeFileSync(join(root, "page/index.html"), "<!doctype html>page"); writeFileSync(join(root, "page/assets/index-Ab_1.js"), "1"); writeFileSync(join(root, "page/secret.json"), "{}");
+const made = (ghCli: string) => makeServer({
+  runner: openT3(join(root, "t3"), t3Command(root), join(root, "tmp")), store, github: openGitHub(ghCli), allowed: openGuard(tailscale),
+  details: openDetails(store.folder, ghCli), pageFolder: join(root, "page"), freshMs: 0,
+});
+const server = made(gh);
+const PORT = await listen(server);
+const HOST = `127.0.0.1:${PORT}`;
 
 const ask = (method: string, path: string, headers: Record<string, string> = {}, body = "") => new Promise<{ status: number; body: string; headers: any }>((done, failed) => {
   const sent = request({ host: "127.0.0.1", port: PORT, method, path, headers: { host: HOST, ...headers } }, (response) => {
@@ -32,51 +45,28 @@ const own = { origin: `http://${HOST}`, "content-type": "application/json", "sec
 const answer = (value: object, headers: Record<string, string> = own) => ask("POST", "/api/answer", headers, JSON.stringify({ run: "ticket", wait: WAIT, choice: "Above the word", ...value }));
 const state = async () => JSON.parse(Buffer.from((await ask("GET", "/api/state")).body, "latin1").toString("utf8"));
 
-before(async () => {
-  db = askingT3(join(root, "t3"));
-  const t3 = t3Command(root);
-  writeFileSync(unnamed, "x"); utimesSync(unnamed, new Date(0), new Date(0));
-  const gh = join(root, "fake-gh");
-  writeFileSync(gh, `#!/bin/sh\ncase "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; *) exit 1;; esac\n`);
-  chmodSync(gh, 0o755);
-  const tailscale = join(root, "fake-tailscale");
-  writeFileSync(tailscale, `#!/bin/sh\necho '{"Self":{"DNSName":"machine.tail.ts.net.","UserID":1},"User":{"1":{"LoginName":"owner@example.com"}}}'\n`);
-  chmodSync(tailscale, 0o755);
-  mkdirSync(join(root, "page/assets"), { recursive: true });
-  writeFileSync(join(root, "page/index.html"), "<!doctype html>page"); writeFileSync(join(root, "page/assets/index-Ab_1.js"), "1"); writeFileSync(join(root, "page/secret.json"), "{}");
-  server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../src/server.ts")], {
-    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: String(PORT), T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: gh, TAILSCALE_CLI: tailscale, PAGE_FOLDER: join(root, "page") }, stdio: "ignore" });
-  for (let tries = 0; tries < 100; tries += 1) { try { await ask("GET", "/"); return; } catch { await new Promise((done) => setTimeout(done, 50)); } }
-  throw new Error("the server did not start");
-});
-after(() => { server.kill(); rmSync(root, { recursive: true, force: true }); });
+after(() => { server.closeAllConnections(); server.close(); db.close(); rmSync(root, { recursive: true, force: true }); });
 beforeEach(() => rmSync(calls, { force: true }));
 
 const pageAnswer = (key: string) => { const { answer } = store.find({ workspace: "notebook", key })!; assert.ok(answer?.by === "page"); return answer; };
-const later = () => new Promise((done) => setTimeout(done, 2050));
 const askedAgo = (minutes: number) => db.prepare("update workflow_waits set opened_at = ?").run(new Date(Date.now() - minutes * 60_000).toISOString());
 const rawQuestions = async () => (await state()).specs[0].tickets.find((each: any) => each.id === "1200").questions.length;
 
 test("while GitHub is first read the page is served, and what it asks for waits", async () => {
-  const gh = join(root, "slow-gh");
-  writeFileSync(gh, `#!/bin/sh\nsleep 1\necho '{"data":{"q0":{"issue":{"title":"Read at last","state":"OPEN"}}}}'\n`);
-  chmodSync(gh, 0o755);
-  const slow = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../src/server.ts")], {
-    env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, GH_CLI: gh, PAGE_FOLDER: join(root, "page") }, stdio: ["ignore", "pipe", "ignore"] });
+  const slow = made(command("slow-gh", `sleep 1; echo '{"data":{"q0":{"issue":{"title":"Read at last","state":"OPEN"}}}}'`));
+  const at = `http://127.0.0.1:${await listen(slow)}`;
   try {
-    const said = await new Promise<string>((done) => slow.stdout!.once("data", (chunk) => done(String(chunk))));
-    const at = said.trim().split(" ").at(-1)!;
     const asked = fetch(`${at}/api/state`).then((answer) => answer.text());
     const first = await Promise.race([asked.then(() => "state"), fetch(at).then(() => "page")]);
     assert.equal(first, "page");
     assert.match(await asked, /Read at last/);
-  } finally { slow.kill(); }
+  } finally { slow.closeAllConnections(); slow.close(); }
 });
 
 test("a run's own question shows once the orchestrator has let it lie for 15 minutes", async () => {
-  askedAgo(14); await later();
+  askedAgo(14);
   assert.equal(await rawQuestions(), 0);
-  askedAgo(16); await later();
+  askedAgo(16);
   assert.equal(await rawQuestions(), 1);
 });
 
@@ -242,7 +232,6 @@ test("an answer that cannot be delivered is kept, and can be sent again", async 
 test("a question a run waits for takes the place of the run's own, and its answer says what to signal", async () => {
   askedAgo(60);
   posted("p6", { waits: { run: "ticket", wait: WAIT } });
-  await later();
   assert.equal(await rawQuestions(), 0);
   await reply({ post: "p6", choice: "Above" });
   const told = readFileSync(calls, "utf8");
@@ -438,7 +427,6 @@ test("what a restart left as being sent may have arrived, and can be sent again"
   const sending = { delivery: "sending", at, thread: null, problem: "" } as const;
   store.answer({ workspace: "notebook", key: "left" }, () => ({ choice: "Below", reason: "", by: "page", ...sending }));
   const { id } = store.reply({ to: null, workspace: "notebook", spec: "940", text: "Left behind" });
-  await later();
   const { replies } = await state();
   for (const shown of [await shownAnswer("left"), replies.find((each: any) => each.id === id)]) assert.deepEqual([shown.delivery, shown.problem], ["unsure", "Choreo stopped before T3 Code had answered"]);
   assert.equal((await reply([{ post: "left", again: true }, { post: "left", again: true }])).status, 400);
@@ -485,24 +473,44 @@ test("the owner is answered on the tailnet's name, and nobody else is", async ()
     for (const path of ["/", "/api/state", "/app/ios"]) assert.equal((await ask("GET", path, headers as any)).status, 403);
 });
 
+test("every route goes through the one check of who asks, and what is posted through that of who sent it", async () => {
+  const strangers: Record<string, string>[] = [{ host: "machine.tail.ts.net:4747", "tailscale-user-login": "other@example.com" }, { host: "evil.test" }, { host: HOST, "x-forwarded-for": "100.0.0.1" }];
+  assert.ok(ROUTES.length > 10);
+  for (const { method, path } of ROUTES) {
+    const at = path.replace("*", "x");
+    for (const headers of strangers) {
+      const { status, body } = await ask(method, at, { ...own, ...headers }, method === "POST" ? "{}" : "");
+      assert.deepEqual([status, body], [403, "Only the owner can open Choreo."], at);
+    }
+    assert.equal((await ask(method, at, {}, method === "POST" ? "{}" : "")).status === 403, method === "POST", at);
+  }
+});
+
 test("what a thread names as a picture, but is a pipe, does not hold the server up", async () => {
-  const pipe = join(root, "pipe.png");
+  const since = Date.now();
+  const pipe = join(root, "tmp/pipe.png");
   assert.equal(spawnSync("mkfifo", [pipe]).status, 0);
   addItem(db, "agent-1", 3, { type: "assistant_message", text: `![it](${pipe})` });
-  await later();
-  assert.equal((await ask("GET", "/api/thread?thread=agent-1")).status, 200);
+  // Who opened it would wait for this, and the test with it.
+  const other = spawn("sh", ["-c", 'sleep 5; [ -p "$0" ] && : > "$0"', pipe], { stdio: "ignore" });
+  try {
+    const { status } = await ask("GET", "/api/thread?thread=agent-1");
+    assert.deepEqual([status, other.exitCode, Date.now() - since < 4000], [200, null, true]);
+  } finally { other.kill(); }
 });
 
 test("a file that the browser stops reading is closed", { skip: process.platform !== "linux" }, async () => {
   const path = await serveFile("long.bin", Buffer.alloc(20_000_000));
-  const files = () => readdirSync(`/proc/${server.pid}/fd`).length;
-  const before = files();
+  const served = join(store.folder, path);
+  const files = () => readdirSync("/proc/self/fd").filter((each) => { try { return readlinkSync(`/proc/self/fd/${each}`) === served; } catch { return false; } }).length;
+  let most = 0;
   await Promise.all(Array.from({ length: 10 }, () => new Promise<void>((done) => {
-    const sent = request({ host: "127.0.0.1", port: PORT, path, headers: { host: HOST } }, (response) => { response.once("data", () => { sent.destroy(); done(); }); });
+    const sent = request({ host: "127.0.0.1", port: PORT, path, headers: { host: HOST } }, (response) => { response.once("data", () => { most = Math.max(most, files()); sent.destroy(); done(); }); });
     sent.on("error", () => {}).end();
   })));
-  for (let tries = 0; tries < 50 && files() > before; tries += 1) await new Promise((next) => setTimeout(next, 20));
-  assert.ok(files() <= before);
+  for (let tries = 0; tries < 50 && files() > 0; tries += 1) await new Promise((next) => setTimeout(next, 20));
+  assert.ok(most > 0);
+  assert.equal(files(), 0);
 });
 
 test("a question answered elsewhere can no longer be answered", async () => {
@@ -513,10 +521,10 @@ test("a question answered elsewhere can no longer be answered", async () => {
 });
 
 test("a thread of the board's is read with its pictures, and what a step put out only when asked for", async () => {
-  const picture = join(root, "seen.png");
+  const picture = join(root, "tmp/seen.png");
   writeFileSync(picture, Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from("seen")]));
-  writeFileSync(join(root, "secret.png"), "not a picture");
-  addItem(db, "agent-1", 1, { type: "assistant_message", text: `Look: ![it](${picture}) and ![not](${join(root, "secret.png")})` });
+  writeFileSync(join(root, "tmp/secret.png"), "not a picture");
+  addItem(db, "agent-1", 1, { type: "assistant_message", text: `Look: ![it](${picture}) and ![not](${join(root, "tmp/secret.png")})` });
   addItem(db, "agent-1", 2, { type: "command_execution", input: "ls", output: "a long list", exitCode: 0 });
   const { status, body } = await ask("GET", "/api/thread?thread=agent-1");
   assert.equal(status, 200);

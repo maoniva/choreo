@@ -1,7 +1,7 @@
 // The runs as they last were, for while the runner cannot be read.
 import { feed, specsSaidOn } from "./feed.ts";
-import { byEnd, byRank, detailOf, type build, type Sources, type Spec } from "./model.ts";
-import type { Post, Reply } from "./store.ts";
+import { byEnd, byRank, detailOf, type build, type Sources } from "./model.ts";
+import type { Post, Reply, Spec } from "./shared.ts";
 
 type Runs = ReturnType<typeof build>;
 const MOST = 20;

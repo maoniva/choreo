@@ -1,6 +1,6 @@
-import type { ShownWorkspace } from "../../../src/workspaces.ts"
 import { useLive } from "./live"
 import { useStored } from "./stored"
+import type { ShownWorkspace } from "../../../src/shared.ts"
 
 // The workspace the list of specs keeps to, or null for all of them. This browser keeps its name, under what a workspace was called before.
 export function useWorkspace() {

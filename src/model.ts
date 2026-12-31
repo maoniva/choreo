@@ -1,5 +1,6 @@
 // Turns T3 Code's workflow rows into specs, tickets, stages and agents. Pure: no database, no clock.
 import { kindOf, workspaceOf, type Workspace } from "./workspaces.ts";
+import type { Agent, OpenQuestion, PrInfo, Question, Spec, Stage, Ticket } from "./shared.ts";
 
 export type RunRow = {
   run_id: string; workflow: string; title: string; status: string; detail: string | null;
@@ -12,13 +13,6 @@ export type StepRow = {
 };
 export type ThreadRow = { title: string; updatedAt: string; model: string | null; asking: boolean };
 export type IssueInfo = { title: string; closed: boolean };
-export type PrInfo = { state: string; passed: number; failed: number; pending: number };
-
-export type Choice = { value: string; description: string; requireReason: boolean };
-export type Question = { run: string; wait: string; text: string; choices: Choice[]; recommendation: string; why: string; askedAt: string };
-// `hearer`: the thread that the run which asks tells, itself or through the runs above it, or null for none. Nobody then knows of
-// the question, so it is the owner's at once, though an answer to a post about it still goes to the spec's lead thread.
-export type OpenQuestion = Question & { hearer: string | null };
 
 export type Sources = {
   runs: RunRow[];
@@ -30,33 +24,6 @@ export type Sources = {
   pr: (url: string) => PrInfo | undefined;
   // What a step returned, or null: a text, or an object that some agents hand back as text.
   result?: (run: string, step: string) => any;
-};
-
-export const STAGES = ["blocked", "queued", "building", "review", "fixing", "checks", "merging", "landed"] as const;
-export type Stage = (typeof STAGES)[number];
-
-export type Agent = {
-  role: string; cloud: boolean; running: boolean; threadId: string | null; url: string | null;
-  model: string | null; startedAt: string; endedAt: string | null; lastActivity: string | null; asking: boolean;
-};
-export type Ticket = {
-  id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
-  stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
-  blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
-  agents: Agent[]; runs: number;
-  // From the start of its first run to the end of its merge, once it landed.
-  took: { from: string; to: string } | null;
-};
-export type Spec = {
-  key: string; id: string; label: string; title: string; url: string | null; branch: string; workspace: string;
-  status: "running" | "stopped" | "past" | "next"; ended: string; phase: string; reason: string | null;
-  startedAt: string; endedAt: string | null; questions: OpenQuestion[]; paused: string | null;
-  coordinator: { threadId: string; title: string } | null;
-  pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
-  // Issues outside the spec that its run waits for, with nothing for anyone to do here.
-  waitsFor: { label: string; title: string; url: string }[];
-  // What the coordinator said the last time it looked, if it found the spec off track.
-  offTrack: { text: string; at: string } | null;
 };
 
 const LIVE = new Set(["running", "waiting", "paused"]);
@@ -503,8 +470,8 @@ const chainQuestions = (runs: RunRow[], from: Sources) =>
 
 // What goes on comes first, and of that what waits for others last.
 const RANK = { running: 0, stopped: 1, next: 2, past: 3 };
-const idle = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
-export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || idle(a) - idle(b) || (a.startedAt < b.startedAt ? 1 : -1);
+const waitsOnOthers = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
+export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || waitsOnOthers(a) - waitsOnOthers(b) || (a.startedAt < b.startedAt ? 1 : -1);
 // The newest first.
 export const byEnd = (a: Spec, b: Spec) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1);
 

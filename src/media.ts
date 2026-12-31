@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from "node:fs";
 import { pipeline } from "node:stream";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Artifact } from "./store.ts";
+import type { Artifact } from "./shared.ts";
 
 // Artifacts come from agents, so none may act as this page: a sandbox without allow-same-origin gives html
 // and svg an origin of their own, and html may load nothing from elsewhere.

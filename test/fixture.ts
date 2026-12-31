@@ -6,6 +6,12 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+// Starts a server on a free port of this machine, and gives the port.
+export const listen = async (server: Server): Promise<number> => {
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return (server.address() as AddressInfo).port;
+};
+
 export const WAIT = "question/1200/implement/1";
 export const emptyT3 = (folder: string) => {
   mkdirSync(folder, { recursive: true });
@@ -85,7 +91,6 @@ export const t3Socket = async (folder: string, exit: (seen: Dispatched) => objec
       socket.write(Buffer.concat([Buffer.from([0x81, ...size]), answer]));
     });
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  writeFileSync(join(folder, "server-runtime.json"), JSON.stringify({ origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
+  writeFileSync(join(folder, "server-runtime.json"), JSON.stringify({ origin: `http://127.0.0.1:${await listen(server)}` }));
   return server;
 };

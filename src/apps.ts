@@ -36,6 +36,3 @@ export const sendApp = (request: IncomingMessage, response: ServerResponse, fold
   else return false;
   return true;
 };
-
-// Which page is being served, by the names of its files, which change with what is in them.
-export const pageFiles = (html: string) => [...new Set(html.match(/\/assets\/[\w.-]+/g) ?? [])];

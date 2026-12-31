@@ -2,9 +2,10 @@
 // The board shows without them, so a failure only leaves them out.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { checkStateOf, type CheckState } from "./details.ts";
-import type { IssueInfo, PrInfo } from "./model.ts";
+import { checkStateOf } from "./details.ts";
+import type { IssueInfo } from "./model.ts";
 import type { Workspace } from "./workspaces.ts";
+import type { CheckState, PrInfo } from "./shared.ts";
 
 const run = promisify(execFile);
 const BATCH = 40;
@@ -58,7 +59,8 @@ const answerIn = (output: unknown): { data: Record<string, any>; errors: any[] }
   } catch { return null; }
 };
 
-export const openGitHub = () => {
+export type GitHub = ReturnType<typeof openGitHub>;
+export const openGitHub = (cli = process.env.GH_CLI ?? "gh") => {
   const issues = new Map<string, IssueInfo>();
   const prs = new Map<string, PrInfo>();
   const checks = new Map<string, Checks>();
@@ -88,7 +90,7 @@ export const openGitHub = () => {
     try {
       const query = `query { ${keys.map(field).join("\n")} }`;
       // gh exits 1 when one of the numbers is missing or may not be read, and still prints the rest, with null for what is not there.
-      const { stdout } = await run(process.env.GH_CLI ?? "gh", ["api", "graphql", "-f", `query=${query}`], { timeout: 20_000, maxBuffer: 1 << 24 })
+      const { stdout } = await run(cli, ["api", "graphql", "-f", `query=${query}`], { timeout: 20_000, maxBuffer: 1 << 24 })
         .catch((error) => { if (answerIn(error.stdout)) return error; throw error; });
       const answer = answerIn(stdout);
       if (!answer) throw new Error("gh gave no data");
