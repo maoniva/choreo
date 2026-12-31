@@ -77,6 +77,29 @@ test("nothing happens while a picture is open", async ({ page, choreo }) => {
   await expect(panel(page, "Tickets")).toBeVisible();
 });
 
+test("they work while the details of the usage are open, by hover and after a press", async ({ page, choreo }) => {
+  await open(page, `${choreo.url}/${SPEC}`);
+  const ring = page.getByRole("button", { name: /^Claude usage/ });
+  const details = page.getByRole("dialog", { name: "What is left of Claude's week" });
+  await tab(page, "Tickets").click();
+  await isIn(page, "Tickets");
+  await ring.hover();
+  await expect(details).toBeVisible();
+  await page.keyboard.press("Backquote");
+  await expect(panel(page, "Chat")).toBeHidden();
+  await page.keyboard.press("Backquote");
+  await expect(panel(page, "Chat")).toBeVisible();
+  await page.keyboard.press("Control+BracketRight");
+  await isIn(page, "Timeline");
+  await expect(details).toBeVisible();
+  await ring.click();
+  await page.mouse.move(900, 400);
+  await page.waitForTimeout(300); // They stay, unlike by hover.
+  await expect(details).toBeVisible();
+  await page.keyboard.press("Control+BracketRight");
+  await isIn(page, "Artifacts");
+});
+
 test("` fills the page with the panel in focus and brings the others back", async ({ page, choreo }) => {
   await open(page, `${choreo.url}/${SPEC}`);
   await tab(page, "Tickets").click();

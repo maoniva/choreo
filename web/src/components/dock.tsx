@@ -44,7 +44,8 @@ const focus = (tab: string) => {
   ;(panel?.querySelector<HTMLElement>("[data-slot=chat-foot] textarea:enabled") ?? panel)?.focus({ preventScroll: true })
 }
 
-const hasDialog = () => isViewing() || document.querySelector("[role=dialog], [role=alertdialog]") !== null
+// A popover has the role of a dialog too, but the page goes on beside it.
+const hasDialog = () => isViewing() || document.querySelector("[role=dialog]:not([data-slot=popover-content]), [role=alertdialog]") !== null
 
 // Where a key leads: `step` tabs on, through all groups or only those of one.
 const stepOf = ({ key, code, shiftKey, metaKey, ctrlKey, altKey }: KeyboardEvent): { step: 1 | -1; staysInGroup: boolean } | null => {
