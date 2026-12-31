@@ -1,12 +1,10 @@
 // The runs as they last were, for while the runner cannot be read.
 import { feed, specsSaidOn } from "./feed.ts";
-import { byEnd, type build, type Sources, type Spec } from "./model.ts";
+import { byEnd, byRank, detailOf, type build, type Sources, type Spec } from "./model.ts";
 import type { Post, Reply } from "./store.ts";
 
 type Runs = ReturnType<typeof build>;
 const MOST = 20;
-// What the list leaves out of a past spec.
-const detailOf = ({ questions, paused, pr, agents, tickets, waitsFor, offTrack }: Spec) => ({ questions, paused, pr, agents, tickets, waitsFor, offTrack });
 const waitOf = (run: string, wait: string) => JSON.stringify([run, wait]);
 
 export const keepRuns = () => {
@@ -17,7 +15,7 @@ export const keepRuns = () => {
   let open = new Map<string, boolean>(); // Whether each wait that a post names was still open.
 
   return {
-    // Keeps what was just read, of all specs or of `only` one, and gives it with the posts. `isOpen` can throw: then all stays as it was.
+    // Keeps what was just read, of all specs or of `only` one, and gives the posts as they stand beside it. `isOpen` can throw: then all stays as it was.
     keep: ({ specs, past }: Runs, posts: Post[], isOpen: (run: string, wait: string) => boolean, only?: string) => {
       const waits = new Map<string, boolean>();
       const shown = feed(posts, (run, wait) => { const is = isOpen(run, wait); waits.set(waitOf(run, wait), is); return is; });
@@ -30,7 +28,7 @@ export const keepRuns = () => {
         if (all[0]) own.set(only, { read: reads, spec: all[0] });
         if (own.size > MOST) own.delete(own.keys().next().value!);
       }
-      return { specs, past, posts: shown };
+      return shown;
     },
     // With the specs that something was said on and that are in no run which was read.
     last: (posts: Post[], replies: Reply[], issue: Sources["issue"], only?: string) => {
@@ -44,7 +42,7 @@ export const keepRuns = () => {
       for (const spec of specsSaidOn(posts, replies, issue)) if (!known.has(spec.key)) known.set(spec.key, spec);
       const asked = [...known.values()].filter((spec) => only === undefined || spec.key === only);
       return {
-        specs: asked.filter((spec) => spec.status !== "past"), past: asked.filter((spec) => spec.status === "past").sort(byEnd),
+        specs: asked.filter((spec) => spec.status !== "past").sort(byRank), past: asked.filter((spec) => spec.status === "past").sort(byEnd),
         posts: feed(posts, (run, wait) => open.get(waitOf(run, wait)) ?? true),
       };
     },

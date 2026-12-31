@@ -28,7 +28,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   gives runs and steps as T3's own rows. Sending does not go through it yet: `src/answer.ts` calls `steer.ts`. `t3.ts` reads the database
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, with the other specs that something was
-  posted on. It is only in memory, so after a restart no runs show, and a question that was answered elsewhere counts as open until T3 Code is back.
+  posted or written on. It is only in memory. So after a restart only those specs show, as past ones, and a question that was answered elsewhere
+  counts as open until T3 Code is back.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
@@ -47,7 +48,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   minutes, or has not passed the answer on within 15 minutes, or when no thread hears from the run.
 - `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
   sandboxed without this page's origin, so they cannot reach the answers.
-- `src/model.ts` turns its rows into specs, tickets, stages and agents. Stages come from step names in
+- `src/model.ts` turns the runner's rows into specs, tickets, stages and agents. Stages come from step names in
   `~/.t3/workflows/implement.ts` and `ecos-implement.ts`; a new step name belongs in `stageOfStep`. An unknown one
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.

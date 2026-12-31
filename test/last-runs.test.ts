@@ -39,3 +39,10 @@ test("a failed look at the waits leaves all as it was, and past runs are newest 
   const shown = last.last([post], [], none);
   assert.deepEqual([shown.past.map((each) => each.id), shown.posts.map((each) => each.over)], [["941", "940", "939"], [true]]);
 });
+
+test("runs that go on come before those that stopped, also when one was read later by itself", () => {
+  const last = keepRuns();
+  last.keep({ specs: [spec("1", { status: "stopped" }), spec("3", { status: "next" })], past: [] }, [], () => true);
+  last.keep({ specs: [spec("2", { status: "running" })], past: [] }, [], () => true, "notebook-2");
+  assert.deepEqual(last.last([], [], none).specs.map((each) => each.id), ["2", "1", "3"]);
+});

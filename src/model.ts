@@ -396,6 +396,9 @@ export const bareSpec = (workspace: Workspace, id: string, branch: string, issue
   } satisfies Partial<Spec>;
 };
 
+// What `specOf` fills in only when it is `full`, so a new field of that kind belongs here too.
+export const detailOf = ({ questions, paused, pr, agents, tickets, waitsFor, offTrack }: Spec) => ({ questions, paused, pr, agents, tickets, waitsFor, offTrack });
+
 const specOf = (group: Group, groups: Group[], from: Sources, now: number, full: boolean): Spec => {
   const { workspace, id } = group;
   const last = lastRunOf(group)!;
@@ -498,6 +501,10 @@ const chainQuestions = (runs: RunRow[], from: Sources) =>
     return [{ specRun: chainAt(chain, runs).last?.run_id, nextKey: nextKeyOf(chain, runs), questions }];
   });
 
+// What goes on comes first, and of that what waits for others last.
+const RANK = { running: 0, stopped: 1, next: 2, past: 3 };
+const idle = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
+export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || idle(a) - idle(b) || (a.startedAt < b.startedAt ? 1 : -1);
 // The newest first.
 export const byEnd = (a: Spec, b: Spec) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1);
 
@@ -525,9 +532,7 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
     hold(spec, held.filter((each) => each.nextKey === spec.key));
     specs.push(spec);
   }
-  const rank = { running: 0, stopped: 1, next: 2, past: 3 };
-  const idle = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
-  specs.sort((a, b) => rank[a.status] - rank[b.status] || idle(a) - idle(b) || (a.startedAt < b.startedAt ? 1 : -1));
+  specs.sort(byRank);
   past.sort(byEnd);
   return { specs, past };
 };

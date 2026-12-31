@@ -1,11 +1,11 @@
 // Choreo while T3 Code cannot be read: from the start, after an update that changed its database, and until it is back.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import { checkPost, openStore } from "../src/store.ts";
 import { askingT3, t3Command, WAIT } from "./fixture.ts";
 
@@ -39,6 +39,14 @@ before(async () => {
   url = await new Promise<string>((done, failed) => { server.stdout!.once("data", (chunk) => done(String(chunk).trim().split(" ").at(-1)!)); server.once("exit", () => failed(new Error("the server stopped"))); });
 });
 after(() => { server.kill(); rmSync(root, { recursive: true, force: true }); });
+
+// A test that fails leaves nothing renamed for the next one.
+afterEach(() => {
+  if (!existsSync(file)) return;
+  const db = new DatabaseSync(file);
+  if (db.prepare("select 1 from pragma_table_info('workflow_runs') where name = 'more'").get()) db.exec("alter table workflow_runs rename column more to detail");
+  db.close();
+});
 
 test("without T3 Code's database the server starts, and shows what was posted and what is wrong", async () => {
   const { runnerProblem, posts, specs, past } = await state();
@@ -99,7 +107,6 @@ test("after a good read, a failure keeps what was over, adds what is posted sinc
   assert.deepEqual(keys((await state("notebook-941")).past), ["notebook-941"]);
   const own = await state("notebook-940");
   assert.deepEqual([own.specs, own.past.map((each: any) => each.status)], [[], ["past"]]);
-  change("alter table workflow_runs rename column more to detail");
 });
 
 test("a past run that was opened keeps its tickets", async () => {
@@ -110,7 +117,6 @@ test("a past run that was opened keeps its tickets", async () => {
   await later();
   await state();
   assert.equal(await tickets(), 2);
-  change("alter table workflow_runs rename column more to detail");
 });
 
 test("each time T3 Code cannot be read is logged once for what is asked, also when the same is wrong again", async () => {
@@ -131,4 +137,16 @@ test("a spec without a name is none, and does not empty the list", async () => {
   await later();
   assert.deepEqual((await (await fetch(`${url}/api/state?spec=`)).json() as any).past, []);
   assert.deepEqual(keys((await state()).past), ["notebook-940"]);
+});
+
+test("an error of Choreo's own that takes the place of another is logged too, and the page's text quotes neither", async () => {
+  const chain = (specs: string) => change(`delete from workflow_runs where run_id = 'chain'; insert into workflow_runs (run_id, workflow, title, status, input_json, started_at) values ('chain', 'implement-specs', 'Specs', 'waiting', '{"specs":${specs}}', '2026-12-30T10:00:00Z')`);
+  const before = log.length;
+  for (const specs of ["5", "[null]"]) {
+    chain(specs);
+    await later();
+    assert.equal((await state()).runnerProblem, "What T3 Code says could not be understood, and Choreo's log says why");
+  }
+  change("delete from workflow_runs where run_id = 'chain'");
+  assert.equal(log.slice(before).match(/^TypeError/gm)?.length, 2);
 });
