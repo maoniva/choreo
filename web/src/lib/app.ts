@@ -8,7 +8,7 @@ export const app = window.choreoApp ?? null
 
 const JUST_NOW_MS = 5000
 const loaded = () => new Set([...document.querySelectorAll<HTMLElement>("script[src], link[href]")].map((each) => each.getAttribute("src") ?? each.getAttribute("href")))
-const isTyping = () => document.activeElement?.matches("input, textarea") === true && document.hasFocus()
+const isTyping = () => document.activeElement?.matches("input, textarea, [contenteditable=true]") === true && document.hasFocus()
 
 // An app stays open for days, where a browser's tab is loaded anew. So it takes a newer page when nobody is looking: when
 // its window is not the one in use, or as it is opened again. What was typed is kept, and the address too.

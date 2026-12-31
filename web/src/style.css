@@ -252,6 +252,41 @@
   & th { font-weight: 600; }
 }
 
+/* What the notes are written in, beside `prose`. The first rules are Tiptap's own, which it would put in the page itself. */
+@utility notes {
+  position: relative; flex: 1; padding: 1rem 1rem 4rem; outline: none;
+  white-space: break-spaces; font-variant-ligatures: none; font-size: 1rem; line-height: 1.55;
+  @media (width >= 48rem) { width: 100%; max-width: 48rem; margin-inline: auto; font-size: 0.9375rem; }
+  [data-inner] & { padding-bottom: calc(4rem + var(--keyboard, 0px)); }
+  & [contenteditable=false] { white-space: normal; }
+  & [contenteditable=false] [contenteditable=true] { white-space: pre-wrap; }
+  & img.ProseMirror-separator { display: inline !important; width: 0 !important; height: 0 !important; margin: 0 !important; border: none !important; }
+  & .ProseMirror-gapcursor { display: none; position: absolute; margin: 0; pointer-events: none; }
+  & .ProseMirror-gapcursor::after { content: ""; position: absolute; top: -2px; display: block; width: 20px; border-top: 1px solid currentcolor; animation: notes-cursor 1.1s steps(2, start) infinite; }
+  &.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+  &.ProseMirror-hideselection *::selection { background: transparent; }
+  &.ProseMirror-hideselection * { caret-color: transparent; }
+  & .ProseMirror-selectednode { outline: 2px solid var(--ring); outline-offset: 2px; }
+  & :is(h1, h2, h3, h4, h5, h6) { font-weight: 600; line-height: 1.3; color: var(--strong, inherit); }
+  & h1 { font-size: 1.5rem; }
+  & h2 { font-size: 1.25rem; }
+  & h3 { font-size: 1.1rem; }
+  & :is(h4, h5, h6) { font-size: 1rem; }
+  & > * + :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.25rem; }
+  & li > * + * { margin-top: 0.25rem; }
+  & blockquote > * + * { margin-top: 0.65rem; }
+  & pre { white-space: pre; }
+  & a { cursor: pointer; }
+  & ul[data-type=taskList] { list-style: none; padding-left: 0; }
+  & ul[data-type=taskList] > li { display: flex; gap: 0.5rem; }
+  & ul[data-type=taskList] > li > label { position: relative; flex: none; display: flex; align-items: center; height: 1.55em; }
+  & ul[data-type=taskList] > li > label input { width: 1.05rem; height: 1.05rem; accent-color: var(--primary); cursor: pointer; }
+  & ul[data-type=taskList] > li > label input::before { content: ""; position: absolute; inset: -0.4rem; } /* Room for a finger. */
+  & ul[data-type=taskList] > li > div { flex: 1; min-width: 0; margin-top: 0; }
+  & li[data-checked=true] > div > p { color: var(--muted-foreground); text-decoration: line-through; }
+}
+@keyframes notes-cursor { to { visibility: hidden; } }
+
 /* Corners that bend as gradually as Apple's, which border-radius cannot draw everywhere. `--r` is their size; without it they
    are those of a bubble, and smaller in one too low for them. */
 @utility squircle {

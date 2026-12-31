@@ -12,6 +12,8 @@ export class CommandProblem extends Error {
 export type RunT3 = (args: string[], input?: string) => Promise<string>;
 
 export const t3Cli = () => process.env.T3_CLI ?? join(homedir(), ".local/bin/t3");
+// The thread whose agent started this process, which T3 Code says in the environment of all that its agents run.
+export const callingThread = (): string | null => process.env.T3CODE_THREAD_ID?.trim() || null;
 const run = promisify(execFile);
 
 // Not the error's own message, which is all of the command's arguments.

@@ -1,10 +1,10 @@
 import { CircleCheckIcon, PencilIcon, Trash2Icon } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState } from "react"
 import { Confirm } from "@/components/confirm"
 import { LeadThread } from "@/components/lead-thread"
 import { Age } from "@/components/links"
+import { Notes } from "@/components/notes"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useSidebar } from "@/components/ui/sidebar"
@@ -32,7 +32,7 @@ export function ProjectPage({ project }: { project: Project }) {
         <div className="flex items-start gap-1">
           <Title project={project} />
           {project.doneAt === null && <Button variant="ghost" size="icon" aria-label="Mark as done" title="Mark as done" disabled={done.busy} onClick={done.mark}><CircleCheckIcon /></Button>}
-          {canDelete && <Delete project={project} />}
+          <Delete project={project} can={canDelete} />
         </div>
         {done.error && <FieldError>{done.error}</FieldError>}
         <div className="flex justify-between gap-3 text-xs text-muted-foreground"><p>{nameIn(state.workspaces, project.workspace)}{project.doneAt !== null && " · Done"}</p><Age since={project.madeAt} /></div>
@@ -44,11 +44,10 @@ export function ProjectPage({ project }: { project: Project }) {
         </TabsList>
       </div>
       <TabsContent data-panel="thread" value="thread" className="flex flex-col"><LeadThread project={project} /></TabsContent>
-      <TabsContent value="notes" className="flex flex-col"><Nothing>No notes yet</Nothing></TabsContent>
+      <TabsContent value="notes" className="flex flex-col"><Notes key={project.id} project={project.id} /></TabsContent>
     </Tabs>
   )
 }
-const Nothing = ({ children }: { children: ReactNode }) => <Empty><EmptyHeader><EmptyTitle>{children}</EmptyTitle></EmptyHeader></Empty>
 
 // Moves the project to Done. A message in it brings it back, so nothing asks first.
 function useDone({ id }: Project) {
@@ -101,7 +100,9 @@ function Title({ project }: { project: Project }) {
   )
 }
 
-function Delete({ project }: { project: Project }) {
+// Once it cannot be deleted any more this goes, but not while it is open, where it says why.
+function Delete({ project, can }: { project: Project; can: boolean }) {
+  const [isOpen, setIsOpen] = useState(false)
   const { refresh } = useLive()
   const { setOpenMobile } = useSidebar()
   const [deleting, setDeleting] = useState(false)
@@ -115,8 +116,9 @@ function Delete({ project }: { project: Project }) {
     setOpenMobile(true)
     await refresh()
   }
+  if (!can && !isOpen) return null
   return (
-    <Confirm title={`Delete “${titleOf(project)}”?`} text="It cannot be brought back." action="Delete" busy={deleting} error={error} onOpen={() => setError(null)} onConfirm={() => void remove()}
+    <Confirm title={`Delete “${titleOf(project)}”?`} text="Its notes go too, and it cannot be brought back." action="Delete" busy={deleting} error={error} onOpen={(to) => { setIsOpen(to); if (to) setError(null) }} onConfirm={() => void remove()}
       trigger={<Button variant="ghost" size="icon" aria-label="Delete the project" title="Delete the project"><Trash2Icon /></Button>} />
   )
 }
