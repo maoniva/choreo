@@ -53,7 +53,7 @@ before(async () => {
 after(() => { server.kill(); rmSync(root, { recursive: true, force: true }); });
 beforeEach(() => rmSync(calls, { force: true }));
 
-const pageAnswer = (key: string) => { const { answer } = store.find(key)!; assert.ok(answer?.by === "page"); return answer; };
+const pageAnswer = (key: string) => { const { answer } = store.find({ workspace: "notebook", key })!; assert.ok(answer?.by === "page"); return answer; };
 const later = () => new Promise((done) => setTimeout(done, 2050));
 const askedAgo = (minutes: number) => db.prepare("update workflow_waits set opened_at = ?").run(new Date(Date.now() - minutes * 60_000).toISOString());
 const rawQuestions = async () => (await state()).specs[0].tickets.find((each: any) => each.id === "1200").questions.length;
@@ -110,7 +110,7 @@ test("an answer must be one of the options, and in words where the option asks f
 
 const serveFile = async (name: string, content: Buffer | string) => {
   writeFileSync(join(root, name), content);
-  const { id } = store.post(checkPost({ key: name, project: "notebook", kind: "message", title: name, artifacts: [{ path: join(root, name) }] })).artifacts[0]!;
+  const { id } = store.post(checkPost({ key: name, workspace: "notebook", kind: "message", title: name, artifacts: [{ path: join(root, name) }] })).artifacts[0]!;
   return `/media/${id}`;
 };
 
@@ -172,9 +172,9 @@ test("a description comes only for what the board shows", async () => {
 
 // --- Posted questions
 
-const posted = (key: string, more: object = {}) => store.post(checkPost({ key, project: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
+const posted = (key: string, more: object = {}) => store.post(checkPost({ key, workspace: "notebook", spec: "940", ticket: "1200", run: "ticket", kind: "question", title: "Above or below?",
   options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers", ...more }));
-const sentOn = (key: string) => { const { answer } = store.find(key)!; return answer?.by === "page" ? answer.delivery : null; };
+const sentOn = (key: string) => { const { answer } = store.find({ workspace: "notebook", key })!; return answer?.by === "page" ? answer.delivery : null; };
 // The server answers before T3 Code has it.
 const delivered = async <A>(sent: Promise<A>) => {
   const done = await sent;
@@ -251,9 +251,9 @@ test("several answers go as one message, without those answered elsewhere, and n
   assert.equal((await reply([{ post: "s1", choice: "Above" }, { post: "s2", choice: "Sideways" }])).status, 400);
   assert.equal((await reply([])).status, 400);
   assert.deepEqual([sentOn("s1"), existsSync(calls)], [null, false]);
-  store.answer("s2", () => ({ choice: "Below", reason: "", by: "chat", at: new Date().toISOString() }));
+  store.answer({ workspace: "notebook", key: "s2" }, () => ({ choice: "Below", reason: "", by: "chat", at: new Date().toISOString() }));
   assert.equal((await reply([{ post: "s1", choice: "Above" }, { post: "s2", choice: "Above" }, { post: "s3", choice: "Something else", reason: "Beside it" }])).status, 200);
-  assert.deepEqual([sentOn("s1"), store.find("s2")!.answer!.choice, sentOn("s3")], ["sent", "Below", "sent"]);
+  assert.deepEqual([sentOn("s1"), store.find({ workspace: "notebook", key: "s2" })!.answer!.choice, sentOn("s3")], ["sent", "Below", "sent"]);
   assert.equal(readFileSync(calls, "utf8"), `thread
 send
 --json
@@ -279,17 +279,44 @@ const write = (value: object, headers: Record<string, string> = own) => delivere
 const written = (text: string) => store.replies().find((each) => each.text === text)!;
 
 test("a reply goes to the orchestrator with what it is about", async () => {
-  store.post(checkPost({ key: "m1", project: "notebook", spec: "940", kind: "message", title: "Both menus" }));
+  store.post(checkPost({ key: "m1", workspace: "notebook", spec: "940", kind: "message", title: "Both menus" }));
   assert.equal((await write({ to: "m1", text: " Make it $(x) larger " })).status, 200);
   const told = readFileSync(calls, "utf8");
   assert.ok(told.startsWith("thread\nsend\n--json\nfirst\nThe owner wrote to you in Choreo.\nOn the message: Both menus (notebook, spec 940, key m1)\nThey say: Make it $(x) larger\n\nThey read your answer in Choreo"), told);
   // What it is told to post is a post that Choreo takes.
   const answer = checkPost(JSON.parse(/\{.*\}/.exec(told)![0]));
-  assert.deepEqual([answer.kind, answer.project, answer.spec], ["message", "notebook", "940"]);
+  assert.deepEqual([answer.kind, answer.workspace, answer.spec], ["message", "notebook", "940"]);
   rmSync(calls);
-  assert.equal((await write({ project: "notebook", spec: "940", text: "How long still?" })).status, 200);
+  assert.equal((await write({ workspace: "notebook", spec: "940", text: "How long still?" })).status, 200);
   assert.match(readFileSync(calls, "utf8"), /first\nThe owner wrote to you in Choreo.\nOn: notebook, spec 940\nThey say: How long still\?/);
   assert.deepEqual([written("Make it $(x) larger").delivery, written("How long still?").delivery], ["sent", "sent"]);
+});
+
+test("a key of two workspaces is answered and replied to in the one that is named, and in neither without a name", async () => {
+  const both = (key: string, more: object) => { for (const [workspace, spec] of [["notebook", "940"], ["choreo", "12"]]) store.post(checkPost({ key, workspace, spec, title: `Of ${workspace}`, ...more })); };
+  both("both", { kind: "question", options: [{ label: "Above" }, { label: "Below" }], recommendation: "Above", why: "Fingers" });
+  both("said", { kind: "message" });
+  assert.equal((await reply({ post: "both", choice: "Above" })).status, 409);
+  assert.equal((await write({ to: "said", text: "Which?" })).status, 409);
+  assert.equal(existsSync(calls), false);
+  assert.equal((await reply({ workspace: "notebook", post: "both", choice: "Below" })).status, 200);
+  assert.deepEqual(["notebook", "choreo"].map((workspace) => store.find({ workspace, key: "both" })!.answer?.choice), ["Below", undefined]);
+  assert.equal((await write({ workspace: "notebook", to: "said", text: "This one" })).status, 200);
+  assert.match(readFileSync(calls, "utf8"), /On the message: Of notebook \(notebook, spec 940, key said\)/);
+  assert.equal(written("This one").workspace, "notebook");
+});
+
+test("a page from before posts had a workspace still writes on a spec", async () => {
+  assert.equal((await write({ project: "notebook", spec: "940", text: "From an old page" })).status, 200);
+  assert.deepEqual([written("From an old page").workspace, written("From an old page").delivery], ["notebook", "sent"]);
+  assert.equal((await write({ workspace: "notebook", spec: "AVH-1", text: "x" })).status, 400);
+  assert.equal((await write({ workspace: "nobody", spec: "940", text: "x" })).status, 400);
+});
+
+test("the state tells the page of the workspaces", async () => {
+  const { workspaces, specs } = await state();
+  assert.deepEqual(workspaces.map((each: any) => [each.id, each.name, each.tracker, each.prefix]), [["notebook", "Notebook", "GitHub", "#"], ["choreo", "Choreo", "GitHub", "#"], ["ecos", "Ecos", "Linear", ""]]);
+  assert.equal(specs[0].workspace, "notebook");
 });
 
 test("a reply that cannot be delivered is kept, and can be sent again once", async () => {
@@ -307,7 +334,7 @@ test("a reply needs words, a message or a spec, and Choreo's own page", async ()
   assert.equal((await write({ to: "m1", text: "  " })).status, 400);
   assert.equal((await write({ to: "gone", text: "x" })).status, 409);
   assert.equal((await write({ to: "p6", text: "x" })).status, 409);
-  assert.equal((await write({ project: "notebook", spec: "../x", text: "x" })).status, 400);
+  assert.equal((await write({ workspace: "notebook", spec: "../x", text: "x" })).status, 400);
   assert.equal((await write({ again: "../threads" })).status, 409);
   assert.equal((await write({ to: "m1", text: "x" }, { ...own, origin: "https://evil.test" })).status, 403);
   assert.deepEqual([store.replies().length, existsSync(calls)], [before, false]);

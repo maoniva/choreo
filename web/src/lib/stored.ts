@@ -14,6 +14,12 @@ export const store = (key: string, value: string) => {
   try { if (value === "") localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { /* Kept until the page closes. */ }
   for (const listener of listeners) listener()
 }
+export const move = (from: string, to: string) => {
+  const value = read(from)
+  if (value === "") return
+  if (read(to) === "") store(to, value)
+  store(from, "")
+}
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => { listeners.delete(listener) }

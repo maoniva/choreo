@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sidebar"
 import { appLink } from "@/lib/app"
 import { useLive, type Spec } from "@/lib/live"
-import { useProject } from "@/lib/project"
+import { useWorkspace } from "@/lib/workspace"
 import { hrefTo } from "@/lib/route"
 import { useSwipeToList } from "@/lib/swipe"
 import { useUnread } from "@/lib/unread"
@@ -23,11 +23,11 @@ import { landedIn, stateOf } from "@/lib/words"
 
 export function AppSidebar({ current }: { current: string | null }) {
   const { state } = useLive()
-  const { project } = useProject()
+  const { workspace } = useWorkspace()
   const { isMobile, openMobile, setOpenMobile } = useSidebar()
   const page = useRef<HTMLElement>(null)
   useSwipeToList(page, isMobile, () => setOpenMobile(true))
-  const isShown = (spec: Spec) => project === null || spec.project === project
+  const isShown = (spec: Spec) => workspace === null || spec.workspace === workspace.id
   const specs = state.specs.filter(isShown)
   const past = state.past.filter(isShown)
   const unread = useUnread(specs)
@@ -37,7 +37,7 @@ export function AppSidebar({ current }: { current: string | null }) {
   const closeAfterLink = (event: React.MouseEvent) => { if ((event.target as Element).closest("a")) setOpenMobile(false) }
   const inside = (
     <>
-      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><ProjectSwitcher /></SidebarHeader>
+      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><WorkspaceSwitcher /></SidebarHeader>
       <SidebarContent className="scroll-fade-b" onClick={closeAfterLink}>
         {specs.length > 0 && <SidebarGroup><SidebarMenu>{specs.map((spec, index) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} unread={unread[index]!} />)}</SidebarMenu></SidebarGroup>}
       </SidebarContent>
@@ -67,10 +67,10 @@ export function ToList() {
   return <Button variant="ghost" size="icon" className="-ml-3" aria-label="All runs" onClick={() => setOpenMobile(true)}><ChevronLeftIcon className="size-6" /></Button>
 }
 
-function ProjectSwitcher() {
-  const { project, projects, setProject } = useProject()
-  const choices = [{ name: "All projects", value: null, Icon: LayersIcon }, ...projects.map((name) => ({ name, value: name, Icon: FolderIcon }))]
-  const now = choices.find((each) => each.value === project)!
+function WorkspaceSwitcher() {
+  const { workspace, workspaces, setWorkspace } = useWorkspace()
+  const choices = [{ name: "All projects", value: null, Icon: LayersIcon }, ...workspaces.map((each) => ({ name: each.name, value: each, Icon: FolderIcon }))]
+  const now = choices.find((each) => each.value === workspace)!
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -79,7 +79,7 @@ function ProjectSwitcher() {
             <now.Icon />{now.name}<ChevronsUpDownIcon className="ml-auto text-muted-foreground" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-(--anchor-width)">
-            {choices.map(({ name, value, Icon }) => <DropdownMenuItem key={name} onClick={() => setProject(value)}><Icon />{name}{value === project && <CheckIcon className="ml-auto" />}</DropdownMenuItem>)}
+            {choices.map(({ name, value, Icon }) => <DropdownMenuItem key={name} onClick={() => setWorkspace(value)}><Icon />{name}{value === workspace && <CheckIcon className="ml-auto" />}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

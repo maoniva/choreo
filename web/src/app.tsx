@@ -14,9 +14,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
 import { LiveProvider, useLive, useSpec, type Failure } from "@/lib/live"
-import { useProject } from "@/lib/project"
+import { keepDrafts } from "@/lib/posts"
 import { threadHref, useRoute } from "@/lib/route"
 import { progressOf } from "@/lib/words"
+import { nameIn, useWorkspace } from "@/lib/workspace"
 
 export function App() {
   return (
@@ -32,11 +33,12 @@ function Shell() {
   const { state } = useLive()
   useNewestPage(state)
   const route = useRoute()
-  const { project } = useProject()
+  const { workspace } = useWorkspace()
   const sidebar = useSidebarWidth()
   const [small, setSmall] = useState(false)
-  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (project === null || spec.project === project))?.key ?? null
+  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (workspace === null || spec.workspace === workspace.id))?.key ?? null
   const { spec, missing, failure } = useSpec(key)
+  useEffect(() => keepDrafts(state.posts), [state.posts])
   useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : "Choreo"}` }, [spec, state.preview])
   return (
     <SidebarProvider style={sidebar.style} className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none">
@@ -48,7 +50,7 @@ function Shell() {
           <Separator orientation="vertical" className="mr-2 max-md:hidden data-vertical:h-4 data-vertical:self-center" />
           {spec ? (
             <>
-              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${spec.project} ${spec.label} · ${progressOf(spec)}`}</p>
+              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>
               <Status />
               {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.coordinator.threadId)}><BotIcon className="size-5" /></ButtonLink>}
             </>

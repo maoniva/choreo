@@ -10,19 +10,23 @@ import { useDetails, useLive } from "@/lib/live"
 import { hrefTo, SPEC } from "@/lib/route"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/words"
+import { siteIn } from "@/lib/workspace"
 
 export type Shown = { spec: string; ticket: string | null; view: "issue" | "pull" }
-const siteOf = (url: string) => (new URL(url).hostname === "linear.app" ? "Linear" : "GitHub")
-export const Outside = ({ url }: { url: string }) => <ButtonLink variant="ghost" className="-mr-2 text-muted-foreground" aria-label={`Open in ${siteOf(url)}`} href={url}>{siteOf(url)}<ExternalLinkIcon /></ButtonLink>
+export function Outside({ url }: { url: string }) {
+  const site = siteIn(useLive().state.workspaces, url)
+  return <ButtonLink variant="ghost" className="-mr-2 text-muted-foreground" aria-label={`Open in ${site}`} href={url}>{site}<ExternalLinkIcon /></ButtonLink>
+}
 
 // In the place of text on its way.
 export const Lines = () => <div className="flex flex-col gap-2" aria-label="Loading">{["w-full", "w-11/12", "w-2/3"].map((width) => <Skeleton key={width} className={cn("h-4", width)} />)}</div>
 
 // What a ticket, a spec or a pull request says of itself, read once it is on screen.
 export function Description({ of, url }: { of: Shown; url: string }) {
+  const { state } = useLive()
   const { value, failure } = useDetails(of)
   if (!value) return failure?.lasting ? <Failed of={failure} /> : <Lines />
-  if (value.body === null) return <p className="text-muted-foreground">Choreo cannot read descriptions in {siteOf(url)}.</p>
+  if (value.body === null) return <p className="text-muted-foreground">Choreo cannot read descriptions in {siteIn(state.workspaces, url)}.</p>
   return value.body.trim() === "" ? <p className="text-muted-foreground">It has no description.</p> : <Folded text={value.body} />
 }
 

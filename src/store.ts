@@ -8,6 +8,7 @@ import {
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { typeOf, type Shown } from "./artifact.ts";
+import { workspaceNamed, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 
 export class InputError extends Error {}
 const wrong = (reason: string): never => { throw new InputError(reason); };
@@ -19,28 +20,29 @@ export type Option = { label: string; description: string };
 export type Delivery = { delivery: "sending" | "sent" | "failed"; at: string; thread: string | null; problem: string };
 // An answer given in chat was heard by the orchestrator itself, so it has no delivery.
 export type Answer = { choice: string; reason: string } & (({ by: "page" } & Delivery) | { by: "chat"; at: string });
-// What the owner wrote back: on a message, or on the spec as a whole.
-export type Reply = { id: string; to: string | null; project: string; spec: string | null; text: string } & Delivery;
+// What the owner wrote back: on a message, which `to` names by its key, or on the spec as a whole.
+export type Reply = { id: string; to: string | null; workspace: string; spec: string | null; text: string } & Delivery;
 export type Waits = { run: string; wait: string };
 export type Post = {
-  key: string; project: string; spec: string | null; ticket: string | null; run: string | null;
+  key: string; workspace: string; spec: string | null; ticket: string | null; run: string | null;
   kind: "message" | "question" | "attachment"; title: string; text: string; from: string;
   options: Option[]; recommendation: string; why: string;
   // The blocking question of a run that this one puts to the owner.
   waits: Waits | null;
   links: Link[]; artifacts: Artifact[]; postedAt: string; answer: Answer | null;
 };
+// What tells a message or a question from every other: two workspaces can use the same key. An attachment can share both with one of them.
+export type PostName = Pick<Post, "workspace" | "key">;
 export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer"> & { artifacts: { path: string; caption: string }[] };
 export const OTHER_ANSWER = "Something else";
 export const MAX_REASON = 4000;
 
 // --- Checking a post ----------------------------------------------------------------------------
 
-const PROJECTS: Record<string, string> = { notebook: "notebook", choreo: "choreo", ecos: "ecos", ecosconnect: "ecos" };
-export const isProject = (name: unknown) => typeof name === "string" && Object.values(PROJECTS).includes(name);
 const KINDS = ["message", "question"] as const;
-// `replaces` meant something once. Agents that began before may still give it, and are not refused for it.
-const FIELDS = ["key", "project", "spec", "ticket", "run", "kind", "title", "text", "from", "replaces",
+// `replaces` meant something once, and `project` is what `workspace` was called. Agents that began before may still give
+// them, and are not refused for it.
+const FIELDS = ["key", "workspace", "project", "spec", "ticket", "run", "kind", "title", "text", "from", "replaces",
   "options", "recommendation", "why", "waits", "links", "artifacts"];
 const MAX_ARTIFACTS = 12;
 const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024;
@@ -64,23 +66,26 @@ const list = (value: unknown, name: string, limit: number): unknown[] => {
   if (value.length > limit) wrong(`"${name}" has more than ${limit} entries`);
   return value;
 };
-export const issueId = (project: string, value: string, name: string): string => {
-  const id = project === "ecos" ? value.toUpperCase() : value.replace(/^#/, "");
-  if (!(project === "ecos" ? /^[A-Z]+-\d+$/ : /^\d+$/).test(id)) wrong(`"${name}" is not an issue of ${project}, such as "${project === "ecos" ? "AVH-26" : "940"}"`);
-  return id;
+const workspaceIn = (input: Record<string, unknown>) => {
+  const [said, before] = ["workspace", "project"].map((name) => {
+    if (input[name] === undefined || input[name] === null) return null;
+    return workspaceNamed(text(input[name], name, 40, true)) ?? wrong(`"${name}" must be ${workspacesListed()}`);
+  });
+  if (said && before && said !== before) wrong('"workspace" and "project" name two workspaces; leave out "project"');
+  return said ?? before ?? wrong('"workspace" is missing');
 };
 
 export const checkPost = (value: unknown): PostInput => {
   const input = object(value, "the post", FIELDS);
   const key = text(input.key, "key", 300, true);
-  const named = text(input.project, "project", 40, true).toLowerCase();
-  const project = Object.hasOwn(PROJECTS, named) ? PROJECTS[named]! : wrong('"project" must be "notebook", "choreo" or "ecos"');
+  const workspace = workspaceIn(input);
   const kind = KINDS.find((each) => each === input.kind) ?? wrong(`"kind" must be ${KINDS.map((each) => `"${each}"`).join(", ")}`);
   if (kind === "question") {
     const extra = ["text", "links", "artifacts"].find((name) => input[name] !== undefined && input[name] !== null);
     if (extra !== undefined) wrong(`a question takes no "${extra}"; send a message beside it`);
   }
-  const id = (name: "spec" | "ticket") => (input[name] === undefined || input[name] === null ? null : issueId(project, text(input[name], name, 40, true), name));
+  const id = (name: "spec" | "ticket") => (input[name] === undefined || input[name] === null ? null
+    : workspace.issueIn(text(input[name], name, 40, true)) ?? wrong(`"${name}" is not an issue of ${workspace.id}, such as "${workspace.example}"`));
   const options = list(input.options, "options", 8).map((each, index) => {
     const option = object(each, `options[${index}]`, ["label", "description"]);
     return { label: text(option.label, `options[${index}].label`, 100, true), description: text(option.description, `options[${index}].description`, 500, false) };
@@ -112,7 +117,7 @@ export const checkPost = (value: unknown): PostInput => {
     return { label: text(link.label, `links[${index}].label`, 80, true), url };
   });
   return {
-    key, project, kind, spec: id("spec"), ticket: id("ticket"), run: text(input.run, "run", 100, false) || null,
+    key, workspace: workspace.id, kind, spec: id("spec"), ticket: id("ticket"), run: text(input.run, "run", 100, false) || null,
     title: text(input.title, "title", kind === "question" ? 1000 : 300, true), text: text(input.text, "text", 20_000, false), from: text(input.from, "from", 120, false),
     options, recommendation, why: text(input.why, "why", 4000, kind === "question"), waits, links, artifacts,
   };
@@ -120,7 +125,7 @@ export const checkPost = (value: unknown): PostInput => {
 
 // Files and links on a ticket or a spec, which are no message.
 export const checkAttachment = (value: unknown): PostInput => {
-  const input = object(value, "the attachment", ["key", "project", "spec", "ticket", "run", "from", "title", "links", "artifacts"]);
+  const input = object(value, "the attachment", ["key", "workspace", "project", "spec", "ticket", "run", "from", "title", "links", "artifacts"]);
   if (![input.artifacts, input.links].some((each) => Array.isArray(each) && each.length > 0)) wrong('it needs at least one file in "artifacts" or one of "links"');
   if (["spec", "ticket", "run"].every((name) => input[name] === undefined || input[name] === null)) wrong('say what they are for: a "spec", a "ticket" or a "run"');
   const { title, ...rest } = input;
@@ -142,9 +147,23 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     writeFileSync(next, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx" });
     renameSync(next, path);
   };
-  // Attachments have keys of their own, so one never takes a message's place.
-  const fileOf = (key: string, kind = "") => join(posts, `${createHash("sha256").update(kind === "attachment" ? `attachment\n${key}` : key).digest("hex")}.json`);
-  const readPost = <A = Post>(path: string): A | null => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; } };
+  // Before it was a workspace it was called a project, and what was stored then stays as it is until it changes.
+  const readFrom = <A>(path: string): A | null => {
+    try {
+      const { project, ...value } = JSON.parse(readFileSync(path, "utf8"));
+      return { ...value, workspace: value.workspace ?? project };
+    } catch { return null; }
+  };
+  const hashed = (name: string) => join(posts, `${createHash("sha256").update(name).digest("hex")}.json`);
+  // Where a post is, or would be. Attachments have keys of their own, so one never takes a message's place. A file from when its
+  // name held no workspace keeps that name, for the workspace it is of.
+  const fileOf = ({ workspace, key }: PostName, kind = ""): string => {
+    const isAttachment = kind === "attachment";
+    const path = hashed(JSON.stringify([workspace, isAttachment ? "attachment" : "", key]));
+    const old = hashed(isAttachment ? `attachment\n${key}` : key);
+    return !existsSync(path) && readFrom<Post>(old)?.workspace === workspace ? old : path;
+  };
+  const find = (name: PostName, kind = "") => readFrom<Post>(fileOf(name, kind));
   const mediaPath = (artifact: { id: string }) => join(media, artifact.id);
 
   const keepArtifact = ({ path, caption }: { path: string; caption: string }): Artifact => {
@@ -194,7 +213,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         const at = statSync(join(of, name), { throwIfNoEntry: false })?.mtimeMs;
         if (at === undefined) continue;
         const before = known.get(name);
-        next.set(name, before?.at === at ? before : { at, value: readPost<A>(join(of, name)) });
+        next.set(name, before?.at === at ? before : { at, value: readFrom<A>(join(of, name)) });
       }
       known = next;
       return [...next.values()].flatMap(({ value }) => (value ? [value] : []));
@@ -218,9 +237,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       try {
         for (const artifact of input.artifacts) kept.push(keepArtifact(artifact));
         return inTurn(() => {
-          const path = fileOf(input.key, input.kind);
-          const before = readPost(path);
-          if (before && before.project !== input.project) wrong(`the key ${input.key} is taken by a post of ${before.project}; choose another`);
+          const path = fileOf(input, input.kind);
+          const before = readFrom<Post>(path);
           const post: Post = { ...input, artifacts: kept, postedAt: now.toISOString(), answer: before && sameQuestion(input, before) ? before.answer : null };
           write(path, post);
           for (const artifact of before?.artifacts ?? []) rmSync(mediaPath(artifact), { force: true });
@@ -231,15 +249,19 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         throw error;
       }
     },
-    find: (key: string): Post | null => readPost(fileOf(key)),
+    find: (name: PostName): Post | null => find(name),
+    // Those of a kind with this key, of every workspace or only of one.
+    withKey: (kind: Post["kind"], key: string, only: Workspace | null = null): Post[] =>
+      (only ? [only] : WORKSPACES).flatMap(({ id }) => find({ workspace: id, key }) ?? []).filter((each) => each.kind === kind),
     // Changes a question's answer from what it is at that moment; null from `change` leaves it alone.
-    answer: (key: string, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
-      const post = readPost(fileOf(key));
+    answer: (name: PostName, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
+      const path = fileOf(name);
+      const post = readFrom<Post>(path);
       if (post?.kind !== "question") return null;
       const answer = change(post);
       if (answer === null) return null;
       const next = { ...post, answer };
-      write(fileOf(key), next);
+      write(path, next);
       return next;
     }),
     // Newest first.
@@ -249,7 +271,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       return found && existsSync(mediaPath(found)) ? { ...found, path: mediaPath(found) } : null;
     },
     replies: () => readReplies().sort((a, b) => (a.at < b.at ? 1 : -1)),
-    reply: (to: Pick<Reply, "to" | "project" | "spec" | "text">, id = randomBytes(16).toString("hex"), now = new Date()): Reply => {
+    reply: (to: Pick<Reply, "to" | "workspace" | "spec" | "text">, id = randomBytes(16).toString("hex"), now = new Date()): Reply => {
       const reply: Reply = { ...to, id, delivery: "sending", at: now.toISOString(), thread: null, problem: "" };
       write(join(replies, `${reply.id}.json`), reply);
       return reply;
@@ -258,7 +280,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // As `answer`, for a reply.
     changeReply: (id: string, change: (reply: Reply) => Reply | null): Reply | null => inTurn(() => {
       const path = join(replies, `${id}.json`);
-      const reply = /^[0-9a-f]{32}$/.test(id) ? readPost<Reply>(path) : null;
+      const reply = /^[0-9a-f]{32}$/.test(id) ? readFrom<Reply>(path) : null;
       const next = reply && change(reply);
       if (next) write(path, next);
       return next;

@@ -3,7 +3,8 @@
 import { answerNotes, agentResult, findingNotes, groupActivity, note, type From, type Note, type SpecActivity } from "./activity.ts";
 import { layOut } from "./lanes.ts";
 import { mergesOf, type Merge } from "./merges.ts";
-import { cloudUrl, groupRuns, isLive, kindOf, modelOf, parse, roleOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
+import { cloudUrl, groupRuns, isLive, modelOf, parse, roleOf, stageOfStep, type Agent, type Group, type RunRow, type Sources, type Stage, type StepRow } from "./model.ts";
+import { kindOf } from "./workspaces.ts";
 
 // Lane 0 is the run's own line, so tickets have those from 1 up. The stage is what the ticket is at there.
 export type Lane = { lane: number; stage: Stage | null };
@@ -31,7 +32,7 @@ const reported = (run: RunRow, steps: StepRow[], name: string, from: From): Note
 };
 const stageOfAgent = (run: RunRow, name: string): Stage | null =>
   /^(final-review|follow-up-review)/.test(name) ? "review" : /^(final-fix|follow-up-fix|ios-fix)/.test(name) ? "fixing"
-    : /-(ticket)$/.test(run.workflow) ? (stageOfStep(kindOf(run) === "merge-ticket", name)?.stage ?? null) : null;
+    : kindOf(run) === "implement-ticket" || kindOf(run) === "merge-ticket" ? (stageOfStep(kindOf(run) === "merge-ticket", name)?.stage ?? null) : null;
 
 // A ticket's cloud session as the turns it took: it builds, and then fixes what each review found.
 const cloudTurnsOf = (run: RunRow, steps: StepRow[]) => {
@@ -54,7 +55,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
   const live = isLive(run);
   const steps = from.stepsOf(run.run_id);
   const id = String(parse(run.input_json)?.ticket ?? "");
-  const ticket = group.ticketRuns.includes(run) ? { id, label: group.project.label(id) } : null;
+  const ticket = group.ticketRuns.includes(run) ? { id, label: group.workspace.label(id) } : null;
   const attempts = group.ticketRuns.filter((each) => kindOf(each) === "implement-ticket" && String(parse(each.input_json)?.ticket) === id);
   const attempt = attempts.indexOf(run) + 1;
   const role = (name: string) => (attempt > 1 && name === "implement" ? `${roleOf(name)}, attempt ${attempt}` : roleOf(name));

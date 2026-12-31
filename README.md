@@ -13,14 +13,18 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `choreo post` posts a message or a question. A question is not waited for, unless its `waits` names a run that is.
 - `choreo attach` puts files or links on a ticket or a spec, apart from the messages.
 - `choreo questions [<spec>]` lists what is open, and `choreo answer <key> --choice <label>` stores an answer the owner
-  gave in chat, which it sends to nobody.
+  gave in chat, which it sends to nobody. Where a number or a key is in more than one workspace, these and `follow` ask which is
+  meant: `choreo/12` for a spec, `--workspace choreo` for a key.
 - `choreo follow <spec> --thread <thread>` makes a thread the one that hears from the spec's live run. The workflows
   look it up in `threads.json`, by the `notify` thread the run began with, so every run with that thread follows.
 
 ## Files
 
+- `src/workspaces.ts` is the one list of workspaces: name, tracker, the exact names of the workflows, how an issue is checked, labelled and linked, and
+  the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
 - `src/t3.ts` reads T3 Code's database (`~/.t3/userdata/statev2.sqlite`), opened read-only.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
+  A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` is all that the page writes to T3 Code: answers and replies with `t3 thread send`, and with
   `t3 workflow signal` the answer to a run's own question. It takes only same-origin JSON. It holds a message back while
@@ -38,8 +42,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
 - `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key
-  for each workspace, in `~/.local/share/choreo/linear-keys/<workspace>`, mode 600, where `<workspace>` is as in
-  `linear.app/<workspace>/issue/…`. A new key needs no restart.
+  for each Linear organisation, in `~/.local/share/choreo/linear-keys/<name>`, mode 600, where `<name>` is as in
+  `linear.app/<name>/issue/…`. A new key needs no restart.
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
