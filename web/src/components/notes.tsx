@@ -2,7 +2,7 @@ import { Editor } from "@tiptap/core"
 import { Slice, type Schema } from "@tiptap/pm/model"
 import type { EditorView } from "@tiptap/pm/view"
 import { BoldIcon, CodeIcon, HeadingIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, TextQuoteIcon, type LucideIcon } from "lucide-react"
-import { useEffect, useReducer, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react"
 import { TryAgain } from "@/components/status"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -13,6 +13,7 @@ import { useNotes } from "@/lib/notes"
 import type { NotesState } from "@/lib/notes-keeper"
 import { EXTENSIONS, fromMarkdown, isLink, partToMarkdown, toMarkdown } from "@/lib/notes-markdown"
 import { isOnlyColoured, withoutStyles } from "@/lib/notes-paste"
+import { scroller } from "@/lib/screen"
 
 // The notes of a project, which are saved as they are typed. It needs only the project's id.
 export function Notes({ project }: { project: string }) {
@@ -26,10 +27,10 @@ export function Notes({ project }: { project: string }) {
 const SAYS: Record<NotesState["status"], string> = { saved: "Saved", saving: "Saving…", waiting: "Not saved yet", refused: "Not saved" }
 type PageProps = Omit<NotesState, "text"> & { text: string; write: (text: string) => void }
 function Page({ text, given, status, problem, write }: PageProps) {
-  const { place, editor } = useEditor(text, given, write)
+  const { place, head, editor } = useEditor(text, given, write)
   return (
     <div className="flex flex-1 flex-col">
-      <div className="sticky top-[calc(var(--top)+2.5rem+1px)] z-10 border-b bg-background">
+      <div ref={head} className="sticky top-[calc(var(--top)+var(--stuck))] z-10 border-b bg-background">
         <Toolbar editor={editor}><p role="status" className="shrink-0 pr-4 pl-2 text-xs text-muted-foreground">{SAYS[status]}</p></Toolbar>
         {problem && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{problem} {status === "waiting" ? "What you write is kept on this device and saved once it can be." : "What you write is kept on this device."}</p>}
       </div>
@@ -38,11 +39,12 @@ function Page({ text, given, status, problem, write }: PageProps) {
   )
 }
 
-const SHOWN_ABOVE = 110 // The header and what sticks below it.
+const SHOWN_ABOVE = 8 // Below the toolbar.
 const SHOWN_BELOW = 24
 // Tiptap in `place`. It takes `text` again whenever `given` changes, and says with `write` what it holds after each change.
 function useEditor(text: string, given: number, write: (text: string) => void) {
   const place = useRef<HTMLDivElement>(null)
+  const head = useRef<HTMLDivElement>(null) // What sticks above it.
   const [editor, setEditor] = useState<Editor | null>(null)
   const [, redraw] = useReducer((count: number) => count + 1, 0)
   const now = useRef({ text, write })
@@ -50,9 +52,20 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
   const held = useRef("") // What it holds, as the editor writes it, which can differ a little from the text it was given.
   const takeText = useRef<() => void>(() => {})
   const lastGiven = useRef(given)
-  useEffect(() => {
+  const cursor = useRef<{ from: number; to: number } | null>(null) // Where it was as a tab beside it was opened in the dock.
+  // Before the dock puts a panel that shows again back to where it was scrolled to, for which the text has to be there.
+  useLayoutEffect(() => {
     const pastedSlice = (pasted: string, schema: Schema) => Slice.maxOpen(fromMarkdown(pasted.replace(/\r\n?/g, "\n"), schema).content)
-    const margin = (keyboard = 0) => ({ top: SHOWN_ABOVE, right: 0, bottom: SHOWN_BELOW + keyboard, left: 0 })
+    let keyboard = 0
+    // How much of what scrolls is covered, asked each time: how far down the toolbar is differs with the page and with what is open in it.
+    const margin = {
+      get top() {
+        const page = scroller(place.current)
+        return head.current!.getBoundingClientRect().bottom - (page === document.documentElement ? 0 : page.getBoundingClientRect().top) + SHOWN_ABOVE
+      },
+      get bottom() { return SHOWN_BELOW + keyboard },
+      left: 0, right: 0,
+    }
     const props = {
       attributes: { class: "notes prose reading", role: "textbox", "aria-multiline": "true", "aria-label": "Notes" },
       clipboardTextSerializer: (copied: Slice, { state: { schema } }: EditorView) => partToMarkdown(copied, schema),
@@ -72,7 +85,7 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
         window.open(link.href, "_blank", "noopener,noreferrer")
         return true
       },
-      scrollMargin: margin(), scrollThreshold: margin(),
+      scrollMargin: margin, scrollThreshold: margin,
     }
     // Its styles are in style.css, since the page allows none that a script puts in.
     const made = new Editor({ element: place.current!, extensions: EXTENSIONS, injectCSS: false, editorProps: props })
@@ -89,6 +102,7 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
       held.current = toMarkdown(made.state.doc)
     }
     takeText.current()
+    if (cursor.current) made.commands.setTextSelection(cursor.current)
     made.on("update", () => {
       const markdown = toMarkdown(made.state.doc)
       if (markdown === held.current) return
@@ -99,14 +113,14 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
     setEditor(made)
     // The iPhone app's keyboard covers the page, and what is written has to stay above it.
     const follow = ({ detail: { height } }: WindowEventMap["keyboard"]) => {
-      made.setOptions({ editorProps: { ...props, scrollMargin: margin(height), scrollThreshold: margin(height) } })
+      keyboard = height
       if (height > 0 && made.isFocused) made.commands.scrollIntoView()
     }
     addEventListener("keyboard", follow)
-    return () => { removeEventListener("keyboard", follow); setEditor(null); made.destroy() }
+    return () => { removeEventListener("keyboard", follow); setEditor(null); const { from, to } = made.state.selection; cursor.current = { from, to }; made.destroy() }
   }, [])
   useEffect(() => { if (lastGiven.current !== given) { lastGiven.current = given; takeText.current() } }, [given])
-  return { place, editor }
+  return { place, head, editor }
 }
 
 type Kind = { name: string; icon: LucideIcon; is: (editor: Editor) => boolean; press: (editor: Editor) => void }

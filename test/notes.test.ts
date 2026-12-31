@@ -34,7 +34,7 @@ test("notes are empty at first, and each save is a version of its own", async ()
   assert.deepEqual(await read(project), [200, { text: "# Two", version: 2 }]);
 });
 
-test("a save made from an older version changes nothing and gives what is there, unless that is the same text", async () => {
+test("a save made from an older version changes nothing and gives what is there, and counts as saved where that is the same text", async () => {
   const project = add("Two devices");
   await save({ project, text: "From the phone", version: 0 });
   assert.deepEqual(await save({ project, text: "From the desk", version: 0 }), [200, { saved: false, text: "From the phone", version: 1 }]);

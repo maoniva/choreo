@@ -1,6 +1,6 @@
 import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Heard } from "./notes-keeper"
-import { grouped, withOpen, type Groups } from "./posts"
+import { grouped, specKeyOf, withOpen, type Groups } from "./posts"
 import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
 export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
 
@@ -104,6 +104,9 @@ export function useLive() {
 
 // Those that no workflow builds, the newest first.
 export const projectsIn = (state: State) => state.projects.filter((each) => each.spec === null).reverse()
+
+// The one that a spec builds, by the spec's key, which is known before the spec itself is read.
+export const projectOf = (state: State, key: string | null) => state.projects.find((each) => each.spec !== null && specKeyOf(each) === key) ?? null
 
 // A spec by its key. The state holds past ones without their tickets, so those are read on their own, which can fail by itself.
 // `own` is what was read so, which also has its posts.

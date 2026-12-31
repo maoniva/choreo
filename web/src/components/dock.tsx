@@ -1,23 +1,17 @@
+import type { TiptapEditorHTMLElement } from "@tiptap/core"
 import { Maximize2Icon, Minimize2Icon } from "lucide-react"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type Orientation, type WorkspaceClassNames, type WorkspaceImperativeHandle, type WorkspaceModel } from "react-resizable-panels"
-import { ArtifactsTab } from "@/components/artifacts-tab"
-import { Conversation } from "@/components/conversation"
-import { ChatCount } from "@/components/needs"
-import { Tickets } from "@/components/tickets"
-import { Timeline } from "@/components/timeline"
 import { buttonVariants } from "@/components/ui/button"
 import { isViewing } from "@/components/viewer"
+import { useIsMobile } from "@/hooks/use-mobile"
+import { app } from "@/lib/app"
 import { groupOf, groupsIn, layoutFrom, shownIn, TITLES, withShown } from "@/lib/layout"
-import type { Spec } from "@/lib/live"
-import { hrefTo, replaceWith, type Route, type Tab } from "@/lib/route"
-import { glide, scroller, useFits } from "@/lib/screen"
+import { replaceWith, type Tab } from "@/lib/route"
+import { glide, OPENS_AT_FOOT, scroller } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import { cn } from "@/lib/utils"
-
-// Five columns of tickets that can still be read.
-export const BOARD_WIDTH = 1000
 
 const CLASSES: WorkspaceClassNames = {
   tabset: "flex h-full min-w-0 flex-col overflow-hidden bg-background",
@@ -41,9 +35,11 @@ const Toolbar = () => (
   </TabsetMaximizeButton>
 )
 
-// Gives a tab that shows the focus: in the chat, the box to write in.
+// Gives a tab that shows the focus: where it can be written in, that.
 const focus = (tab: string) => {
   const panel = document.querySelector<HTMLElement>(`[data-scrolls][data-panel=${tab}]`)
+  const editor = panel?.querySelector<TiptapEditorHTMLElement>(".ProseMirror")?.editor
+  if (editor) return editor.view.focus() // Its own way, which keeps the cursor and where the panel is scrolled to.
   ;(panel?.querySelector<HTMLElement>("[data-slot=chat-foot] textarea:enabled") ?? panel)?.focus({ preventScroll: true })
 }
 
@@ -73,15 +69,28 @@ function useKeys(dock: RefObject<WorkspaceImperativeHandle | null>, active: stri
   }, [dock, active])
 }
 
-// The tabs of a spec's page on a wide screen: any of them can be dragged beside, above or below another. The arrangement is the
-// same for every spec, and stays in this browser. The address names one that shows.
-export function Dock({ spec, route }: { spec: Spec; route: Route }) {
-  const [stored, setStored] = useStored("layout")
-  const [first] = useState(() => layoutFrom(stored, route.tab))
+// On a wide screen the tabs of a page can be arranged beside each other. A phone has them in one row, and so has the iPad's app, whose keyboard
+// needs the page to scroll as a whole.
+export function useHasDock() {
+  const mobile = useIsMobile()
+  return !mobile && !app?.keyboard
+}
+
+type Props = {
+  tabs: readonly Tab[]; tab: Tab; hrefOf: (tab: Tab) => string
+  kept: "layout" | "layout project" // Under which name the browser keeps the arrangement.
+  show: (tab: Tab) => ReactNode // The same function until what it shows changes.
+  count?: ReactNode // On the chat's tab.
+}
+// The tabs of a page on a wide screen: any of them can be dragged beside, above or below another. The arrangement is the same for every spec, and
+// another for every project without one, and stays in this browser. The address names one that shows.
+export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
+  const [stored, setStored] = useStored(kept)
+  const [first] = useState(() => layoutFrom(stored, tabs, open))
   const dock = useWorkspaceRef()
   const shown = useRef(shownIn(first))
   // The group the reader is in, by a press or the focus. The dock itself only knows of those in a header.
-  const [active, setActive] = useState(() => groupOf(first, route.tab))
+  const [active, setActive] = useState(() => groupOf(first, open))
   useKeys(dock, active)
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -97,33 +106,33 @@ export function Dock({ spec, route }: { spec: Spec; route: Route }) {
   const classes = useMemo((): WorkspaceClassNames => ({ ...CLASSES, header: ({ id }, { isRoot }) => cn(HEADER, id === active && !isRoot && "active") }), [active])
   useEffect(() => {
     const now = dock.current!.getModel()
-    const next = withShown(now, route.tab)
+    const next = withShown(now, open)
     if (next !== now) dock.current!.setModel(next)
-  }, [dock, route.tab])
+  }, [dock, open])
   const changed = (model: WorkspaceModel) => {
     setStored(JSON.stringify(model))
     const before = shown.current
     shown.current = shownIn(model)
     const news = shown.current.find((tab) => !before.includes(tab)) ?? shown.current[0]!
     if (!groupsIn(model).some(({ id }) => id === active)) setActive(groupOf(model, news))
-    if (!shown.current.includes(route.tab)) replaceWith(hrefTo(spec.key, news))
+    if (!shown.current.includes(open)) replaceWith(hrefOf(news))
   }
-  const show = useCallback(({ id }: { id: string }) => <Panel spec={spec} tab={id as Tab} />, [spec])
+  const panel = useCallback(({ id }: { id: string }) => <Panel tab={id as Tab}>{show(id as Tab)}</Panel>, [show])
   return (
     <Workspace workspaceRef={dock} defaultModel={first} onModelChanged={changed} classNames={classes} elementRef={root} className="min-h-0 flex-1" tabsetMinWidth="200px" tabsetMinHeight="80px"
-      hiddenTabBehavior="activity" lazyTabContent renderSeparator={Divider} renderTabsetToolbar={Toolbar} renderTabContent={show}
+      hiddenTabBehavior="activity" lazyTabContent renderSeparator={Divider} renderTabsetToolbar={Toolbar} renderTabContent={panel}
       renderTab={({ id }, props) => (
         <div {...props} onClick={(event) => {
-          // A press on the tab that shows goes to its start, and in the chat to its end.
-          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel) glide(id === "chat" ? scroller(panel).scrollHeight : 0, panel) }
+          // A press on the tab that shows goes to its start, and in the chat or a thread to its end.
+          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel) glide(OPENS_AT_FOOT.includes(id as Tab) ? scroller(panel).scrollHeight : 0, panel) }
           flushSync(() => props.onClick?.(event))
           focus(id)
-        }}>{TITLES[id as Tab]}{id === "chat" && <ChatCount spec={spec} />}</div>
+        }}>{TITLES[id as Tab]}{id === "chat" && count}</div>
       )} />
   )
 }
 
-function Panel({ spec, tab }: { spec: Spec; tab: Tab }) {
+function Panel({ tab, children }: { tab: Tab; children: ReactNode }) {
   // Safari forgets how far a panel was scrolled once another tab hides it, or it is moved. The effect runs each time it shows again.
   const panel = useRef<HTMLDivElement>(null)
   const place = useRef(0)
@@ -138,16 +147,7 @@ function Panel({ spec, tab }: { spec: Spec; tab: Tab }) {
   }, [])
   return (
     <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
-      {tab === "chat" ? <Conversation spec={spec} /> : tab === "tickets" ? <TicketsPanel spec={spec} /> : tab === "timeline" ? <Timeline spec={spec} />
-        : <div className="mx-auto flex w-full max-w-4xl flex-col px-4 pt-3 pb-10"><ArtifactsTab spec={spec} /></div>}
+      {children}
     </div>
   )
-}
-
-function TicketsPanel({ spec }: { spec: Spec }) {
-  const room = useRef<HTMLDivElement>(null)
-  const board = useFits(room, BOARD_WIDTH)
-  // The board takes the room there is, so its columns scroll and the panel does not.
-  const still = board && spec.tickets.length > 0
-  return <div ref={room} className={cn("flex flex-col", still ? "min-h-0 flex-1" : "gap-1 px-4 pt-3 pb-10")}><Tickets spec={spec} board={board} /></div>
 }

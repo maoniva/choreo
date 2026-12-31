@@ -46,7 +46,7 @@ write in a project without a run goes to its lead thread, which the first messag
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
   empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread and none is
   being started. The file also says whether the owner gave a title or it came from the first message, and has what the owner writes in a project until T3 Code has it.
-  The notes of each project, also of a spec, are there too, as Markdown. Each save is a new version and says which one it was made from: if another was saved since, nothing
+  The notes of each project, also of a spec, are there too, as Markdown. Each save of another text is a new version and says which one it was made from: if another was saved since, nothing
   changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
   Of one without a spec it also keeps when the owner marked it done, which a message in it takes back, and until when they saw what its agent finished or
   asked, so that the dot goes away on every device. What the agent does is asked of the runner each time (`doing`).
@@ -100,18 +100,20 @@ write in a project without a run goes to its lead thread, which the first messag
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
   T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
   folder it works in (its worktree or its workspace's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
-  the thread that hears from a run, the lead thread of a project, and those that any of these started. One found to be the board's stays so until the database is opened again, also when it no longer hears from a run. The page writes only in the lead thread of a project (`components/lead-thread.tsx`); for any other it links to T3 Code.
+  the thread that hears from a run, the lead thread of a project, and those that any of these started. One found to be the board's stays so until the database is opened again, also when it no longer hears from a run. The page writes only in the lead thread of a project, in its Thread tab (`components/lead-thread.tsx`), which a link to it in Choreo opens while its project is open; for any other it links to T3 Code.
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
   In a browser a spec's page scrolls as a whole, so that Safari shrinks its bar, and nothing
   of ours follows the keyboard: Safari moves the message box itself. In the iPhone app a part of the page scrolls below
   the header and `lib/keyboard.ts` follows the keyboard (`docs/app.md`); `scroller()` in `lib/screen.ts` is whichever scrolls.
-  On a wide screen a spec's page does not scroll: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
-  dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs.
+  On a wide screen, except in the iPad's app, a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
+  dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
+  for all projects without a spec. A tab that is new since joins the group of the first one.
+  On a phone they are in one row, which scrolls sideways where they do not fit (`components/tab-row.tsx`).
   Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
-  A project without a spec has a page of its own (`components/project-page.tsx`), with the tabs Thread and Notes.
+  A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   The notes (`components/notes.tsx`) are edited with Tiptap, whose own styles are in `style.css`. `lib/notes-markdown.ts` says what they can hold, and reads and
   writes it as Markdown. `lib/notes-keeper.ts` saves them while they are typed: what is not saved yet stays in the browser and is sent again,
   and when another device saved in between, both versions of all from the first difference to the last are kept, one after the other. `lib/notes.ts` keeps those drafts in the browser, and sends them as the page is left and when Choreo is
