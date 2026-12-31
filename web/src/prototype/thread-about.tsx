@@ -1,6 +1,8 @@
 // PROTOTYPE for issue #70: what the details of a thread keep of its ticket.
 import { ChevronRightIcon } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
+import { Title } from "@/components/status"
+import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLive, useNow, useTicket, type Finding, type Spec, type Ticket, type TicketDetails } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
@@ -8,17 +10,24 @@ import { clock, dayOf, lasting, plural } from "@/lib/words"
 import { ArtifactsOf, FindingRow, thingsIn, usePosts } from "./parts"
 import { useVariant } from "./variant"
 
-export function ThreadAbout({ thread }: { thread: string }) {
-  const variant = useVariant()
+function useTicketOf(thread: string) {
   const { state } = useLive()
-  const of = state.specs.flatMap((spec) => spec.tickets.map((ticket) => ({ spec, ticket }))).find(({ ticket }) => ticket.agents.some((agent) => agent.threadId === thread))
-  const { value } = useTicket(of?.spec.key ?? "", of?.ticket.id ?? null)
-  if (!of || !value || variant === "now") return null
+  return state.specs.flatMap((spec) => spec.tickets.map((ticket) => ({ spec, ticket }))).find(({ ticket }) => ticket.agents.some((agent) => agent.threadId === thread))
+}
+function givenOf(of: { spec: Spec; ticket: Ticket }, value: TicketDetails, thread: string): Given {
   // A reviewer found these. The implementer was given them, in each round it worked on again.
   const found = value.rounds.flatMap((round) => round.findings.filter((each) => each.thread === thread))
   const given = value.rounds.flatMap((round) => (round.fix?.thread === thread ? round.findings : []))
-  const given_ = { ...of, thread, value, findings: found.length > 0 ? found : given, isReview: found.length > 0 }
-  return variant === "A" ? <InTabs {...given_} /> : variant === "B" ? <InOneLine {...given_} /> : <InAFold {...given_} />
+  return { ...of, thread, value, findings: found.length > 0 ? found : given, isReview: found.length > 0 }
+}
+// A and C: a part of its own under the thread's header.
+export function ThreadAbout({ thread }: { thread: string }) {
+  const variant = useVariant()
+  const of = useTicketOf(thread)
+  const { value } = useTicket(of?.spec.key ?? "", of?.ticket.id ?? null)
+  if (!of || !value || variant === "now" || variant === "B") return null
+  const given = givenOf(of, value, thread)
+  return variant === "A" ? <InTabs {...given} /> : <InAFold {...given} />
 }
 type Given = { spec: Spec; ticket: Ticket; thread: string; value: TicketDetails; findings: Finding[]; isReview: boolean }
 const turnsOf = ({ value, thread }: Given) => value.rows.flatMap((row) => (row.turn?.agent.threadId === thread ? [row.turn] : []))
@@ -46,12 +55,23 @@ function InTabs(given: Given) {
     </>
   )
 }
-// B: only the way back to the ticket, which has the rest.
-const InOneLine = (given: Given) => (
-  <a href={hrefTo(given.spec.key, "tickets", given.ticket.id)} className="flex h-10 shrink-0 items-center gap-2 border-b px-4 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
-    <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{given.ticket.label}</span> {given.ticket.title}</span><span className="shrink-0 text-xs text-muted-foreground">{saysOf(given)}</span><ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-  </a>
-)
+// B: the thread's own header says what the agent does and for which ticket, and leads there. The ticket has the rest.
+export function ThreadHeading({ thread, model, children }: { thread: string; model: string | null; children: ReactNode }) {
+  const variant = useVariant()
+  const of = useTicketOf(thread)
+  const { value } = useTicket(of?.spec.key ?? "", variant === "B" ? of?.ticket.id ?? null : null)
+  if (variant !== "B" || !of) return children
+  // The ticket names a thread by its first work. What it does now is its newest turn.
+  const turns = value ? turnsOf(givenOf(of, value, thread)).map((turn) => turn.agent) : []
+  const agent = (turns.length > 0 ? turns : of.ticket.agents.filter((each) => each.threadId === thread)).reduce((last, each) => (each.startedAt > last.startedAt ? each : last))
+  const about = [model, value && saysOf(givenOf(of, value, thread))].filter(Boolean).join(" · ")
+  return (
+    <a href={hrefTo(of.spec.key, "tickets", of.ticket.id)} aria-label={`${agent.role}, ${about}. To the ticket ${of.ticket.label} ${of.ticket.title}`} className="group/to flex min-w-0 flex-1 flex-col justify-center self-stretch rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <SheetTitle className="truncate text-sm leading-tight"><Title running={agent.running}>{agent.role}</Title><span className="text-xs font-normal text-muted-foreground"> · {about}</span></SheetTitle>
+      <SheetDescription className="flex items-center gap-0.5 text-xs leading-tight group-hover/to:text-foreground"><span className="truncate">{of.ticket.label} {of.ticket.title}</span><ChevronRightIcon aria-hidden className="size-3.5 shrink-0" /></SheetDescription>
+    </a>
+  )
+}
 // C: what it came to, folded over the thread.
 function InAFold(given: Given) {
   const [open, setOpen] = useState(false)

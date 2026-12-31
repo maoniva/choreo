@@ -15,7 +15,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { useDetails, useNow, useTicket, type ReviewRound, type Spec, type Ticket, type TimelineRow } from "@/lib/live"
 import { threadHref } from "@/lib/route"
 import { cn } from "@/lib/utils"
-import { STAGES, checksText, clock, lasting, mergeText, modelName, plural } from "@/lib/words"
+import { STAGES, checksText, clock, lasting, mergeText, modelName, plural, stageText } from "@/lib/words"
 import { Alarms, ArtifactsOf, byWeight, FileRows, findingsText, FindingRow, FlatTimeline, Fold, NoPull, Nothing, PullChecks, PullTop, PullWords, Shots, stands, thingsIn, unsettled, usePosts, Words } from "./parts"
 import { FindingsDrawer, type OpenedRound } from "./findings-drawer"
 import { useKept, type Variant } from "./variant"
@@ -85,7 +85,7 @@ const OutsideRow = ({ url, label }: { url: string; label?: string }) => <div cla
 
 // ================================================================ B: what happened is the page. Each review with its fixes is one step of it, and holds its findings; files stand where they came in.
 
-function Rounds({ spec, ticket, pull, about }: Given) {
+function Rounds({ spec, ticket, pull }: Given) {
   const [kept, setAt] = useKept(`B ${ticket.id}`, pull ? "pull" : "work")
   const at = kept === "pull" && !ticket.pr ? "work" : kept
   const { value } = useTicket(spec.key, ticket.id)
@@ -93,20 +93,24 @@ function Rounds({ spec, ticket, pull, about }: Given) {
   const title = useFitted(compact)
   const working = value?.rows.flatMap(({ turn }) => (turn?.agent.running ? [turn] : [])) ?? []
   return (
-    <Tabs value={at} onValueChange={(to) => { expand(); setAt(String(to)) }} className="relative min-h-0 flex-1 gap-0">
+    <Tabs value={at} onValueChange={(to) => { expand(); setAt(String(to)) }} className="relative isolate min-h-0 flex-1 gap-0">
       {/* Over what scrolls, which keeps the room of the whole header: so nothing below moves as it gets smaller. */}
       <div ref={bar} data-compact={compact || undefined} className="group/bar absolute inset-x-0 top-0 z-10 border-b bg-popover">
         <div className="px-4 pt-2 pr-12 max-md:pr-4 md:pt-3.5">
           <SheetTitle ref={title} className={cn("overflow-hidden leading-snug transition-[max-height] duration-200 wrap-anywhere motion-reduce:transition-none", compact ? "max-h-6 truncate text-sm" : "max-h-32")}><span>{!compact && <span className="text-muted-foreground">{ticket.label} </span>}{ticket.title}</span></SheetTitle>
-          <div inert={compact} className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 group-data-compact/bar:grid-rows-[0fr] group-data-compact/bar:opacity-0 motion-reduce:transition-none">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden">
+          <div inert={compact} className="grid translate-y-1 grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 group-data-compact/bar:grid-rows-[0fr] group-data-compact/bar:opacity-0 motion-reduce:transition-none">
+            <div className="flex items-center justify-between gap-3 overflow-hidden md:-mr-8">
+              <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               {working.map((turn) => (
                 <OutLink key={turn.id} href={agentUrl(turn.agent)} aria-label={`Thread of ${turn.agent.role}`} className="relative flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium outline-none after:absolute after:-inset-1.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset">
                   <BotIcon aria-hidden className="size-3.5 text-muted-foreground" /><Title running>{turn.stage ? STAGES[turn.stage] : turn.agent.role}</Title>
                 </OutLink>
               ))}
               {/* A badge that names the stage already says the first part of it. */}
-              <SheetDescription className="flex flex-wrap items-center gap-x-1.5 py-1">{working.some((turn) => turn.stage === ticket.stage) ? <>{ticket.since && <Age since={ticket.since} />}{ticket.cloud && <CloudMark />}</> : about}</SheetDescription>
+              <SheetDescription className="flex flex-wrap items-center gap-x-1.5 empty:hidden">{!working.some((turn) => turn.stage === ticket.stage) && stageText(ticket)}{ticket.cloud && <CloudMark />}</SheetDescription>
+              </div>
+              {/* At the other side, since it is how long the ticket is in this stage and not how long the agent works. */}
+              {ticket.since && <span className="shrink-0 text-muted-foreground tabular-nums"><Age since={ticket.since} /></span>}
             </div>
           </div>
         </div>

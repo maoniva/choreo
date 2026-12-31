@@ -17,7 +17,7 @@ import { closeThread, hasThreadBelow, threadHref, useThreadRoute } from "@/lib/r
 import { followPull } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
 import { age, clock, dayOf, lasting, modelName } from "@/lib/words"
-import { ThreadAbout } from "@/prototype/thread-about"
+import { ThreadAbout, ThreadHeading } from "@/prototype/thread-about"
 import { PrototypeBar } from "@/prototype/variant"
 
 type Of<Kind extends Row["kind"]> = Extract<Row, { kind: Kind }>
@@ -79,10 +79,10 @@ function Thread({ thread }: { thread: string }) {
     <>
       <header className="flex h-(--header) shrink-0 items-center gap-1 border-b pt-[env(safe-area-inset-top)] pr-2 pl-(--window-buttons,0.5rem) md:h-14 md:pt-0 md:pl-4">
         <Button variant="ghost" size="icon" className={cn("shrink-0", below ? "md:-ml-2" : "md:hidden")} aria-label="Back" onClick={() => closeThread({ all: false })}><ChevronLeftIcon className="size-5" /></Button>
-        <div className="min-w-0 flex-1">
+        <ThreadHeading thread={thread} model={value ? modelName(value.model) : null}><div className="min-w-0 flex-1">
           <SheetTitle className="truncate text-sm leading-tight">{value?.title ?? "Thread"}</SheetTitle>
           <SheetDescription className="truncate text-xs leading-tight">{about || "T3 Code thread"}</SheetDescription>
-        </div>
+        </div></ThreadHeading>
         <ButtonLink variant="ghost" size="icon" className="shrink-0" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(thread)}><SquareArrowOutUpRightIcon /></ButtonLink>
         <Button variant="ghost" size="icon" className="shrink-0 max-md:hidden" aria-label="Close" onClick={() => closeThread({ all: true })}><XIcon /></Button>
       </header>
