@@ -30,7 +30,7 @@ export function followKeyboard() {
     const by = height === 0 ? -moved : inQuestion ? Math.min(more, Math.max(0, typedIn!.getBoundingClientRect().bottom + ROOM - (innerHeight - room.offsetHeight))) : more
     page.scrollTop = before + by
     moved = height === 0 ? 0 : moved + by
-    document.dispatchEvent(new Event("scroll")) // Now, so that whoever keeps the page at its foot knows whether it still is.
+    document.dispatchEvent(new Event("placed")) // Now, so that whoever keeps the page at its foot knows whether it still is.
     const went = page.scrollTop - before
     document.querySelector("[data-panel=chat] [role=log], [data-panel=thread] [role=log]")?.animate([{ translate: `0 ${went}px` }, { translate: "0 0" }], { duration: ms, easing: CURVE })
   })

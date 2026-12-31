@@ -3,13 +3,14 @@ import { Maximize2Icon, Minimize2Icon } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type Orientation, type WorkspaceClassNames, type WorkspaceImperativeHandle, type WorkspaceModel } from "react-resizable-panels"
+import { FootPlace } from "@/components/foot"
 import { buttonVariants } from "@/components/ui/button"
 import { isViewing } from "@/components/viewer"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { app, isTyping } from "@/lib/app"
-import { goingFrom, groupOf, groupsIn, layoutFrom, shownIn, TITLES, withShown } from "@/lib/layout"
+import { goingFrom, groupOf, groupsIn, layoutFrom, selectedIn, shownIn, TITLES, withShown } from "@/lib/layout"
 import { replaceWith, type Tab } from "@/lib/route"
-import { glide, OPENS_AT_FOOT, scroller } from "@/lib/screen"
+import { glide, goToNewest, OPENS_AT_FOOT } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import { cn } from "@/lib/utils"
 
@@ -106,6 +107,9 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
   const [first] = useState(() => layoutFrom(stored, tabs, open))
   const dock = useWorkspaceRef()
   const shown = useRef(shownIn(first))
+  const selected = useRef(selectedIn(first))
+  // Tabs that were gone to and have yet to show. One that was only covered, by a panel that filled the page, is not among them.
+  const opened = useRef(new Set<Tab>())
   // The tab the address names. `open` follows it only later, and would bring a tab back that was left meanwhile.
   const named = useRef(open)
   // The group the reader is in, by a press or the focus. The dock itself only knows of those in a header.
@@ -131,20 +135,23 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
   }, [dock, open])
   const changed = (model: WorkspaceModel) => {
     setStored(JSON.stringify(model))
+    const now = selectedIn(model)
+    for (const tab of now) if (!selected.current.includes(tab)) opened.current.add(tab)
+    selected.current = now
     const before = shown.current
     shown.current = shownIn(model)
     const news = shown.current.find((tab) => !before.includes(tab)) ?? shown.current[0]!
     if (!groupsIn(model).some(({ id }) => id === active)) setActive(groupOf(model, news))
     if (!shown.current.includes(named.current)) { named.current = news; replaceWith(hrefOf(news)) }
   }
-  const panel = useCallback(({ id }: { id: string }) => <Panel tab={id as Tab}>{show(id as Tab)}</Panel>, [show])
+  const panel = useCallback(({ id }: { id: string }) => <Panel tab={id as Tab} opened={opened.current}>{show(id as Tab)}</Panel>, [show])
   return (
     <Workspace workspaceRef={dock} defaultModel={first} onModelChanged={changed} classNames={classes} elementRef={root} className="min-h-0 flex-1" tabsetMinWidth="200px" tabsetMinHeight="80px"
       hiddenTabBehavior="activity" lazyTabContent renderSeparator={Divider} renderTabsetToolbar={Toolbar} renderTabContent={panel}
       renderTab={({ id }, props) => (
         <div {...props} onClick={(event) => {
           // A press on the tab that shows goes to its start, and in the chat or a thread to its end.
-          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel) glide(OPENS_AT_FOOT.includes(id as Tab) ? scroller(panel).scrollHeight : 0, panel) }
+          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel && OPENS_AT_FOOT.includes(id as Tab)) goToNewest(panel); else if (panel) glide(0, panel) }
           flushSync(() => props.onClick?.(event))
           focus(id)
         }}>{TITLES[id as Tab]}{id === "chat" && count}</div>
@@ -152,7 +159,7 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
   )
 }
 
-function Panel({ tab, children }: { tab: Tab; children: ReactNode }) {
+function Panel({ tab, opened, children }: { tab: Tab; opened: Set<Tab>; children: ReactNode }) {
   // Safari forgets how far a panel was scrolled once another tab hides it, or it is moved. The effect runs each time it shows again.
   const panel = useRef<HTMLDivElement>(null)
   const place = useRef(0)
@@ -160,14 +167,17 @@ function Panel({ tab, children }: { tab: Tab; children: ReactNode }) {
     const own = panel.current!
     const back = () => { own.scrollTop = place.current; own.dispatchEvent(new Event("putback")) }
     back()
+    if (opened.delete(tab)) own.dispatchEvent(new Event("opened")) // A chat or a thread then shows its newest.
     // Before the scroll that a move makes is told of, or that would count as the reader's.
     const moved = new MutationObserver((changes) => { if (changes.some(({ addedNodes }) => [...addedNodes].some((node) => node.contains(own)))) back() })
     moved.observe(own.closest("[data-workspace]")!, { childList: true, subtree: true })
     return () => moved.disconnect()
-  }, [])
+  }, [tab, opened])
   return (
+    <div className="relative h-full">
     <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
-      {children}
+      <FootPlace value={null}>{children}</FootPlace>
+    </div>
     </div>
   )
 }

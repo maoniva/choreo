@@ -10,7 +10,8 @@ page is the web app itself, so most changes need no new app. Develop and test in
 - The page takes a newer build of itself when nobody is looking: when the window loses the focus or is opened again.
 - On the Mac the page runs under the window's own buttons. The header and the top of the sidebar leave room for them
   (`style.css`) and move the window, by `data-tauri-drag-region`.
-- On the iPhone only what is below the header scrolls and bounces, and the page goes on behind the keyboard. The app
+- On the iPhone only what is below the header scrolls and bounces, and the page goes on behind the keyboard. What scrolls is
+  isolated, so that iOS draws its scrollbar over the top part and the bands of stages that stick in it. The app
   (`src-tauri/src/ios.rs`) takes the keyboard from the web view and sends the page a `keyboard` event with its height and how
   long it takes, and `totop` for a tap on the clock. It has no back gesture, which would get in the way of the page's own swipe.
   `window.choreoApp.keyboard` says that a build does this; in one without it the page stays as in Safari.

@@ -26,7 +26,7 @@ export function Section({ title, count, stage, folded = false, children }: {
   }
   return (
     <Collapsible defaultOpen={start} onOpenChange={(open) => { if (!open) toStart(); setStored(open ? "open" : "folded") }} data-stage={stage} className="group/section">
-      <div ref={band} className="group-data-stage/section:sticky group-data-stage/section:top-[calc(var(--top)+2.5rem+1px)] group-data-stage/section:z-5 group-data-stage/section:bg-background @min-[40rem]:group-data-stage/section:-mt-2 @min-[40rem]:group-data-stage/section:pt-2 pointer-events-none">{/* What it has above it lies over the row before, which is still to be pressed there. */}
+      <div ref={band} className="group-data-stage/section:sticky group-data-stage/section:top-[calc(var(--top)+var(--stuck))] group-data-stage/section:z-5 group-data-stage/section:bg-background @min-[40rem]:group-data-stage/section:-mt-2 @min-[40rem]:group-data-stage/section:pt-2 pointer-events-none">{/* What it has above it lies over the row before, which is still to be pressed there. */}
         <CollapsibleTrigger className="pointer-events-auto flex h-9 w-full items-center gap-2 bg-muted px-3 text-sm font-medium outline-none select-none active:brightness-95 pointer-coarse:h-11 dark:active:brightness-125 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset group-data-stage/section:bg-(--stage)/12 group-data-stage/section:text-(--stage) @min-[40rem]:rounded-md">
           {stage && <StageIcon stage={stage} className="size-4" />}
           {title}

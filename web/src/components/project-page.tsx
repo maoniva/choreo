@@ -1,20 +1,20 @@
 import { CircleCheckIcon, Trash2Icon } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Confirm } from "@/components/confirm"
 import { Dock, useHasDock } from "@/components/dock"
 import { LeadThread } from "@/components/lead-thread"
 import { Age } from "@/components/links"
 import { Notes } from "@/components/notes"
-import { TabRow } from "@/components/tab-row"
+import { Tabbed } from "@/components/tabbed"
 import { Title } from "@/components/title"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { useSidebar } from "@/components/ui/sidebar"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
 import { send, useLive, type Project } from "@/lib/live"
 import { PROJECT_TABS, projectHref, replaceWith, useProjectTab, type ProjectTab, type Tab } from "@/lib/route"
-import { useScrolledAway } from "@/lib/screen"
 import { useNewsSeen } from "@/lib/unread"
+import { cn } from "@/lib/utils"
 import { titleOf } from "@/lib/words"
 
 // A project that no workflow builds.
@@ -32,38 +32,23 @@ export function ProjectPage({ project, setSmall }: { project: Project; setSmall:
       <Dock tabs={PROJECT_TABS} tab={tab} hrefOf={hrefOf} kept="layout project" show={show} />
     </div>
   ) : (
-    <Tabs value={tab} onValueChange={(to) => replaceWith(hrefOf(to as Tab))} className="flex-1 gap-0">
-      <TabbedHead project={project} tab={tab} setSmall={setSmall} />
-      {PROJECT_TABS.map((each) => <TabsContent key={each} data-panel={each} value={each} className="flex flex-col">{show(each)}</TabsContent>)}
-    </Tabs>
+    <Tabbed tabs={PROJECT_TABS} tab={tab} hrefOf={hrefOf} setSmall={setSmall} top={<Head project={project} />}>
+      {(panel) => PROJECT_TABS.map((each) => <TabsContent key={each} data-panel={each} value={each} className={cn("flex flex-col", panel)}>{show(each)}</TabsContent>)}
+    </Tabbed>
   )
 }
 
-type HeadProps = { project: Project; setSmall: (to: boolean) => void }
-
-function DockedHead({ project, setSmall }: HeadProps) {
+function DockedHead({ project, setSmall }: { project: Project; setSmall: (to: boolean) => void }) {
   useEffect(() => setSmall(false), [setSmall])
   return <div className="shrink-0"><Head project={project} /></div>
 }
 
-function TabbedHead({ project, tab, setSmall }: HeadProps & { tab: ProjectTab }) {
-  const head = useRef<HTMLDivElement>(null)
-  const tabs = useRef<HTMLDivElement>(null)
-  useScrolledAway(head, tabs, setSmall)
-  return (
-    <>
-      <Head project={project} at={head} />
-      <div ref={tabs} className="sticky top-(--top) z-10 shrink-0 border-b bg-background"><TabRow tabs={PROJECT_TABS} open={tab} /></div>
-    </>
-  )
-}
-
-function Head({ project, at }: { project: Project; at?: RefObject<HTMLDivElement | null> }) {
+function Head({ project }: { project: Project }) {
   const { state } = useLive()
   const done = useDone(project)
   const canDelete = project.leadThread === null && !state.messages.some((each) => each.project === project.id && each.delivery !== "failed")
   return (
-    <div ref={at} data-slot="page-head" className="flex flex-col gap-2 px-4 pt-3">
+    <div data-slot="page-head" className="flex flex-col gap-2 px-4 pt-3">
       <div className="flex items-start gap-1">
         <Title project={project}><h1 className="min-w-0 flex-1 py-0.5 font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{titleOf(project)}</h1></Title>
         {project.doneAt === null && <Button variant="ghost" size="icon" aria-label="Mark as done" title="Mark as done" disabled={done.busy} onClick={done.mark}><CircleCheckIcon /></Button>}

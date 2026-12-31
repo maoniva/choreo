@@ -39,7 +39,7 @@ test("a spec has its lead thread and its notes as tabs, each with an address", a
   await expect(page).toHaveURL(/#\/notebook-940\/thread$/);
   await expect(page.getByText("I started the run")).toBeVisible();
   await box(page).fill("Hold the closing checks");
-  await page.getByRole("tabpanel", { name: "Thread" }).getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(choreo.sent).toContain("thread\nsend\n--json\nfirst\n-\nHold the closing checks\n");
   await tab(page, "Notes").click();
   await expect(page).toHaveURL(/#\/notebook-940\/notes$/);

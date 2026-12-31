@@ -43,7 +43,12 @@ export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp
   // Nothing may go wrong unseen: no error in the page, and nothing that its own security policy stops.
   quiet: [async ({ page, tolerates }, use) => {
     const wrong: string[] = [];
-    const log = (text: string) => { if (!tolerates?.test(text)) wrong.push(text); };
+    // As a page is left, by a reload too, WebKit calls each read of its own that this cuts off an error. At any other time it is one.
+    let isLeaving = false;
+    page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) isLeaving = true; });
+    page.on("domcontentloaded", () => { isLeaving = false; });
+    const isCutOff = (text: string) => isLeaving && /^\/127\.0\.0\.1:\d+\/api\/\S+ due to access control checks\.$/.test(text);
+    const log = (text: string) => { if (!tolerates?.test(text) && !isCutOff(text)) wrong.push(text); };
     page.on("pageerror", (error) => log(error.message));
     page.on("console", (line) => { if (line.type() === "error") log(line.text()); });
     await use();
