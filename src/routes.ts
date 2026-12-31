@@ -39,7 +39,7 @@ const find = (path: string, of: Read<string | null | Promise<string | null>>, go
     let found: string | null;
     try { found = await of(board, query); } catch (error) {
       if (failed === undefined) throw error;
-      problems.log(request.url!, lineOf(error)); // The rest of it can quote what was read.
+      problems.logOnce(request.url!, lineOf(error)); // The rest of it can quote what was read.
       return sendError(send, 502, failed);
     }
     return found === null ? sendError(send, 404, gone) : send(200, "application/json", found);
@@ -49,7 +49,7 @@ const take = (path: string, of: (answering: Answering, body: string) => Promise<
   method: "POST", path, answer: async ({ send, body }, { answering, board, problems }) => {
     const { status, error, delivery } = await of(answering, body);
     board.refresh(); // It shows as being sent while it is on its way, and the page asks again.
-    void delivery?.catch(problems.say).finally(board.refresh);
+    void delivery?.catch(problems.logEachTime).finally(board.refresh);
     return error ? sendError(send, status, error) : send(status, "application/json", "{}");
   },
 });

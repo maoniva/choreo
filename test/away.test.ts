@@ -57,9 +57,9 @@ afterEach(() => {
 });
 
 test("without T3 Code's database the server starts, and shows what was posted and what is wrong", async () => {
-  const { runnerProblem, posts, specs, past } = await state();
+  const { runnerProblem, specs, past } = await state();
   assert.equal(runnerProblem, "T3 Code could not be read: its database is not there");
-  assert.deepEqual(posts.map((each: any) => [each.key, each.over]).sort(), [["m", false], ["q", false]]);
+  for (const [spec, key] of [["ecos-AVH-26", "m"], ["notebook-940", "q"]]) assert.deepEqual((await state(spec)).posts.map((each: any) => [each.key, each.over]), [[key, false]]);
   assert.deepEqual([specs, past], [[], []]); // No run was ever read, so there is no project yet.
   assert.deepEqual(keys((await state("notebook-1")).past), []);
   for (const path of ["/api/timeline?spec=notebook-940", "/api/activity?spec=notebook-940", "/api/thread?thread=agent-1", "/api/step?thread=agent-1&item=x"])
@@ -87,7 +87,7 @@ test("after a change it cannot read, the runs stay as they were beside what is w
   change("alter table workflow_steps rename column kind to sort");
   const changed = await state();
   assert.match(changed.runnerProblem, /^T3 Code could not be read: no such column: kind/);
-  assert.deepEqual([keys(changed.specs), changed.specs[0].tickets.map((each: any) => each.runs), changed.posts.length], [["notebook-940"], [1, 0], 2]);
+  assert.deepEqual([keys(changed.specs), changed.specs[0].tickets.map((each: any) => each.runs), changed.posts.length], [["notebook-940"], [1, 0], 1]);
   renameSync(join(root, "other/statev2.sqlite"), file);
   const { runnerProblem, specs } = await state();
   assert.deepEqual([runnerProblem, specs[0].tickets.map((each: any) => each.runs)], [null, [0, 0]]);
@@ -95,7 +95,7 @@ test("after a change it cannot read, the runs stay as they were beside what is w
 
 test("after a good read, a failure keeps what was over, adds what is posted since, and shows no ended run as running", async () => {
   store.post(checkPost({ key: "over", ...question, waits: { run: "ticket", wait: "question/elsewhere/1" } }));
-  const over = async () => (await state()).posts.filter((each: any) => each.over).map((each: any) => each.key);
+  const over = async () => (await state("notebook-940")).posts.filter((each: any) => each.over).map((each: any) => each.key);
   assert.deepEqual(await over(), ["over"]);
   assert.equal((await state("notebook-940")).specs[0].status, "running"); // Its own copy, older than the list's below.
   change("update workflow_runs set status = 'completed', ended_at = '2026-12-30T11:00:00.000Z'");
@@ -106,6 +106,7 @@ test("after a good read, a failure keeps what was over, adds what is posted sinc
   assert.match(away.runnerProblem, /no such column: detail/);
   assert.deepEqual([await over(), keys(away.specs), keys(away.past)], [["over"], [], ["notebook-940"]]);
   const own = await state("notebook-940");
+  assert.deepEqual([away.posts, Object.keys(away.saidAt), away.saidAt["notebook-940"].length], [[], ["notebook-940"], 2]); // It is over, so its posts come once it is open.
   assert.deepEqual([own.specs, own.past.map((each: any) => each.status)], [[], ["past"]]);
 });
 

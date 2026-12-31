@@ -42,12 +42,12 @@ export const makeServer = ({
       board.refresh();
     }
   };
-  const sweep = () => { try { store.sweep(); problems.clear("the sweep"); } catch (error) { problems.log("the sweep", error); } };
+  const sweep = () => { try { store.sweep(); problems.clear("the sweep"); } catch (error) { problems.logOnce("the sweep", error); } };
   sweep();
   const sweeping = setInterval(sweep, SWEEP_MS).unref();
-  const ready = readFirst().catch((error) => problems.log("the first read", error));
+  const ready = readFirst().catch((error) => problems.logOnce("the first read", error));
 
-  const keepUp = () => { try { board.state(); problems.clear("keeping up"); } catch (error) { problems.log("keeping up", error); } };
+  const keepUp = () => { try { board.state(); problems.clear("keeping up"); } catch (error) { problems.logOnce("keeping up", error); } };
   const keepingUp = setInterval(keepUp, keepUpMs).unref();
 
   const serve = async (request: IncomingMessage, response: ServerResponse) => {
@@ -68,7 +68,7 @@ export const makeServer = ({
       await route.answer({ request, response, send, path, query, body }, parts);
       if (response.statusCode < 500) problems.clear(asked); // Whatever the answer was, nothing went wrong on the way to it.
     } catch (error) {
-      problems.log(asked, error);
+      problems.logOnce(asked, error);
       if (response.headersSent) return void response.destroy();
       if (error instanceof RunnerProblem) return sendError(send, 503, `${error.message}.`);
       sendError(send, 500, "Something went wrong in Choreo. Its log says what.");

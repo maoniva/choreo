@@ -26,9 +26,11 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
 - `src/server.ts` makes the server from the runner, the store and GitHub, and listens only when it is run. Each request goes through the checks of
   `src/guard.ts` first, and then to the one list in `src/routes.ts`. `src/board.ts` has what the page reads there, and `src/page.ts` the page's own files.
+  The state has the posts and replies only of the specs that go on. Of one that is over it says when each post was made, for the unread marks, and the page gets the
+  posts from the state of that spec alone, once it is open.
 - `src/shared.ts` has the types of what the server tells the page, which imports no other file of the server.
 - `src/problems.ts` logs what goes wrong with a request, and with what the server does by itself: once until it went well or something else is wrong
-  with it. A delivery that fails is logged each time.
+  with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
   in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place.

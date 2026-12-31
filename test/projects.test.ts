@@ -24,11 +24,22 @@ const seen = (more: object = {}) => ({ workspace: "notebook", spec: "940", title
 test("a folder of before gives the same state as before, and every spec that shows has one project", async () => {
   const { state } = await started();
   const before = JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8"));
-  const { projects, projectsProblem, ...all } = await state();
+  const { projects, projectsProblem, saidAt, ...all } = await state();
   assert.equal(projectsProblem, null);
   const without = (each: any[]) => each.map(({ project, ...rest }) => rest);
-  assert.deepEqual({ ...all, posts: without(all.posts), replies: without(all.replies) }, before.all);
-  for (const key of OLD_KEYS) { const { specs, past } = await state(key); assert.deepEqual({ specs, past }, before[key], key); }
+  const isIn = (specs: any[]) => ({ workspace, spec }: any) => specs.some((each) => each.key === `${workspace}-${spec}`);
+  const goesOn = isIn(before.all.specs);
+  assert.deepEqual({ ...all, posts: without(all.posts), replies: without(all.replies) }, { ...before.all, posts: before.all.posts.filter(goesOn), replies: before.all.replies.filter(goesOn) });
+  assert.deepEqual(saidAt, { "ecos-AVH-26": ["2026-12-29T06:00:00.000Z"], "notebook-939": ["2026-12-29T03:00:00.000Z"], "notebook-on:loose": [] });
+  // What is said on a spec that is over, or in no run, comes with that spec.
+  const opened: { posts: any[]; replies: any[] } = { posts: [], replies: [] };
+  for (const key of [...OLD_KEYS, "notebook-7"]) {
+    const { specs, past, posts, replies } = await state(key);
+    if (before[key]) assert.deepEqual({ specs, past }, before[key], key);
+    const isOf = isIn([{ key }]);
+    assert.deepEqual([without(posts), without(replies)], [before.all.posts.filter(isOf), before.all.replies.filter(isOf)], key);
+    opened.posts.push(...posts); opened.replies.push(...replies);
+  }
   assert.deepEqual(projects.map((each: any) => [each.id, each.workspace, each.spec, each.title, each.leadThread, each.doneAt, each.ended]).sort(), [
     ["ecos-AVH-26", "ecos", "AVH-26", "beds", null, "2026-12-29T04:00:00.000Z", "cancelled"],
     ["notebook-939", "notebook", "939", "The menus", "other", "2026-12-29T03:00:00.000Z", "done"],
@@ -37,7 +48,7 @@ test("a folder of before gives the same state as before, and every spec that sho
     ["notebook-on:loose", "notebook", "on:loose", "Tickets started on their own", "second", "2026-12-29T05:00:00.000Z", "done"],
   ]);
   const of = (each: any[]) => each.map((one) => [one.title ?? one.text, one.project]).sort();
-  assert.deepEqual([of(all.posts), of(all.replies)], [
+  assert.deepEqual([of(opened.posts), of(opened.replies)], [
     [["Above or below?", "notebook-939"], ["Early", "notebook-950"], ["On a spec with no run", null], ["Said before workspaces", "notebook-940"], ["Said in Ecos", "ecos-AVH-26"]],
     [["And these?", "notebook-on:loose"], ["Larger", "notebook-940"]],
   ]);
@@ -148,7 +159,7 @@ test("while the projects' file cannot be read, all that needs only its own file 
   const now = await state();
   assert.match(now.projectsProblem, /^The projects could not be read: .*not a database/);
   assert.deepEqual([now.runnerProblem, now.projects, now.specs, now.past], [null, [], before.specs, before.past]);
-  assert.deepEqual([now.posts.map((each: any) => [each.key, each.project]), now.replies.length], [before.posts.map((each: any) => [each.key, null]), 2]);
+  assert.deepEqual([now.posts, now.replies].map((all) => all.map((each: any) => [each.key ?? each.text, each.project])), [[["file", null], ["said", null]], [["Larger", null]]]);
   store.post(checkPost({ key: "new", workspace: "notebook", spec: "940", kind: "message", title: "New" }));
   assert.equal(store.find({ workspace: "notebook", key: "new" })!.project, null);
   assert.ok(store.answer({ workspace: "notebook", key: "which" }, () => ({ choice: "Above", reason: "", by: "chat", at: "2026-12-29T10:00:00.000Z" })));
@@ -157,7 +168,7 @@ test("while the projects' file cannot be read, all that needs only its own file 
   away(t3);
   const last = await state();
   assert.match(last.runnerProblem, /its database is not there/);
-  assert.deepEqual([last.posts.length, last.specs.map((each: any) => each.key)], [6, before.specs.map((each: any) => each.key)]);
+  assert.deepEqual([last.posts.map((each: any) => each.key), last.specs.map((each: any) => each.key)], [["new", "file", "said"], before.specs.map((each: any) => each.key)]);
 });
 
 test("once the projects' file can be read again it is, without a restart", async () => {
@@ -253,4 +264,16 @@ test("many processes that open a new folder at once make its tables and a projec
   })));
   assert.deepEqual(ended, Array(8).fill("0"));
   assert.deepEqual(openStore(folder).projects.all().map((each) => each.id), ["notebook-940"]);
+});
+
+test("with the posts of a spec come the one that a reply on it names, and the older question that has the key of one of its own", async () => {
+  const { store, state } = await started();
+  const question = { key: "same", kind: "question", title: "Which?", options: [{ label: "A" }, { label: "B" }], recommendation: "A", why: "x" };
+  store.post(checkPost({ ...question, workspace: "ecos", spec: "AVH-26" }), new Date("2026-12-29T10:00:00.000Z"));
+  store.post(checkPost({ ...question, workspace: "notebook", spec: "940" }), new Date("2026-12-29T11:00:00.000Z"));
+  store.post(checkPost({ key: "moved", workspace: "notebook", spec: "939", kind: "message", title: "Moved" }), new Date("2026-12-29T09:00:00.000Z"));
+  store.reply({ to: "moved", workspace: "notebook", spec: "940", text: "Why?" });
+  const named = async (spec?: string) => (await state(spec)).posts.map((each: any) => `${each.workspace} ${each.key}`);
+  assert.deepEqual(await named("notebook-940"), ["notebook same", "ecos same", "notebook moved", "notebook said"]);
+  assert.deepEqual(await named(), ["notebook same", "ecos same", "notebook moved", "notebook file", "notebook said"]);
 });

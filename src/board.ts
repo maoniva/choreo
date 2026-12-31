@@ -6,12 +6,12 @@ import { openDetails } from "./details.ts";
 import { specFromRow, withQuestionsLeft } from "./feed.ts";
 import type { GitHub } from "./github.ts";
 import { keepRuns } from "./last-runs.ts";
-import { build, notifyOf } from "./model.ts";
+import { build, keyOf, notifyOf } from "./model.ts";
 import type { Page } from "./page.ts";
 import type { Problems } from "./problems.ts";
 import type { Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
-import type { Row, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
+import type { Post, Reply, Row, ShownPost, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, type Store } from "./store.ts";
 import { timeline } from "./timeline.ts";
 import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
@@ -62,7 +62,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
       try { return read(); } catch (error) {
         // Another message than the runner's could quote what a thread holds.
         runnerProblem = error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why";
-        problems.log(asked, error);
+        problems.logOnce(asked, error);
         return null;
       }
     };
@@ -78,17 +78,31 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
     const last = lastRuns.last(posts, store.projects.all().flatMap((each) => specFromRow(each, heard, github.issue)), only);
     return { specs: last.specs, past: last.past, posts, fed: last.posts, runnerProblem };
   };
+  // Of the posts and replies, those of the specs that `isSent` names. With them come the posts that the page needs to tell what these
+  // are about: the one that a reply names, and each question with the key of one of theirs, since the oldest has what was written under the key alone.
+  const sentOf = (posts: ShownPost[], replies: Reply[], isSent: (spec: string) => boolean) => {
+    const isOf = ({ workspace, spec }: Post | Reply) => spec !== null && isSent(keyOf(workspace, spec));
+    const sent = replies.filter(isOf);
+    const named = new Set(sent.flatMap((each) => (each.to === null ? [] : [keyOf(each.workspace, each.to)])));
+    const asked = new Set(posts.filter((post) => post.kind === "question" && isOf(post)).map((post) => post.key));
+    const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(keyOf(post.workspace, post.key)));
+    return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: sent };
+  };
   const stateNow = (only?: string): State => {
     const { specs, past, posts, fed, runnerProblem } = runsWith(only);
     const replies = store.replies().map(answering.replyNow);
     const heard = heardBy(store);
     const projects = store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) }));
     const projectsProblem = store.projects.problem();
-    if (projectsProblem) problems.log("the projects", projectsProblem); else problems.clear("the projects");
+    if (projectsProblem) problems.logOnce("the projects", projectsProblem); else problems.clear("the projects");
+    // The sidebar still counts what is new on those that are over, by when it was said.
+    const saidAt: State["saidAt"] = Object.fromEntries(past.map((spec) => [spec.key, []]));
+    for (const { workspace, spec, postedAt } of posts) if (spec !== null) saidAt[keyOf(workspace, spec)]?.push(postedAt);
+    const goingOn = new Set(specs.map((spec) => spec.key));
     const left = (each: Spec): ShownSpec => withQuestionsLeft(each, posts, Date.now());
     return {
       page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,
-      workspaces: shownWorkspaces(), posts: fed, replies, specs: specs.map(left), past: past.map(left), projects,
+      workspaces: shownWorkspaces(), ...sentOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), projects,
     };
   };
   const state = (only?: string) => cached(stateKey(only), () => stateNow(only));
@@ -98,10 +112,12 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
   const derived = new Map<string, { version: string; rows: Row[] }>();
   const threadIn = (query: URLSearchParams) => {
     const id = query.get("thread") ?? "";
-    const heard = heardBy(store);
     // The lead threads of the projects, and what else a run of theirs told, such as one before the last.
-    const told = [...store.projects.all().map((each) => each.leadThread), ...runner.runs().map(notifyOf)];
-    const hearers = new Set(told.flatMap((thread) => (thread === null ? [] : [thread, heard(thread)])));
+    const hearers = () => {
+      const heard = heardBy(store);
+      const told = [...store.projects.all().map((each) => each.leadThread), ...runner.runs().map(notifyOf)];
+      return new Set(told.flatMap((thread) => (thread === null ? [] : [thread, heard(thread)])));
+    };
     return runner.isShown(id, hearers) ? runner.thread(id) : null;
   };
   const threadNow = (query: URLSearchParams): Thread | null => {

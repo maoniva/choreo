@@ -239,23 +239,34 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // The same words for another wait are another question: that run still stands still.
     && JSON.stringify(a.waits) === JSON.stringify(b.waits);
 
-  // Reads a folder again only where a file changed.
+  // Reads a folder again only where a file changed, and gives the same list while none did.
   const reader = <A>(of: string) => {
     let known = new Map<string, { at: number; value: A | null }>();
+    let values: A[] = [];
     return (): A[] => {
       const next: typeof known = new Map();
+      let isSame = true;
       for (const name of readdirSync(of)) {
         if (!name.endsWith(".json")) continue;
         const at = statSync(join(of, name), { throwIfNoEntry: false })?.mtimeMs;
         if (at === undefined) continue;
         const before = known.get(name);
+        if (before?.at !== at) isSame = false;
         next.set(name, before?.at === at ? before : { at, value: readFrom<A>(join(of, name)) });
       }
+      if (!isSame || next.size !== known.size) values = [...next.values()].flatMap(({ value }) => (value ? [value] : []));
       known = next;
-      return [...next.values()].flatMap(({ value }) => (value ? [value] : []));
+      return values;
     };
   };
-  const readPosts = reader<Post>(posts);
+  const postsNow = reader<Post>(posts);
+  // The files of the posts as they were last read, by their id.
+  let files: { of: Post[]; byId: Map<string, Artifact> } = { of: [], byId: new Map() };
+  const readPosts = (): Post[] => {
+    const all = postsNow();
+    if (files.of !== all) files = { of: all, byId: new Map(all.flatMap((post) => post.artifacts.map((each) => [each.id, each]))) };
+    return all;
+  };
   const readReplies = reader<Reply>(replies);
   const readThreads = (): Record<string, string> => {
     if (!existsSync(threads)) return {};
@@ -303,8 +314,11 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // Newest first.
     posts: () => allWithProject(readPosts()).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
     artifact(id: string): (Artifact & { path: string }) | null {
-      const found = readPosts().flatMap((post) => post.artifacts).find((each) => each.id === id);
-      return found && existsSync(mediaPath(found)) ? { ...found, path: mediaPath(found) } : null;
+      // Its file goes with its post, and is there before it. So the posts are looked at only for one that was posted since they last were.
+      if (!existsSync(mediaPath({ id }))) return null;
+      if (!files.byId.has(id)) readPosts();
+      const found = files.byId.get(id);
+      return found ? { ...found, path: mediaPath(found) } : null;
     },
     replies: () => allWithProject(readReplies()).sort((a, b) => (a.at < b.at ? 1 : -1)),
     reply: (to: Pick<Reply, "to" | "workspace" | "spec" | "text"> & Partial<Pick<Reply, "project">>, id = randomBytes(16).toString("hex"), now = new Date()): Reply => {

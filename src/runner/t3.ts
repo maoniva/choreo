@@ -40,11 +40,13 @@ const queriesFor = (named: string) => ({
   "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
     from orchestration_v2_projection_runs where thread_id = ? order by ordinal`,
   "version of a thread": "select count(*) as count, max(updated_at) as at from orchestration_v2_projection_turn_items where thread_id = ?",
-  "items of a thread": "select payload_json from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
+  "times of the items": "select turn_item_id, updated_at from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
+  "items of a thread": "select turn_item_id, updated_at, payload_json from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
   "item": "select payload_json from orchestration_v2_projection_turn_items where thread_id = ? and turn_item_id = ?",
 });
 type Query = keyof ReturnType<typeof queriesFor>;
 
+const MOST_READ = 4; // Of how many running threads the items are kept.
 const ENDINGS = ["png", "jpg", "jpeg", "webp", "gif"];
 
 export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir(), "/var/tmp"]): Runner => {
@@ -58,30 +60,36 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
   // The steps of ended runs. Each is for one end, since a run can be live again, and only once none of the steps is still
   // running, since the last ones can end after their run.
   const endedSteps = new Map<string, { endedAt: string | null; steps: StepRow[] }>();
+  const shownThreads = new Set<string>(); // Those found to be the board's. One that is not can become so.
+  const itemsRead = new Map<string, Map<string, { at: string; item: Item }>>(); // Of the threads that run, the one read last at the end.
   const close = () => {
     opened?.db.close();
     opened = null;
     results.clear();
     endedSteps.clear();
+    shownThreads.clear();
+    itemsRead.clear();
   };
   const fileNow = () => {
     const at = statSync(path, { throwIfNoEntry: false });
     if (!at) throw new Error("its database is not there");
     return `${at.dev} ${at.ino} ${at.birthtimeMs}`; // A new file can get the number of one that was removed.
   };
-  const query = <A>(name: Query, read: (statement: StatementSync) => A): A => {
+  const using = <A>(read: (from: NonNullable<typeof opened>) => A): A => {
     try {
       const file = fileNow();
       if (opened?.file !== file) { close(); opened = { db: open(), file, prepared: new Map() }; }
-      const { db, prepared } = opened!;
-      const statement = prepared.get(name) ?? db.prepare(queries[name]);
-      prepared.set(name, statement);
-      return read(statement);
+      return read(opened!);
     } catch (error) {
       close();
       throw new RunnerProblem(`T3 Code could not be read: ${(error as Error).message}`);
     }
   };
+  const query = <A>(name: Query, read: (statement: StatementSync) => A): A => using(({ db, prepared }) => {
+    const statement = prepared.get(name) ?? db.prepare(queries[name]);
+    prepared.set(name, statement);
+    return read(statement);
+  });
   const all = (name: Query, ...values: SQLInputValue[]) => query(name, (statement) => statement.all(...values));
   const get = (name: Query, ...values: SQLInputValue[]) => query(name, (statement) => statement.get(...values));
 
@@ -142,11 +150,16 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     const row = get("thread", thread);
     return row ? { title: String(row.title), payload: payloadIn(row) } : null;
   };
-  const isShown = (thread: string, hearers: Set<string>): boolean => {
+  const isShown = (thread: string, hearersNow: () => Set<string>): boolean => {
+    const from = using((now) => now); // What is remembered is of the database that is there now.
+    if (shownThreads.has(thread)) return true;
+    const hearers = hearersNow();
     const seen = new Set<string>();
     for (let at: string | null = thread; at && !seen.has(at); at = about(at)?.payload.lineage?.parentThreadId ?? null) {
-      if (hearers.has(at) || get("agent of a run", at, ...names)) return true;
       seen.add(at);
+      if (!shownThreads.has(at) && !hearers.has(at) && !get("agent of a run", at, ...names)) continue;
+      if (opened === from) for (const each of seen) shownThreads.add(each);
+      return true;
     }
     return false;
   };
@@ -156,6 +169,30 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     for (const ending of ENDINGS) { const found = pictureAt(`${id}.${ending}`, attachments, [attachments]); if (found) return found; }
     return null;
   };
+  const itemIn = (row: Record<string, unknown>) => payloadIn(row) as Item;
+  // While a thread runs, only what changed since it was last read is read again. What changed last then can have changed once more at the
+  // same time, so that is too.
+  const itemsOf = (thread: string, isRunning: boolean): Item[] => {
+    const times = itemsRead.has(thread) ? all("times of the items", thread) : [];
+    const before = itemsRead.get(thread); // Gone if the database was replaced just now.
+    let found: NonNullable<typeof before>;
+    if (before) {
+      let newest = "";
+      for (const { at } of before.values()) if (at > newest) newest = at;
+      found = new Map(times.flatMap((row) => {
+        const [id, at] = [String(row.turn_item_id), String(row.updated_at)];
+        const known = before.get(id);
+        if (known?.at === at && at < newest) return [[id, known]];
+        const now = get("item", thread, id);
+        return now ? [[id, { at, item: itemIn(now) }]] : [];
+      }));
+    } else found = new Map(all("items of a thread", thread).map((row) => [String(row.turn_item_id), { at: String(row.updated_at), item: itemIn(row) }]));
+    const isReplaced = before !== undefined && itemsRead.get(thread) !== before;
+    itemsRead.delete(thread);
+    if (isRunning && !isReplaced) itemsRead.set(thread, found);
+    if (itemsRead.size > MOST_READ) itemsRead.delete(itemsRead.keys().next().value!);
+    return [...found.values()].map(({ item }) => item);
+  };
   const thread = (id: string): ReadThread | null => {
     const found = about(id);
     if (!found) return null;
@@ -163,13 +200,13 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     // One without a worktree works in the checkout of its workspace.
     const workedIn = (found.payload.worktreePath || get("checkout of a thread", id)?.workspace_root || null) as string | null;
     const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
-    const itemIn = (row: Record<string, unknown>) => payloadIn(row) as Item;
+    const running = runs.some((run) => run.status === "running");
     return {
       title: found.title, model: (found.payload.modelSelection?.model ?? null) as string | null,
-      running: runs.some((run) => run.status === "running"),
+      running,
       asking: isAsking(id),
       version: JSON.stringify([get("version of a thread", id), runs]), // Changes with any item or run.
-      rows: () => rowsOf(all("items of a thread", id).map(itemIn), shown),
+      rows: () => rowsOf(itemsOf(id, running), shown),
       parts: (item) => { const row = get("item", id, item); return row ? partsOf(itemIn(row), shown) : null; },
     };
   };
