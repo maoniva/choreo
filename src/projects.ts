@@ -35,6 +35,9 @@ const projectIn = (row: Record<string, unknown>) => ({ ...row, isGone: row.isGon
 // A spec as the runs give it, with the start of the first and the end of the last. A title or an end is not sure while the tracker has not said what it knows of the issue.
 export type Seen = Pick<Project, "workspace" | "title" | "leadThread" | "doneAt" | "ended"> & { spec: string; startedAt: string; isTitleSure: boolean; isDoneSure: boolean };
 
+// Whether a project keeps its title where its spec has one too: the owner's always, and any other until it is known what the issue is called.
+export const keepsTitle = ({ title, titleFrom }: Pick<Project, "title" | "titleFrom">, isTitleSure: boolean) => titleFrom === "owner" || (!isTitleSure && title !== "");
+
 // A message as it is stored: when it was first sent, and since when any was in its project, or null where this is the first try of the first.
 export type Kept = Message & { madeAt: string; triedSince: string | null };
 const titleIn = (text: string) => text.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE).replace(/[\uD800-\uDBFF]$/, "");
@@ -217,7 +220,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
         if (!before) { insert(db, { id: key, workspace, title, titleFrom: null, specTitle: title, leadThread, spec, madeAt: startedAt, doneAt, ended, seenAt: null, isGone: false }); continue; }
         const isNewer = taken !== undefined || isDoneSure || before.doneAt === null || (doneAt !== null && doneAt > before.doneAt);
         const end = isNewer ? { doneAt, ended } : { doneAt: before.doneAt, ended: before.ended };
-        const named = before.titleFrom === "owner" || (!isTitleSure && before.title !== "") ? {} : { title, titleFrom: null };
+        const named = keepsTitle(before, isTitleSure) ? {} : { title, titleFrom: null };
         set(before, { workspace, spec, ...named, specTitle: isTitleSure ? title : before.specTitle ?? title, leadThread: leadThread ?? (isOwners(before) ? before.leadThread : null), ...end, isGone: false });
       }
     })),
