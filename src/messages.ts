@@ -4,10 +4,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { stamp } from "./delivery.ts";
 import { STILL_UNDERWAY, type Outcome } from "./answer.ts";
-import { isId, taking, wrong } from "./project-requests.ts";
+import { taking, wrong } from "./project-requests.ts";
 import type { Kept } from "./projects.ts";
 import { lineOf, type Runner } from "./runner/runner.ts";
-import { MAX_MESSAGE, type Delivery, type Message, type Project } from "./shared.ts";
+import { isId, MAX_MESSAGE, type Delivery, type Message, type Project } from "./shared.ts";
 import { heardBy, type Store } from "./store.ts";
 import { WORKSPACES } from "./workspaces.ts";
 

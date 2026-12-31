@@ -39,9 +39,11 @@ write in a project without a run goes to its lead thread, which the first messag
   in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place. `folder.ts` says where T3's folder is, and `command.ts` runs its command.
 - `src/projects.ts` keeps the projects in `choreo.sqlite`, in Choreo's folder: workspace, title, lead thread, the spec it builds or none, and when it was
-  made and done. A spec gets its project once a run is of it or a chain names it as next, with the spec's name in addresses (`notebook-940`) as its
-  id, and later runs are the same one's. They are kept as their runs are each time the state is read, which the server does each minute also while no
-  page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. While the file cannot be read, posts, replies and answers
+  made and done. A spec gets its project once a run is of it or a chain names it as next, and later runs are the same one's. That is the project
+  without a spec whose lead thread the run tells, which keeps its id, notes, thread and a title of the owner's. Where there is none, as for a second spec from the same
+  thread, a new one is made, with the spec's name in addresses (`notebook-940`) as its id. They are kept as their runs are each time the state is read, which the server does each minute also while no
+  page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. One that the owner made or wrote notes in
+  is without a spec again instead, and still shows. While the file cannot be read, posts, replies and answers
   go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
   empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread and none is
@@ -110,10 +112,11 @@ write in a project without a run goes to its lead thread, which the first messag
   On a wide screen, except in the iPad's app, a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.
-  On a phone they are in one row, which scrolls sideways where they do not fit (`components/tab-row.tsx`).
+  On a phone and in the iPad's app they are in one row, which scrolls sideways where they do not fit (`components/tab-row.tsx`).
   Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
+  Once it becomes a run, its address leads to that of the spec, where Chat opens, or Notes where those were open.
   The notes (`components/notes.tsx`) are edited with Tiptap, whose own styles are in `style.css`. `lib/notes-markdown.ts` says what they can hold, and reads and
   writes it as Markdown. `lib/notes-keeper.ts` saves them while they are typed: what is not saved yet stays in the browser and is sent again,
   and when another device saved in between, both versions of all from the first difference to the last are kept, one after the other. `lib/notes.ts` keeps those drafts in the browser, and sends them as the page is left and when Choreo is

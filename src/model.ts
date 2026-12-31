@@ -352,9 +352,11 @@ export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result"
     return [text === "" ? null : { text, at: step.ended_at, turn }];
   });
 
-// A spec by its id alone. One that starts with `on:` stands for the tickets that were started on a branch without a spec.
+// Whether an id stands for the tickets that were started on a branch without a spec.
+export const isLoose = (id: string) => id.startsWith("on:");
+// A spec by its id alone.
 export const bareSpec = (workspace: Workspace, id: string, branch: string, issue: Sources["issue"]) => {
-  const loose = id.startsWith("on:");
+  const loose = isLoose(id);
   return {
     key: keyOf(workspace.id, id), id, label: loose ? id.slice("on:".length) : workspace.label(id),
     title: loose ? "Tickets started on their own" : (issue(workspace, id)?.title ?? (branch || workspace.label(id))),

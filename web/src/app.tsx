@@ -14,9 +14,9 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
-import { LiveProvider, OpenSpec, projectOf, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
+import { LiveProvider, OpenSpec, keySince, projectOf, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
-import { hrefTo, projectHref, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
+import { hrefTo, projectHref, renameTo, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
 import { progressOf, titleOf } from "@/lib/words"
 import { nameIn, useWorkspace } from "@/lib/workspace"
 
@@ -40,13 +40,16 @@ function Shell() {
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
   // The key of a spec or the id of a project without one.
-  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find((each) => each.doneAt === null && isKept(each))?.id ?? null
+  const since = keySince(state, route.spec)
+  const key = since ?? route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find((each) => each.doneAt === null && isKept(each))?.id ?? null
   const project = projects.find((each) => each.id === key) ?? null
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
-  // The lead thread is read in its tab, also where a link or an address from before names it as any other thread. One whose
+  const isOld = since !== null && since !== route.spec
+  useLayoutEffect(() => { if (isOld) renameTo(hrefTo(since!, route.tab, route.ticket, route.pull)) }, [isOld, since, route.tab, route.ticket, route.pull])
+  // The lead thread is read in its tab, also where a link or an address from before names it as any other thread. A project whose
   // runs are gone has no page, so no tab either.
-  const owner = project ?? projectOf(state, key)
-  const lead = owner && !owner.isGone ? owner.leadThread : null
+  const opened = project ?? ([...state.specs, ...state.past].some((each) => each.key === key) ? projectOf(state, key) : null)
+  const lead = opened?.leadThread ?? null
   const isLeadNamed = useThreadRoute() === lead && lead !== null
   useLayoutEffect(() => { if (isLeadNamed) replaceWith(project ? projectHref(project.id) : hrefTo(key!, "thread")) }, [isLeadNamed, project, key])
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.

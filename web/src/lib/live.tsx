@@ -103,6 +103,9 @@ export const projectsIn = (state: State) => state.projects.filter((each) => each
 // The one that a spec builds, by the spec's key, which is known before the spec itself is read.
 export const projectOf = (state: State, key: string | null) => state.projects.find((each) => each.spec !== null && specKeyOf(each) === key) ?? null
 
+// The key of the spec that a project became, by the project's id, which its address had before. Null for any other.
+export const keySince = (state: State, id: string | null) => { const project = state.projects.find((each) => each.id === id); return project ? specKeyOf(project) : null }
+
 // A spec by its key. The state holds past ones without their tickets, so those are read on their own, which can fail by itself.
 // `own` is what was read so, which also has its posts.
 type Own = { key: string; state: State; refresh: () => Promise<void> }

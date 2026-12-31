@@ -16,6 +16,9 @@ export type Details = { url: string; title: string; state: string; body: string 
 export const MAX_TITLE = 200;
 export const MAX_MESSAGE = 20_000;
 
+// The id of a project or a message of the owner's, as the page makes them. A project that Choreo made for a spec has the spec's key as its id.
+export const isId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
+
 export type Project = {
   id: string; workspace: string;
   title: string; // Empty while nobody gave it one.
@@ -27,6 +30,7 @@ export type Project = {
   doneAt: string | null; ended: string | null;
   seenAt: string | null; // Until when the owner has seen what its agent finished or asked.
   // No run has its spec any more, such as where a chain was cancelled before it. It then shows nowhere, also while the runs cannot be read.
+  // One that the owner made or wrote notes in is never gone: it is without a spec again.
   isGone: boolean;
 };
 

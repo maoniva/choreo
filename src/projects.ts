@@ -4,9 +4,9 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { keyOf } from "./model.ts";
+import { isLoose, keyOf } from "./model.ts";
 import { lineOf } from "./runner/runner.ts";
-import { MAX_TITLE, type Delivery, type Message, type Notes, type Project, type SavedNotes, type SaveName } from "./shared.ts";
+import { isId, MAX_TITLE, type Delivery, type Message, type Notes, type Project, type SavedNotes, type SaveName } from "./shared.ts";
 
 type Change = (db: DatabaseSync) => void;
 // Each takes the tables from one version to the next, and the file says how many it has had. A new one goes at the end. It only adds:
@@ -171,26 +171,44 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       db.prepare("insert or replace into notes (project, text, version, saved_at, saved_by, save_number) values (?, ?, ?, ?, ?, ?)").run(id, text, version, now.toISOString(), name?.by ?? null, name?.number ?? null);
       return { saved: true, text, version };
     })),
-    // Makes the project of each spec that has none, and keeps the others as their runs now are. One made here is called what the
-    // spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec is in the runs. Where
-    // they have none at all, T3 Code has more likely lost them than that every project is gone.
+    // Gives each spec that has no project the one whose lead thread started it, or else a new one, and keeps the others as their runs now are.
+    // One made here is called what the spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec
+    // is in the runs. Where they have none at all, T3 Code has more likely lost them than that every project is gone. One with something of the
+    // owner's is without a spec then, so that it still shows, and gets the spec back with its runs.
     learn: (specs: Seen[], isAll = false) => using("write", (db) => atOnce(db, () => {
-      const known = new Map(rows(db).filter((each) => each.spec !== null).map((each) => [keyOf(each.workspace, each.spec!), each]));
+      const all = rows(db);
+      const known = new Map(all.filter((each) => each.spec !== null).map((each) => [keyOf(each.workspace, each.spec!), each]));
+      const free = new Set(all.filter((each) => each.spec === null));
+      const freeFor = ({ workspace, spec, leadThread }: Seen) => {
+        const own = [...free].find((each) => each.id === keyOf(workspace, spec));
+        return own ?? (leadThread === null || isLoose(spec) ? undefined : [...free].find((each) => isId(each.id) && each.leadThread === leadThread));
+      };
       const set = (before: Project, to: Partial<Project>) => {
         if ((Object.keys(to) as (keyof Project)[]).every((name) => to[name] === before[name])) return;
         const next = { ...before, ...to };
-        db.prepare("update projects set title = ?, lead_thread = ?, done_at = ?, ended = ?, is_gone = ? where id = ?").run(next.title, next.leadThread, next.doneAt, next.ended, Number(next.isGone), before.id);
+        db.prepare("update projects set workspace = ?, spec = ?, title = ?, title_from = ?, lead_thread = ?, done_at = ?, ended = ?, is_gone = ? where id = ?")
+          .run(next.workspace, next.spec, next.title, next.titleFrom, next.leadThread, next.doneAt, next.ended, Number(next.isGone), before.id);
       };
-      for (const { workspace, spec, title, leadThread, doneAt, ended, startedAt, isTitleSure, isDoneSure } of specs) {
-        const key = keyOf(workspace, spec);
-        const before = known.get(key);
-        known.delete(key);
-        if (!before) { insert(db, { id: key, workspace, title, titleFrom: null, leadThread, spec, madeAt: startedAt, doneAt, ended, seenAt: null, isGone: false }); continue; }
-        const isNewer = isDoneSure || before.doneAt === null || (doneAt !== null && doneAt > before.doneAt);
-        const end = isNewer ? { doneAt, ended } : { doneAt: before.doneAt, ended: before.ended };
-        set(before, { title: isTitleSure ? title : before.title, leadThread, ...end, isGone: false });
+      const seen = new Set(specs.map((each) => keyOf(each.workspace, each.spec)));
+      if (isAll) for (const [key, each] of known) {
+        if (seen.has(key)) continue;
+        if (isId(each.id) || (notesOf(db, each.id)?.text ?? "") !== "") { set(each, { spec: null, isGone: false }); free.add({ ...each, spec: null, isGone: false }); }
+        else if (specs.length > 0) set(each, { isGone: true });
       }
-      if (isAll && specs.length > 0) for (const each of known.values()) set(each, { isGone: true });
+      // The first that a thread started comes first, since that one is its project's.
+      for (const each of specs.toSorted((a, b) => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : 0))) {
+        const { workspace, spec, title, leadThread, doneAt, ended, startedAt, isTitleSure, isDoneSure } = each;
+        const key = keyOf(workspace, spec);
+        const taken = known.has(key) ? undefined : freeFor(each);
+        if (taken && !isAll) continue; // The thread can have started another one before it.
+        if (taken) free.delete(taken);
+        const before = known.get(key) ?? taken;
+        if (!before) { insert(db, { id: key, workspace, title, titleFrom: null, leadThread, spec, madeAt: startedAt, doneAt, ended, seenAt: null, isGone: false }); continue; }
+        const isNewer = taken !== undefined || isDoneSure || before.doneAt === null || (doneAt !== null && doneAt > before.doneAt);
+        const end = isNewer ? { doneAt, ended } : { doneAt: before.doneAt, ended: before.ended };
+        const named = before.titleFrom === "owner" || (!isTitleSure && before.title !== "") ? {} : { title, titleFrom: null };
+        set(before, { workspace, spec, ...named, leadThread: leadThread ?? (isId(before.id) ? before.leadThread : null), ...end, isGone: false });
+      }
     })),
   };
 };

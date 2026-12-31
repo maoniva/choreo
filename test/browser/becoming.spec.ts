@@ -1,0 +1,144 @@
+// A project that becomes the run which its agent starts, while its page is open.
+import type { Page } from "@playwright/test";
+import { addItem, addQuestion, addRun, addThread, expect, overflow, test } from "./stand-in.ts";
+
+type Choreo = { url: string; store: any; db: any };
+const isPhone = (page: Page) => page.viewportSize()!.width < 768;
+const toList = async (page: Page) => { if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click(); };
+const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
+const isUp = (page: Page, name: string) => expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+const box = (page: Page) => page.getByRole("textbox", { name: "Message to the agent" });
+const notes = (page: Page) => page.getByRole("textbox", { name: "Notes" });
+const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+const TABS = [/^Chat/, "Tickets", "Timeline", "Artifacts", "Thread", "Notes"];
+
+const planned = ({ store, db }: Choreo, title = "") => {
+  addThread(db, "planner", { title: "Plans" });
+  addRun(db, "planner", "turn", "running");
+  addItem(db, "planner", 1, { type: "user_message", runId: "turn", text: "Margins, please", inputIntent: "turn_start" });
+  return store.projects.add({ workspace: "notebook", title, leadThread: "planner" }).id as string;
+};
+const begin = ({ db }: Choreo, spec = 960, workflow = "implement-spec", input: object = { spec, branch: `spec-${spec}` }) =>
+  void db.prepare("insert into workflow_runs values (?, ?, 'x', 'waiting', null, ?, null, null, null, ?, null)").run(`run-${spec}`, workflow, JSON.stringify({ ...input, notify: "planner" }), new Date().toISOString());
+
+test("an open project becomes the run by itself: Chat opens, the other tabs are there, and a half-written message is kept", async ({ page, choreo }) => {
+  const id = planned(choreo, "My margins");
+  await page.goto(`${choreo.url}/#/${id}`);
+  await expect(page.getByRole("tab")).toHaveText(["Thread", "Notes"]);
+  await box(page).fill("And one more th");
+  begin(choreo);
+  await expect(page).toHaveURL(/#\/notebook-960$/);
+  await expect(page.getByRole("tab")).toHaveText(TABS);
+  await isUp(page, "Chat");
+  await expect(heading(page)).toHaveText("My margins");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await tab(page, "Thread").click();
+  await expect(page.getByText("Margins, please")).toBeVisible();
+  await expect(box(page)).toHaveValue("And one more th");
+  await toList(page);
+  await expect(page.getByRole("link", { name: /My margins.+/ })).toHaveCount(1); // The heading is a link too, with nothing after the title.
+});
+
+test("notes that are not saved yet as the run begins are kept, and their tab stays open", async ({ page, choreo }) => {
+  const id = planned(choreo);
+  await page.goto(`${choreo.url}/#/${id}/notes`);
+  let go = () => {};
+  const held = new Promise<void>((done) => { go = done; });
+  await page.route("**/api/notes/save", async (route) => { await held; await route.continue(); });
+  await notes(page).click();
+  await page.keyboard.type("Half a thought");
+  begin(choreo);
+  await expect(page).toHaveURL(/#\/notebook-960\/notes$/);
+  await isUp(page, "Notes");
+  await expect(notes(page)).toHaveText("Half a thought");
+  expect(choreo.store.projects.notes(id)?.text).toBe("");
+  go();
+  await expect.poll(() => choreo.store.projects.notes(id)?.text).toBe("Half a thought");
+  await page.reload();
+  await expect(notes(page)).toHaveText("Half a thought");
+});
+
+test("a half-written answer is kept as the run begins", async ({ page, choreo }) => {
+  const id = planned(choreo);
+  addQuestion(choreo.db, "planner", "q", 2, [{ id: "side", header: "Margin", question: "Which side?", options: [{ label: "Left", description: "As in books" }] }], { run: "turn" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  const own = page.getByRole("textbox", { name: "Your own words" });
+  await own.fill("Both, one for ea");
+  begin(choreo);
+  await expect(page).toHaveURL(/#\/notebook-960$/);
+  await tab(page, "Thread").click();
+  await expect(own).toHaveValue("Both, one for ea");
+});
+
+test("what is sent from a page that does not know of the run yet still arrives", async ({ page, choreo }) => {
+  const id = planned(choreo);
+  await page.goto(`${choreo.url}/#/${id}`);
+  await expect(box(page)).toBeVisible();
+  let isHeld = true;
+  await page.route("**/api/state", async (route) => { while (isHeld) await new Promise((next) => setTimeout(next, 50)); await route.continue().catch(() => {}); });
+  begin(choreo);
+  await expect.poll(async () => { await fetch(`${choreo.url}/api/state`); return choreo.store.projects.byId(id)?.spec; }).toBe("960");
+  await box(page).fill("Go on");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(choreo.sent).toContain("thread\nsend\n--json\nplanner\n-\nGo on\n");
+  isHeld = false;
+  await expect(page).toHaveURL(/#\/notebook-960$/);
+  await tab(page, "Thread").click();
+  await expect(box(page)).toHaveValue("");
+});
+
+test("an address from before the run opens the same tab of it, and the thread that it names", async ({ page, choreo }) => {
+  const id = planned(choreo);
+  addItem(choreo.db, "agent-1", 1, { type: "assistant_message", text: "Only to be read" });
+  begin(choreo);
+  for (const [from, to, name] of [["", "", "Chat"], ["/notes", "/notes", "Notes"], ["?thread=planner", "/thread", "Thread"]] as const) {
+    await page.goto("about:blank");
+    await page.goto(`${choreo.url}/#/${id}${from}`);
+    await expect(page).toHaveURL(`${choreo.url}/#/notebook-960${to}`);
+    await isUp(page, name);
+  }
+  await page.goto("about:blank");
+  await page.goto(`${choreo.url}/#/${id}?thread=agent-1`);
+  await expect(page).toHaveURL(/#\/notebook-960\?thread=agent-1$/);
+  await expect(page.getByRole("dialog").getByText("Only to be read")).toBeVisible();
+});
+
+test("while a chain has yet to start its first spec, the project opens from the list, and one marked done is back there", async ({ page, choreo }) => {
+  const id = planned(choreo, "My margins");
+  choreo.store.projects.saveNotes(id, "Think first", 0);
+  choreo.store.projects.markDone(id);
+  await page.goto(`${choreo.url}/`);
+  await toList(page);
+  await expect(page.getByRole("button", { name: "Done (1)" })).toBeVisible();
+  begin(choreo, 1, "implement-specs", { specs: [{ spec: 960, branch: "a" }, { spec: 961, branch: "b" }] });
+  await expect(page.getByRole("button", { name: /^Done/ })).toHaveCount(0);
+  await page.getByRole("link", { name: /My margins/ }).click();
+  await tab(page, "Notes").click();
+  await expect(notes(page)).toHaveText("Think first");
+});
+
+test("a project whose run is gone is in the list again, with its thread and its notes", async ({ page, choreo }) => {
+  const id = planned(choreo, "My margins");
+  choreo.store.projects.saveNotes(id, "Think first", 0);
+  begin(choreo);
+  await page.goto(`${choreo.url}/#/${id}/notes`);
+  await expect(page).toHaveURL(/#\/notebook-960\/notes$/);
+  choreo.db.exec("delete from workflow_runs where run_id = 'run-960'");
+  await toList(page);
+  await page.locator(`a[href="#/${id}"]`).click();
+  await expect(page.getByRole("tab")).toHaveText(["Thread", "Notes"]);
+  await expect(page.getByText("Margins, please")).toBeVisible();
+  await tab(page, "Notes").click();
+  await expect(notes(page)).toHaveText("Think first");
+});
+
+test("while T3 Code lists no run at all, the lead thread of a spec is still read in the pane", async ({ page, choreo }) => {
+  addItem(choreo.db, "first", 1, { type: "assistant_message", text: "I started the run" });
+  const listed = async () => (await (await fetch(`${choreo.url}/api/state`)).json()).specs.length;
+  expect(await listed()).toBe(1);
+  choreo.db.exec("delete from workflow_runs");
+  await expect.poll(listed).toBe(0);
+  await page.goto(`${choreo.url}/#/notebook-940?thread=first`);
+  await expect(page.getByRole("dialog").getByText("I started the run")).toBeVisible();
+  await expect(page).toHaveURL(/\?thread=first$/);
+});
