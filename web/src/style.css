@@ -149,7 +149,7 @@
   /* While a finger pulls the page aside, by `--swiped` of its width. */
   [data-swiping] > [data-slot=list-page] { transition: none; visibility: visible; translate: calc((var(--swiped) - 1) * 30%) 0; }
   [data-swiping] > [data-slot=list-page] ~ [data-slot=sidebar-inset] { transition: none; translate: calc(var(--swiped) * 100%) 0; }
-  [data-swiping] [data-slot=item] { background: none; } /* No longer pressed. */
+  [data-swiping] [data-slot=item]::after { background: none; } /* No longer pressed. */
 }
 
 /* A thread is on a phone a page of its own, which comes from the right over all else and is pulled back there. */
@@ -319,6 +319,20 @@
       curve to calc(0px + 1.52866 * var(--corner)) 0px with calc(0px + 0.86841 * var(--corner)) 0px / calc(0px + 1.08849 * var(--corner)) 0px,
       close);
   }
+}
+
+/* A row that can be pressed: hovered, pressed or in focus it shows that in a `squircle` a little inside its edges, `--from-edge` at the sides.
+   Two shapes, of which the outer one shows as the ring of the focus. The inner one then has to hide its middle, also while pressed: `--under`. */
+@utility soft-row {
+  position: relative;
+  isolation: isolate;
+  min-height: 2.75rem;
+  &::before, &::after { content: ""; position: absolute; z-index: -1; pointer-events: none; @apply squircle; }
+  &::before { --r: 0.75rem; inset: 1px var(--from-edge, 0.25rem); }
+  &::after { --r: 0.625rem; inset: 3px calc(var(--from-edge, 0.25rem) + 2px); }
+  @media (hover: hover) { &:hover::after { background: color-mix(in oklab, var(--foreground) 4%, transparent); } }
+  &:is(:focus-visible, :has([data-whole]:focus-visible)) { &::before { background: var(--ring); } &::after { --under: var(--muted); background: var(--under); } }
+  &:is(a:active, :has([data-whole]:active))::after { background: color-mix(in oklab, var(--foreground) 9%, var(--under, transparent)); }
 }
 
 /* The box a message is written in: a capsule for one line, and for more a `squircle`.
