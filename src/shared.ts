@@ -71,10 +71,12 @@ export type Ticket = {
   // From the start of its first run to the end of its merge, once it landed.
   took: { from: string; to: string } | null;
 };
+// What a run does once its tickets have landed. `before`: it has not come there yet.
+export type FinalStep = "before" | "review" | "fixes" | "checks";
 // Its status is `unknown` where the runs cannot be read and its project is not done.
 export type Spec = {
   key: string; id: string; label: string; title: string; url: string | null; branch: string; workspace: string;
-  status: "running" | "stopped" | "past" | "next" | "unknown"; ended: string; phase: string; reason: string | null;
+  status: "running" | "stopped" | "past" | "next" | "unknown"; ended: string; phase: string; finalStep: FinalStep | null; reason: string | null;
   startedAt: string; endedAt: string | null; questions: OpenQuestion[]; paused: string | null;
   leadThread: { threadId: string; title: string } | null;
   pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
