@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addItem, expect, test } from "./stand-in.ts";
+import { addItem, expect, group, test } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
@@ -197,7 +197,6 @@ for (const at of ["a spec's page", "the page of a project without a run"]) test(
 
 test("an arrangement from before keeps its panels and gains the two", async ({ page, choreo }) => {
   test.skip(isPhone(page), "a phone has one row");
-  const group = (id: string, ...tabs: string[]) => ({ type: "tabset", id, tabs: tabs.map((each) => ({ id: each, title: each, data: null, disableClose: true })) });
   const before = { version: 1, root: { type: "split", id: "s", orientation: "horizontal", children: [group("left", "chat", "timeline"), group("right", "tickets", "artifacts")] } };
   await page.addInitScript((kept) => { if (!localStorage.getItem("layout")) localStorage.setItem("layout", kept); }, JSON.stringify(before));
   await page.goto(`${choreo.url}/${SPEC}`);

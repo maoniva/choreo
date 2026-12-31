@@ -9,6 +9,9 @@ import { addItem, addQuestion, addRun, addThread, addWaiting, askingT3, t3Acts, 
 
 type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
 export { addItem, addQuestion, addRun, addThread, addWaiting, checkPost, expect };
+export const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+// A panel of the dock, as the browser keeps it.
+export const group = (id: string, ...tabs: string[]) => ({ type: "tabset", id, tabs: tabs.map((each) => ({ id: each, title: each, data: null, disableClose: true })) });
 // By how many pixels the page is wider than the screen.
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp | null }>({
