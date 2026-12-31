@@ -221,11 +221,13 @@ test("when what an open project that is over says can no longer be read, its pos
   await page.clock.install();
   await page.goto(`${choreo.url}/${SPEC}`);
   await expect(page.getByText("It is done")).toBeVisible();
+  // Before any read fails, since this can itself run one, which gets the time to end.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.waitForTimeout(300);
   // The state of all is still read. An answer that is no JSON fails without an error in the page's console, as an error's status would give.
   await page.route("**/api/state?spec=*", (route) => route.fulfill({ body: "not JSON" }));
-  // A failure shows once it has lasted ten seconds, and the page reads every four. Its clock stands still but for one read at a time, so
+  // A failure shows once it has lasted ten seconds, and the page reads every four. Its clock now stands still but for one read at a time, so
   // those that fail are 0, 4, 8 and 12 seconds after the first.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const mark = page.getByRole("button", { name: "Not up to date" });
   const readOnce = async () => {
     const failed = page.waitForResponse(/api\/state\?spec=/);

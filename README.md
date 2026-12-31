@@ -48,7 +48,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   Posts and replies have the id of their project, if there was one when they were written. One without it gets it when it is read.
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
-  A damaged post is read with empty lists where it lacks them and without a `waits` that cannot be read, and no file goes while one lacks its list of files.
+  A damaged post is read with empty lists where it lacks them and without the entries and the `waits` that cannot be read. No file goes while the list of files of one is missing or damaged.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` takes what the owner answers and writes on the page, checks it and stores it. An answer to a run's own
   question is taken only for a run of a workspace's workflow.
@@ -106,7 +106,7 @@ The database is T3 Code's own and undocumented, so an update can change it: `cho
   Once before: `npx playwright install chromium webkit`.
 - `node tools/check-public.ts` looks for what must not be in a public repository, in the files and in the commits since `origin/main`.
   It never says what it found, only where. Names that only the owner's machine knows are in `~/.config/choreo/private-names`.
-- `tools/packages.sh` installs the packages where a checkout lacks them. The checks and the deploy run it themselves.
+- `tools/packages.sh` installs the packages where a checkout lacks them. `tools/precheck.sh`, `tools/deploy.sh` and GitHub run it themselves.
 - `tools/precheck.sh` runs all but the browsers, at once. Run it before a push.
 - `npm start` serves http://127.0.0.1:4747 (`PORT`, `T3_FOLDER`, `CHOREO_FOLDER`, `T3_CLI` and `GH_CLI` change the defaults).
 - `npm run dev` shows the page as you change it, over the running service.

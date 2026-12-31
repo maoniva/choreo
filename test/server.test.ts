@@ -66,8 +66,9 @@ test("while GitHub is first read the page is served, and what it asks for waits"
 test("a damaged post, without its lists or what waits for it, does not keep the others from the page", async () => {
   const path = join(store.folder, "posts/damaged.json");
   try {
-    for (const waits of [undefined, "x", [], {}, { run: 5 }, { run: "ticket" }]) {
+    for (const [index, waits] of [undefined, "x", [], {}, { run: 5 }, { run: "ticket" }].entries()) {
       writeFileSync(path, JSON.stringify({ key: "damaged", workspace: "notebook", spec: "940", kind: "message", title: "Damaged", postedAt: "2026-12-30T10:00:00.000Z", waits }));
+      utimesSync(path, new Date(), new Date(Date.UTC(2026, 0, 1) + 1000 * index)); // The store reads it again only once its time changed.
       const { posts, runnerProblem } = await state();
       assert.deepEqual(posts.filter((each: any) => each.key === "damaged").map((each: any) => [each.links, each.artifacts, each.waits, each.over]), [[[], [], null, false]]);
       assert.equal(runnerProblem, null, JSON.stringify(waits));

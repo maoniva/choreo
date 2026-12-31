@@ -14,6 +14,15 @@ after(() => rmSync(root, { recursive: true, force: true }));
 afterEach(() => { mock.restoreAll(); syncBuiltinESMExports(); });
 writeFileSync(join(root, "a.log"), "x");
 const withFile = (key: string) => checkPost({ key, workspace: "notebook", spec: "940", kind: "message", title: key, artifacts: [{ path: join(root, "a.log") }] });
+// Writes the file of a post by hand. Each has a time of its own, since the store reads one again only once that changed, and some
+// filesystems give two that are written at once the same.
+let written = 0;
+const damage = (folder: string, post: Partial<Record<keyof Post, unknown>>) => {
+  const path = join(folder, "posts", `${createHash("sha256").update(JSON.stringify(["notebook", "", post.key])).digest("hex")}.json`);
+  writeFileSync(path, JSON.stringify(post));
+  fs.utimesSync(path, new Date(), new Date(Date.UTC(2026, 0, 1) + 1000 * (written += 1)));
+  return path;
+};
 // Counts what is asked of the folder of posts from here on.
 const counted = (posts: string) => {
   const reads = (["readdirSync", "statSync", "readFileSync"] as const).map((name) => mock.method(fs, name));
@@ -51,7 +60,7 @@ test("a post stored without its lists or what waits for it, or with something el
   const { id } = store.post(withFile("whole")).artifacts[0]!;
   const damaged = (key: string, more: object) => {
     const question = { key, workspace: "notebook", spec: "940", kind: "question", title: key, options: [{ label: "A", description: "" }], recommendation: "A", postedAt: "2026-12-30T10:00:00.000Z", answer: null };
-    writeFileSync(join(store.folder, "posts", `${createHash("sha256").update(JSON.stringify(["notebook", "", key])).digest("hex")}.json`), JSON.stringify({ ...question, ...more }));
+    damage(store.folder, { ...question, ...more });
   };
   damaged("without", {});
   damaged("other", { links: "x", artifacts: {}, waits: "x" });
@@ -77,14 +86,13 @@ test("no file is removed while a post lacks its list of files, though it is read
   writeFileSync(unnamed, "x"); fs.utimesSync(unnamed, new Date(0), new Date(0));
   const said = mock.method(console, "error", () => {});
   const post = { key: "m", workspace: "notebook", spec: "940", kind: "message", title: "m", postedAt: "2026-12-30T10:00:00.000Z" };
-  const path = join(store.folder, "posts", `${createHash("sha256").update(JSON.stringify(["notebook", "", "m"])).digest("hex")}.json`);
   for (const more of [{}, { artifacts: {} }, { artifacts: [null] }, { artifacts: [{ caption: "no id" }] }]) {
-    writeFileSync(path, JSON.stringify({ ...post, ...more }));
+    damage(store.folder, { ...post, ...more });
     assert.equal(store.posts()[0]!.artifacts.length, 0);
     assert.equal(store.sweep(), 0);
   }
   // An answer to it does not hide what it lacks.
-  writeFileSync(path, JSON.stringify({ ...post, kind: "question" }));
+  const path = damage(store.folder, { ...post, kind: "question" });
   assert.equal(store.answer({ workspace: "notebook", key: "m" }, () => ({ choice: "A", reason: "", by: "chat", at: "2026-12-30T11:00:00.000Z" }))!.answer!.choice, "A");
   assert.equal(store.find({ workspace: "notebook", key: "m" })!.answer!.choice, "A");
   assert.equal(store.sweep(), 0);
