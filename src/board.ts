@@ -6,6 +6,7 @@ import { openDetails } from "./details.ts";
 import { specFromRow, withQuestionsLeft } from "./feed.ts";
 import type { GitHub } from "./github.ts";
 import { keepRuns } from "./last-runs.ts";
+import type { Messages } from "./messages.ts";
 import { build, keyOf, notifyOf } from "./model.ts";
 import type { Page } from "./page.ts";
 import type { Problems } from "./problems.ts";
@@ -21,12 +22,12 @@ const ACTIVITY_SHOWN = 60;
 const ACTIVITY_LIMIT = 5000;
 
 type ReadsFrom = {
-  runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">;
+  runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">; messages: Pick<Messages, "settle" | "unsent">;
   details: ReturnType<typeof openDetails>; preview: boolean;
   freshMs: number; // For how long what was read is given again.
 };
 export type Board = ReturnType<typeof openBoard>;
-export const openBoard = ({ runner, store, github, page, problems, answering, details, preview, freshMs }: ReadsFrom) => {
+export const openBoard = ({ runner, store, github, page, problems, answering, messages, details, preview, freshMs }: ReadsFrom) => {
   const cache = new Map<string, { at: number; body: string }>();
   const cached = (key: string, make: () => object) => {
     const known = cache.get(key);
@@ -92,6 +93,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
     const { specs, past, posts, fed, runnerProblem } = runsWith(only);
     const replies = store.replies().map(answering.replyNow);
     const heard = heardBy(store);
+    messages.settle();
     const projects = store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) }));
     const projectsProblem = store.projects.problem();
     if (projectsProblem) problems.logOnce("the projects", projectsProblem); else problems.clear("the projects");
@@ -102,7 +104,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
     const left = (each: Spec): ShownSpec => withQuestionsLeft(each, posts, Date.now());
     return {
       page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,
-      workspaces: shownWorkspaces(), ...shownOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), projects,
+      workspaces: shownWorkspaces(), ...shownOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), messages: messages.unsent(), projects,
     };
   };
   const state = (only?: string) => cached(stateKey(only), () => stateNow(only));

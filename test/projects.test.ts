@@ -24,8 +24,8 @@ const seen = (more: object = {}) => ({ workspace: "notebook", spec: "940", title
 test("a folder of before gives the same state as before, and every spec that shows has one project", async () => {
   const { state } = await started();
   const before = oldState();
-  const { projects, projectsProblem, saidAt, ...all } = await state();
-  assert.equal(projectsProblem, null);
+  const { projects, messages, projectsProblem, saidAt, ...all } = await state();
+  assert.deepEqual([projectsProblem, messages], [null, []]);
   const without = (each: any[]) => each.map(({ project, ...rest }) => rest);
   const isIn = (specs: any[]) => ({ workspace, spec }: any) => specs.some((each) => each.key === `${workspace}-${spec}`);
   const goesOn = isIn(before.all.specs);

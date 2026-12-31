@@ -40,6 +40,10 @@ export type Runner = {
   thread: (id: string) => ReadThread | null;
   // Gives a thread a message, which its agent reads as soon as it can, also in the middle of a turn. Never throws.
   send: (thread: string, message: string) => Promise<Sent>;
+  // Starts a thread in a folder, without a worktree and with the model that is set for it. `thread` is null where none is known to have begun. Never throws.
+  start: (folder: string, message: string) => Promise<Sent & { thread: string | null }>;
+  // The oldest thread since then that begins with a message with these words in it, and that message.
+  started: (words: string, since: string) => { thread: string; said: string } | null;
   answer: (run: string, wait: string, answer: { choice: string; reason: string }) => Promise<Sent>; // To a run's own question. Never throws.
   check: () => Check[]; // Whether each thing that Choreo reads can be read, without reading any of it.
 };

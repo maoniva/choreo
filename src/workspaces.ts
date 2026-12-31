@@ -11,7 +11,7 @@ type Row = {
   // The exact names of its workflows. A run of any other is not shown.
   workflows: Record<string, Kind>;
   example: string; // One of its issues, for the help and for what is said of a wrong one.
-  folder: string; // Below the home folder. Nothing reads it yet: projects will be started in it.
+  folder: string; // Below the home folder. The threads of its projects are started in it.
 };
 
 const TRACKERS: Record<Tracker["kind"], { site: string; prefix: string; id: RegExp; page: string; issue: RegExp }> = {

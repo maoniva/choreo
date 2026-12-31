@@ -42,6 +42,11 @@ const queriesFor = (named: string) => ({
   "version of a thread": "select count(*) as count, max(updated_at) as at from orchestration_v2_projection_turn_items where thread_id = ?",
   "times of the items": "select turn_item_id, updated_at from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
   "items of a thread": "select turn_item_id, updated_at, payload_json from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
+  // Only the first items are looked at, since a thread can be long.
+  "thread that begins with": `select i.thread_id, json_extract(i.payload_json, '$.text') as said
+    from orchestration_v2_projection_threads t join orchestration_v2_projection_turn_items i on i.thread_id = t.thread_id
+    where t.updated_at >= ? and i.turn_item_id in (select turn_item_id from orchestration_v2_projection_turn_items where thread_id = t.thread_id order by ordinal limit 5)
+    and json_extract(i.payload_json, '$.type') = 'user_message' and instr(json_extract(i.payload_json, '$.text'), ?) > 0 order by t.updated_at, t.rowid limit 1`,
   "item": "select payload_json from orchestration_v2_projection_turn_items where thread_id = ? and turn_item_id = ?",
 });
 type Query = keyof ReturnType<typeof queriesFor>;
@@ -242,6 +247,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     question,
     isShown,
     thread,
+    started: (words, since) => { const row = get("thread that begins with", since, words); return row ? { thread: String(row.thread_id), said: String(row.said) } : null; },
     ...openWriter(folder, cli, { isAsking, turns }),
     check,
     runs: () => all("runs", ...names) as unknown as RunRow[],

@@ -1,4 +1,4 @@
-// The only way in which the page writes to T3 Code: messages to a thread, and answers to a run's own question.
+// The only way in which the page writes to T3 Code: new threads, messages to a thread, and answers to a run's own question.
 import { CommandProblem, openCommand } from "./command.ts";
 import { lineOf, type Runner, type Sent } from "./runner.ts";
 import { openSocket, RequestProblem } from "./socket.ts";
@@ -8,10 +8,19 @@ const STEER_MS = 10_000;
 const ANSWER_MS = 30_000;
 const notSent = (error: unknown, cutOff: boolean): Sent => ({ delivery: cutOff ? "unsure" : "failed", problem: lineOf(error) });
 
+// It went well, so there is one.
+const NOT_NAMED: Sent = { delivery: "unsure", problem: "T3 Code did not say which thread it started" };
+
 type Reads = { isAsking: (thread: string) => boolean; turns: Turns };
-export const openWriter = (folder: string, cli: string, { isAsking, turns }: Reads): Pick<Runner, "send" | "answer"> => {
+export const openWriter = (folder: string, cli: string, { isAsking, turns }: Reads): Pick<Runner, "start" | "send" | "answer"> => {
   const runT3 = openCommand(cli);
   return {
+    start: async (folder, message) => {
+      try {
+        const { threadId } = JSON.parse(await runT3(["thread", "start", "--json", folder, "-"], message).then((said) => said.trim() || "{}"));
+        return typeof threadId === "string" && threadId !== "" ? { delivery: "sent", problem: "", thread: threadId } : { ...NOT_NAMED, thread: null };
+      } catch (error) { return error instanceof SyntaxError ? { ...NOT_NAMED, thread: null } : { ...notSent(error, error instanceof CommandProblem && error.cutOff), thread: null }; }
+    },
     send: async (thread, message) => {
       try {
         // T3 would take the message as the answer to that thread's own question.

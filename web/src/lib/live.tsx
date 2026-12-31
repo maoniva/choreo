@@ -142,7 +142,7 @@ export function useStep(thread: string, item: string, running: boolean) {
 }
 
 // Null once it went through, and otherwise what went wrong, in words for the page.
-export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/delete", body: object): Promise<string | null> {
+export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/delete" | "project/message" | "project/message-again", body: object): Promise<string | null> {
   try {
     const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
     if (response.ok) return null

@@ -86,13 +86,18 @@ function Thread({ thread }: { thread: string }) {
         <div ref={box} className="min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain">
           <div ref={inner} data-pictures onClick={viewPressed} onClickCapture={holds} className="reading px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
             {value ? <Rows thread={thread} rows={value.rows} /> : failure?.lasting ? <Failed of={failure} /> : <Lines />}
-            {value?.asking && <Alert className="mt-5"><AlertTitle>It waits for an answer</AlertTitle><AlertDescription className="flex flex-col items-start gap-2">It can only be given in T3 Code.<ButtonLink href={threadUrl(thread)}>Open in T3 Code</ButtonLink></AlertDescription></Alert>}
+            {value?.asking && <div className="mt-5"><AsksInT3 thread={thread} /></div>}
           </div>
         </div>
         {!atFoot && value && <Button variant="outline" size="icon" className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] rounded-full shadow-sm dark:bg-secondary" aria-label="To the newest" onClick={toFoot}><ArrowDownIcon /></Button>}
       </div>
     </>
   )
+}
+
+export function AsksInT3({ thread }: { thread: string }) {
+  const threadUrl = useThreadUrl()
+  return <Alert><AlertTitle>It waits for an answer</AlertTitle><AlertDescription className="flex flex-col items-start gap-2">It can only be given in T3 Code.<ButtonLink href={threadUrl(thread)}>Open in T3 Code</ButtonLink></AlertDescription></Alert>
 }
 
 const NEAR = 60
@@ -117,7 +122,7 @@ function useFollows() {
   return { box, inner, atFoot, toFoot, holds }
 }
 
-function Rows({ thread, rows }: { thread: string; rows: Row[] }) {
+export function Rows({ thread, rows }: { thread: string; rows: Row[] }) {
   const now = useNow()
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const toggle = (id: string) => setOpen((known) => { const next = new Set(known); if (!next.delete(id)) next.add(id); return next })
