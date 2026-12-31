@@ -87,10 +87,11 @@ for (const starts of ["a chain", "a run while another's begins too"]) test(`the 
   await expect(heading(page)).toHaveText("My margins");
 });
 
+const reads = async (page: Page, count = 2) => { for (let read = 0; read < count; read += 1) await page.waitForResponse("**/api/state"); };
+
 test("a page without an address that went on to a run stays there when the project before it goes on again", async ({ page, choreo }) => {
   choreo.db.exec("delete from workflow_runs");
   const id = planned(choreo, "My margins");
-  const reads = async (count: number) => { for (let read = 0; read < count; read += 1) await page.waitForResponse("**/api/state"); };
   await page.goto(`${choreo.url}/#/`);
   await expect(heading(page)).toHaveText("My margins");
   begin(choreo, 950, "implement-spec", { spec: 950, branch: "other" }, "first");
@@ -101,7 +102,7 @@ test("a page without an address that went on to a run stays there when the proje
   choreo.db.exec("delete from orchestration_v2_projection_runs where thread_id = 'planner'");
   await fetch(`${choreo.url}/api/project/message`, { method: "POST", headers: { origin: choreo.url, "content-type": "application/json" }, body: JSON.stringify({ id: "a".repeat(32), project: id, text: "Go on" }) });
   await expect.poll(() => choreo.store.projects.byId(id)?.doneAt).toBe(null);
-  await reads(2);
+  await reads(page);
   await expect(heading(page)).toHaveText("other");
   await expect(chat).toHaveValue("Half a thou");
 });
@@ -119,18 +120,17 @@ test("a page without an address stays on the run that it shows as a newer one be
 });
 
 // The page then gets the state as the server gives it while its file cannot be read.
-const cannotReadProjects = (page: Page) => page.route("**/api/state", async (route) => {
+const failProjects = (page: Page) => page.route("**/api/state", async (route) => {
   const response = await route.fetch();
   await route.fulfill({ response, json: { ...await response.json(), projects: [], projectsProblem: "The projects could not be read: it is locked" } });
 });
-const reads = async (page: Page, count = 2) => { for (let read = 0; read < count; read += 1) await page.waitForResponse("**/api/state"); };
 
 test("a page without an address stays on its run as a newer one begins, also while the projects cannot be read", async ({ page, choreo }) => {
   await page.goto(`${choreo.url}/#/`);
   await expect(heading(page)).toHaveText("spec-native");
   const chat = page.getByRole("textbox", { name: "Message to the orchestrator" });
   await chat.fill("Half a thou");
-  await cannotReadProjects(page);
+  await failProjects(page);
   begin(choreo, 950, "implement-spec", { spec: 950, branch: "other" }, "first");
   await page.waitForResponse(async (answer) => answer.url().endsWith("/api/state") && (await answer.text()).includes("notebook-950"));
   await page.waitForTimeout(300); // For the page to show it.
@@ -150,7 +150,7 @@ test("a page without an address and without runs stays on its project when the p
   choreo.store.projects.add({ workspace: "notebook", title: "Newer" }, new Date(Date.now() + 1000));
   await reads(page);
   await expect(heading(page)).toHaveText("Mine");
-  await cannotReadProjects(page);
+  await failProjects(page);
   await expect(page.getByText("Nothing goes on")).toBeVisible();
   await page.unroute("**/api/state");
   await expect(heading(page)).toHaveText("Mine");
@@ -158,7 +158,7 @@ test("a page without an address and without runs stays on its project when the p
 
 test("a page without an address that opened while the projects could not be read stays on its run once they can be, until that is done", async ({ page, choreo }) => {
   test.slow(); // It waits for several reads.
-  await cannotReadProjects(page);
+  await failProjects(page);
   await page.goto(`${choreo.url}/#/`);
   await expect(page).toHaveTitle(/spec-native/);
   begin(choreo, 950, "implement-spec", { spec: 950, branch: "other" }, "first");
