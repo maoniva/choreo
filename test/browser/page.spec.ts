@@ -26,10 +26,11 @@ test("the sidebar leads to a run, and each of its tabs shows something", async (
 });
 
 test("while T3 Code is away, the sidebar has the projects from their own rows", async ({ page, choreo }) => {
+  rmSync(join(choreo.root, "t3/statev2.sqlite"));
+  await page.request.get(`${choreo.url}/api/state`); // The server has done its first read of the runs, which have none of these.
   const row = { workspace: "notebook", leadThread: "first", startedAt: "2026-12-29T01:00:00.000Z", isTitleSure: true, isDoneSure: true };
   choreo.store.projects.learn([{ ...row, spec: "938", title: "Went on before", doneAt: null, ended: null }, { ...row, spec: "937", title: "Was over before", doneAt: "2026-12-29T03:00:00.000Z", ended: "done" }]);
   choreo.store.projects.add({ workspace: "notebook", title: "Without a run" });
-  rmSync(join(choreo.root, "t3/statev2.sqlite"));
   await page.goto(`${choreo.url}/`);
   if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
   await expect(page.getByRole("link", { name: /Went on before.*#938 · State not known/ })).toBeVisible();
