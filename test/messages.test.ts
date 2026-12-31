@@ -331,6 +331,28 @@ test("a message brings a project back from Done, also one that goes again, and o
   assert.deepEqual(isDone(), [false, null]);
 });
 
+test("a message that did not get into the thread can be removed, but not while it is sent, nor a first one", async () => {
+  const id = project();
+  flag("refuse");
+  const first = { id: newId(), project: id, text: "Do it" };
+  await ask("message", first);
+  await ended(id, "failed");
+  assert.deepEqual(await ask("message-drop", { id: first.id }), [409, "The first message of a project cannot be removed."]);
+  unflag("refuse");
+  await ask("message-again", { id: first.id });
+  await begun(id);
+  await until(async () => (await unsent(id)).length === 0);
+  flag("die"); flag("hold");
+  const next = { id: newId(), project: id, text: "Never mind" };
+  await ask("message", next);
+  assert.deepEqual(await ask("message-drop", { id: next.id }), [409, "This is still being sent."]);
+  unflag("hold");
+  await ended(id, "unsure");
+  for (let time = 0; time < 2; time += 1) assert.deepEqual(await ask("message-drop", { id: next.id }), OK);
+  assert.deepEqual(await unsent(id), []);
+  assert.deepEqual(await ask("message-again", { id: next.id }), [409, "There is nothing to send again."]);
+});
+
 test("messages arrive in the order in which they were written", async () => {
   const id = project();
   await ask("message", { id: newId(), project: id, text: "Do it" });

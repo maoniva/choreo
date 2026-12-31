@@ -46,7 +46,7 @@ function Talk({ project }: { project: Project }) {
           {unsent.map((each) => (
             <Bubble key={each.id} align="end" variant="muted" className="max-w-[92%] sm:max-w-[85%]">
               <BubbleContent className="squircle"><p className="wrap-anywhere whitespace-pre-wrap">{each.text}</p></BubbleContent>
-              <DeliveryLine of={each} again={() => send("project/message-again", { id: each.id })} />
+              <DeliveryLine of={each} again={() => send("project/message-again", { id: each.id })} remove={thread === null ? undefined : () => send("project/message-drop", { id: each.id })} />
             </Bubble>
           ))}
         </div>

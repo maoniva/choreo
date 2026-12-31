@@ -57,6 +57,7 @@ write in a project without a run goes to its lead thread, which the first messag
 - `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and
   then what the agent has to know of the project; the others go into that thread as they are. T3 Code takes no id of ours, so a start that nobody heard
   the end of is looked for in its database, by the project's id in that first message, and nothing is started again before that.
+  One that did not get into a thread can be removed. A first message cannot, since such a thread is looked for by it.
   A project whose first message failed is deleted only once no such thread is found.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
   projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question

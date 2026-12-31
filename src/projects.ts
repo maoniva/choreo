@@ -149,6 +149,9 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       db.prepare("update messages set at = ?, delivery = ?, thread = ?, problem = ? where id = ?").run(at, delivery, thread, problem, id);
       return true;
     })),
+    // Not a first message: a thread that it may have started after all is looked for by it.
+    drop: (id: string) => using("write", (db) =>
+      Number(db.prepare("delete from messages where id = ? and delivery <> 'sent' and exists (select 1 from projects where projects.id = messages.project and lead_thread is not null)").run(id).changes) > 0),
     // How it went. The runner has the text of one that was sent, so only its id is kept, and it stays sent whatever is said of it later.
     told: (id: string, { delivery, thread, problem }: Pick<Delivery, "delivery" | "thread" | "problem">) => using("write", (db) =>
       void db.prepare("update messages set delivery = ?1, thread = ?2, problem = ?3, text = case when ?1 = 'sent' then '' else text end where id = ?4 and delivery <> 'sent'").run(delivery, thread, problem, id)),

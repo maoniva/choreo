@@ -3,7 +3,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { stamp } from "./delivery.ts";
-import { STILL_UNDERWAY, type Outcome } from "./answer.ts";
+import { DONE, STILL_UNDERWAY, type Outcome } from "./answer.ts";
 import { taking, wrong } from "./project-requests.ts";
 import type { Kept } from "./projects.ts";
 import { lineOf, type Runner } from "./runner/runner.ts";
@@ -127,6 +127,13 @@ export const openMessages = (store: Store, runner: Pick<Runner, "start" | "start
       if (before.delivery === "sending") return STILL_UNDERWAY;
       if (!projects.takeAgain(before.id, stamp())) return wrong(409, "Another first message is on its way.");
       return { status: 200, delivery: deliver(before) };
+    }),
+    // One that is not there was removed before, or has arrived and shows in the thread.
+    drop: taking(["id"], ({ id }): Outcome => {
+      const before = projects.unsent().map(nowOf).find((each) => each.id === id);
+      if (!before) return DONE;
+      if (before.delivery === "sending") return STILL_UNDERWAY;
+      return projects.drop(before.id) ? DONE : wrong(409, "The first message of a project cannot be removed.");
     }),
   };
 };

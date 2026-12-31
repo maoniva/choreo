@@ -171,7 +171,7 @@ export async function saveNotes(notes: { project: string; save: SaveName } & Not
 }
 
 // Null once it went through, and otherwise what went wrong, in words for the page. `limitMs`: how long an answer is waited for, where others wait for this one.
-export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/seen" | "project/done" | "project/delete" | "project/message" | "project/message-again" | "project/answer" | "project/stop", body: object, limitMs?: number): Promise<string | null> {
+export async function send(path: "answer" | "answer-posts" | "reply" | "project/add" | "project/rename" | "project/seen" | "project/done" | "project/delete" | "project/message" | "project/message-again" | "project/message-drop" | "project/answer" | "project/stop", body: object, limitMs?: number): Promise<string | null> {
   try {
     const response = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: limitMs === undefined ? undefined : AbortSignal.timeout(limitMs) })
     if (response.ok) return null

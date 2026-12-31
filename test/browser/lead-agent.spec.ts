@@ -135,6 +135,20 @@ test("the agent can be stopped while it works, the thread shows it, and the next
   await expect.poll(choreo.sent).toContain("thread\nsend\n--json\nfirst\n-\nRather this\n");
 });
 
+test("a message that was refused since the agent asks something can be removed", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [], { kind: "command", run: "run-1" });
+  await box(page).fill("Never mind");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(log(page).getByText("Not delivered")).toBeVisible();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(log(page).getByText("Never mind")).toHaveCount(0);
+  await page.reload();
+  await expect(box(page)).toHaveValue("");
+  await expect(log(page).getByText("Never mind")).toHaveCount(0);
+  expect(choreo.sent()).not.toContain("Never mind");
+});
+
 test("a message that was still waiting when the agent was stopped shows as held back, and goes with the next one", async ({ page, choreo }) => {
   await open(page, choreo);
   addWaiting(choreo.db, "first", "run-2", "Also the footer", 2);
