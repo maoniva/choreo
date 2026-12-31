@@ -4,3 +4,8 @@ Throwaway, on the branch `prototype/sidebar` only. `npm run prototype` serves it
 
 `?list=` a Needs first, b By workspace, c By day, d Own choice. `?bar=` a Under the header, b On the tabs, c In the header. `?theme=` auto, light, dark.
 The code is in `web/src/prototype`, and `test/browser/prototype-shots.ts` takes the pictures.
+
+The owner chose list b and bar c, which open without a choice in the address, and asked for these changes to them: no workspace switcher, New project as a
+floating button at the bottom right of the list, a line between projects, workspace headings that stay while their projects scroll by, no button to T3 Code in the
+header, the bar over all of the header's room, and the counts below the title too. `chosen-*.png` show it and `test/browser/prototype-chosen.ts` checks it. The other
+pictures are from before.

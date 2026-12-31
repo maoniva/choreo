@@ -6,6 +6,7 @@ export const BARS = { a: "Under the header", b: "On the tabs", c: "In the header
 export const THEMES = { auto: "Auto", light: "Light", dark: "Dark" } as const
 const SETS = { list: LISTS, bar: BARS, theme: THEMES }
 type Sets = typeof SETS
+const CHOSEN = { list: "b", bar: "c", theme: "auto" } // By the owner, so what opens without a choice in the address.
 
 const listeners = new Set<() => void>()
 const subscribe = (changed: () => void) => {
@@ -14,7 +15,7 @@ const subscribe = (changed: () => void) => {
 }
 export const variantNow = <S extends keyof Sets>(set: S): keyof Sets[S] & string => {
   const asked = new URLSearchParams(location.search).get(set) ?? ""
-  return (Object.hasOwn(SETS[set], asked) ? asked : Object.keys(SETS[set])[0]) as keyof Sets[S] & string
+  return (Object.hasOwn(SETS[set], asked) ? asked : CHOSEN[set]) as keyof Sets[S] & string
 }
 export const useVariant = <S extends keyof Sets>(set: S) => useSyncExternalStore(subscribe, () => variantNow(set))
 export const step = (set: keyof Sets, by: number) => {

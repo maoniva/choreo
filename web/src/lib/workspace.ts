@@ -1,16 +1,14 @@
 import { projectsIn, useLive } from "./live"
-import { useStored } from "./stored"
 import type { ShownWorkspace } from "../../../src/shared.ts"
 
 export const byName = (a: ShownWorkspace, b: ShownWorkspace) => (a.name < b.name ? -1 : 1)
 // The workspace the list of projects keeps to, or null for all of them. This browser keeps its name, under what a workspace was called before.
 export function useWorkspace() {
   const { state } = useLive()
-  const [stored, setStored] = useStored("project")
   const used = new Set([...state.specs, ...state.past, ...projectsIn(state)].map((each) => each.workspace))
   const workspaces = state.workspaces.filter(({ id }) => used.has(id)).sort(byName)
-  const workspace = workspaces.find(({ name }) => name === stored) ?? null
-  return { workspace, workspaces, setWorkspace: (to: ShownWorkspace | null) => setStored(to?.name ?? "") }
+  const workspace = null as ShownWorkspace | null // PROTOTYPE: without the switcher the list always has all of them.
+  return { workspace, workspaces }
 }
 
 export const nameIn = (all: ShownWorkspace[], workspace: string) => all.find(({ id }) => id === workspace)?.name ?? workspace

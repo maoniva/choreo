@@ -332,9 +332,9 @@
 }
 
 /* PROTOTYPE (issue #73): room for the switcher, which is a strip under everything on a phone. */
-@media (width < 48rem) {
-  :root { --prototype: calc(3rem + env(safe-area-inset-bottom)); }
-  [data-slot=list-page] { bottom: var(--prototype) !important; }
-  [data-slot=sidebar-inset] { padding-bottom: var(--prototype); }
-  [data-slot=chat-foot] { bottom: var(--prototype) !important; }
-}
+:root { --prototype: calc(3rem + env(safe-area-inset-bottom)); }
+@media (width >= 48rem) { :root { --prototype: 2.25rem; } }
+[data-slot=list-page] { bottom: var(--prototype) !important; }
+[data-slot=sidebar-container] { height: calc(100svh - var(--prototype)) !important; bottom: auto !important; }
+[data-slot=sidebar-inset] { padding-bottom: var(--prototype); }
+[data-slot=chat-foot]:not([data-scrolls] *) { bottom: var(--prototype) !important; }

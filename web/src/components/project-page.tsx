@@ -28,7 +28,7 @@ export function ProjectPage({ project }: { project: Project }) {
   const hrefOf = (to: Tab) => projectHref(project.id, to as ProjectTab)
   const show = useCallback((tab: Tab) => (tab === "notes" ? <Notes key={project.id} project={project.id} /> : <LeadThread project={project} />), [project])
   if (hasDock) return (
-    <div className="flex h-[calc(100svh-var(--header))] flex-none flex-col">
+    <div className="flex h-[calc(100svh-var(--header)-var(--prototype))] flex-none flex-col">
       <div className="shrink-0"><Head project={project} /></div>
       <Dock tabs={PROJECT_TABS} tab={tab} hrefOf={hrefOf} kept="layout project" show={show} />
     </div>

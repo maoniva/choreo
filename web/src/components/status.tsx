@@ -20,7 +20,7 @@ export const Failed = ({ of }: { of: Failure }) => (
   </div>
 )
 
-// Whether what is on the page is up to date. It keeps its place in the header, so nothing moves when it shows.
+// Whether what is on the page is up to date. PROTOTYPE: it takes its place in the header only while it shows, so the progress bar has it otherwise.
 export function Status({ runnerProblem }: { runnerProblem: string | null }) {
   const { state } = useLive()
   const [open, setOpen] = useState(false)
@@ -29,7 +29,7 @@ export function Status({ runnerProblem }: { runnerProblem: string | null }) {
   const lasting = failures.filter((each) => each.lasting)
   const messages = [...new Set([...lasting.map((each) => `${each.message} This page shows what was there at ${clock(each.since)}.`), ...(runnerProblem ? [`${runnerProblem}. Runs may be old, missing or without their tickets.`] : []), ...(state.projectsProblem ? [`${state.projectsProblem}. ${runnerProblem ? "Messages" : "Runs and messages"} still show.`] : []), ...(state.problem ? [`${state.problem}. Titles and checks may be old.`] : [])])]
   return (
-    <div className="flex size-8 shrink-0 items-center justify-center">
+    <div className="flex size-8 shrink-0 items-center justify-center empty:hidden">
       {messages.length > 0 ? <Button variant="ghost" size="icon" aria-label="Not up to date" onClick={() => setOpen(true)}><TriangleAlertIcon className="size-5 text-destructive" /></Button>
         : behind.length > 0 && <Spinner className="text-muted-foreground" />}
       <DetailSheet open={open} onClose={() => setOpen(false)} title={messages.length > 0 ? "Not up to date" : "Up to date again"}>

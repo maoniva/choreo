@@ -31,13 +31,13 @@ export function HeaderProgress({ spec, small }: { spec: Spec; small: boolean }) 
   return (
     <div className="flex min-w-0 flex-1">
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex min-w-0 flex-col gap-1.5 rounded-md px-2 py-1 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-md:flex-1 md:-ml-2 md:max-w-xl md:flex-row md:items-center md:gap-3" aria-label="Progress">
-          <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground max-md:w-full">
-            <span className={`truncate ${small ? "font-medium text-foreground" : ""}`}>{name}</span>
-            <span className="shrink-0 font-medium text-foreground tabular-nums max-md:ml-auto">{shareOf(spec)}</span>
-            <ChevronDownIcon className="size-3.5 shrink-0 md:order-last" />
+        <DropdownMenuTrigger className="-mx-2 flex min-w-0 flex-1 flex-col gap-1.5 rounded-md px-2 py-1 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:flex-row md:items-center md:gap-3" aria-label="Progress">
+          <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground max-md:w-full md:contents">
+            <span className={`truncate md:max-w-[45%] ${small ? "font-medium text-foreground" : ""}`}>{name}</span>
+            <span className="shrink-0 font-medium text-foreground tabular-nums max-md:ml-auto md:order-1">{shareOf(spec)}</span>
+            <ChevronDownIcon className="size-3.5 shrink-0 md:order-2" />
           </span>
-          <StageBar spec={spec} className="h-1 md:w-44 md:shrink-0" />
+          <StageBar spec={spec} className="h-1 md:h-1.5 md:w-auto md:min-w-0 md:flex-1" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-60">
           <p className="px-2 py-1.5 text-xs text-muted-foreground">{stateOf(spec)}</p>

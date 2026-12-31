@@ -1,6 +1,6 @@
 // PROTOTYPE, throwaway (issue #73). Four ways to group and sort the projects in the sidebar.
 import { ArrowUpDownIcon, CheckIcon, ChevronRightIcon, CircleHelpIcon, FolderIcon } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -58,20 +58,44 @@ export function NeedsFirst({ entries }: { entries: Entry[] }) {
   })
 }
 
-// B: a fold for each workspace, always in the same place, with its own Done. Folded, it still says what waits in it.
+// B, chosen: a fold for each workspace, always in the same place, with its own Done. Its heading stays at the top while its projects scroll by.
+const LINED = "gap-0 divide-y divide-sidebar-foreground/15 [&_[data-slot=sidebar-menu-button]]:rounded-none [&_[data-slot=sidebar-menu-button]]:px-4 [&_[data-slot=sidebar-menu-button]]:py-3"
+const Lined = ({ of, dim }: { of: Entry[]; dim?: boolean }) => <SidebarMenu className={LINED}>{of.map((each) => each.row({ dim }))}</SidebarMenu>
 export function ByWorkspace({ entries }: { entries: Entry[] }) {
   const { state } = useLive()
   return state.workspaces.toSorted(byName).map(({ id, name }) => {
     const all = entries.filter((each) => each.workspace === id)
-    const own = all.filter((each) => !isOver(each)).sort(byNeed), done = all.filter(isOver).sort(byTime)
-    if (all.length === 0) return null
-    return (
-      <SidebarGroup key={id} className="border-b py-1 last:border-b-0">
-        <Fold of={id} open inside={<><Rows of={own} />{done.length > 0 && <Fold of={`${id} done`} open={false} name={<><span>Done ({done.length})</span><span className="ml-auto" /><New count={newIn(done)} /></>} inside={<Rows of={done} dim />} />}</>}
-          name={<><FolderIcon /><span className="text-sm text-sidebar-foreground">{name}</span><span className="font-normal">{own.length}</span><span className="ml-auto" /><Needs count={own.filter((each) => each.is === "needs").length} /><New count={newIn(own)} /></>} />
-      </SidebarGroup>
-    )
+    return all.length > 0 && <WorkspaceFold key={id} id={id} name={name} own={all.filter((each) => !isOver(each)).sort(byNeed)} done={all.filter(isOver).sort(byTime)} />
   })
+}
+function WorkspaceFold({ id, name, own, done }: { id: string; name: string; own: Entry[]; done: Entry[] }) {
+  const group = useRef<HTMLDivElement>(null)
+  const [kept, keep] = useStored(`prototype fold ${id}`)
+  const [keptDone, keepDone] = useStored(`prototype fold ${id} done`)
+  const open = kept !== "shut", doneOpen = keptDone === "open"
+  const turn = (to: boolean) => {
+    keep(to ? "open" : "shut")
+    // Folded from far down in it, its heading would else be scrolled away.
+    if (!to) requestAnimationFrame(() => group.current?.scrollIntoView({ block: "nearest" }))
+  }
+  const label = "w-full gap-1.5 rounded-none px-4 focus-visible:ring-inset"
+  return (
+    <Collapsible ref={group} open={open} onOpenChange={turn} className="shrink-0">
+      <SidebarGroupLabel className={cn(label, "sticky top-0 z-10 h-10 border-b border-sidebar-foreground/15 bg-[light-dark(oklch(0.94_0_0),oklch(0.24_0_0))] max-md:h-12")} render={<CollapsibleTrigger />}>
+        <FolderIcon /><span className="truncate text-sm font-semibold text-sidebar-foreground">{name}</span><span className="font-normal tabular-nums">{own.length}</span><span className="ml-auto" />
+        <Needs count={own.filter((each) => each.is === "needs").length} /><New count={newIn(own)} /><ChevronRightIcon className={cn("transition-transform", open && "rotate-90")} />
+      </SidebarGroupLabel>
+      <CollapsibleContent className="border-b border-sidebar-foreground/15">
+        <Lined of={own} />
+        {done.length > 0 && (
+          <Collapsible open={doneOpen} onOpenChange={(to) => keepDone(to ? "open" : "shut")} className={cn(own.length > 0 && "border-t border-sidebar-foreground/15")}>
+            <SidebarGroupLabel className={cn(label, "h-10 hover:bg-sidebar-accent")} render={<CollapsibleTrigger />}>Done ({done.length})<span className="ml-auto" /><New count={newIn(done)} /><ChevronRightIcon className={cn("transition-transform", doneOpen && "rotate-90")} /></SidebarGroupLabel>
+            <CollapsibleContent className="border-t border-sidebar-foreground/15"><Lined of={done} dim /></CollapsibleContent>
+          </Collapsible>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  )
 }
 
 // C: one list by when something last happened, the done ones in it too, and a row of filters over it.

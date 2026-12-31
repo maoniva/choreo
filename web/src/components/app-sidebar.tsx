@@ -1,4 +1,4 @@
-import { ArrowDownToLineIcon, CheckIcon, ChevronLeftIcon, CircleCheckIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon } from "lucide-react"
+import { ArrowDownToLineIcon, ChevronLeftIcon, CircleCheckIcon, ChevronRightIcon, CircleHelpIcon } from "lucide-react"
 import { useRef } from "react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
@@ -7,9 +7,8 @@ import { SidebarResizer } from "@/components/sidebar-resizer"
 import { StageBar } from "@/components/stage-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu,
+  Sidebar, SidebarContent, SidebarFooter, SidebarHeader,
   SidebarMenuButton, SidebarMenuItem, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar"
 import { appLink } from "@/lib/app"
@@ -58,10 +57,12 @@ export function AppSidebar({ current }: { current: string | null }) {
   const closeAfterLink = (event: React.MouseEvent) => { if ((event.target as Element).closest("a")) setOpenMobile(false) }
   const inside = (
     <>
-      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><WorkspaceSwitcher /><NewProject /></SidebarHeader>
-      <SidebarContent className="scroll-fade-b" onClick={closeAfterLink}>
-        <List entries={entries} />
-      </SidebarContent>
+      <SidebarHeader data-tauri-drag-region="deep" className="p-0 pt-[env(safe-area-inset-top)]" />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* Room below the last one, so that the button never lies over it. */}
+        <SidebarContent className="pb-20" onClick={closeAfterLink}><List entries={entries} /></SidebarContent>
+        <NewProject />
+      </div>
       <SidebarFooter className="gap-1 border-t pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
         {(list === "a" || list === "d") && <DoneFold entries={entries} />}
         {toApp && <ButtonLink variant="ghost" className="self-end" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
@@ -78,26 +79,6 @@ export function ToList() {
   const { isMobile, setOpenMobile } = useSidebar()
   if (!isMobile) return <SidebarTrigger className="-ml-1" />
   return <Button variant="ghost" size="icon" className="-ml-3" aria-label="All projects" onClick={() => setOpenMobile(true)}><ChevronLeftIcon className="size-6" /></Button>
-}
-
-function WorkspaceSwitcher() {
-  const { workspace, workspaces, setWorkspace } = useWorkspace()
-  const choices = [{ name: "All workspaces", value: null, Icon: LayersIcon }, ...workspaces.map((each) => ({ name: each.name, value: each, Icon: FolderIcon }))]
-  const now = choices.find((each) => each.value === workspace)!
-  return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton aria-label={`Workspace: ${now.name}`} className="font-medium" />}>
-            <now.Icon />{now.name}<ChevronsUpDownIcon className="ml-auto text-muted-foreground" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-(--anchor-width)">
-            {choices.map(({ name, value, Icon }) => <DropdownMenuItem key={name} onClick={() => setWorkspace(value)}><Icon />{name}{value === workspace && <CheckIcon className="ml-auto" />}</DropdownMenuItem>)}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  )
 }
 
 const Unread = ({ count, className }: { count: number; className?: string }) => count > 0 && <Badge className={cn("h-5 min-w-5 bg-blue-600 px-1.5 text-white tabular-nums", className)} aria-label={`${count} unread`}>{count}</Badge>

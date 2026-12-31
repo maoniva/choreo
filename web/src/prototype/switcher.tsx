@@ -27,7 +27,7 @@ export function Switcher() {
   }, [])
   const Theme = { auto: SunMoonIcon, light: SunIcon, dark: MoonIcon }[theme]
   return (
-    <div data-prototype className="fixed z-40 flex items-center gap-1 bg-fuchsia-800 px-2 text-white select-none max-md:inset-x-0 max-md:bottom-0 max-md:h-(--prototype) max-md:pb-[env(safe-area-inset-bottom)] md:top-1.5 md:right-24 md:h-9 md:rounded-full md:shadow-lg">
+    <div data-prototype className="fixed z-40 flex items-center gap-1 bg-fuchsia-800 px-2 text-white select-none inset-x-0 bottom-0 h-(--prototype) justify-center pb-[env(safe-area-inset-bottom)]">
       <Set name="List" set="list" now={list} label={LISTS[list]} />
       <i className="h-5 w-px bg-white/30" />
       <Set name="Bar" set="bar" now={bar} label={BARS[bar]} />

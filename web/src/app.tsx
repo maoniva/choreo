@@ -1,7 +1,6 @@
-import { SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
+import { TriangleAlertIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
-import { ButtonLink, useThreadUrl } from "@/components/links"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
 import { ProjectPage } from "@/components/project-page"
 import { SpecPage } from "@/components/spec-page"
@@ -70,10 +69,8 @@ function Shell() {
               {bar === "c" && spec.tickets.length > 0 ? <HeaderProgress spec={spec} small={small} /> : <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{bar === "a" && spec.tickets.length > 0 && `${shareOf(spec)} · `}{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>}
               <HeaderEdge spec={spec} />
               <Status runnerProblem={runnerProblem} />
-              {lead && <InT3 thread={lead} />}
             </>
-          ) : project ? <><p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{nameIn(state.workspaces, project.workspace)}</p><Status runnerProblem={runnerProblem} />
-              {lead && <InT3 thread={lead} />}</>
+          ) : project ? <><p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{nameIn(state.workspaces, project.workspace)}</p><Status runnerProblem={runnerProblem} /></>
           : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
         </header>
         <div data-slot="page-scroll" className="flex flex-1 flex-col">
@@ -90,11 +87,6 @@ function Shell() {
     </SidebarProvider>
     </OpenSpec>
   )
-}
-
-function InT3({ thread }: { thread: string }) {
-  const threadUrl = useThreadUrl()
-  return <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(thread)}><SquareArrowOutUpRightIcon /></ButtonLink>
 }
 
 function Loading({ failure }: { failure: Failure | null }) {

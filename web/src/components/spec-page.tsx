@@ -52,7 +52,7 @@ function DockedPage({ spec, route, setSmall }: Props) {
     }
   }, [spec])
   return (
-    <div className="flex h-[calc(100svh-var(--header))] flex-none flex-col">
+    <div className="flex h-[calc(100svh-var(--header)-var(--prototype))] flex-none flex-col">
       <div className="shrink-0"><Summary spec={spec} tab={route.tab} /></div>
       {bar === "b" && spec.tickets.length > 0 && <EdgeBar spec={spec} className="shrink-0" />}
       <Dock tabs={TABS} tab={route.tab} hrefOf={(tab) => hrefTo(spec.key, tab)} kept="layout" show={show} count={<ChatCount spec={spec} />} landed={<TicketsCount spec={spec} />} />
@@ -71,14 +71,14 @@ function TicketsPanel({ spec }: { spec: Spec }) {
 
 function Summary({ spec, tab }: { spec: Spec; tab: Tab }) {
   const bar = useVariant("bar")
-  // A: the counts under the title. B: right on the bar, beside the title where there is room. C: no counts, which the header has.
+  // A: the counts under the title. B: right on the bar, beside the title where there is room. C: as A, and the header has the bar.
   return (
-    <div className={cn("flex gap-x-6 gap-y-2 px-4 pt-3", bar === "a" ? "flex-col pb-1" : bar === "b" ? "flex-col pb-2 md:flex-row md:items-end md:justify-between" : "items-baseline justify-between pb-1")}>
+    <div className={cn("flex gap-x-6 gap-y-2 px-4 pt-3", bar === "b" ? "flex-col pb-2 md:flex-row md:items-end md:justify-between" : "flex-col pb-1")}>
       <h1 className="min-w-0 font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
-      {bar === "c" ? <span className="shrink-0 text-xs text-muted-foreground"><Age since={spec.startedAt} /></span> : <div className="flex shrink-0 gap-3 text-xs text-muted-foreground">
-        <p className="flex flex-1 flex-wrap gap-x-3">{spec.url && <span>{spec.label}</span>}<StageCounts spec={spec} /></p>
+      <div className="flex shrink-0 gap-3 text-xs text-muted-foreground">
+        <p className="flex flex-1 flex-wrap gap-x-3">{spec.url && bar !== "c" && <span>{spec.label}</span>}<StageCounts spec={spec} /></p>
         <Age since={spec.startedAt} />
-      </div>}
+      </div>
     </div>
   )
 }
@@ -122,7 +122,7 @@ function TabbedPage({ spec, route, setSmall }: Props) {
   const still = board && route.tab === "tickets" && spec.tickets.length > 0
   const panel = fills && !board ? "min-h-[calc(100lvh-var(--header)-2.5rem-1px)]" : ""
   return (
-    <Tabs ref={page} value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className={cn("gap-0", still ? "h-[calc(100svh-var(--header))] flex-none" : "flex-1", pinned && "[--pinned:6rem]")}>
+    <Tabs ref={page} value={route.tab} onValueChange={(to) => replaceWith(hrefTo(spec.key, to as Tab))} className={cn("gap-0", still ? "h-[calc(100svh-var(--header)-var(--prototype))] flex-none" : "flex-1", pinned && "[--pinned:6rem]")}>
       <div className={pinned ? "sticky top-(--top) z-10 shrink-0" : "contents"}>
       <div ref={summary} className="relative z-10 shrink-0 bg-background"><Summary spec={spec} tab={route.tab} /></div>
       <div ref={tabs} className="sticky top-(--top) z-10 shrink-0 border-b bg-background">
