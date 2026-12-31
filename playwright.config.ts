@@ -12,7 +12,8 @@ export default defineConfig({
   timeout: 20_000,
   expect: { timeout: 8_000 },
   reporter: "list",
-  use: { trace: "retain-on-failure", screenshot: "only-on-failure" },
+  // A trace of each test takes about a fifth of the processor's time, and GitHub keeps none of them: there only a second try has one.
+  use: { trace: process.env.CI ? "on-first-retry" : "retain-on-failure", screenshot: "only-on-failure" },
   projects: [
     { name: "phone-webkit", use: devices["iPhone 15"] },
     { name: "phone-chromium", use: devices["Pixel 7"] },
