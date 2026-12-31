@@ -2,8 +2,8 @@ import { BotIcon, ChevronRightIcon, CloudIcon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import { EventPane, EventRow, Findings, hasFindings, Notes, useOpened, type Opened } from "@/components/activity-feed"
 import { DetailSheet } from "@/components/detail-sheet"
-import { ButtonLink, OutLink, agentUrl } from "@/components/links"
-import { FINGER, SOFT } from "@/components/section"
+import { ButtonLink, agentUrl } from "@/components/links"
+import { FINGER, SOFT, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { CloudMark } from "@/components/tickets"
 import { StageIcon } from "@/components/stage-icon"
@@ -69,7 +69,7 @@ export function Timeline({ spec }: { spec: Spec }) {
           )
         })}
       </div>
-      {between(comingUp(rows.at(-1)!), total > rows.length && <Button variant="outline" className="mx-2 mt-2 mb-10" disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({total - rows.length})</Button>, "min-h-10 flex-1")}
+      {between(comingUp(rows.at(-1)!), total > rows.length && <Button variant="outline" className={cn("relative mx-2 mt-2 mb-10", FINGER, "after:-top-[7px]")} disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({total - rows.length})</Button>, "min-h-10 flex-1")}
     </div>
   )
 }
@@ -129,15 +129,14 @@ const lasted = ({ agent }: Turn, now: number) => {
 }
 const modelOf = ({ agent }: Turn) => (agent.cloud ? "Claude cloud session" : modelName(agent.model))
 
-// An agent without a ticket has no details of its own: a press opens its thread or session, and what it reported folds out here.
+// An agent without a ticket has no details of its own: a press opens its thread or cloud session, and what it reported folds out here.
 function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () => void }) {
   const now = useNow()
   const { agent, notes } = turn
   const [unfolded, setUnfolded] = useState(false)
   return (
     <Item size="sm" data-stage={turn.stage} className={cn(SOFT, "items-start")}>
-      {turn.ticket ? <button type="button" data-whole aria-label={name} className="absolute inset-0 outline-none" onClick={onOpen} />
-        : <OutLink data-whole aria-label={name} className="absolute inset-0 outline-none" href={agentUrl(agent)} />}
+      {turn.ticket ? <Whole name={name} onPress={onOpen} /> : <Whole name={name} href={agentUrl(agent)} />}
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{turn.stage ? <StageIcon stage={turn.stage} /> : <BotIcon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none font-normal"><Title running={agent.running}>{name}</Title></ItemTitle>
@@ -160,7 +159,7 @@ function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity;
   const checks = checksText(spec.tickets.find((each) => each.id === event.ticket!.id)?.pr ?? null)
   return (
     <Item size="sm" data-stage={event.stage} className={cn(SOFT, "flex-nowrap items-start")}>
-      <button type="button" data-whole aria-label={name} className="absolute inset-0 outline-none" onClick={onOpen} />
+      <Whole name={name} onPress={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage)"><StageIcon stage="merging" /></ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none font-normal"><Title running={event.now}>{name}</Title>{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}</ItemTitle>
@@ -182,9 +181,9 @@ function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
   const title = spec.tickets.find((each) => each.id === ticket.id)?.title
   return (
     <DetailSheet open={turn !== null} onClose={() => history.back()} title={<><span className="text-muted-foreground">{ticket.label} </span>{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
-      <div className="flex flex-col gap-5 p-4 pt-0 text-sm">
+      <div className="flex flex-col gap-5 p-4 pt-2 text-sm">
         <div className="flex flex-wrap gap-2">
-          <ButtonLink href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
+          <ButtonLink className={cn("relative", FINGER)} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&_dt]:text-muted-foreground">
           <dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}>{ticket.label}{title && ` ${title}`}</a></dd>

@@ -2,7 +2,7 @@ import { BanIcon, CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon 
 import { useEffect, useRef, useState } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Pane, type View } from "@/components/pane"
-import { FINGER, SOFT } from "@/components/section"
+import { FINGER, SOFT, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
@@ -67,7 +67,7 @@ export function EventRow({ event, inTicket = false, onOpen, beside = false }: { 
   const name = `${!inTicket && event.ticket ? `${event.ticket.label} ` : ""}${event.title}`
   return (
     <Item size="sm" className={cn("relative items-start", onOpen && SOFT, inTicket ? "px-0 [--from-edge:-0.5rem]" : "px-3", beside && "flex-nowrap")}>
-      {onOpen && <button type="button" data-whole aria-label={name} className="absolute inset-0 outline-none" onClick={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
+      {onOpen && <Whole name={name} onPress={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
       <ItemMedia variant="icon" className={cn("pt-0.5 text-muted-foreground", alarms && "text-destructive")}>{event.stage && event.kind === "stage" ? <StageIcon stage={event.stage} /> : <Icon aria-hidden />}</ItemMedia>
       <ItemContent className={cn("min-w-0", beside && "flex-initial")}>
         <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}><Title running={event.now}>{name}</Title></ItemTitle>

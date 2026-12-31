@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { checkPost, openStore } from "../../src/store.ts";
 import { addItem, addQuestion, addRun, addThread, addWaiting, askingT3, t3Acts, t3Command, t3Socket } from "../fixture.ts";
 
-type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
+export type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
 export { addItem, addQuestion, addRun, addThread, addWaiting, checkPost, expect };
 // By how many pixels the page is wider than the screen.
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

@@ -1,5 +1,6 @@
 import { ChevronRightIcon } from "lucide-react"
 import { useRef, type ComponentProps, type ReactNode } from "react"
+import { OutLink } from "@/components/links"
 import { StageIcon } from "@/components/stage-icon"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Item, ItemGroup } from "@/components/ui/item"
@@ -39,7 +40,13 @@ export function Section({ title, count, stage, folded = false, children }: {
 }
 // For an item that can be pressed as a whole, by itself or by what is `data-whole` in it: see `soft-row` in style.css, which takes the place of the item's own.
 export const SOFT = "soft-row focus-visible:border-transparent focus-visible:ring-0 [a]:hover:bg-transparent"
-// Makes the room of a button of the size `xs`, over a row, large enough for a finger: 44 pixels, counted from inside its border.
+// What covers such an item and takes its press: a link with `href`, else a button.
+export const Whole = ({ name, href, onPress }: { name: string; href?: string; onPress?: () => void }) => {
+  const own = { "data-whole": true, "aria-label": name, className: "absolute inset-0 outline-none" }
+  return href === undefined ? <button type="button" {...own} onClick={onPress} /> : <OutLink {...own} href={href} />
+}
+// Makes the room of a button large enough for a finger, counted from inside its border: 44 pixels for the size `xs`, the smallest. A larger one
+// can take less at a side where something else is near.
 export const FINGER = "after:absolute after:-inset-[11px]"
 // Rows over the full width with a line between them.
 export const Rows = ({ children }: { children: ReactNode }) => <ItemGroup className="gap-0! divide-y">{children}</ItemGroup>

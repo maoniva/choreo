@@ -315,7 +315,7 @@
 }
 
 /* A row that can be pressed: hovered, pressed or in focus it shows that in a `squircle` a little inside its edges, `--from-edge` at the sides.
-   Two shapes, of which the outer one shows as the ring of the focus. */
+   Two shapes, of which the outer one shows as the ring of the focus. The inner one then has to hide its middle, also while pressed: `--under`. */
 @utility soft-row {
   position: relative;
   isolation: isolate;
@@ -324,8 +324,8 @@
   &::before { --r: 0.75rem; inset: 1px var(--from-edge, 0.25rem); }
   &::after { --r: 0.625rem; inset: 3px calc(var(--from-edge, 0.25rem) + 2px); }
   @media (hover: hover) { &:hover::after { background: color-mix(in oklab, var(--foreground) 4%, transparent); } }
-  &:is(:focus-visible, :has([data-whole]:focus-visible)) { &::before { background: var(--ring); } &::after { background: var(--muted); } }
-  &:is(a:active, :has([data-whole]:active))::after { background: color-mix(in oklab, var(--foreground) 9%, transparent); }
+  &:is(:focus-visible, :has([data-whole]:focus-visible)) { &::before { background: var(--ring); } &::after { --under: var(--muted); background: var(--under); } }
+  &:is(a:active, :has([data-whole]:active))::after { background: color-mix(in oklab, var(--foreground) 9%, var(--under, transparent)); }
 }
 
 /* The box a message is written in: a capsule for one line, and for more a `squircle`.

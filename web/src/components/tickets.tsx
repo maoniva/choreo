@@ -83,13 +83,15 @@ function Standing({ ticket }: { ticket: Ticket }) {
 function TicketRow({ spec, ticket, short = false }: { spec: Spec; ticket: Ticket; short?: boolean }) {
   const isLanded = ticket.stage === "landed"
   const time = isLanded ? ticket.took && <span title="From its start to its landing">{lasting(ticket.took)}</span> : ticket.since && <Age since={ticket.since} />
+  const href = hrefTo(spec.key, "tickets", ticket.id)
+  // A short row is a link itself, so that what the time says on hover can be reached. The other has a second one in it.
   return (
-    <Row size={short ? "xs" : "default"} className="flex-nowrap items-stretch">
+    <Row size={short ? "xs" : "default"} className="flex-nowrap items-stretch" render={short ? <a href={href} /> : undefined}>
       <ItemContent className="min-w-0 justify-center">
         <ItemTitle className={cn("wrap-anywhere", short && "font-normal", isLanded ? "line-clamp-2" : "line-clamp-none block", !short && "leading-6")}>
-          <a data-whole className="outline-none after:absolute after:inset-0" href={hrefTo(spec.key, "tickets", ticket.id)}>
-            {short ? <span className="text-muted-foreground">{ticket.label}</span> : <Badge variant="outline" className="mr-0.5 align-middle">{ticket.label}</Badge>} <span className={cn(!short && "align-middle")}>{ticket.title}</span>
-          </a>
+          {short ? <><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</> : (
+            <a data-whole className="outline-none after:absolute after:inset-0" href={href}><Badge variant="outline" className="mr-0.5 align-middle">{ticket.label}</Badge> <span className="align-middle">{ticket.title}</span></a>
+          )}
         </ItemTitle>
         {!isLanded && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

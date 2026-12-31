@@ -1,10 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
-import { addItem, addThread, expect, test } from "./stand-in.ts";
+import { addItem, addThread, expect, test, type Choreo } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const LONG = "A title that is long enough to need more than one line wherever a row of it can show, on a phone as on a wide screen, and in a column of the board all the more";
 const FINGER = 44;
-type Choreo = Parameters<Parameters<typeof test>[2]>[0]["choreo"];
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -124,7 +123,45 @@ for (const tab of ["tickets", "timeline"]) test(`a row of the ${tab} that is hov
   }
 });
 
-test("in the timeline an agent without a ticket opens its thread or session at once, and one with a ticket its details", async ({ page, choreo }) => {
+// How much of what is behind it a shape hides, from 0 to 1.
+const cover = (item: Locator, of: "::before" | "::after") => item.evaluate((element, of) => {
+  const colour = getComputedStyle(element, of).backgroundColor;
+  if (colour === "transparent") return 0;
+  return Number(/(?:\/|^rgba\(.*,)\s*([\d.]+)\)$/.exec(colour)?.[1] ?? 1);
+}, of);
+test("a row with the focus keeps the ring behind its background while it is pressed", async ({ page, choreo }) => {
+  fill(choreo);
+  await open(page, choreo, 1000, "timeline");
+  const build = page.getByRole("button", { name: /^#1200 Build/ }).first();
+  const row = page.locator("[data-slot=item]").filter({ has: build });
+  await build.focus();
+  const before = await row.evaluate((element) => getComputedStyle(element, "::after").backgroundColor);
+  await page.keyboard.down("Space");
+  await expect.poll(() => row.evaluate((element) => element.querySelector("[data-whole]")!.matches(":active"))).toBe(true);
+  expect(await cover(row, "::before")).toBe(1);
+  expect(await cover(row, "::after")).toBe(1);
+  expect(await row.evaluate((element) => getComputedStyle(element, "::after").backgroundColor)).not.toBe(before);
+  await page.keyboard.up("Space");
+});
+
+for (const width of [1440, 1000]) test(`at ${width} pixels the time of a row says more on hover, and a press on it opens the ticket`, async ({ page, choreo }) => {
+  test.skip(isPhone(page), "Nothing hovers on a phone");
+  fill(choreo);
+  await open(page, choreo, width);
+  await unfold(page);
+  const titleAt = async (of: Locator) => {
+    const { x, y, width, height } = await boxOf(of);
+    return page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("[title]")?.getAttribute("title") ?? null, [x + width / 2, y + height / 2]);
+  };
+  const took = itemOf(rowOf(page, "Short")).locator("[title]");
+  expect(await titleAt(took)).toBe("From its start to its landing");
+  if (width === 1440) expect(await titleAt(itemOf(rowOf(page, "The iPhone's menus once more")).locator("time"))).toMatch(/\d{4}/);
+  const { x, y } = await boxOf(took);
+  await page.mouse.click(x + 3, y + 3);
+  await expect(page).toHaveURL(/tickets\/1203/);
+});
+
+test("in the timeline an agent without a ticket opens its thread or cloud session at once, and one with a ticket its details", async ({ page, choreo }) => {
   fill(choreo);
   await open(page, choreo, 1000, "timeline");
   await expect(page.getByRole("link", { name: "Final fixes", exact: true })).toHaveAttribute("href", "https://claude.ai/code/session_final");
@@ -169,6 +206,11 @@ test("what can be pressed in a row has room for a finger", async ({ page, choreo
   const reported = page.getByRole("button", { name: "What it reported" });
   await expect(reported).toBeVisible();
   expect(await room(reported)).toBeGreaterThanOrEqual(FINGER);
+  await page.getByRole("button", { name: /^#1200 Build/ }).first().click();
+  const thread = page.getByRole("button", { name: "Open thread" });
+  await expect(thread).toBeVisible();
+  await expect.poll(() => room(thread)).toBeGreaterThanOrEqual(FINGER); // Once it has slid in.
+  await page.goBack();
   const heights = await page.locator("[data-panel=timeline] [data-slot=item]").evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height));
   expect(heights.length).toBeGreaterThan(3);
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(FINGER);
