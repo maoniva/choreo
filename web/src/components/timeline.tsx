@@ -1,8 +1,9 @@
-import { BotIcon, CloudIcon } from "lucide-react"
+import { BotIcon, ChevronRightIcon, CloudIcon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import { EventPane, EventRow, Findings, hasFindings, Notes, useOpened, type Opened } from "@/components/activity-feed"
 import { DetailSheet } from "@/components/detail-sheet"
-import { ButtonLink, agentUrl } from "@/components/links"
+import { ButtonLink, OutLink, agentUrl } from "@/components/links"
+import { FINGER, SOFT } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { CloudMark } from "@/components/tickets"
 import { StageIcon } from "@/components/stage-icon"
@@ -128,16 +129,25 @@ const lasted = ({ agent }: Turn, now: number) => {
 }
 const modelOf = ({ agent }: Turn) => (agent.cloud ? "Claude cloud session" : modelName(agent.model))
 
+// An agent without a ticket has no details of its own: a press opens its thread or session, and what it reported folds out here.
 function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () => void }) {
   const now = useNow()
   const { agent, notes } = turn
+  const [unfolded, setUnfolded] = useState(false)
   return (
-    <Item size="sm" data-stage={turn.stage} className="relative items-start rounded-none pr-4 pl-2 hover:bg-muted/50 has-[>button:active]:bg-muted">
-      <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
+    <Item size="sm" data-stage={turn.stage} className={cn(SOFT, "items-start")}>
+      {turn.ticket ? <button type="button" data-whole aria-label={name} className="absolute inset-0 outline-none" onClick={onOpen} />
+        : <OutLink data-whole aria-label={name} className="absolute inset-0 outline-none" href={agentUrl(agent)} />}
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{turn.stage ? <StageIcon stage={turn.stage} /> : <BotIcon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none font-normal"><Title running={agent.running}>{name}</Title></ItemTitle>
         <ItemDescription className="text-xs">{agent.cloud && <CloudMark className="mr-1.5 inline size-3.5 align-[-0.1875em]" />}{[!agent.cloud && modelOf(turn), lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</ItemDescription>
+        {!turn.ticket && notes.length > 0 && (
+          <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("relative -ml-2.5 w-fit text-xs text-muted-foreground", FINGER, "after:-top-[7px]")} onClick={() => setUnfolded(!unfolded)}>
+            What it reported<ChevronRightIcon className={cn("transition-transform", unfolded && "rotate-90")} />
+          </Button>
+        )}
+        {unfolded && <div className="relative pt-2"><Notes of={notes} /></div>}
       </ItemContent>
     </Item>
   )
@@ -149,8 +159,8 @@ function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity;
   const name = `${event.ticket!.label} ${event.title}`
   const checks = checksText(spec.tickets.find((each) => each.id === event.ticket!.id)?.pr ?? null)
   return (
-    <Item size="sm" data-stage={event.stage} className="relative flex-nowrap items-start rounded-none pr-4 pl-2 hover:bg-muted/50 has-[>button:active]:bg-muted">
-      <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={onOpen} />
+    <Item size="sm" data-stage={event.stage} className={cn(SOFT, "flex-nowrap items-start")}>
+      <button type="button" data-whole aria-label={name} className="absolute inset-0 outline-none" onClick={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage)"><StageIcon stage="merging" /></ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none font-normal"><Title running={event.now}>{name}</Title>{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}</ItemTitle>
@@ -160,23 +170,24 @@ function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity;
   )
 }
 
+// Of an agent with a ticket.
 function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
   const now = useNow()
   // What it showed stays while it slides away.
   const last = useRef(turn)
   if (turn) last.current = turn
   const shown = last.current
-  if (!shown) return null
+  if (!shown?.ticket) return null
   const { agent, ticket, notes } = shown
-  const title = ticket && spec.tickets.find((each) => each.id === ticket.id)?.title
+  const title = spec.tickets.find((each) => each.id === ticket.id)?.title
   return (
-    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<>{ticket && <span className="text-muted-foreground">{ticket.label} </span>}{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
+    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<><span className="text-muted-foreground">{ticket.label} </span>{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
       <div className="flex flex-col gap-5 p-4 pt-0 text-sm">
         <div className="flex flex-wrap gap-2">
           <ButtonLink href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&_dt]:text-muted-foreground">
-          {ticket && <><dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}>{ticket.label}{title && ` ${title}`}</a></dd></>}
+          <dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}>{ticket.label}{title && ` ${title}`}</a></dd>
           <dt>Started</dt><dd>{dayOf(agent.startedAt, now)}, {clock(agent.startedAt)}</dd>
           <dt>Ended</dt><dd>{agent.endedAt ? `${dayOf(agent.endedAt, now)}, ${clock(agent.endedAt)}` : agent.asking ? "Waits for an answer" : "Still running"}</dd>
         </dl>
