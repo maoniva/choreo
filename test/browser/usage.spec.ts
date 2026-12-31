@@ -81,6 +81,20 @@ test("a press on the ring keeps open what hover opened, and the next one closes 
   await expect(details(page)).toBeHidden();
 });
 
+test("the details close once Tab goes on from them, also when they were hovered and then pressed", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "with a mouse and a keyboard only");
+  await open(page, choreo.url);
+  await ring(page).hover();
+  await expect(details(page)).toBeVisible();
+  await page.waitForTimeout(1000); // By then a press no longer counts as part of the hover.
+  await ring(page).click();
+  await page.mouse.move(900, 300);
+  await details(page).getByText("Fable", { exact: true }).click();
+  await expect(details(page)).toBeVisible();
+  for (let presses = 0; presses < 2; presses += 1) await page.keyboard.press("Tab");
+  await expect(details(page)).toBeHidden();
+});
+
 test("the details open on hover and on focus, and close once either is elsewhere or with Escape", async ({ page, choreo }) => {
   test.skip(isPhone(page), "with a mouse and a keyboard only");
   await open(page, choreo.url);

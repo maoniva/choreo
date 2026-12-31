@@ -130,11 +130,11 @@ test("without T3 Code, or with one that has no such command, the page gets none 
 test("what is left is ahead of the week, behind it or nearly empty, and after its reset it is not known", () => {
   const now = Date.now();
   const left = (used: number, days: number) => leftIn({ used, resetsAt: new Date(now + days * 24 * 60 * MINUTE).toISOString(), minutes: 7 * 24 * 60 }, now);
-  assert.deepEqual(left(25, 3.5), { percent: 75, time: 50, pace: "ahead" });
-  assert.deepEqual(left(50, 3.5), { percent: 50, time: 50, pace: "ahead" });
-  assert.deepEqual(left(51, 3.5), { percent: 49, time: 50, pace: "behind" });
-  assert.deepEqual([left(90, 3.5)!.pace, left(90.6, 3.5), left(95, 0.07)!.pace], ["behind", { percent: 9, time: 50, pace: "empty" }, "empty"]);
-  assert.deepEqual(left(90.4, 3.5), { percent: 10, time: 50, pace: "empty" }); // Below a tenth, though it is shown as 10%.
+  assert.deepEqual(left(25, 3.5), { left: 75, percent: 75, time: 50, pace: "ahead" });
+  assert.deepEqual(left(50, 3.5), { left: 50, percent: 50, time: 50, pace: "ahead" });
+  assert.deepEqual(left(51, 3.5), { left: 49, percent: 49, time: 50, pace: "behind" });
+  assert.deepEqual([left(90, 3.5)!.pace, left(90.75, 3.5), left(95, 0.07)!.pace], ["behind", { left: 9.25, percent: 9, time: 50, pace: "empty" }, "empty"]);
+  assert.deepEqual(left(90.25, 3.5), { left: 9.75, percent: 10, time: 50, pace: "empty" }); // Below a tenth, though it is shown as 10%.
   assert.equal(left(0, 8)!.time, 100); // A clock that is a little off.
   assert.deepEqual([left(25, 0), left(25, -1), leftIn(null, now)], [null, null, null]);
 });

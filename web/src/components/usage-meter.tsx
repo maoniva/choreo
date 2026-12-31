@@ -10,7 +10,10 @@ export function UsageMeter() {
   const usage = useUsage()
   const now = useNow()
   const [by, setBy] = useState<"hover" | "focus" | "press" | null>(null) // What opened the details, or null while they are closed.
+  const ring = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
+  // A press in the details takes the focus there.
+  const closeOnLeave = ({ relatedTarget: to }: React.FocusEvent) => { if (!ring.current?.contains(to) && !popup.current?.contains(to)) setBy(null) }
   const details = useId()
   const week = leftIn(usage?.week ?? null, now)
   if (!usage || (!week && !leftIn(usage.fable, now))) return null
@@ -26,19 +29,19 @@ export function UsageMeter() {
       })}
     >
       <PopoverTrigger
-        openOnHover delay={100} aria-label={`Claude usage: ${said}${old ? `, read ${old}` : ""}`} aria-describedby={by ? details : undefined}
+        ref={ring} openOnHover delay={100} aria-label={`Claude usage: ${said}${old ? `, read ${old}` : ""}`} aria-describedby={by ? details : undefined}
         onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setBy("focus") }}
-        onBlur={(event) => { if (!popup.current?.contains(event.relatedTarget)) setBy(null) }} // A press in the details takes the focus there.
+        onBlur={closeOnLeave}
         render={<Button variant="ghost" size="sm" className="font-normal text-muted-foreground tabular-nums" />}
       >
         <svg viewBox="0 0 18 18" aria-hidden data-usage={week?.pace} className="size-4.5 -rotate-90" fill="none" strokeWidth="3">
           <circle cx="9" cy="9" r="7" className="stroke-foreground/15" />
-          {week && <circle cx="9" cy="9" r="7" pathLength="100" strokeDasharray={`${week.percent} 100`} className="stroke-(--usage)" />}
+          {week && <circle cx="9" cy="9" r="7" pathLength="100" strokeDasharray={`${week.left} 100`} className="stroke-(--usage)" />}
         </svg>
         {week ? `${week.percent}%` : "–"}{old && ` · ${old}`}
       </PopoverTrigger>
       {/* The focus stays on the ring as it opens. */}
-      <PopoverContent ref={popup} id={details} side="top" align="start" initialFocus={false} finalFocus={false} className="w-80 gap-3 p-3">
+      <PopoverContent ref={popup} id={details} onBlur={closeOnLeave} side="top" align="start" initialFocus={false} finalFocus={false} className="w-80 gap-3 p-3">
         <PopoverTitle>What is left of Claude's week</PopoverTitle>
         <Left name="All models" window={usage.week} now={now} />
         <Left name="Fable" window={usage.fable} now={now} />
@@ -56,7 +59,7 @@ function Left({ name, window, now }: { name: string; window: UsageWindow | null;
     <div role="group" aria-label={name} data-usage={left.pace} className="flex flex-col gap-1.5">
       <div className="flex justify-between gap-2"><span>{name}</span><span className="font-medium tabular-nums">{left.percent}% left</span></div>
       <div role="img" aria-label={`${left.percent}% left, with ${Math.round(left.time)}% of the time left`} className="relative h-2 rounded-full bg-foreground/10">
-        <div data-slot="usage-left" className="h-full rounded-full bg-(--usage)" style={{ width: `${left.percent}%` }} />
+        <div data-slot="usage-left" className="h-full rounded-full bg-(--usage)" style={{ width: `${left.left}%` }} />
         <div data-slot="usage-time" className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-popover" style={{ left: `${left.time}%` }} />
       </div>
       <div className="flex flex-wrap justify-between gap-x-2 text-xs whitespace-nowrap text-muted-foreground">
