@@ -395,6 +395,12 @@ test("a hundred answers with the longest texts arrive", async () => {
   assert.deepEqual(all.filter((each) => sentOn(each.padEnd(300, "k")) !== "sent" || !told.includes(`In their words: ${each} `.padEnd(4016, "\u0001"))), []);
 });
 
+test("a body over the limit is refused with why, and nothing is sent", async () => {
+  const { status, body } = await answer({ choice: "Something else", reason: "x".repeat(3_000_001) });
+  assert.deepEqual([status, JSON.parse(body).error], [413, "The answer is too long."]);
+  assert.equal(existsSync(calls), false);
+});
+
 test("each reader's delivery is stamped when its own sending starts, and none goes again while it is on its way", async () => {
   startChain(); posted("way-1"); posted("way-2", { run: "chain" });
   flag("hold", true);
