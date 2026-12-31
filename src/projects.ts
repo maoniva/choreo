@@ -23,6 +23,12 @@ const projectIn = (row: Record<string, unknown>) => ({ ...row, isGone: row.isGon
 // A spec as the runs give it, with the start of the first and the end of the last. A title or an end is not sure while the tracker has not said what it knows of the issue.
 export type Seen = Pick<Project, "workspace" | "title" | "leadThread" | "doneAt" | "ended"> & { spec: string; startedAt: string; isTitleSure: boolean; isDoneSure: boolean };
 
+// All of the work or none of it. No other process writes from its first read on.
+const atOnce = (db: DatabaseSync, work: () => void) => {
+  db.exec("begin immediate");
+  try { work(); db.exec("commit"); } catch (error) { if (db.isTransaction) db.exec("rollback"); throw error; }
+};
+
 const open = (folder: string, changes: Change[], timeout: number) => {
   const path = join(folder, "choreo.sqlite");
   closeSync(openSync(path, "a", 0o600));
@@ -30,11 +36,8 @@ const open = (folder: string, changes: Change[], timeout: number) => {
   const db = new DatabaseSync(path, { timeout });
   const version = () => Number(db.prepare("pragma user_version").get()!.user_version);
   try {
-    if (version() < changes.length) {
-      db.exec("begin immediate");
-      // Another process can have changed them while this one waited.
-      try { for (let at = version(); at < changes.length; at += 1) { changes[at]!(db); db.exec(`pragma user_version = ${at + 1}`); } db.exec("commit"); } catch (error) { db.exec("rollback"); throw error; }
-    }
+    // Another process can have changed them while this one waited, so the version is read again.
+    if (version() < changes.length) atOnce(db, () => { for (let at = version(); at < changes.length; at += 1) { changes[at]!(db); db.exec(`pragma user_version = ${at + 1}`); } });
     return db;
   } catch (error) { db.close(); throw error; }
 };
@@ -83,7 +86,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     // Makes the project of each spec that has none, and keeps the others as their runs now are. One made here is called what the
     // spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec is in the runs. Where
     // they have none at all, T3 Code has more likely lost them than that every project is gone.
-    learn: (specs: Seen[], isAll = false) => using("write", (db) => {
+    learn: (specs: Seen[], isAll = false) => using("write", (db) => atOnce(db, () => {
       const known = new Map(rows(db).filter((each) => each.spec !== null).map((each) => [keyOf(each.workspace, each.spec!), each]));
       const set = (before: Project, to: Partial<Project>) => {
         if ((Object.keys(to) as (keyof Project)[]).every((name) => to[name] === before[name])) return;
@@ -100,6 +103,6 @@ export const openProjects = (folder: string, later: Change[] = []) => {
         set(before, { title: isTitleSure ? title : before.title, leadThread, ...end, isGone: false });
       }
       if (isAll && specs.length > 0) for (const each of known.values()) set(each, { isGone: true });
-    }),
+    })),
   };
 };
