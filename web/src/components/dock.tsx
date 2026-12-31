@@ -10,7 +10,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { app, isTyping } from "@/lib/app"
 import { goingFrom, groupOf, groupsIn, layoutFrom, selectedIn, shownIn, TITLES, withShown } from "@/lib/layout"
 import { replaceWith, type Tab } from "@/lib/route"
-import { glide, OPENS_AT_FOOT, scroller } from "@/lib/screen"
+import { glide, goToNewest, OPENS_AT_FOOT } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import { cn } from "@/lib/utils"
 
@@ -151,7 +151,7 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
       renderTab={({ id }, props) => (
         <div {...props} onClick={(event) => {
           // A press on the tab that shows goes to its start, and in the chat or a thread to its end.
-          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel) glide(OPENS_AT_FOOT.includes(id as Tab) ? scroller(panel).scrollHeight : 0, panel) }
+          if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel && OPENS_AT_FOOT.includes(id as Tab)) goToNewest(panel); else if (panel) glide(0, panel) }
           flushSync(() => props.onClick?.(event))
           focus(id)
         }}>{TITLES[id as Tab]}{id === "chat" && count}</div>

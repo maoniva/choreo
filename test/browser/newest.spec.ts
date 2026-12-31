@@ -358,3 +358,59 @@ test("after a press on the header, a press on the open tab goes to its start", a
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(height);
   await isAway(page);
 });
+
+test("what is opened while \"To the newest\" is on its way stays in its place", async ({ page, choreo }) => {
+  talk(choreo, "agent-1");
+  await page.goto(`${choreo.url}/${SPEC}?thread=agent-1`);
+  const of = "[data-page] [data-pictures]";
+  await isAtNewest(page, of);
+  await (await scrolls(page, of)).evaluate((all) => all.scrollBy({ top: -1500, behavior: "instant" }));
+  await page.getByRole("button", { name: "To the newest" }).evaluate((own) => new Promise<void>((done) => {
+    (own as HTMLElement).click();
+    setTimeout(() => {
+      const opens = document.createElement("button");
+      document.querySelector("[data-page] [data-pictures]")!.append(opens);
+      opens.click();
+      opens.style.cssText = "display: block; height: 600px";
+      done();
+    }, 100);
+  }));
+  await page.waitForTimeout(600);
+  expect(await left(page, of)).toBeGreaterThan(590);
+});
+
+test("a press on the open chat gets to the newest also while it grows", async ({ page, choreo }) => {
+  say(choreo);
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await isAtNewest(page);
+  await scrollBy(page, -1500);
+  await expect.poll(() => left(page)).toBe(1500);
+  await tab(page, "Chat").evaluate((own) => new Promise<void>((done) => {
+    (own as HTMLElement).click();
+    setTimeout(() => {
+      const more = document.createElement("div");
+      more.style.cssText = "height: 300px; flex: none";
+      document.querySelector("[role=log]")!.append(more);
+      done();
+    }, 120);
+  }));
+  await page.waitForTimeout(600);
+  await isAtNewest(page);
+});
+
+test("a wheel that begins in a long draft does not run on into the chat", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "with a mouse only");
+  say(choreo);
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await composer(page).fill("Line\n".repeat(12));
+  await isAtNewest(page);
+  await composer(page).evaluate((own) => { own.scrollTop = own.scrollHeight; });
+  await page.waitForTimeout(300);
+  await composer(page).hover();
+  for (let turn = 0; turn < 20; turn += 1) await page.mouse.wheel(0, -40);
+  await expect.poll(() => composer(page).evaluate((own) => own.scrollTop)).toBe(0);
+  await page.waitForTimeout(300);
+  expect(await left(page)).toBeLessThanOrEqual(1);
+  await page.mouse.wheel(0, -40); // Another one.
+  await expect.poll(() => left(page)).toBeGreaterThan(30);
+});

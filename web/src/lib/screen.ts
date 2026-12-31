@@ -70,7 +70,11 @@ const isForInside = (target: Element, box: Element, by: number) => {
   }
   return false
 }
+const ONE_MOVEMENT_MS = 150 // Wheel events that are closer than this are of one movement.
 const LINE = 16 // How far a wheel goes that counts in lines.
+
+// Has the chat or the thread that is in the scroller of `of` go to its newest, as a press on its open tab does.
+export const goToNewest = (of?: Element | null) => scroller(of).dispatchEvent(new Event("tonewest"))
 
 // Opens a page, or a part that scrolls by itself, at its foot, and stays there as it grows until the reader scrolls up.
 export function useStaysAtFoot() {
@@ -79,6 +83,17 @@ export function useStaysAtFoot() {
   const [atFoot, setAtFoot] = useState(true)
   const stays = useRef(true)
   const goesToFoot = useRef(false) // Its glide goes on, whose own scrolls say nothing of the reader.
+  const toFoot = useCallback(() => {
+    const all = scroller(page.current)
+    stopGlide(all)
+    stays.current = goesToFoot.current = true
+    glide(all.scrollHeight, page.current, (arrived) => {
+      goesToFoot.current = false
+      if (arrived) put(all, all.scrollHeight) // It can have grown just now.
+      stays.current = isNearFoot(all)
+      setAtFoot(stays.current)
+    })
+  }, [])
   useLayoutEffect(() => {
     const own = page.current!.closest<HTMLElement>("[data-scrolls]")
     // Of the page as a whole not how high it shows, which Safari's bar changes as the reader scrolls.
@@ -107,8 +122,10 @@ export function useStaysAtFoot() {
     own?.addEventListener("opened", open)
     document.addEventListener("scroll", look, { passive: true, capture: true })
     document.addEventListener("placed", placed)
-    return () => { grown.disconnect(); document.removeEventListener("placed", placed); own?.removeEventListener("putback", putBack); own?.removeEventListener("opened", open); document.removeEventListener("scroll", look, { capture: true }) }
-  }, [])
+    const all = scroller(page.current)
+    all.addEventListener("tonewest", toFoot)
+    return () => { grown.disconnect(); document.removeEventListener("placed", placed); all.removeEventListener("tonewest", toFoot); own?.removeEventListener("putback", putBack); own?.removeEventListener("opened", open); document.removeEventListener("scroll", look, { capture: true }) }
+  }, [toFoot])
   // What scrolls leaves room for what floats over it, from the start, or the foot is not yet there to go to.
   useLayoutEffect(() => {
     if (!box) return
@@ -119,30 +136,29 @@ export function useStaysAtFoot() {
     const footed = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(leaveRoom) })
     footed.observe(box)
     // Chromium scrolls what is behind the box by itself, and WebKit only the page as a whole.
+    let inside = -Infinity // When a wheel last was for something in the box, with which the rest of that movement stays.
     const wheel = (event: WheelEvent) => {
       const all = scroller(page.current)
       const { deltaX, deltaY, deltaMode, ctrlKey, target } = event
-      if (all === document.documentElement || ctrlKey || Math.abs(deltaX) > Math.abs(deltaY) || isForInside(target as Element, box, deltaY)) return
+      if (all === document.documentElement || ctrlKey || Math.abs(deltaX) > Math.abs(deltaY)) return
+      const isInside = isForInside(target as Element, box, deltaY)
+      const goesOn = event.timeStamp - inside < ONE_MOVEMENT_MS
+      if (isInside || goesOn) inside = event.timeStamp
+      if (isInside) return
       event.preventDefault()
+      if (goesOn) return
       stopGlide(all)
       all.scrollBy({ top: deltaY * [1, LINE, all.clientHeight][deltaMode]!, behavior: "instant" })
     }
     box.addEventListener("wheel", wheel, { passive: false })
     return () => { footed.disconnect(); cancelAnimationFrame(frame); box.removeEventListener("wheel", wheel) }
   }, [box])
-  const toFoot = useCallback(() => {
-    const all = scroller(page.current)
-    stopGlide(all)
-    stays.current = goesToFoot.current = true
-    glide(all.scrollHeight, page.current, (arrived) => {
-      goesToFoot.current = false
-      if (arrived) put(all, all.scrollHeight) // It can have grown just now.
-      stays.current = isNearFoot(all)
-      setAtFoot(stays.current)
-    })
-  }, [])
   // What the reader opens stays in its place.
-  const holds = useCallback((event: { target: EventTarget }) => { if ((event.target as Element).closest("button")) stays.current = false }, [])
+  const holds = useCallback((event: { target: EventTarget }) => {
+    if (!(event.target as Element).closest("button")) return
+    stopGlide(scroller(page.current))
+    stays.current = false
+  }, [])
   return { page, box: setBox, atFoot, toFoot, holds }
 }
 
@@ -173,13 +189,14 @@ export function useTopPart(tab: Tab, stays: boolean, setSmall: (to: boolean) => 
   const [pin, setPin] = useState({ on: opensAtFoot(tab), slides: false })
   // Short content then fills the screen, or there would be nothing to scroll and the top part would come back.
   const [fills, setFills] = useState(false)
-  const pinned = pin.on || (stays && !opensAtFoot(tab))
+  const isPinnedOn = (tab: Tab) => pin.on || (stays && !opensAtFoot(tab))
+  const pinned = isPinnedOn(tab)
   const next = useRef<number | null>(null)
   const last = useRef<Tab | null>(null)
   useLayoutEffect(() => {
     if (last.current === tab) return
     // Pinned, it shows however far the tab that was left is scrolled.
-    const wasPinned = pin.on || (stays && last.current !== null && !opensAtFoot(last.current))
+    const wasPinned = last.current !== null && isPinnedOn(last.current)
     const to = last.current === null || (wasPinned && next.current === null) ? 0 : (next.current ?? Math.min(scroller().scrollTop, top.current!.offsetHeight))
     // By an address, and not by a press on the tab.
     if (last.current !== null && next.current === null) setPin({ on: opensAtFoot(tab) && to < top.current!.offsetHeight, slides: false })
@@ -200,7 +217,7 @@ export function useTopPart(tab: Tab, stays: boolean, setSmall: (to: boolean) => 
     const isHidden = scrolled >= height
     flushSync(() => { setPin({ on: opensAtFoot(pressed) && !isHidden, slides: false }); setFills(scrolled > 0) })
     if (pressed !== tab) next.current = scrolled
-    else glide(foot(null))
+    else goToNewest()
   }
   // What sticks at the top, for what sticks below it, as the toolbar of the notes does.
   useLayoutEffect(() => {
