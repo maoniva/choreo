@@ -626,7 +626,7 @@ const SETUP_STEP = "Set up the machine";
 const SETUP_RERUNS = 2;
 // Failures of GitHub's machine or of a download, not of the code. A job that failed this way runs once more before a fixer
 // sees it or a red branch stops merging.
-const MACHINE_FLAKES = [/npm error (network|code E(CONNRESET|TIMEDOUT|AI_AGAIN))/, /Failed to download (Chrom|WebKit)/, /The runner has received a shutdown signal/];
+const MACHINE_FLAKES = [/npm error (network|code E(CONNRESET|TIMEDOUT|AI_AGAIN))/, /Failed to download (Chrom|WebKit)/, /The runner has received a shutdown signal/, /The action 'Set up the machine' has timed out/];
 const FLAKE_RERUNS = 1;
 const looksLikeFlake = (log: string) => MACHINE_FLAKES.some((pattern) => pattern.test(log));
 const rerunFailedJobs = async (runIds: Iterable<string>) => {

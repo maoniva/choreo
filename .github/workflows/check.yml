@@ -9,7 +9,8 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 # The four jobs are the checks that main and the specs' branches ask for. A failure in "Set up the machine" is the machine's and
-# not the change's: the workflow that merges tickets starts such a job again.
+# not the change's: the workflow that merges tickets starts such a job again. Setting up takes about a minute, so its limit makes
+# a slow download fail there, and not later in the tests.
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -23,6 +24,7 @@ jobs:
           node-version: 24
           cache: npm
       - name: Set up the machine
+        timeout-minutes: 5
         run: tools/packages.sh
       - run: npm run check
   # The page itself, in the engines of Chrome and of the Mac and iPhone apps, over stand-in data.
@@ -38,6 +40,7 @@ jobs:
           node-version: 24
           cache: npm
       - name: Set up the machine
+        timeout-minutes: 5
         run: tools/packages.sh && npx playwright install --with-deps chromium webkit
       - run: npm run test:browser
   # Where the Mac and iPhone apps let links go. Building the apps takes Apple's SDKs, so that is not done here.
