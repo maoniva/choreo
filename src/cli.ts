@@ -1,20 +1,23 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { groupRuns, isLive, projectOf, type RunRow } from "./model.ts";
+import { groupRuns, isLive, type RunRow } from "./model.ts";
 import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
+import { examplesListed, fullExamplesListed, kindOf, workspaceNamed, workspaceOf, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
 choreo attach                            Put files or links on a ticket or a spec: one JSON object on stdin.
 choreo questions [<spec>]                List the questions the owner has not answered.
-choreo answer <key> --choice <label> [--reason <text>]
-                                         Store the answer the owner gave in chat. Sends nothing.
+choreo answer <key> --choice <label> [--reason <text>] [--workspace <workspace>]
+                                         Store the answer the owner gave in chat. Sends nothing. The workspace is
+                                         needed only where the key is in more than one.
 choreo follow <spec> --thread <thread>   Make a thread the one that hears from the spec's live run.
-                                         <spec> is 12 or AVH-12, or notebook/12 or choreo/12 where both have that number.
+                                         <spec> is an issue, such as ${examplesListed()}. Where more than one workspace
+                                         has it, name that too: ${fullExamplesListed()}.
 
 The JSON of post, for a message. Fields marked ? can be left out; an unknown field is refused.
   key         Your name for it. Posting the same key again replaces the earlier post.
-  project     "notebook", "choreo" or "ecos"
+  workspace   ${workspacesListed()}. It was called "project", which is still taken.
   kind        "message"
   title       One line
   text?       Markdown, shown without raw HTML
@@ -26,7 +29,7 @@ The JSON of post, for a message. Fields marked ? can be left out; an unknown fie
               alone finds its spec. One of the three is needed.
 
 The JSON of post, for a question. Put anything else in a message beside it, with the same run and from.
-  key, project, spec?, ticket?, run?, from?    As above
+  key, workspace, spec?, ticket?, run?, from?    As above
   kind            "question"
   title           The whole question, at most 1000 characters
   options         [{"label", "description"?}], at least two. The page adds "Something else" itself.
@@ -40,7 +43,7 @@ one message, so post those of an interview together.
 That thread signals the run of a "waits".
 
 The JSON of attach: files or links on a ticket or a spec, which are no message.
-  key, project, spec?, ticket?, run?, from?    As above; one of spec, ticket and run is needed
+  key, workspace, spec?, ticket?, run?, from?    As above; one of spec, ticket and run is needed
   title?      One line
   links?, artifacts?    As above; at least one link or file`;
 const MAX_INPUT = 1024 * 1024;
@@ -68,7 +71,7 @@ const place = async (input: PostInput) => {
   const runs = (await t3()).runs();
   const groups = groupRuns(runs);
   if (id === null) {
-    const built = groups.filter((each) => each.project.name.toLowerCase() === input.project && !each.id.startsWith("on:")
+    const built = groups.filter((each) => each.workspace.id === input.workspace && !each.id.startsWith("on:")
       && each.ticketRuns.some((run) => String(inputOf(run).ticket) === input.ticket));
     input.spec = built.at(-1)?.id ?? null;
     return;
@@ -76,9 +79,9 @@ const place = async (input: PostInput) => {
   let run = runs.find((each) => each.run_id === id);
   if (!run) throw new InputError(`T3 Code has no workflow run ${id}`);
   // A chain asks about the spec it ran last.
-  if (/(^|-)implement-specs$/.test(run.workflow)) run = runs.filter((each) => each.parent_run_id === id).at(-1) ?? run;
+  if (kindOf(run) === "implement-specs") run = runs.filter((each) => each.parent_run_id === id).at(-1) ?? run;
   const group = groups.find((each) => [...each.specRuns, ...each.ticketRuns, ...each.others].includes(run));
-  if (group && group.project.name.toLowerCase() !== input.project) throw new InputError(`run ${id} belongs to ${group.project.name.toLowerCase()}, not ${input.project}`);
+  if (group && group.workspace.id !== input.workspace) throw new InputError(`run ${id} belongs to ${group.workspace.id}, not ${input.workspace}`);
   if (group) input.spec ??= group.id;
   if (group?.ticketRuns.includes(run)) input.ticket ??= String(inputOf(run).ticket);
 };
@@ -109,24 +112,46 @@ const read = (args: string[], flags: string[]) => {
   } catch (error) { throw new InputError(`${(error as Error).message}\n${USAGE}`); }
 };
 
+// The issues that <spec> can mean: one in each workspace whose ids look like it, or only in the one named before a slash.
+type Meant = { workspace: Workspace; id: string }[];
+const specsNamed = (named: string): Meant => {
+  const slash = named.indexOf("/");
+  const only = slash < 0 ? null : workspaceNamed(named.slice(0, slash));
+  const said = only ? named.slice(slash + 1) : named;
+  const meant = (only ? [only] : WORKSPACES).flatMap((workspace) => { const id = workspace.issueIn(said); return id === null ? [] : [{ workspace, id }]; });
+  if (meant.length === 0) throw new InputError(`"${named}" is not a spec, such as ${only ? `${only.id}/${only.example}` : examplesListed()}`);
+  return meant;
+};
+const isMeant = (meant: Meant, workspace: string | undefined, id: unknown) => meant.some((each) => each.workspace.id === workspace && each.id === String(id));
+const askWhich = (spec: string, workspaces: string[]) => {
+  const all = [...new Set(workspaces)];
+  if (all.length > 1) throw new InputError(`spec ${spec} is in more than one workspace: name it as ${all.map((each) => `${each}/${spec}`).join(" or ")}`);
+};
+
 const questions = (args: string[]) => {
   const { positionals: [named, ...rest] } = read(args, []);
   if (rest.length > 0) throw new InputError(USAGE);
-  const spec = named?.replace(/^#/, "").toUpperCase();
-  const open = openStore().posts().filter((post) => post.kind === "question" && !post.answer && (spec === undefined || post.spec === spec));
+  const meant = named === undefined ? null : specsNamed(named);
+  const spec = meant?.[0]!.id;
+  const open = openStore().posts().filter((post) => post.kind === "question" && !post.answer && (!meant || isMeant(meant, post.workspace, post.spec)));
+  if (spec) askWhich(spec, open.map((post) => post.workspace));
   if (open.length === 0) return console.log(`No open questions${spec ? ` on spec ${spec}` : ""}.`);
   console.log(open.map((post) => [
-    `key: ${post.key}`, `where: ${[post.project, post.spec && `spec ${post.spec}`, post.ticket && `ticket ${post.ticket}`].filter(Boolean).join(", ")}`,
+    `key: ${post.key}`, `where: ${[post.workspace, post.spec && `spec ${post.spec}`, post.ticket && `ticket ${post.ticket}`].filter(Boolean).join(", ")}`,
     `question: ${post.title}`, `options: ${post.options.map((each) => each.label).join(" | ")}`, `default: ${post.recommendation}`,
   ].join("\n")).join("\n\n"));
 };
 
 const answer = (args: string[]) => {
-  const { values: { choice, reason = "" }, positionals: [key, ...rest] } = read(args, ["choice", "reason"]);
+  const { values: { choice, reason = "", workspace }, positionals: [key, ...rest] } = read(args, ["choice", "reason", "workspace"]);
   if (!key || !choice || rest.length > 0) throw new InputError(USAGE);
+  const only = workspace === undefined ? null : workspaceNamed(workspace);
+  if (workspace !== undefined && !only) throw new InputError(`--workspace must be ${workspacesListed()}`);
   const store = openStore();
+  const asked = store.withKey("question", key, only);
+  if (asked.length > 1) throw new InputError(`the key ${key} is in more than one workspace: add ${asked.map((each) => `--workspace ${each.workspace}`).join(" or ")}`);
   let before = "";
-  const post = store.answer(key, (now) => {
+  const post = asked[0] && store.answer(asked[0], (now) => {
     const wrong = checkChoice(now, choice, reason);
     if (wrong) throw new InputError(`${wrong} Options: ${now.options.map((each) => each.label).join(" | ")}, or "Something else" with --reason.`);
     before = now.answer?.choice ?? "";
@@ -141,14 +166,12 @@ const inputOf = (run: RunRow) => JSON.parse(run.input_json ?? "{}");
 const follow = async (args: string[]) => {
   const { values: { thread }, positionals: [named, ...rest] } = read(args, ["thread"]);
   if (!named || !thread || rest.length > 0) throw new InputError(USAGE);
-  // Two projects on GitHub can have a spec of the same number.
-  const [, project, id] = /^(?:(notebook|choreo|ecos)\/)?#?(.+)$/i.exec(named)!;
-  const spec = id!.toUpperCase();
+  const meant = specsNamed(named);
+  const spec = meant[0]!.id;
   const source = await t3();
   const runs = source.runs();
-  const specRuns = runs.filter((run) => /(^|-)implement-spec$/.test(run.workflow) && String(inputOf(run).spec) === spec && (!project || projectOf(run).name.toLowerCase() === project.toLowerCase()));
-  const projects = [...new Set(specRuns.map((run) => projectOf(run).name.toLowerCase()))];
-  if (projects.length > 1) throw new InputError(`spec ${spec} is in more than one project: name it as ${projects.map((each) => `${each}/${spec}`).join(" or ")}`);
+  const specRuns = runs.filter((run) => kindOf(run) === "implement-spec" && isMeant(meant, workspaceOf(run)?.id, inputOf(run).spec));
+  askWhich(spec, specRuns.map((run) => workspaceOf(run)!.id));
   // Between two tries at a spec, the chain that runs it is what still talks.
   const last = specRuns.at(-1);
   const live = specRuns.filter(isLive).at(-1) ?? runs.find((run) => run.run_id === last?.parent_run_id && isLive(run)

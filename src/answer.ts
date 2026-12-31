@@ -6,7 +6,8 @@ import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
 import { groupRuns } from "./model.ts";
 import { sendNow, type Turns } from "./steer.ts";
-import { checkChoice, heardBy, isProject, MAX_REASON, type Answer, type Delivery, type Post, type Reply, type Store } from "./store.ts";
+import { checkChoice, heardBy, MAX_REASON, type Answer, type Delivery, type Post, type PostName, type Reply, type Store } from "./store.ts";
+import { workspaceNamed } from "./workspaces.ts";
 
 const T3_CLI = process.env.T3_CLI ?? `${homedir()}/.local/bin/t3`;
 const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
@@ -20,7 +21,7 @@ const runT3 = async (args: string[], input = "") => {
 // What this process is sending or is about to send: answers, replies, and answers to a run's own question. An answer or a reply that
 // is stored as being sent and is not here was left by a restart.
 const underway = new Set<string>();
-const answerName = (key: string) => `answer ${key}`;
+const answerName = ({ workspace, key }: PostName) => `answer ${JSON.stringify([workspace, key])}`;
 const replyName = (id: string) => `reply ${id}`;
 const signalName = (run: string, wait: string) => `signal ${run} ${wait}`;
 
@@ -69,7 +70,7 @@ export const answer = async (body: string, question: (run: string, wait: string)
 
 // --- What the owner answers and writes to the orchestrator thread ----------------------------------
 
-type About = Pick<Post, "project" | "spec" | "run">;
+type About = Pick<Post, "workspace" | "spec" | "run">;
 type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
 
 // The notify thread of the post's run, or of its spec's last run.
@@ -81,13 +82,13 @@ export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) =>
   const byId = new Map(runs.map((run) => [run.run_id, run]));
   let run = post.run === null ? undefined : byId.get(post.run);
   while (run && notifyOf(run) === null && run.parent_run_id) run = byId.get(run.parent_run_id);
-  const group = groupRuns(runs).find((each) => each.project.name.toLowerCase() === post.project && each.id === post.spec);
+  const group = groupRuns(runs).find((each) => each.workspace.id === post.workspace && each.id === post.spec);
   const notify = notifyOf(run) ?? notifyOf(group?.specRuns.at(-1));
   return notify === null ? null : heard(notify);
 };
 
-const whereOf = (at: { project: string; spec: string | null; ticket?: string | null }) =>
-  [at.project, at.spec && `spec ${at.spec}`, at.ticket && `ticket ${at.ticket}`].filter(Boolean).join(", ");
+const whereOf = (at: { workspace: string; spec: string | null; ticket?: string | null }) =>
+  [at.workspace, at.spec && `spec ${at.spec}`, at.ticket && `ticket ${at.ticket}`].filter(Boolean).join(", ");
 
 const answerLines = (post: Post, { choice, reason }: Answer) => [
   `Question: ${post.title}`,
@@ -119,7 +120,7 @@ export const replyMessage = (reply: Reply, post: Post | null) => [
   `They say: ${reply.text}`,
   "",
   `They read your answer in Choreo, not in this thread: post it there with \`~/.local/bin/choreo post\`, as JSON on stdin: ${JSON.stringify({
-    key: "<a new name>", project: post?.project ?? reply.project, ...((post ? post.spec : reply.spec) ? { spec: post ? post.spec : reply.spec } : {}), kind: "message", title: "<your answer to what they say, in one line>", text: "<Markdown, if one line is not enough>",
+    key: "<a new name>", workspace: reply.workspace, ...((post ? post.spec : reply.spec) ? { spec: post ? post.spec : reply.spec } : {}), kind: "message", title: "<your answer to what they say, in one line>", text: "<Markdown, if one line is not enough>",
   })}. Answer what they say, not with news that would make sense without it. An install link they are waiting for goes in its "links". Answer now, before you go on with other work, also when all you can say yet is that you are on it.`,
 ].join("\n");
 
@@ -151,13 +152,13 @@ const tell = async (store: Store, about: About, message: string, t3: () => T3): 
 const stamp = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
 const deliveryNow = <A extends Delivery>(name: string, of: A): A =>
   (of.delivery === "sending" && !underway.has(name) ? { ...of, delivery: "unsure", problem: "Choreo stopped before T3 Code had answered" } : of);
-export const postNow = (post: Post): Post => (post.answer?.by === "page" ? { ...post, answer: deliveryNow(answerName(post.key), post.answer) } : post);
+export const postNow = (post: Post): Post => (post.answer?.by === "page" ? { ...post, answer: deliveryNow(answerName(post), post.answer) } : post);
 export const replyNow = (reply: Reply): Reply => deliveryNow(replyName(reply.id), reply);
 
 // One message after the other, each stamped when it is its turn. An answer that was changed while it waited is left out.
 const deliverAnswers = async (store: Store, messages: Post[][], t3: () => T3) => {
-  const change = ({ key, answer }: Post, to: Partial<Delivery>) => store.answer(key, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...to } : null));
-  for (const { key } of messages.flat()) underway.add(answerName(key));
+  const change = ({ answer, ...post }: Post, to: Partial<Delivery>) => store.answer(post, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...to } : null));
+  for (const post of messages.flat()) underway.add(answerName(post));
   for (const posts of messages) {
     try {
       const now = new Map(posts.map((post) => [post.key, post]));
@@ -168,22 +169,30 @@ const deliverAnswers = async (store: Store, messages: Post[][], t3: () => T3) =>
         told = started.length === 0 ? {} : await tell(store, started[0]!, answerMessage(started), t3);
       } catch (error) { told = { delivery: "failed", problem: saidBy(error) }; } // Nothing was sent: `tell` does not throw.
       for (const post of now.values()) change(post, told);
-    } catch (error) { console.error(error); } finally { for (const { key } of posts) underway.delete(answerName(key)); }
+    } catch (error) { console.error(error); } finally { for (const post of posts) underway.delete(answerName(post)); }
   }
 };
 const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
   underway.add(replyName(reply.id));
   try {
-    const post = reply.to === null ? null : store.find(reply.to);
+    const post = reply.to === null ? null : store.find({ workspace: reply.workspace, key: reply.to });
     const told = await tell(store, post ?? { ...reply, run: null }, replyMessage(reply, post), t3);
     store.changeReply(reply.id, (now) => (now.at === reply.at ? { ...now, ...told } : null));
   } finally { underway.delete(replyName(reply.id)); }
 };
 
+// The post that the page names. One opened before posts had a workspace gives only the key, which is enough while it is one post's.
+const postNamed = (store: Store, kind: Post["kind"], key: string, workspace: unknown): Post | null => {
+  const only = workspaceNamed(workspace);
+  if (workspace !== undefined && !only) return null;
+  const found = store.withKey(kind, key, only);
+  return found.length === 1 ? found[0]! : null;
+};
+
 export const replyFromPage = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The reply is not JSON." }; }
-  const { to = null, project, spec, text, again, id } = input ?? {};
+  const { to = null, project, workspace = project, spec, text, again, id } = input ?? {};
   let reply: Reply | null;
   if (typeof again === "string") {
     if (underway.has(replyName(again))) return STILL_UNDERWAY;
@@ -195,10 +204,13 @@ export const replyFromPage = async (body: string, store: Store, t3: () => T3): P
     if (id !== undefined && (typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id))) return { status: 400, error: "The reply's id is not one." };
     // The page asks again with the same id when it did not hear whether the reply arrived.
     if (id !== undefined && store.hasReply(id)) return { status: 200 };
-    const post = typeof to === "string" ? store.find(to) : null;
-    if (to !== null && post?.kind !== "message") return { status: 409, error: "This message is no longer there." };
-    if (!post && (!isProject(project) || typeof spec !== "string" || !/^(([A-Z]+-)?\d+|on:[\w./-]{1,200})$/.test(spec))) return { status: 400, error: "The reply needs a message or a spec." };
-    reply = store.reply({ to, project: post?.project ?? project, spec: post ? post.spec : spec, text: text.trim() }, id);
+    const post = typeof to === "string" ? postNamed(store, "message", to, workspace) : null;
+    if (to !== null && !post) return { status: 409, error: "This message is no longer there." };
+    const of = workspaceNamed(workspace);
+    const isSpec = typeof spec === "string" && (of?.valid(spec) || /^on:[\w./-]{1,200}$/.test(spec));
+    const at = post ?? (of && isSpec ? { workspace: of.id, spec } : null);
+    if (!at) return { status: 400, error: "The reply needs a message or a spec." };
+    reply = store.reply({ to, workspace: at.workspace, spec: at.spec, text: text.trim() }, id);
   }
   return { status: 200, delivery: deliverReply(store, reply, t3) };
 };
@@ -211,18 +223,21 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The answer is not JSON." }; }
   const answers: any[] = Array.isArray(input?.answers) ? input.answers : [];
   if (answers.length === 0 || answers.length > MAX_ANSWERS) return { status: 400, error: "The answer needs a post and a choice." };
+  const named: (Post | null)[] = [];
   for (const each of answers) {
-    const { post: key, choice, reason = "", again = false } = each ?? {};
+    const { post: key, workspace, choice, reason = "", again = false } = each ?? {};
     if (typeof key !== "string" || typeof reason !== "string" || (again !== true && typeof choice !== "string")) return { status: 400, error: "The answer needs a post and a choice." };
-    const post = again === true ? null : store.find(key);
-    const wrong = post?.kind === "question" && !post.answer ? checkChoice(post, choice, reason) : null;
+    const post = postNamed(store, "question", key, workspace);
+    named.push(post);
+    const wrong = post && !post.answer && again !== true ? checkChoice(post, choice, reason) : null;
     if (wrong) return { status: 400, error: wrong };
   }
-  if (new Set(answers.map(({ post }) => post)).size < answers.length) return { status: 400, error: "A question can be answered only once." };
+  const names = named.flatMap((post) => (post ? [answerName(post)] : []));
+  if (new Set(names).size < names.length) return { status: 400, error: "A question can be answered only once." };
   let refused: Outcome = { status: 409, error: "This question is no longer there." };
-  const taken = answers.flatMap(({ post: key, choice, reason = "", again = false }) => store.answer(key, (now) => {
+  const taken = answers.flatMap(({ choice, reason = "", again = false }, at) => (named[at] && store.answer(named[at], (now) => {
     const { answer } = now;
-    if (underway.has(answerName(key))) { refused = STILL_UNDERWAY; return null; }
+    if (underway.has(answerName(now))) { refused = STILL_UNDERWAY; return null; }
     if (again) {
       if (answer?.by === "page" && answer.delivery !== "sent") return { ...answer, ...stamp() };
       refused = { status: 409, error: "There is nothing to send again." };
@@ -232,9 +247,9 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
     const wrong = checkChoice(now, choice, reason);
     if (wrong) { refused = { status: 400, error: wrong }; return null; }
     return { choice, reason: reason.trim(), by: "page", ...stamp() };
-  }) ?? []);
+  })) ?? []);
   if (taken.length === 0) return refused;
   // Those of one run on one spec have the same reader.
-  const together = Map.groupBy(taken, ({ project, spec, run }) => JSON.stringify([project, spec, run]));
+  const together = Map.groupBy(taken, ({ workspace, spec, run }) => JSON.stringify([workspace, spec, run]));
   return { status: 200, delivery: deliverAnswers(store, [...together.values()].flatMap(inMessages), t3) };
 };

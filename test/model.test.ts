@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activity } from "../src/activity.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
+import type { Workspace } from "../src/workspaces.ts";
 
 const NOW = Date.parse("2026-12-30T12:00:00.000Z");
 const at = (minute: number) => `2026-12-30T11:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -179,7 +180,7 @@ test("only the newest of the activity comes, with how much there is", () => {
 });
 
 test("a run that waits for another spec says for which, and needs nobody", () => {
-  const issue = (key: string) => (key === "Notebook/940" ? { title: "Native menus", closed: false } : undefined);
+  const issue = (workspace: Workspace, id: string) => (workspace.id === "notebook" && id === "940" ? { title: "Native menus", closed: false } : undefined);
   const wait = (name: string) => build(sources([spec], { s: [step("waits-for/3", 1), step(name, 2, { kind: "wait", status: "running", ended_at: null })] }, { issue }), NOW).specs[0]!;
   assert.deepEqual([wait("waits-for/940/3").status, wait("waits-for/940/3").phase, wait("waits-for/940/3").waitsFor], ["running", "Waiting for #940", [{ label: "#940", title: "Native menus", url: "https://github.com/maoniva/notebook/issues/940" }]]);
   assert.equal(wait("waits-for/940-1052/end/2").phase, "Waiting for #940, #1052");

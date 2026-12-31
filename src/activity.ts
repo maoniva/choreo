@@ -1,8 +1,9 @@
 // What happened on a spec, newest first: each change of a ticket's stage with what brought it about.
 // All of it is read back from the steps T3 Code keeps.
 import {
-  groupRuns, isLive, kindOf, offTrackIn, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type Project, type RunRow, type Sources, type Stage, type StepRow,
+  groupRuns, isLive, offTrackIn, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type RunRow, type Sources, type Stage, type StepRow,
 } from "./model.ts";
+import { kindOf, type Workspace } from "./workspaces.ts";
 
 export type Note = { text: string; label: string };
 export type Activity = {
@@ -62,12 +63,12 @@ const questionsOf = (run: RunRow, steps: StepRow[], from: From, base: Pick<Activ
     return [asked, { ...about, id: `${run.run_id} ${step.name} answer`, at: step.ended_at, title: "Question answered", notes: [...note(answer?.choice), ...note(answer?.reason)] }];
   });
 
-const ticketActivity = (run: RunRow, attempt: number, runs: RunRow[], project: Project, from: From): Activity[] => {
+const ticketActivity = (run: RunRow, attempt: number, runs: RunRow[], workspace: Workspace, from: From): Activity[] => {
   const id = String(parse(run.input_json).ticket);
   const steps = from.stepsOf(run.run_id);
   const merging = kindOf(run) === "merge-ticket";
   const pull = steps.map((step) => (/^(open-pr|find-pr)/.test(step.name) ? pullRequestIn(step.result_json) : null)).filter((each) => each !== null).at(-1) ?? null;
-  const about = { ticket: { id, label: project.label(id) }, now: false };
+  const about = { ticket: { id, label: workspace.label(id) }, now: false };
   const events: Activity[] = [];
   const push = (key: string, at: string, stage: Stage, title: string, notes: Note[] = [], more: Partial<Activity> = {}) =>
     events.push({ ...about, id: `${run.run_id} ${key}`, at, stage, kind: "stage", title, notes, link: null, ...more });
@@ -105,14 +106,14 @@ const ticketActivity = (run: RunRow, attempt: number, runs: RunRow[], project: P
       const partial = parse(run.input_json).partial === true;
       push("end", run.ended_at, partial ? "queued" : "landed", partial ? "A part of it landed" : "Landed", [], { link: pull });
     } else if (result?.done === true) push("end", run.ended_at, "landed", "Done, nothing to merge");
-    else if (result?.split) push("end", run.ended_at, "queued", "Split into smaller tickets", note(slicesOf(run, from.stepsOf, from.result).map(project.label).join(", ")));
+    else if (result?.split) push("end", run.ended_at, "queued", "Split into smaller tickets", note(slicesOf(run, from.stepsOf, from.result).map(workspace.label).join(", ")));
     else if (!runs.some((each) => kindOf(each) === "merge-ticket" && String(parse(each.input_json).ticket) === id && each.started_at >= run.ended_at! && passed(run.ended_at!, each.started_at) < SOON_MS))
       push("end", run.ended_at, "merging", "Built, waiting to merge", [], { link: pull });
   }
   return [...events, ...questionsOf(run, steps, from, { ticket: about.ticket, link: null })];
 };
 
-const specActivity = (run: RunRow, attempt: number, project: Project, from: From): Activity[] => {
+const specActivity = (run: RunRow, attempt: number, workspace: Workspace, from: From): Activity[] => {
   const steps = from.stepsOf(run.run_id);
   const events: Activity[] = [];
   const push = (key: string, at: string, title: string, notes: Note[] = [], more: Partial<Activity> = {}) =>
@@ -121,15 +122,15 @@ const specActivity = (run: RunRow, attempt: number, project: Project, from: From
   for (const warned of offTrackIn(run, from)) {
     if (warned === null) continue;
     const id = String(from.result(run.run_id, `turn/${warned.turn}`) ?? "");
-    push(`off track ${warned.turn}`, warned.at, "Off track", note(warned.text), { kind: "warning", ticket: project.valid(id) ? { id, label: project.label(id) } : null });
+    push(`off track ${warned.turn}`, warned.at, "Off track", note(warned.text), { kind: "warning", ticket: workspace.valid(id) ? { id, label: workspace.label(id) } : null });
   }
   // It looks again and again, which is one wait for as long as it waits for the same.
   let waiting = "";
   for (const step of steps) {
-    const waited = waitedFor(step.name).map(project.label).join(", ");
+    const waited = waitedFor(step.name).map(workspace.label).join(", ");
     if (waited === "" || waited === waiting) continue;
     waiting = waited;
-    push(step.name, step.started_at, `Waiting for ${waited}`, [], { now: isLive(run) && steps.some((each) => each.status === "running" && waitedFor(each.name).map(project.label).join(", ") === waited) });
+    push(step.name, step.started_at, `Waiting for ${waited}`, [], { now: isLive(run) && steps.some((each) => each.status === "running" && waitedFor(each.name).map(workspace.label).join(", ") === waited) });
   }
   const first = (name: RegExp) => steps.find((step) => name.test(step.name));
   const review = first(/^final-review\//);
@@ -152,12 +153,12 @@ const newestFirst = <Of extends Activity>(events: Of[], limit: number) => {
 };
 export const groupActivity = (from: From, group: Group, ticket: string | null): SpecActivity[] => {
   const attempts = new Map<string, number>();
-  const ofSpec = group.specRuns.flatMap((run, index) => specActivity(run, index + 1, group.project, from)).filter((each) => ticket === null || each.ticket?.id === ticket);
+  const ofSpec = group.specRuns.flatMap((run, index) => specActivity(run, index + 1, group.workspace, from)).filter((each) => ticket === null || each.ticket?.id === ticket);
   const ofTickets = group.ticketRuns.flatMap((run) => {
     const id = String(parse(run.input_json).ticket);
     if (ticket !== null && id !== ticket) return [];
     if (kindOf(run) === "implement-ticket") attempts.set(id, (attempts.get(id) ?? 0) + 1);
-    return ticketActivity(run, attempts.get(id) ?? 1, group.ticketRuns, group.project, from);
+    return ticketActivity(run, attempts.get(id) ?? 1, group.ticketRuns, group.workspace, from);
   });
   return [...ofSpec, ...ofTickets].map((each) => ({ ...each, spec: group.key }));
 };

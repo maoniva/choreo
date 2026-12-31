@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { IssueInfo, PrInfo } from "./model.ts";
+import type { Workspace } from "./workspaces.ts";
 
 const run = promisify(execFile);
 const BATCH = 40;
@@ -71,10 +72,9 @@ export const openGitHub = () => {
     // Reads all that has been asked for so far.
     settle: async () => { while (wanted.size > 0 && problem === null) { await refresh(); await new Promise((done) => setTimeout(done, 20)); } },
     problem: () => problem,
-    issue: (name: string) => {
-      const [, project, number] = /^(Notebook|Choreo)\/(\d+)$/.exec(name) ?? [];
-      if (!project) return undefined;
-      const key = `maoniva/${project.toLowerCase()}/issue/${number}`;
+    issue: ({ tracker, valid }: Workspace, id: string) => {
+      if (tracker.kind !== "GitHub" || !valid(id)) return undefined;
+      const key = `${tracker.at}/issue/${id}`;
       want(key, issues.get(key)?.closed === true);
       return issues.get(key);
     },

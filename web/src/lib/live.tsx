@@ -113,7 +113,7 @@ export function useSpec(key: string | null): { spec: Spec | null; missing: boole
   return { spec: past, missing: fresh && value !== null && past === null, failure }
 }
 
-// Of a spec or one of its tickets, or without a spec of every one, or every one of a project.
+// Of a spec or one of its tickets, or without a spec of every one, or every one of a workspace.
 export const useActivity = ({ spec, ticket }: { spec: string; ticket: string }, limit: number) =>
   usePolled<ActivityPage>(`/api/activity?${new URLSearchParams({ spec, ticket, limit: String(limit) })}`)
 

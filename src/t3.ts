@@ -3,17 +3,19 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { isLive, type Question, type RunRow, type StepRow, type ThreadRow } from "./model.ts";
 import type { Item, Run } from "./thread.ts";
+import { workflowNames } from "./workspaces.ts";
 
-const WORKFLOWS = "workflow like '%implement%' or workflow like '%merge-ticket' or workflow like 'ecos-%'";
 // Results can be long, so only those the board reads are loaded.
 const RESULT = `case when name like 'graph/%' or name like 'open-pr%' or name like 'ship%'
   or name in ('cloud-session', 'find-pr') then result_json end`;
 
 export const openT3 = (folder: string) => {
+  const names = workflowNames();
+  const isNamed = `workflow in (${names.map(() => "?").join(", ")})`;
   const db = new DatabaseSync(`${folder}/statev2.sqlite`, { readOnly: true, timeout: 2000 });
   const environmentId = readFileSync(`${folder}/environment-id`, "utf8").trim();
   const runsQuery = db.prepare(`select run_id, workflow, title, status, detail, input_json, result_json, parent_run_id,
-    parent_wait, started_at, ended_at from workflow_runs where ${WORKFLOWS} order by started_at`);
+    parent_wait, started_at, ended_at from workflow_runs where ${isNamed} order by started_at`);
   const stepsQuery = db.prepare(`select run_id, name, kind, status, detail, thread_id, started_at, ended_at,
     ${RESULT} as result_json from workflow_steps where run_id = ? order by started_at, rowid`);
   const threadQuery = db.prepare(`select title, updated_at, json_extract(payload_json, '$.modelSelection.model') as model
@@ -77,7 +79,7 @@ export const openT3 = (folder: string) => {
   };
 
   // --- One thread, to be read here
-  const workedInQuery = db.prepare(`select 1 from workflow_steps where thread_id = ? and run_id in (select run_id from workflow_runs where ${WORKFLOWS}) limit 1`);
+  const workedInQuery = db.prepare(`select 1 from workflow_steps where thread_id = ? and run_id in (select run_id from workflow_runs where ${isNamed}) limit 1`);
   const aboutQuery = db.prepare("select title, payload_json from orchestration_v2_projection_threads where thread_id = ?");
   const threadRunsQuery = db.prepare(`select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
     from orchestration_v2_projection_runs where thread_id = ? order by ordinal`);
@@ -92,7 +94,7 @@ export const openT3 = (folder: string) => {
   const isShown = (thread: string, hearers: Set<string>): boolean => {
     const seen = new Set<string>();
     for (let at: string | null = thread; at && !seen.has(at); at = about(at)?.payload.lineage?.parentThreadId ?? null) {
-      if (hearers.has(at) || workedInQuery.get(at)) return true;
+      if (hearers.has(at) || workedInQuery.get(at, ...names)) return true;
       seen.add(at);
     }
     return false;
@@ -116,9 +118,9 @@ export const openT3 = (folder: string) => {
     question,
     isShown,
     readThread,
-    runs: () => runsQuery.all() as unknown as RunRow[],
+    runs: () => runsQuery.all(...names) as unknown as RunRow[],
     snapshot: () => {
-      const runs = runsQuery.all() as unknown as RunRow[];
+      const runs = runsQuery.all(...names) as unknown as RunRow[];
       const live = new Set(runs.filter(isLive).map((run) => run.run_id));
       const asking = new Set(askingQuery.all().map((row) => String(row.thread_id)));
       const steps = new Map<string, StepRow[]>();
