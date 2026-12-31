@@ -57,6 +57,30 @@ test("by touch a press opens the details, and one beside them or on the ring clo
   await expect(details(page)).toBeHidden();
 });
 
+test("a press in the details leaves them open, and one beside them then closes them", async ({ page, choreo }) => {
+  await open(page, choreo.url);
+  await press(page, ring(page));
+  await press(page, details(page).getByText("Fable", { exact: true }));
+  await page.waitForTimeout(500); // Nothing shows that they stay, so they get the time to close.
+  await expect(details(page)).toBeVisible();
+  if (isPhone(page)) await page.touchscreen.tap(page.viewportSize()!.width - 20, 300); else await page.mouse.click(900, 300);
+  await expect(details(page)).toBeHidden();
+});
+
+test("a press on the ring keeps open what hover opened, and the next one closes it", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "with a mouse only");
+  await open(page, choreo.url);
+  await ring(page).hover();
+  await expect(details(page)).toBeVisible();
+  await page.waitForTimeout(1000); // By then a press no longer counts as part of the hover.
+  await ring(page).click();
+  await page.mouse.move(900, 300);
+  await page.waitForTimeout(500);
+  await expect(details(page)).toBeVisible();
+  await ring(page).click();
+  await expect(details(page)).toBeHidden();
+});
+
 test("the details open on hover and on focus, and close once either is elsewhere or with Escape", async ({ page, choreo }) => {
   test.skip(isPhone(page), "with a mouse and a keyboard only");
   await open(page, choreo.url);
@@ -130,4 +154,31 @@ test("the page shows while T3 Code still thinks about it", async ({ page, choreo
   await expect(page.getByRole("link", { name: /940/ }).first()).toBeVisible();
   await expect(ring(page)).toHaveCount(0);
   expect(existsSync(join(choreo.root, "hold-limits"))).toBe(true);
+});
+
+test("a read of it that fails or takes long after a good one is not in the header's mark, and the ring stays", async ({ page, choreo }) => {
+  await page.clock.install();
+  await page.goto(`${choreo.url}/`);
+  await expect(page.getByRole("button", { name: /^Claude usage/, includeHidden: true })).toHaveCount(1);
+  // An answer that is no JSON fails without an error in the console.
+  await page.route("**/api/usage", (route) => route.fulfill({ body: "not JSON" }));
+  const quiet = async () => {
+    await page.waitForTimeout(300); // Nothing shows that no mark comes, so it gets the time to.
+    await expect(page.getByRole("button", { name: "Not up to date" })).toHaveCount(0);
+    await expect(page.getByRole("status")).toHaveCount(0);
+  };
+  for (let time = 0; time < 2; time += 1) {
+    const failed = page.waitForResponse("**/api/usage");
+    await page.clock.runFor(60_000);
+    await (await failed).finished();
+    await quiet();
+  }
+  await page.unroute("**/api/usage");
+  await page.route("**/api/usage", () => {}); // It never answers.
+  const asked = page.waitForRequest("**/api/usage");
+  await page.clock.runFor(60_000);
+  await asked;
+  await page.clock.runFor(2000);
+  await quiet();
+  await expect(page.getByRole("button", { name: /^Claude usage/, includeHidden: true })).toHaveCount(1);
 });

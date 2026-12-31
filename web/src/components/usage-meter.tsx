@@ -1,25 +1,34 @@
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { useNow, useUsage, type UsageWindow } from "@/lib/live"
 import { leftIn, OLD_MS, PACES } from "@/lib/usage"
-import { ago, clock, dayOf } from "@/lib/words"
+import { ago, dayAndClock } from "@/lib/words"
 
 // How much of the week's Claude usage is left. There is none where nothing is known of it.
 export function UsageMeter() {
   const usage = useUsage()
   const now = useNow()
-  const [open, setOpen] = useState(false)
+  const [by, setBy] = useState<"hover" | "focus" | "press" | null>(null) // What opened the details, or null while they are closed.
+  const popup = useRef<HTMLDivElement>(null)
   const details = useId()
   const week = leftIn(usage?.week ?? null, now)
   if (!usage || (!week && !leftIn(usage.fable, now))) return null
   const old = now - Date.parse(usage.checkedAt) > OLD_MS ? ago(usage.checkedAt, now) : null
   const said = week ? `${week.percent}% of the week left, ${PACES[week.pace].toLowerCase()}` : "the week is not known"
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={by !== null}
+      onOpenChange={(opens, { reason }) => setBy((known) => {
+        if (opens) return reason === "trigger-hover" ? "hover" : "press"
+        if (known === "hover" && reason === "trigger-press") return "press" // They stay, also once the mouse is elsewhere.
+        return known === "press" && reason === "trigger-hover" ? known : null
+      })}
+    >
       <PopoverTrigger
-        openOnHover delay={100} aria-label={`Claude usage: ${said}${old ? `, read ${old}` : ""}`} aria-describedby={open ? details : undefined}
-        onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setOpen(true) }} onBlur={() => setOpen(false)}
+        openOnHover delay={100} aria-label={`Claude usage: ${said}${old ? `, read ${old}` : ""}`} aria-describedby={by ? details : undefined}
+        onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setBy("focus") }}
+        onBlur={(event) => { if (!popup.current?.contains(event.relatedTarget)) setBy(null) }} // A press in the details takes the focus there.
         render={<Button variant="ghost" size="sm" className="font-normal text-muted-foreground tabular-nums" />}
       >
         <svg viewBox="0 0 18 18" aria-hidden data-usage={week?.pace} className="size-4.5 -rotate-90" fill="none" strokeWidth="3">
@@ -28,8 +37,8 @@ export function UsageMeter() {
         </svg>
         {week ? `${week.percent}%` : "–"}{old && ` · ${old}`}
       </PopoverTrigger>
-      {/* Nothing in it takes the focus, which stays on the ring. */}
-      <PopoverContent id={details} side="top" align="start" initialFocus={false} finalFocus={false} className="w-80 gap-3 p-3">
+      {/* The focus stays on the ring as it opens. */}
+      <PopoverContent ref={popup} id={details} side="top" align="start" initialFocus={false} finalFocus={false} className="w-80 gap-3 p-3">
         <PopoverTitle>What is left of Claude's week</PopoverTitle>
         <Left name="All models" window={usage.week} now={now} />
         <Left name="Fable" window={usage.fable} now={now} />
@@ -43,7 +52,6 @@ export function UsageMeter() {
 function Left({ name, window, now }: { name: string; window: UsageWindow | null; now: number }) {
   const left = leftIn(window, now)
   if (!window || !left) return null
-  const day = dayOf(window.resetsAt, now)
   return (
     <div role="group" aria-label={name} data-usage={left.pace} className="flex flex-col gap-1.5">
       <div className="flex justify-between gap-2"><span>{name}</span><span className="font-medium tabular-nums">{left.percent}% left</span></div>
@@ -52,7 +60,7 @@ function Left({ name, window, now }: { name: string; window: UsageWindow | null;
         <div data-slot="usage-time" className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-popover" style={{ left: `${left.time}%` }} />
       </div>
       <div className="flex flex-wrap justify-between gap-x-2 text-xs whitespace-nowrap text-muted-foreground">
-        <span className="font-medium text-(--usage)">{PACES[left.pace]}</span><span>Resets {day === "Today" ? "today" : day}, {clock(window.resetsAt)}</span>
+        <span className="font-medium text-(--usage)">{PACES[left.pace]}</span><span>Resets {dayAndClock(window.resetsAt, now)}</span>
       </div>
     </div>
   )

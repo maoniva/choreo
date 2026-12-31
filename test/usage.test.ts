@@ -134,6 +134,7 @@ test("what is left is ahead of the week, behind it or nearly empty, and after it
   assert.deepEqual(left(50, 3.5), { percent: 50, time: 50, pace: "ahead" });
   assert.deepEqual(left(51, 3.5), { percent: 49, time: 50, pace: "behind" });
   assert.deepEqual([left(90, 3.5)!.pace, left(90.6, 3.5), left(95, 0.07)!.pace], ["behind", { percent: 9, time: 50, pace: "empty" }, "empty"]);
+  assert.deepEqual(left(90.4, 3.5), { percent: 10, time: 50, pace: "empty" }); // Below a tenth, though it is shown as 10%.
   assert.equal(left(0, 8)!.time, 100); // A clock that is a little off.
   assert.deepEqual([left(25, 0), left(25, -1), leftIn(null, now)], [null, null, null]);
 });
