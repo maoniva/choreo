@@ -239,7 +239,7 @@ test("a running stage is marked, and a stopped ticket says why", () => {
   assert.deepEqual([stopped.kind, stopped.title, stopped.notes[0]!.text], ["stopped", "Stopped", "three rounds failed"]);
 });
 
-test("a question's answer is part of the activity, and so is a warning of the coordinator, but none of its notes", () => {
+test("a question's answer is part of the activity, and so is a warning of the coordinator step, but none of its notes", () => {
   const steps = { s: [step("turn/1", 3), agent("coordinate/1", 4)], t: [agent("implement", 1), step("question/1/implement/1", 5, { kind: "ask", ended_at: at(8) })] };
   const results = { "s turn/1": 1, "s coordinate/1": { healthy: false, actions: ["#2: body changed"], concern: "It drifts" }, "t question/1/implement/1": { choice: "The left one", reason: "Easier" } };
   assert.deepEqual(told(happened([spec, ticketRun()], steps, results)), [
@@ -248,7 +248,7 @@ test("a question's answer is part of the activity, and so is a warning of the co
   ]);
 });
 
-test("a spec is off track until its coordinator finds all well", () => {
+test("a spec is off track until its coordinator step finds all well", () => {
   const turns = { "s coordinate/1": { healthy: false, concern: "It drifts" }, "s coordinate/2": { healthy: true, concern: "" } } as Record<string, unknown>;
   const after = (count: number) => build(sources([spec], { s: [agent("coordinate/1", 4), agent("coordinate/2", 6)].slice(0, count) }, { result: (id, name) => turns[`${id} ${name}`] ?? null }), NOW).specs[0]!.offTrack;
   assert.equal(after(1)!.text, "It drifts");

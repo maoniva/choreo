@@ -34,7 +34,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time; `src/delivery.ts` does the same for an answer.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
   in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
-  (`~/.t3/userdata/statev2.sqlite`), read-only, `folder.ts` says where T3's folder is, and `command.ts` runs its command. It opens it when it is first needed, and again after a failure or when another file is in its place.
+  (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place. `folder.ts` says where T3's folder is, and `command.ts` runs its command.
 - `src/projects.ts` keeps the projects in `choreo.sqlite`, in Choreo's folder: workspace, title, lead thread, the spec it builds or none, and when it was
   made and done. A spec gets its project once a run is of it or a chain names it as next, with the spec's name in addresses (`notebook-940`) as its
   id, and later runs are the same one's. They are kept as their runs are each time the state is read, which the server does each minute also while no
@@ -48,7 +48,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   Posts and replies have the id of their project, if there was one when they were written. One without it gets it when it is read.
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
-  A post that lost its lists or its `waits` is read with empty ones, and no file goes while one lacks its list of files.
+  A damaged post is read with empty lists where it lacks them and without a `waits` that cannot be read, and no file goes while one lacks its list of files.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` takes what the owner answers and writes on the page, checks it and stores it. An answer to a run's own
   question is taken only for a run of a workspace's workflow.
@@ -93,7 +93,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
-  counts what is new, and `lib/stored.ts` has what the browser keeps.
+  counts what is new, `lib/stored.ts` has what the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
+  stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
 The database is T3 Code's own and undocumented, so an update can change it: `choreo doctor` says whether Choreo can still read it.
@@ -105,6 +106,7 @@ The database is T3 Code's own and undocumented, so an update can change it: `cho
   Once before: `npx playwright install chromium webkit`.
 - `node tools/check-public.ts` looks for what must not be in a public repository, in the files and in the commits since `origin/main`.
   It never says what it found, only where. Names that only the owner's machine knows are in `~/.config/choreo/private-names`.
+- `tools/packages.sh` installs the packages where a checkout lacks them. The checks and the deploy run it themselves.
 - `tools/precheck.sh` runs all but the browsers, at once. Run it before a push.
 - `npm start` serves http://127.0.0.1:4747 (`PORT`, `T3_FOLDER`, `CHOREO_FOLDER`, `T3_CLI` and `GH_CLI` change the defaults).
 - `npm run dev` shows the page as you change it, over the running service.

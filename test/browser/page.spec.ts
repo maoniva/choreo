@@ -113,7 +113,7 @@ test("the sidebar keeps to the workspace that this browser chose before", async 
   if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
   await expect(page.getByRole("link", { name: /spec-other #12/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /940/ })).toBeHidden();
-  await page.getByRole("button", { name: "Project: Choreo" }).click();
+  await page.getByRole("button", { name: "Workspace: Choreo" }).click();
   await page.getByRole("menuitem", { name: "All projects" }).click();
   await expect(page.getByRole("link", { name: /940/ })).toBeVisible();
 });
@@ -223,18 +223,22 @@ test("when what an open project that is over says can no longer be read, its pos
   await expect(page.getByText("It is done")).toBeVisible();
   // The state of all is still read. An answer that is no JSON fails without an error in the page's console, as an error's status would give.
   await page.route("**/api/state?spec=*", (route) => route.fulfill({ body: "not JSON" }));
-  // A failure shows once it has lasted ten seconds, and the page reads every four. Its clock goes on faster, one read at a time.
+  // A failure shows once it has lasted ten seconds, and the page reads every four. Its clock stands still but for one read at a time, so
+  // those that fail are 0, 4, 8 and 12 seconds after the first.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const mark = page.getByRole("button", { name: "Not up to date" });
-  for (let reads = 0; reads < 2; reads += 1) {
+  const readOnce = async () => {
     const failed = page.waitForResponse(/api\/state\?spec=/);
     await page.clock.runFor(4000);
     await (await failed).finished();
-    await expect(page.getByRole("status")).toBeVisible(); // The read has failed by now, which so far only the spinner says.
-    await expect(mark).toHaveCount(0);
+  };
+  for (const age of [0, 4, 8]) {
+    await readOnce();
+    await expect(page.getByRole("status")).toBeVisible(); // So far only the spinner says that a read failed.
+    await page.waitForTimeout(300); // Nothing shows that a later one has, so the mark gets the time to come.
+    await expect(mark, `after ${age} seconds`).toHaveCount(0);
   }
-  await expect(async () => {
-    await page.clock.runFor(4000);
-    await expect(mark).toBeVisible({ timeout: 200 });
-  }).toPass();
+  await readOnce();
+  await expect(mark).toBeVisible();
   await expect(page.getByText("It is done")).toBeVisible();
 });

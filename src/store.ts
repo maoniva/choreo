@@ -143,13 +143,15 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       return value.workspace === undefined ? { ...value, workspace: project, project: null } : { ...value, project };
     } catch { return null; }
   };
-  // The one place where a damaged post gets the lists that it lacks, which the page counts on, and no `waits` where it has none that can be read.
-  // `sweep` reads the file without this, to see that a list is missing.
-  const readPost = (path: string): Post | null => {
-    const post = readFrom<Post>(path);
-    const listOf = <A>(value: A[]): A[] => (Array.isArray(value) ? value : []);
-    return post && { ...post, links: listOf(post.links), artifacts: listOf(post.artifacts), waits: typeof post.waits === "object" ? post.waits : null };
+  // The one place where a damaged post gets the lists that it lacks, which the page counts on, without entries that cannot be read, and
+  // no `waits` where it has none that can be. It is never written so: `sweep` has to see in the file that something is missing.
+  const mended = (post: Post): Post => {
+    const listOf = (value: unknown): any[] => (Array.isArray(value) ? value.filter((each) => typeof each === "object" && each !== null) : []);
+    const isWhole = typeof post.waits?.run === "string" && typeof post.waits.wait === "string";
+    return { ...post, options: listOf(post.options), links: listOf(post.links), artifacts: listOf(post.artifacts).filter(isNamed), waits: isWhole ? post.waits : null };
   };
+  const isNamed = (artifact: Partial<Artifact> | null) => typeof artifact?.id === "string";
+  const readPost = (path: string): Post | null => { const post = readFrom<Post>(path); return post && mended(post); };
   const projects = openProjects(folder);
   // With the id of its project, also where the file is from before that was made.
   type Placed = Pick<Post, "workspace" | "spec" | "project">;
@@ -311,13 +313,13 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // Changes a question's answer from what it is at that moment; null from `change` leaves it alone.
     answer: (name: PostName, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
       const path = fileOf(name);
-      const post = placedOrNull(readPost(path));
-      if (post?.kind !== "question") return null;
-      const answer = change(post);
+      const stored = placedOrNull(readFrom<Post>(path));
+      if (stored?.kind !== "question") return null;
+      const answer = change(mended(stored));
       if (answer === null) return null;
-      const next = { ...post, answer };
+      const next = { ...stored, answer };
       write(path, next);
-      return next;
+      return mended(next);
     }),
     // Newest first.
     posts: () => allWithProject(readPosts()).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
@@ -354,7 +356,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         if (/^lock-/.test(name) && isOld(statSync(path, { throwIfNoEntry: false })?.ctimeMs)) rmSync(path, { recursive: true, force: true });
       }
       const all = readdirSync(posts).filter((name) => name.endsWith(".json")).map((name) => readFrom<Post>(join(posts, name)));
-      const unread = all.filter((post) => !Array.isArray(post?.artifacts)).length;
+      const unread = all.filter((post) => !(Array.isArray(post?.artifacts) && post.artifacts.every(isNamed))).length;
       if (unread > 0) { console.error(`No file was removed from ${media}, since ${unread} of the posts cannot be read`); return 0; }
       const named = new Set(all.flatMap((post) => post!.artifacts.map(({ id }) => id)));
       const gone = readdirSync(media).filter((name) => /^[0-9a-f]{32}$/.test(name) && !named.has(name) && isOld(statSync(join(media, name), { throwIfNoEntry: false })?.mtimeMs));

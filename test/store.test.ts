@@ -60,6 +60,13 @@ test("a post stored without its lists or what waits for it, or with something el
   assert.equal(store.artifact(id)?.name, "a.log");
   assert.deepEqual(lists(store.find({ workspace: "notebook", key: "without" })!), ["without", [], 0, null]);
   assert.deepEqual(lists(store.answer({ workspace: "notebook", key: "other" }, () => ({ choice: "A", reason: "", by: "chat", at: "2026-12-30T11:00:00.000Z" }))!), ["other", [], 0, null]);
+  for (const waits of [[], {}, { run: 5, wait: "w" }, { run: "ticket" }]) {
+    damaged("without", { waits });
+    assert.equal(store.find({ workspace: "notebook", key: "without" })!.waits, null, JSON.stringify(waits));
+  }
+  damaged("without", { waits: { run: "ticket", wait: "w" }, options: "x", links: [null], artifacts: [null, "x", { caption: "no id" }] });
+  const { waits, options, links, artifacts } = store.posts().find(({ key }) => key === "without")!;
+  assert.deepEqual([waits, options, links, artifacts], [{ run: "ticket", wait: "w" }, [], [], []]);
   damaged("other", { artifacts: {} });
   assert.equal(store.post(withFile("other")).artifacts.length, 1); // Posted again, it takes the damaged one's place.
 });
@@ -70,12 +77,18 @@ test("no file is removed while a post lacks its list of files, though it is read
   writeFileSync(unnamed, "x"); fs.utimesSync(unnamed, new Date(0), new Date(0));
   const said = mock.method(console, "error", () => {});
   const post = { key: "m", workspace: "notebook", spec: "940", kind: "message", title: "m", postedAt: "2026-12-30T10:00:00.000Z" };
-  for (const more of [{}, { artifacts: {} }]) {
-    writeFileSync(join(store.folder, "posts", "damaged.json"), JSON.stringify({ ...post, ...more }));
+  const path = join(store.folder, "posts", `${createHash("sha256").update(JSON.stringify(["notebook", "", "m"])).digest("hex")}.json`);
+  for (const more of [{}, { artifacts: {} }, { artifacts: [null] }, { artifacts: [{ caption: "no id" }] }]) {
+    writeFileSync(path, JSON.stringify({ ...post, ...more }));
     assert.equal(store.posts()[0]!.artifacts.length, 0);
     assert.equal(store.sweep(), 0);
   }
-  assert.equal(said.mock.callCount(), 2);
-  rmSync(join(store.folder, "posts", "damaged.json"));
+  // An answer to it does not hide what it lacks.
+  writeFileSync(path, JSON.stringify({ ...post, kind: "question" }));
+  assert.equal(store.answer({ workspace: "notebook", key: "m" }, () => ({ choice: "A", reason: "", by: "chat", at: "2026-12-30T11:00:00.000Z" }))!.answer!.choice, "A");
+  assert.equal(store.find({ workspace: "notebook", key: "m" })!.answer!.choice, "A");
+  assert.equal(store.sweep(), 0);
+  assert.equal(said.mock.callCount(), 5);
+  rmSync(path);
   assert.equal(store.sweep(), 1);
 });
