@@ -60,11 +60,15 @@ write in a project without a run goes to its lead thread, which the first messag
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` takes what the owner answers and writes on the page, checks it and stores it. An answer to a run's own
   question is taken only for a run of a workspace's workflow.
+- `src/lead-requests.ts` takes the answer to what the agent of a project's lead thread asks, and a stop. Both go to the thread that hears from the project, and
+  only while that question is open there, or the run that the page shows still goes on. `src/runner/question.ts` reads such a question, and `answerTo` in
+  `src/shared.ts` says, for the page and the server, what the owner picked and wrote comes to. An approval can only be given in T3 Code.
 - `src/delivery.ts` decides which thread hears a message (the one that the message's own run tells, or else the lead thread of its project), words it,
   and keeps how far it is. Many long answers go as several messages, since T3 Code refuses one of more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
   timeout cut off can, and the page says that it may have arrived.
-- `src/runner/write.ts` is the only way in which the page writes to T3 Code: new threads with `t3 thread start` and messages with `t3 thread send`, over stdin, and the answer to a run's
-  own question with `workflows.answer` over the socket, since `t3 workflow signal` takes it only as an argument, which other users of the machine
+- `src/runner/write.ts` is the only way in which the page writes to T3 Code: new threads with `t3 thread start` and messages with `t3 thread send`, over stdin, the answer to a
+  thread's question and a stop with T3's own commands over the socket (`runtime-request.respond`, `run.interrupt`), and the answer to a run's
+  own question with `workflows.answer` there too, since `t3 workflow signal` takes it only as an argument, which other users of the machine
   can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
   then: if this fails, the log says so and the agent reads it in its next turn.

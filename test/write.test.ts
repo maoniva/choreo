@@ -48,7 +48,7 @@ test("a message that waits is moved into the turn that runs, without the caller'
 });
 
 test("a thread that asks something is sent no message", async () => {
-  db.exec("insert into orchestration_v2_projection_runtime_requests values ('first', 'pending')");
+  db.exec("insert into orchestration_v2_projection_runtime_requests (thread_id, status) values ('first', 'pending')");
   try {
     assert.deepEqual(await runner.send("first", "Hello"), { delivery: "failed", problem: "its thread is waiting for an answer to a question of its own; answer that first" });
     assert.equal(calls(), "");

@@ -5,17 +5,20 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkPost, openStore } from "../../src/store.ts";
-import { addItem, askingT3, t3Command } from "../fixture.ts";
+import { addItem, addQuestion, addRun, askingT3, t3Acts, t3Command, t3Socket } from "../fixture.ts";
 
-type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string };
-export { addItem, checkPost, expect };
-export const test = base.extend<{ choreo: Choreo; quiet: void }>({
+type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
+export { addItem, addQuestion, addRun, checkPost, expect };
+export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp | null }>({
+  tolerates: [null, { option: true }], // What a test expects the browser to log as an error.
   choreo: async ({}, use) => {
     const root = mkdtempSync(join(tmpdir(), "choreo-browser-"));
     const db = askingT3(join(root, "t3"));
     const store = openStore(join(root, "store"));
     const sent = join(root, "calls");
     const t3 = t3Command(root);
+    const asked: any[] = [];
+    const socket = await t3Socket(join(root, "t3"), (each) => { asked.push(each.message.payload); return t3Acts(db, each); });
     const gh = join(root, "gh-cli");
     writeFileSync(gh, `#!/bin/sh\ncase "$1 $2" in "issue view") echo '{"title":"The menus","state":"OPEN","body":"Do **this** first","createdAt":"2026-12-30T10:00:00Z"}';; *) echo '{"data":{}}';; esac\n`);
     chmodSync(gh, 0o755);
@@ -23,18 +26,21 @@ export const test = base.extend<{ choreo: Choreo; quiet: void }>({
       env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: gh }, stdio: ["ignore", "pipe", "inherit"] });
     try {
       const said = await new Promise<string>((done, failed) => { server.stdout.once("data", (chunk) => done(String(chunk))); server.once("exit", () => failed(new Error("the server stopped"))); });
-      await use({ url: said.trim().split(" ").at(-1)!, store, db, root, sent: () => (existsSync(sent) ? readFileSync(sent, "utf8") : "") });
+      await use({ url: said.trim().split(" ").at(-1)!, store, db, root, sent: () => (existsSync(sent) ? readFileSync(sent, "utf8") : ""), asked });
     } finally {
       server.kill();
+      socket.closeAllConnections();
+      socket.close();
       db.close();
       rmSync(root, { recursive: true, force: true });
     }
   },
   // Nothing may go wrong unseen: no error in the page, and nothing that its own security policy stops.
-  quiet: [async ({ page }, use) => {
+  quiet: [async ({ page, tolerates }, use) => {
     const wrong: string[] = [];
-    page.on("pageerror", (error) => wrong.push(error.message));
-    page.on("console", (line) => { if (line.type() === "error") wrong.push(line.text()); });
+    const log = (text: string) => { if (!tolerates?.test(text)) wrong.push(text); };
+    page.on("pageerror", (error) => log(error.message));
+    page.on("console", (line) => { if (line.type() === "error") log(line.text()); });
     await use();
     expect(wrong).toEqual([]);
   }, { auto: true }],

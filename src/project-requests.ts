@@ -10,7 +10,7 @@ export const isId = (id: unknown): id is string => typeof id === "string" && /^[
 const DONE: Outcome = { status: 200 };
 
 // Reads the fields of a request for `work`. One that is not known is refused, so that nobody takes it to do something.
-export const taking = (fields: string[], work: (input: Record<string, unknown>) => Outcome) => (body: string): Outcome => {
+export const taking = <A extends Outcome | Promise<Outcome>>(fields: string[], work: (input: Record<string, unknown>) => A) => (body: string): A | Outcome => {
   let input: unknown;
   try { input = JSON.parse(body); } catch { return wrong(400, "The request is not JSON."); }
   if (typeof input !== "object" || input === null || Array.isArray(input)) return wrong(400, "The request is not an object.");

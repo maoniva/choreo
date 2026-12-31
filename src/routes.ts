@@ -6,6 +6,7 @@ import type { Answering, Outcome } from "./answer.ts";
 import { sendApp } from "./apps.ts";
 import type { Board } from "./board.ts";
 import { sendMedia } from "./media.ts";
+import type { LeadRequests } from "./lead-requests.ts";
 import type { Messages } from "./messages.ts";
 import type { Page } from "./page.ts";
 import { pictureById } from "./pictures.ts";
@@ -28,7 +29,7 @@ export const sender = (request: IncomingMessage, response: ServerResponse): Send
 };
 export const sendError = (send: Send, status: number, error: string) => send(status, "application/json", JSON.stringify({ error }));
 
-export type AnswersFrom = { board: Board; answering: Answering; messages: Messages; projects: ProjectRequests; store: Store; page: Page; problems: Problems };
+export type AnswersFrom = { board: Board; answering: Answering; messages: Messages; lead: LeadRequests; projects: ProjectRequests; store: Store; page: Page; problems: Problems };
 type Asked = { request: IncomingMessage; response: ServerResponse; send: Send; path: string; query: URLSearchParams; body: string };
 // A path that ends in * is all that begins as it does. HEAD is answered as GET.
 export type Route = { method: "GET" | "POST"; path: string; answer: (asked: Asked, parts: AnswersFrom) => void | Promise<void> };
@@ -74,6 +75,8 @@ export const ROUTES: Route[] = [
   take("/api/project/delete", ({ projects }, body) => projects.delete(body)),
   take("/api/project/message", ({ messages }, body) => messages.take(body)),
   take("/api/project/message-again", ({ messages }, body) => messages.again(body)),
+  take("/api/project/answer", ({ lead }, body) => lead.answer(body)),
+  take("/api/project/stop", ({ lead }, body) => lead.stop(body)),
   { method: "GET", path: "/media/*", answer: ({ request, response, send, path }, { store }) => {
     const id = /^\/media\/([0-9a-f]{32})$/.exec(path)?.[1];
     const artifact = id ? store.artifact(id) ?? pictureById(id) : null;

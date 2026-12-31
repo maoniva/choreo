@@ -1,0 +1,166 @@
+// What the owner does with a lead thread's agent besides writing to it: answering its question, and stopping it.
+import type { Page } from "@playwright/test";
+import { addItem, addQuestion, addRun, expect, test } from "./stand-in.ts";
+
+const box = (page: Page) => page.getByRole("textbox", { name: "Message to the agent" });
+const card = (page: Page) => page.getByRole("form", { name: "The agent's question" });
+const own = (page: Page) => card(page).getByRole("textbox", { name: "Your own words" });
+const answer = (page: Page) => card(page).getByRole("button", { name: "Send answer" });
+const stop = (page: Page) => page.getByRole("button", { name: "Stop the agent" });
+const log = (page: Page) => page.getByRole("log");
+const SIDE = { id: "side", header: "Margin", question: "Which side is the margin on?", options: [{ label: "Left", description: "As in books" }, { label: "Right", description: "By the thumb" }] };
+const SHOWN = { id: "shown", header: "Shown", question: "Where does it show?", multiSelect: true, options: [{ label: "Phone", description: "On the go" }, { label: "Mac", description: "At the desk" }] };
+const NAME = { id: "name", header: "Name", question: "What is it called?", options: [] };
+
+const open = async (page: Page, { url, store, db }: { url: string; store: any; db: any }) => {
+  const { id } = store.projects.add({ workspace: "notebook", title: "A margin", leadThread: "first" });
+  addRun(db, "first", "run-1", "running");
+  addItem(db, "first", 1, { type: "user_message", runId: "run-1", text: "A margin for notes", inputIntent: "turn_start" });
+  await page.goto(`${url}/#/${id}`);
+  await expect(log(page).getByText("A margin for notes")).toBeVisible();
+  return id as string;
+};
+const KEYBOARD = 336; // How high an iPhone's is.
+const isWithin = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+test("an option answers the question, which takes the place of the composer until then", async ({ page, choreo }) => {
+  await open(page, choreo);
+  await box(page).fill("Typed before it asked");
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await expect(card(page).getByText("Which side is the margin on?")).toBeVisible();
+  await expect(box(page)).toHaveCount(0);
+  await expect(page.getByText("It can only be given in T3 Code.")).toHaveCount(0);
+  await expect(answer(page)).toBeDisabled();
+  await card(page).getByText("By the thumb").click();
+  await answer(page).click();
+  await expect(box(page)).toHaveValue("Typed before it asked");
+  expect(choreo.asked.map(({ commandId, ...each }) => each)).toEqual([{ type: "runtime-request.respond", threadId: "first", requestId: "q", answers: { side: "Right" } }]);
+  await expect(page.getByText("was not sent")).toHaveCount(0);
+  expect(choreo.sent()).not.toContain("thread\nsend\n");
+});
+
+test("own words answer it with the keyboard open, and are kept when the page is loaded again", async ({ page, choreo, isMobile }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [{ ...SIDE, options: Array.from({ length: 9 }, (_, at) => ({ label: `Way ${at}`, description: "With a line that says a little more about it" })) }], { run: "run-1" });
+  await own(page).fill("Both, one for each hand");
+  await page.reload();
+  await expect(own(page)).toHaveValue("Both, one for each hand");
+  await own(page).focus();
+  // Safari's keyboard covers the page, which keeps its size, and is moved so that the field shows. All of the card has to fit above it.
+  if (isMobile) expect((await card(page).boundingBox())!.height).toBeLessThanOrEqual(page.viewportSize()!.height - KEYBOARD);
+  for (const each of [card(page).getByText("Which side is the margin on?"), own(page), answer(page)]) await expect(each).toBeInViewport({ ratio: 1 });
+  await card(page).getByText("Way 8").scrollIntoViewIfNeeded();
+  await expect(card(page).getByText("Way 8")).toBeInViewport();
+  await expect(own(page)).toBeInViewport({ ratio: 1 });
+  expect(await isWithin(page)).toBeLessThanOrEqual(0);
+  await answer(page).click();
+  await expect(box(page)).toBeVisible();
+  expect(choreo.asked[0].answers).toEqual({ side: "Both, one for each hand" });
+});
+
+test.describe("in the app", () => {
+// As the box grows, WebKit says that the room left for it follows a frame later.
+test.use({ tolerates: /ResizeObserver loop/ });
+test("in the iPhone app the question moves up with the keyboard", async ({ page, choreo, isMobile }) => {
+  test.skip(!isMobile);
+  await page.addInitScript(() => { (window as any).choreoApp = { keyboard: true }; });
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(page).focus();
+  await page.evaluate((height) => dispatchEvent(new CustomEvent("keyboard", { detail: { height, ms: 0 } })), KEYBOARD);
+  const edge = page.viewportSize()!.height - KEYBOARD;
+  await expect.poll(async () => { const { y, height } = (await card(page).boundingBox())!; return y >= 0 && y + height <= edge; }).toBe(true);
+  await own(page).fill("Both");
+  await answer(page).click();
+  await expect(box(page)).toBeVisible();
+  expect(choreo.asked[0].answers).toEqual({ side: "Both" });
+});
+});
+
+test("a question with several parts is answered whole", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE, SHOWN, NAME], { run: "run-1" });
+  await expect(card(page).getByText("1 of 3")).toBeVisible();
+  await card(page).getByText("As in books").click();
+  await card(page).getByRole("button", { name: "Next", exact: true }).click();
+  await expect(card(page).getByText("Where does it show?")).toBeVisible();
+  for (const each of ["Phone", "Mac"]) await card(page).getByRole("checkbox", { name: each }).check();
+  await card(page).getByRole("button", { name: "Next", exact: true }).click();
+  await card(page).getByRole("button", { name: "The part before" }).click();
+  await expect(card(page).getByRole("checkbox", { name: "Mac" })).toBeChecked();
+  await card(page).getByRole("button", { name: "The next part" }).click();
+  await expect(card(page).getByText("What is it called?")).toBeVisible();
+  await expect(answer(page)).toBeDisabled();
+  await own(page).fill("Aside");
+  await answer(page).click();
+  await expect(box(page)).toBeVisible();
+  expect(choreo.asked.map((each) => each.answers)).toEqual([{ side: "Left", shown: ["Phone", "Mac"], name: "Aside" }]);
+});
+
+test.describe("refused", () => {
+test.use({ tolerates: /status of 409/ });
+test("a question that was answered in T3 Code meanwhile says so, sends nothing and keeps the words", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(page).fill("Neither");
+  const elsewhere = () => choreo.db.exec("update orchestration_v2_projection_runtime_requests set status = 'resolved'");
+  // The page does not see it before the answer is sent.
+  const stale = await (await page.request.get(`${choreo.url}/api/thread?thread=first`)).text();
+  await page.route("**/api/thread?*", (route) => route.fulfill({ body: stale, contentType: "application/json" }));
+  elsewhere();
+  await answer(page).click();
+  const why = page.getByText("This question was already answered, so this was not sent.");
+  await expect(why).toBeVisible();
+  await page.unroute("**/api/thread?*");
+  await expect(box(page)).toHaveValue("Neither");
+  await expect(why).toBeVisible();
+  // And where the page saw it first.
+  addQuestion(choreo.db, "first", "q2", 3, [SIDE], { run: "run-1" });
+  await own(page).fill("Nor this");
+  elsewhere();
+  await expect(page.getByText("The question is no longer open, so your answer was not sent.")).toBeVisible();
+  await expect(box(page)).toHaveValue("Neither\n\nNor this");
+  expect(choreo.asked).toEqual([]);
+});
+});
+
+test("the agent can be stopped while it works, the thread shows it, and the next message goes to it", async ({ page, choreo }) => {
+  await open(page, choreo);
+  await box(page).fill("Rather this");
+  await stop(page).click();
+  await expect(log(page).getByText("Stopped by user")).toBeVisible();
+  await expect(stop(page)).toHaveCount(0);
+  expect(choreo.asked.map(({ commandId, ...each }) => each)).toEqual([{ type: "run.interrupt", threadId: "first", runId: "run-1", holdQueue: true }]);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(choreo.sent).toContain("thread\nsend\n--json\nfirst\n-\nRather this\n");
+});
+
+test("a stop does not reach a run that began since, and can be pressed while the agent asks", async ({ page, choreo }) => {
+  await open(page, choreo);
+  const stale = await (await page.request.get(`${choreo.url}/api/thread?thread=first`)).text();
+  await page.route("**/api/thread?*", (route) => route.fulfill({ body: stale, contentType: "application/json" }));
+  choreo.db.exec("update orchestration_v2_projection_runs set status = 'completed'");
+  addRun(choreo.db, "first", "run-2", "running", 2);
+  const heard = page.waitForResponse("**/api/project/stop");
+  await stop(page).click();
+  expect((await heard).status()).toBe(200);
+  expect(choreo.asked).toEqual([]);
+  await page.unroute("**/api/thread?*");
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-2" });
+  await expect(card(page)).toBeVisible();
+  await stop(page).click();
+  await expect(card(page)).toHaveCount(0);
+  await expect(log(page).getByText("Stopped by user")).toBeVisible();
+  expect(choreo.asked.map((each) => each.runId)).toEqual(["run-2"]);
+});
+
+test("why a stop did not get through shows, and what only T3 Code can answer still links there", async ({ page, choreo }) => {
+  await open(page, choreo);
+  await page.evaluate(() => { const real = window.fetch; window.fetch = async (...asked) => { if (String(asked[0]).endsWith("/api/project/stop")) throw new TypeError("lost"); return real(...asked); }; });
+  await stop(page).click();
+  await expect(page.getByText("Choreo is out of reach, so this may not have been sent.")).toBeVisible();
+  await expect(stop(page)).toBeEnabled();
+  addQuestion(choreo.db, "first", "approval", 2, [], { run: "run-1", kind: "command" });
+  await expect(page.getByText("It can only be given in T3 Code.")).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+});

@@ -9,6 +9,7 @@ export type Run = { id: string; status: string; startedAt: string | null; comple
 type Kept = Row extends infer Each ? (Each extends Row ? Omit<Each, "in"> : never) : never;
 
 const ACTIVE = new Set(["preparing", "starting", "running", "waiting"]);
+export const activeRun = (runs: Run[]): Run | null => runs.findLast((run) => ACTIVE.has(run.status)) ?? null;
 const LIVE = new Set(["pending", "running", "waiting"]);
 const TOOLS = new Set(["command_execution", "file_change", "file_search", "web_search", "dynamic_tool", "thread_created", "user_input_request", "approval_request"]);
 const CARDS = new Set(["fork", "handoff", "run_interrupt_request", "run_interrupt_result", "secret_request", "link_request", "subagent"]);
@@ -241,7 +242,7 @@ export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About
   // A thought ends where something else begins.
   const items = seen.map((item, index) => (item.type === "reasoning" && index < seen.length - 1 && LIVE.has(item.status) ? { ...item, status: "completed" } : item));
 
-  const unsettled = runs.findLast((run) => ACTIVE.has(run.status)) ?? null;
+  const unsettled = activeRun(runs);
   const latest = runs.findLast((run) => run.status !== "queued" && run.status !== "cancelled") ?? null;
   const working = unsettled !== null;
   const asked = items.findLastIndex(startsAnswer);

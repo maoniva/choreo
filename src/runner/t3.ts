@@ -11,7 +11,8 @@ import { workflowNames } from "../workspaces.ts";
 import { t3Cli } from "./command.ts";
 import { t3Folder } from "./folder.ts";
 import { RunnerProblem, type Check, type ReadThread, type Runner } from "./runner.ts";
-import { partsOf, rowsOf, type Item, type Run } from "./thread.ts";
+import { questionIn } from "./question.ts";
+import { activeRun, partsOf, rowsOf, type Item, type Run } from "./thread.ts";
 import { openWriter } from "./write.ts";
 import type { Question } from "../shared.ts";
 
@@ -36,6 +37,11 @@ const queriesFor = (named: string) => ({
   "checkout of a thread": `select p.workspace_root from projection_projects p join orchestration_v2_projection_threads t on t.project_id = p.project_id
     where t.thread_id = ?`,
   "threads that ask": "select distinct thread_id from orchestration_v2_projection_runtime_requests where status = 'pending'",
+  "open questions of a thread": `select runtime_request_id as id from orchestration_v2_projection_runtime_requests
+    where thread_id = ? and status = 'pending' and kind = 'user_input' and json_extract(payload_json, '$.responseCapability.type') in ('live', 'message') order by created_at, id`,
+  "state of a question": "select status from orchestration_v2_projection_runtime_requests where thread_id = ? and runtime_request_id = ?",
+  "item of a question": `select payload_json from orchestration_v2_projection_turn_items where thread_id = ? and json_extract(payload_json, '$.type') = 'user_input_request'
+    and json_extract(payload_json, '$.requestId') = ? order by ordinal desc limit 1`,
   "turns that go on": "select run_id, status from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')",
   "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
     from orchestration_v2_projection_runs where thread_id = ? order by ordinal`,
@@ -216,12 +222,23 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
       title: found.title, model: (found.payload.modelSelection?.model ?? null) as string | null,
       running,
       asking: isAsking(id),
+      run: activeRun(runs)?.id ?? null,
+      question: askedIn(id),
       version: JSON.stringify([get("version of a thread", id), runs]), // Changes with any item or run.
       rows: () => rowsOf(itemsOf(id, running), shown),
       parts: (item) => { const row = get("item", id, item); return row ? partsOf(itemIn(row), shown) : null; },
     };
   };
 
+  // One whose item is not there yet, or cannot be understood, is not given.
+  const askedIn = (thread: string) => {
+    for (const { id } of all("open questions of a thread", thread)) {
+      const row = get("item of a question", thread, String(id));
+      const question = row && questionIn(String(id), payloadIn(row));
+      if (question) return question;
+    }
+    return null;
+  };
   const isAsking = (thread: string) => all("threads that ask").some((row) => row.thread_id === thread);
   const turns = (thread: string) => {
     const rows = all("turns that go on", thread);
@@ -248,6 +265,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     isShown,
     thread,
     started: (words, since) => { const row = get("thread that begins with", since, words); return row ? { thread: String(row.thread_id), said: String(row.said) } : null; },
+    questionState: (thread, id) => { const status = get("state of a question", thread, id)?.status; return status === "pending" ? "open" : status === "resolved" ? "answered" : "closed"; },
     ...openWriter(folder, cli, { isAsking, turns }),
     check,
     runs: () => all("runs", ...names) as unknown as RunRow[],

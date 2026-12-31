@@ -1,4 +1,5 @@
-// The only way in which the page writes to T3 Code: new threads, messages to a thread, and answers to a run's own question.
+// The only way in which the page writes to T3 Code: new threads, messages to a thread, answers to its question or to a run's own, and stops.
+import { randomUUID } from "node:crypto";
 import { CommandProblem, openCommand } from "./command.ts";
 import { lineOf, type Runner, type Sent } from "./runner.ts";
 import { openSocket, RequestProblem } from "./socket.ts";
@@ -12,8 +13,16 @@ const notSent = (error: unknown, cutOff: boolean): Sent => ({ delivery: cutOff ?
 const NOT_NAMED: Sent = { delivery: "unsure", problem: "T3 Code did not say which thread it started" };
 
 type Reads = { isAsking: (thread: string) => boolean; turns: Turns };
-export const openWriter = (folder: string, cli: string, { isAsking, turns }: Reads): Pick<Runner, "start" | "send" | "answer"> => {
+export const openWriter = (folder: string, cli: string, { isAsking, turns }: Reads): Pick<Runner, "start" | "send" | "answer" | "respond" | "interrupt"> => {
   const runT3 = openCommand(cli);
+  // `label` is what T3 Code calls whoever asks. One that was cut off while the token was made never left.
+  const ask = async (label: string, tag: string, payload: object): Promise<Sent> => {
+    try {
+      await openSocket(folder, runT3, label, ANSWER_MS)(tag, payload);
+      return { delivery: "sent", problem: "" };
+    } catch (error) { return notSent(error, error instanceof RequestProblem && error.cutOff); }
+  };
+  const dispatch = (label: string, command: object) => ask(label, "orchestration.dispatchCommand", { commandId: `choreo:${randomUUID()}`, ...command });
   return {
     start: async (folder, message) => {
       try {
@@ -33,11 +42,10 @@ export const openWriter = (folder: string, cli: string, { isAsking, turns }: Rea
       } catch (error) { return notSent(error, error instanceof CommandProblem && error.cutOff); }
     },
     // Not with `t3 workflow signal`, which takes the answer only as an argument.
-    answer: async (run, wait, { choice, reason }) => {
-      try {
-        await openSocket(folder, runT3, "Choreo", ANSWER_MS)("workflows.answer", { runId: run, name: wait, choice, ...(reason ? { reason } : {}) });
-        return { delivery: "sent", problem: "" };
-      } catch (error) { return notSent(error, error instanceof RequestProblem && error.cutOff); } // One cut off while the token was made never left.
-    },
+    answer: (run, wait, { choice, reason }) => ask("Choreo", "workflows.answer", { runId: run, name: wait, choice, ...(reason ? { reason } : {}) }),
+    // Not with `t3 thread send`, which answers only a question with one part.
+    respond: (thread, question, answers) => dispatch("Choreo, answer", { type: "runtime-request.respond", threadId: thread, requestId: question, answers }),
+    // `holdQueue` as T3's own stop button has it: it also ends work in the background, and a message that waits begins no new run.
+    interrupt: (thread, run) => dispatch("Choreo, stop", { type: "run.interrupt", threadId: thread, runId: run, holdQueue: true }),
   };
 };
