@@ -1,6 +1,6 @@
 // What the owner does with a lead thread's agent besides writing to it: answering its question, and stopping it.
 import type { Page } from "@playwright/test";
-import { addItem, addQuestion, addRun, expect, overflow, test } from "./stand-in.ts";
+import { addItem, addQuestion, addRun, addWaiting, expect, overflow, test } from "./stand-in.ts";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "Message to the agent" });
 const card = (page: Page) => page.getByRole("form", { name: "The agent's question" });
@@ -78,6 +78,7 @@ test("in the iPhone app the question moves up with the keyboard", async ({ page,
 });
 
 test("a question with several parts is answered whole", async ({ page, choreo }) => {
+  test.slow(); // It has many steps, and WebKit took up to 20 s for them on a busy machine.
   await open(page, choreo);
   addQuestion(choreo.db, "first", "q", 2, [SIDE, SHOWN, NAME], { run: "run-1" });
   await expect(card(page).getByText("1 of 3")).toBeVisible();
@@ -135,10 +136,23 @@ test("the agent can be stopped while it works, the thread shows it, and the next
   await expect.poll(choreo.sent).toContain("thread\nsend\n--json\nfirst\n-\nRather this\n");
 });
 
+test("a message that was refused since the agent asks something can be removed", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [], { kind: "command", run: "run-1" });
+  await box(page).fill("Never mind");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(log(page).getByText("Not delivered")).toBeVisible();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(log(page).getByText("Never mind")).toHaveCount(0);
+  await page.reload();
+  await expect(box(page)).toHaveValue("");
+  await expect(log(page).getByText("Never mind")).toHaveCount(0);
+  expect(choreo.sent()).not.toContain("Never mind");
+});
+
 test("a message that was still waiting when the agent was stopped shows as held back, and goes with the next one", async ({ page, choreo }) => {
   await open(page, choreo);
-  addRun(choreo.db, "first", "run-2", "queued", 2);
-  addItem(choreo.db, "first", 2, { type: "user_message", runId: "run-2", text: "Also the footer", inputIntent: "queued_turn", status: "pending" });
+  addWaiting(choreo.db, "first", "run-2", "Also the footer", 2);
   await stop(page).click();
   await expect(log(page).getByText("Also the footer")).toBeVisible();
   const held = log(page).getByText("Held back. It goes with the next message.");
@@ -147,6 +161,7 @@ test("a message that was still waiting when the agent was stopped shows as held 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(choreo.sent).toContain("-\nGo on\n");
   await expect(held).toHaveCount(0);
+  await expect(log(page).getByText("Also the footer")).toBeVisible();
   expect(choreo.asked.map((each) => each.type)).toEqual(["run.interrupt", "queue.resume"]);
 });
 

@@ -13,6 +13,7 @@ const footOfToolbar = async (page: Page) => { const at = (await page.getByRole("
 // Up from the foot with the keyboard, which is when a line can end up behind what sticks at the top.
 const goesUpInView = async (page: Page) => {
   await notes(page).getByText("Line 60", { exact: true }).click();
+  await expect.poll(() => page.evaluate(() => getSelection()?.anchorNode?.textContent)).toBe("Line 60"); // The keys would go from elsewhere before that.
   for (let line = 59; line > 20; line -= 1) await page.keyboard.press("ArrowUp");
   await page.keyboard.press("End");
   await page.keyboard.type("!");

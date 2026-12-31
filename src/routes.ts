@@ -77,6 +77,7 @@ export const ROUTES: Route[] = [
   take("/api/project/delete", ({ projects }, body) => projects.delete(body)),
   take("/api/project/message", ({ messages }, body) => messages.take(body)),
   take("/api/project/message-again", ({ messages }, body) => messages.again(body)),
+  take("/api/project/message-drop", ({ messages }, body) => messages.drop(body)),
   take("/api/project/answer", ({ lead }, body) => lead.answer(body)),
   take("/api/project/stop", ({ lead }, body) => lead.stop(body)),
   { method: "GET", path: "/api/notes", answer: ({ send, query }, { store }) => {

@@ -45,9 +45,11 @@ const queriesFor = (named: string) => ({
   "turns that go on": `select run_id, status, coalesce(json_extract(payload_json, '$.queueHeld'), 0) as held from orchestration_v2_projection_runs where thread_id = ? and status in ('running', 'queued')`,
   "stop of a turn": `select 1 from orchestration_v2_projection_turn_items where thread_id = ? and json_extract(payload_json, '$.type') = 'run_interrupt_request'
     and json_extract(payload_json, '$.runId') = ? limit 1`,
-  "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at,
-    coalesce(json_extract(payload_json, '$.queueHeld'), 0) as held
+  "turns of a thread": `select run_id, status, requested_at, json_extract(payload_json, '$.startedAt') as started_at, completed_at
     from orchestration_v2_projection_runs where thread_id = ? order by ordinal`,
+  "held messages of a thread": `select m.message_id, m.run_id, m.created_at, m.updated_at, m.payload_json from orchestration_v2_projection_runs r
+    join orchestration_v2_projection_messages m on m.run_id = r.run_id and m.thread_id = r.thread_id and m.role = 'user'
+    where r.thread_id = ? and r.status = 'queued' and json_extract(r.payload_json, '$.queueHeld') = 1 order by r.ordinal, m.created_at`,
   "turns and their ends": "select status, completed_at, coalesce(json_extract(payload_json, '$.queueHeld'), 0) as held from orchestration_v2_projection_runs where thread_id = ?",
   "last question of a thread": `select json_extract(payload_json, '$.startedAt') as at from orchestration_v2_projection_turn_items
     where thread_id = ? and json_extract(payload_json, '$.type') in ('user_input_request', 'approval_request') order by ordinal desc limit 1`,
@@ -222,10 +224,13 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
   const thread = (id: string): ReadThread | null => {
     const found = about(id);
     if (!found) return null;
-    const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null, held: isHeld(row) }));
+    const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null }));
+    const held = all("held messages of a thread", id).map((row): Item => ({
+      ...payloadIn(row), id: String(row.message_id), type: "user_message", status: "pending", runId: String(row.run_id), startedAt: String(row.created_at), completedAt: null, updatedAt: String(row.updated_at), title: null,
+    }));
     // One without a worktree works in the checkout of its workspace.
     const workedIn = (found.payload.worktreePath || get("checkout of a thread", id)?.workspace_root || null) as string | null;
-    const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
+    const shown = { runs, held, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
     const running = runs.some((run) => run.status === "running");
     return {
       title: found.title, model: (found.payload.modelSelection?.model ?? null) as string | null,
@@ -233,7 +238,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
       asking: isAsking(id),
       run: activeRun(runs)?.id ?? null,
       question: askedIn(id),
-      version: JSON.stringify([get("version of a thread", id), runs]), // Changes with any item or run.
+      version: JSON.stringify([get("version of a thread", id), runs, held.map((each) => [each.id, each.updatedAt])]), // Changes with any item, run or held message.
       rows: () => rowsOf(itemsOf(id, running), shown),
       parts: (item) => { const row = get("item", id, item); return row ? partsOf(itemIn(row), shown) : null; },
     };

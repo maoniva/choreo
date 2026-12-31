@@ -52,6 +52,8 @@ export const openLeadRequests = (store: Store, runner: Pick<Runner, "thread" | "
       if ("refused" in read) return read.refused;
       return once(question.id, async () => {
         const sent = await runner.respond(thread, question.id, read.answers);
+        // The agent has the answer, whatever becomes of this. The state says that the projects could not be kept up to date.
+        if (sent.delivery === "sent") try { store.projects.goOn(String(project)); } catch { /* As above. */ }
         return (sent.delivery === "failed" ? closed(thread, question.id) : null) ?? answered(sent);
       });
     }),

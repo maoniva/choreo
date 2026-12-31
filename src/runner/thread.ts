@@ -5,8 +5,7 @@ import { t3Tool } from "./t3-tools.ts";
 import type { Icon, Part, Row, Step, Subagent } from "../shared.ts";
 
 export type Item = { id: string; type: string; status: string; runId: string | null; startedAt: string | null; completedAt: string | null; updatedAt: string; title: string | null; [more: string]: any };
-// `held`: its message waits, and begins no turn by itself.
-export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null; held?: boolean };
+export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null };
 type Kept = Row extends infer Each ? (Each extends Row ? Omit<Each, "in"> : never) : never;
 
 export const ACTIVE = new Set(["preparing", "starting", "running", "waiting"]);
@@ -227,8 +226,9 @@ const IMAGE = /!\[[^\]\n]*\]\(<?([^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+"
 export const picturesIn = (text: string, picture: Picture): Record<string, string> =>
   Object.fromEntries([...text.matchAll(IMAGE)].flatMap(([, source]) => { const id = picture(source!); return id ? [[source!, id]] : []; }));
 
-type About = { runs: Run[]; folder: string | null; picture: Picture; attachment: (id: string) => string | null };
-export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About): Row[] => {
+// `held`: the messages that wait and begin no turn by themselves. T3 Code has no item of one before its turn begins.
+type About = { runs: Run[]; held: Item[]; folder: string | null; picture: Picture; attachment: (id: string) => string | null };
+export const rowsOf = (all: Item[], { runs, held, folder, picture, attachment }: About): Row[] => {
   const runOf = new Map(runs.map((run) => [run.id, run]));
   const answers = new Set(all.flatMap((item) => (item.questionAnswer ? [`async-answer:${item.questionAnswer.requestId}`] : [])));
   const delegated = new Set(all.flatMap((item) => (item.type === "subagent" && item.origin === "app_owned" ? [String(item.subagentId)] : [])));
@@ -343,12 +343,12 @@ export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About
 
   const rows: Row[] = [];
   const push = (row: Kept, under: string | null = null) => { rows.push({ ...row, in: under } as Row); };
-  const pushMessage = (item: Item, under: string | null, held = false) => {
+  const pushMessage = (item: Item, under: string | null, isHeld = false) => {
     const text = String(item.text ?? item.markdown ?? "");
     const attached = (item.attachments ?? []).flatMap((each: any) => { const id = each?.type === "image" ? attachment(String(each.id)) : null; return id ? [{ id, name: String(each.name ?? "Picture") }] : []; });
     if (text.trim() === "" && attached.length === 0) return;
     const last = item.type === "assistant_message" && lastWords.get(ownRun.get(item.id)!) === item.id && !active.has(ownRun.get(item.id)!);
-    push({ kind: "message", id: item.id, at: startOf(item), from: item.type === "user_message" ? "user" : "agent", by: item.createdBy ?? null, text, pictures: picturesIn(text, picture), attached, last, held }, under);
+    push({ kind: "message", id: item.id, at: startOf(item), from: item.type === "user_message" ? "user" : "agent", by: item.createdBy ?? null, text, pictures: picturesIn(text, picture), attached, last, held: isHeld }, under);
   };
   const since = unsettled && (startsAnswer(items[asked] ?? { type: "" } as Item) ? unsettled.startedAt ?? startOf(items[asked]!) : unsettled.startedAt);
   for (let index = 0; index < items.length; index += 1) {
@@ -387,7 +387,7 @@ export const rowsOf = (all: Item[], { runs, folder, picture, attachment }: About
     const compacting = items.some((item) => item.type === "compaction" && isLive(item));
     if ((tailShown.length === 0 || isStuck) && !compacting && !rows.some((row) => row.kind === "group" && row.live)) push({ kind: "thinking", id: "thinking", at: unsettled!.startedAt ?? "" });
   }
-  for (const item of all) if (item.type === "user_message" && item.status === "pending" && item.runId !== null && runOf.get(item.runId)?.held) pushMessage(item, null, true);
+  for (const item of held) pushMessage(item, null, true);
   return rows;
 };
 

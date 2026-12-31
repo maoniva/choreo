@@ -21,13 +21,8 @@ const opusMedium = {
   model: "claude-opus-5-6",
   options: [{ id: "effort", value: "medium" }],
 };
-const fableMedium = {
-  instanceId: "claudeAgent",
-  model: "claude-fable-5-2",
-  options: [{ id: "effort", value: "medium" }],
-};
+// Opus alone (owner, 2026-12-31).
 const REVIEWERS = [
-  { name: "fable", model: fableMedium },
   { name: "opus", model: opusMedium },
 ];
 type Reviewer = (typeof REVIEWERS)[number];
@@ -1087,7 +1082,7 @@ const reviewRounds = (
     return { ...reviewed, head: gate.head };
   });
 
-// Up to REVIEW_ROUNDS rounds of the reviewers (two, or one for a follow-up) and the implementer's fixes. Step names are the same
+// Up to REVIEW_ROUNDS rounds of the reviewers (REVIEWERS, or FOLLOW_UP_REVIEWERS for a follow-up) and the implementer's fixes. Step names are the same
 // for a whole ticket and for the built part of a split one.
 const reviewRoundsOnly = (
   place: QuestionPlace,
@@ -3847,7 +3842,7 @@ workflow(
     }
 
     const finalReviews = yield* Effect.all(
-      ([["standards", fableMedium], ["spec", opusMedium]] as const).map(([axis, model]) =>
+      ([["standards", opusMedium], ["spec", opusMedium]] as const).map(([axis, model]) =>
         askingAgent(place, `final-review/${axis}`, {
           project: PROJECT,
           model,

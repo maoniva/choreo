@@ -24,6 +24,7 @@ export const emptyT3 = (folder: string) => {
     create table projection_projects (project_id, workspace_root);
     create table orchestration_v2_projection_runs (run_id, thread_id, status, ordinal, requested_at, completed_at, payload_json);
     create table orchestration_v2_projection_turn_items (turn_item_id, thread_id, ordinal, updated_at, payload_json);
+    create table orchestration_v2_projection_messages (message_id, thread_id, run_id, role, created_at, updated_at, payload_json);
     create table orchestration_v2_projection_runtime_requests (thread_id, status, runtime_request_id, kind, created_at, payload_json);`);
   return db;
 };
@@ -36,6 +37,13 @@ export const addThread = (db: DatabaseSync, id: string, { title = "x", updatedAt
   void db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, ?, ?)").run(id, title, updatedAt, JSON.stringify(payload), project);
 export const addRun = (db: DatabaseSync, thread: string, id: string, status: string, ordinal = 1) =>
   void db.prepare("insert into orchestration_v2_projection_runs values (?, ?, ?, ?, '2026-12-30T10:00:00.000Z', null, '{}')").run(id, thread, status, ordinal);
+// A message that waits for the turn before it to end. T3 Code has it only as a message, and makes an item of it once its own turn begins.
+export const addWaiting = (db: DatabaseSync, thread: string, run: string, text: string, ordinal: number) => {
+  addRun(db, thread, run, "queued", ordinal);
+  const at = "2026-12-30T10:00:00.000Z";
+  db.prepare("insert into orchestration_v2_projection_messages values (?, ?, ?, 'user', ?, ?, ?)").run(`message-${run}`, thread, run, at, at,
+    JSON.stringify({ id: `message-${run}`, threadId: thread, runId: run, role: "user", createdBy: "user", text, attachments: [], streaming: false, createdAt: at, updatedAt: at }));
+};
 // A question of a thread's agent, with its parts as T3 Code keeps them.
 export const addQuestion = (db: DatabaseSync, thread: string, id: string, ordinal: number, questions: object[], { kind = "user_input", capability = "live", run = null as string | null } = {}) => {
   db.prepare("insert into orchestration_v2_projection_runtime_requests values (?, 'pending', ?, ?, ?, ?)").run(thread, id, kind, `2026-12-30T10:00:${String(ordinal).padStart(2, "0")}.000Z`, JSON.stringify({ id, kind, status: "pending", responseCapability: { type: capability } }));
@@ -153,8 +161,10 @@ export const t3Acts = (db: DatabaseSync, { message: { payload } }: Dispatched): 
   }
   if (type === "queue.resume") {
     db.prepare("update orchestration_v2_projection_runs set payload_json = json_set(payload_json, '$.queueHeld', json('false')) where thread_id = ? and status = 'queued'").run(threadId);
-    db.prepare(`update orchestration_v2_projection_runs set status = 'running' where run_id = (select run_id from orchestration_v2_projection_runs where thread_id = ?1 and status = 'queued' order by ordinal limit 1)
-      and not exists (select 1 from orchestration_v2_projection_runs where thread_id = ?1 and status = 'running')`).run(threadId);
+    const next = db.prepare(`update orchestration_v2_projection_runs set status = 'running' where run_id = (select run_id from orchestration_v2_projection_runs where thread_id = ?1 and status = 'queued' order by ordinal limit 1)
+      and not exists (select 1 from orchestration_v2_projection_runs where thread_id = ?1 and status = 'running') returning run_id`).get(threadId);
+    const message = next && db.prepare("select message_id, payload_json from orchestration_v2_projection_messages where run_id = ?").get(next.run_id!);
+    if (message) addItem(db, threadId, 99, { type: "user_message", runId: next.run_id, messageId: message.message_id, inputIntent: "queued_turn", createdBy: "user", text: JSON.parse(String(message.payload_json)).text });
   }
   return SOCKET_DONE;
 };

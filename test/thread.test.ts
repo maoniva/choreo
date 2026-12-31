@@ -12,7 +12,7 @@ const runs = (command: string, more = {}) => item("command_execution", { input: 
 const thinks = (text: string, more = {}) => item("reasoning", { text, ...more });
 const tool = (toolName: string, input: object = {}, more = {}) => item("dynamic_tool", { toolName, input, output: "", ...more });
 const run = (status: string, id = "r1"): Run => ({ id, status, startedAt: time(0), completedAt: status === "running" ? null : time(192) });
-const rows = (items: Item[], of: Run[]) => rowsOf(items, { runs: of, folder: "/work", picture: () => null, attachment: () => null });
+const rows = (items: Item[], of: Run[], held: Item[] = []) => rowsOf(items, { runs: of, held, folder: "/work", picture: () => null, attachment: () => null });
 const inShort = (row: Row) => `${row.in ? "| " : ""}${row.kind === "message" ? `${row.from}: ${row.text}` : row.kind === "step" ? `step: ${row.step.label}` : "label" in row ? `${row.kind}: ${row.label}` : row.kind === "agents" ? `agents: ${row.agents.map((each) => each.title)}` : row.kind}`;
 
 test("a finished run shows its last message, and folds what led to it", () => {
@@ -52,9 +52,8 @@ test("what says nothing to the reader is left out", () => {
 });
 
 test("a message that T3 Code holds back stands at the end and says so, and one that only waits its turn is left out", () => {
-  const waits = (text: string, runId: string) => asks(text, { inputIntent: "queued_turn", status: "pending", runId });
-  const items = [asks(), waits("Held", "r2"), waits("Next", "r3"), item("run_interrupt_result", { message: "Stopped by user" })];
-  const shown = rows(items, [run("interrupted"), { ...run("queued", "r2"), held: true }, run("queued", "r3")]);
+  const items = [asks(), asks("Next", { inputIntent: "queued_turn", status: "pending", runId: "r3" }), item("run_interrupt_result", { message: "Stopped by user" })];
+  const shown = rows(items, [run("interrupted"), run("queued", "r2"), run("queued", "r3")], [asks("Held", { status: "pending", runId: "r2" })]);
   assert.deepEqual(shown.map(inShort), ["user: Do it", "mark: Stopped by user", "user: Held"]);
   assert.deepEqual(shown.map((row) => row.kind === "message" && row.held), [false, false, true]);
 });

@@ -113,6 +113,8 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     // Of one with a spec, only the owner's own has a title that they can change. All others but `see` are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
     rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ?, title_from = 'owner' where id = ? and (spec is null or ?)").run(title, id, Number(isOwners({ id }))))),
     markDone: (id: string, now = new Date()) => using("write", (db) => changed(db, id, db.prepare("update projects set done_at = coalesce(done_at, ?), ended = 'done' where id = ? and spec is null").run(now.toISOString(), id))),
+    // The owner has a part in it again, other than with a message, which `take` sees to.
+    goOn: (id: string) => using("write", (db) => void bringBack(db, id)),
     // A page that knew less takes nothing back.
     see: (id: string, at: string) => using("write", (db) => changed(db, id, db.prepare("update projects set seen_at = max(coalesce(seen_at, ''), ?) where id = ?").run(at, id))),
     remove: (id: string) => using("write", (db) => atOnce(db, () => {
@@ -147,6 +149,9 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       db.prepare("update messages set at = ?, delivery = ?, thread = ?, problem = ? where id = ?").run(at, delivery, thread, problem, id);
       return true;
     })),
+    // Not a first message: a thread that it may have started after all is looked for by it.
+    drop: (id: string) => using("write", (db) =>
+      Number(db.prepare("delete from messages where id = ? and delivery <> 'sent' and exists (select 1 from projects where projects.id = messages.project and lead_thread is not null)").run(id).changes) > 0),
     // How it went. The runner has the text of one that was sent, so only its id is kept, and it stays sent whatever is said of it later.
     told: (id: string, { delivery, thread, problem }: Pick<Delivery, "delivery" | "thread" | "problem">) => using("write", (db) =>
       void db.prepare("update messages set delivery = ?1, thread = ?2, problem = ?3, text = case when ?1 = 'sent' then '' else text end where id = ?4 and delivery <> 'sent'").run(delivery, thread, problem, id)),

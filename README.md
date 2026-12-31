@@ -51,12 +51,13 @@ write in a project without a run goes to its lead thread, which the first messag
   being started. The file also says whether the owner gave a title or it came from the first message, and has what the owner writes in a project until T3 Code has it.
   The notes of each project, also of a spec, are there too, as Markdown. Each save of another text is a new version and says which one it was made from: if another was saved since, nothing
   changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
-  Of one without a spec it also keeps when the owner marked it done, which a message in it takes back, and until when they saw what its agent finished or
+  Of one without a spec it also keeps when the owner marked it done, which a message in it or an answer to its agent takes back, and until when they saw what its agent finished or
   asked, so that the dot goes away on every device. What the agent does is asked of the runner each time (`doing`).
 - `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to mark it seen or done, to delete it and to save its notes.
 - `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and
   then what the agent has to know of the project; the others go into that thread as they are. T3 Code takes no id of ours, so a start that nobody heard
   the end of is looked for in its database, by the project's id in that first message, and nothing is started again before that.
+  One that did not get into a thread can be removed. A first message cannot, since such a thread is looked for by it.
   A project whose first message failed is deleted only once no such thread is found.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
   projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question
@@ -154,12 +155,13 @@ restarts the service and asks for the page, and goes back to the one before if i
 
 `tools/deploy.sh preview <commit>` does the same for a second one on port 4748, marked "Preview", from `main` or a spec's branch. It
 shows the real runs and has a copy of Choreo's folder (`~/.local/share/choreo-preview`). What is sent from it does reach the agents.
+The projects made in it stay while it goes on with the same spec. They are not in the running Choreo: carry them over when the spec goes live.
 
 The logs: `journalctl --user -u choreo`, and `-u choreo-preview`.
 
 ## Its own workflow
 
-`choreo-implement-spec` builds a spec of this repository: its tickets in Claude cloud sessions, two reviewers on each, a merge into the
+`choreo-implement-spec` builds a spec of this repository: its tickets in Claude cloud sessions, an Opus reviewer on each, a merge into the
 spec's branch once the checks pass, and the preview after each. The finished spec goes into `main` as one pull request, after the owner agrees,
 and is then put live. `tools/cloud-setup.sh` gets a cloud machine ready. A ticket with the label `build-locally` is built on this machine.
 What starts a cloud session is in `~/.config/choreo-cloud/fire.json`: `{"url", "token"}` of the scheduled task's API trigger, mode 600.
