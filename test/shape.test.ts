@@ -51,11 +51,12 @@ test("an SVG has the shape that a browser gives it", () => {
     ['width="50%" height="40" viewBox="0 0 60 40"', [60, 40]], ['width="auto" height="40" viewBox="0 0 60 40"', [60, 40]],
     // What depends on the font, or cannot be read, is not taken as if it were not there.
     ['width="20ex" height="60ex"', null], ['width="&#54;0" height="400"', null], ['width="60" viewBox="0 0 &#54;0 40"', null], ['viewBox="0 0 60"', null],
-    ['width="" height="" viewBox="0 0 60 40"', [225, 150]], ['width="300" height="200" viewBox=""', [300, 200]], ['width="300" viewBox=""', null],
+    // What is empty is as if it were not there, and a viewBox counts only where a side is left open.
+    ['width="" height="" viewBox="0 0 60 40"', [225, 150]], ['width=" 60 " height=" "', [60, 150]], ['width="300" height="200" viewBox=""', [300, 200]], ['width="300" viewBox=""', null],
     // Where nothing sets the size of its font, that is 16 pixels.
     ['width="1em" height="1em" viewBox="0 0 24 24"', [16, 16]], ['width="6rem" height="4em"', [96, 64]],
-    ...['font-size="10"', 'style="font-size:10px"', 'class="a"'].map((more) => [`${more} width="6em" height="4em"`, null] as const),
-    ['class="a" width="60" height="40"', [60, 40]],
+    ...['font-size="10"', 'style="font-size:10px"', 'font-family="monospace"'].map((more) => [`${more} width="6em" height="4em"`, null] as const),
+    ['class="a" width="1em" height="1em"', [16, 16]], ['style="color:red" width="60" height="40"', [60, 40]],
     ['width="0" height="40"', null], ['width="1e9" height="40"', null], ['width="60" height="40', null],
   ] as const) assert.deepEqual(of("image/svg+xml", svg(attributes)), seen, attributes);
   for (const sheet of ["<style>svg{font-size:9px}</style>", "<s:style/>"]) assert.equal(of("image/svg+xml", svg('width="1em" height="1em"').replace("<rect", `${sheet}<rect`)), null);
@@ -88,15 +89,18 @@ test("what is damaged, or made to mislead, has no shape, and soon", () => {
   assert.equal(of("image/jpeg", jpeg(300, 0)), null);
   // Boxes that say they are smaller than their own head, or larger than what holds them.
   for (const size of [1, 4, 0xffffffff]) { const bad = video([track(640, 360)]); bad.writeUInt32BE(size, bad.indexOf("trak") - 4); assert.equal(of("video/mp4", bad), null, String(size)); }
-  const began = performance.now();
   const small = Buffer.alloc(8); small.writeUInt32BE(8); small.write("free", 4);
   for (const [type, content] of [
     ["video/mp4", Buffer.concat(Array(1_000_000).fill(small))],
     ["image/jpeg", Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(8_000_000, 0xff)])],
     ["image/jpeg", Buffer.concat([Buffer.from([0xff, 0xd8]), ...Array(500_000).fill(segment(0xe2, Buffer.alloc(0)))])],
-    ["image/svg+xml", svg(`width="${"1".repeat(60_000)}x" height="4"`)], ["image/svg+xml", `<svg${" ".repeat(60_000)}`], ["image/svg+xml", svg(`width="${"1".repeat(60_000)}x%"`)], ["image/svg+xml", `<svg ${"a".repeat(60_000)}`],
-  ] as const) of(type, content);
-  assert.ok(performance.now() - began < 3000);
+    ["image/svg+xml", svg(`width="${"1".repeat(60_000)}x" height="4"`)], ["image/svg+xml", `<svg${" ".repeat(60_000)}`], ["image/svg+xml", svg(`width="${"1".repeat(60_000)}x%"`)],
+    ...["width", "viewBox"].flatMap((name) => ["", "1", "auto"].map((first) => ["image/svg+xml", svg(`${name}="${first}${" ".repeat(64_000)}x" height="1"`)] as const)), ["image/svg+xml", `<svg ${"a".repeat(60_000)}`],
+  ] as const) {
+    const began = performance.now();
+    of(type, content);
+    assert.ok(performance.now() - began < 1000, `${type} ${String(content).slice(0, 60)}`);
+  }
   assert.deepEqual(shapeOf(join(root, "gone"), "image/png"), { width: null, height: null });
 });
 

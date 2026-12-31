@@ -1,4 +1,4 @@
-// Pictures and videos for the tests, made as small as their formats allow. Only those of `png` and `svg`, and `PLAYS`, can also be shown.
+// Pictures and videos for the tests, made as small as their formats allow. Only those of `png` and `svg`, `DENSE` and what begins with `PLAYS` can also be shown.
 import { crc32, deflateSync } from "node:zlib";
 
 const be16 = (...values: number[]) => { const out = Buffer.alloc(2 * values.length); values.forEach((each, index) => out.writeUInt16BE(each, 2 * index)); return out; };
@@ -71,3 +71,5 @@ const withMatrix = (content: Buffer, turn: keyof typeof TURNS) => { const out = 
 // The same as it was before it was turned, 64 by 36, and with a matrix that says nothing.
 export const PLAYS_WIDE = withMatrix(PLAYS, 0);
 export const PLAYS_UNSAID = withMatrix(PLAYS, "none");
+// A JPEG of 75 by 104 whose Exif says that it is as dense as makes it 38 by 52, which is how large Chromium says it is.
+export const DENSE = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/4QB0RXhpZgAATU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAACQAAAAAQAAAJAAAAABAAKgAgADAAAAAQAmAACgAwADAAAAAQA0AAAAAAAA/9sAQwAbEhQXFBEbFxYXHhwbIChCKyglJShROj0wQmBVZWRfVV1baniZgWpxkHNbXYW1hpCeo6utq2eAvMm6pseZqKuk/8AACwgAaABLAQERAP/EABUAAQEAAAAAAAAAAAAAAAAAAAAC/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAPwCQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/2Q==", "base64");
