@@ -1,6 +1,6 @@
 // What the owner does with a lead thread's agent besides writing to it: answering its question, and stopping it.
 import type { Page } from "@playwright/test";
-import { addItem, addQuestion, addRun, expect, overflow, test } from "./stand-in.ts";
+import { addItem, addQuestion, addRun, addWaiting, expect, overflow, test } from "./stand-in.ts";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "Message to the agent" });
 const card = (page: Page) => page.getByRole("form", { name: "The agent's question" });
@@ -137,8 +137,7 @@ test("the agent can be stopped while it works, the thread shows it, and the next
 
 test("a message that was still waiting when the agent was stopped shows as held back, and goes with the next one", async ({ page, choreo }) => {
   await open(page, choreo);
-  addRun(choreo.db, "first", "run-2", "queued", 2);
-  addItem(choreo.db, "first", 2, { type: "user_message", runId: "run-2", text: "Also the footer", inputIntent: "queued_turn", status: "pending" });
+  addWaiting(choreo.db, "first", "run-2", 2, "Also the footer");
   await stop(page).click();
   await expect(log(page).getByText("Also the footer")).toBeVisible();
   const held = log(page).getByText("Held back. It goes with the next message.");

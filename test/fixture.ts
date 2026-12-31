@@ -23,6 +23,7 @@ export const emptyT3 = (folder: string) => {
     create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json, project_id);
     create table projection_projects (project_id, workspace_root);
     create table orchestration_v2_projection_runs (run_id, thread_id, status, ordinal, requested_at, completed_at, payload_json);
+    create table orchestration_v2_projection_messages (message_id, thread_id, run_id, role, created_at, payload_json);
     create table orchestration_v2_projection_turn_items (turn_item_id, thread_id, ordinal, updated_at, payload_json);
     create table orchestration_v2_projection_runtime_requests (thread_id, status, runtime_request_id, kind, created_at, payload_json);`);
   return db;
@@ -36,6 +37,12 @@ export const addThread = (db: DatabaseSync, id: string, { title = "x", updatedAt
   void db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, ?, ?)").run(id, title, updatedAt, JSON.stringify(payload), project);
 export const addRun = (db: DatabaseSync, thread: string, id: string, status: string, ordinal = 1) =>
   void db.prepare("insert into orchestration_v2_projection_runs values (?, ?, ?, ?, '2026-12-30T10:00:00.000Z', null, '{}')").run(id, thread, status, ordinal);
+// A message that waits for its turn, which T3 Code gives no item before that begins.
+export const addWaiting = (db: DatabaseSync, thread: string, run: string, ordinal: number, text: string) => {
+  addRun(db, thread, run, "queued", ordinal);
+  const [id, createdAt] = [`message-${run}`, "2026-12-30T10:00:00.000Z"];
+  db.prepare("insert into orchestration_v2_projection_messages values (?, ?, ?, 'user', ?, ?)").run(id, thread, run, createdAt, JSON.stringify({ id, threadId: thread, runId: run, role: "user", createdBy: "agent", text, attachments: [], createdAt }));
+};
 // A question of a thread's agent, with its parts as T3 Code keeps them.
 export const addQuestion = (db: DatabaseSync, thread: string, id: string, ordinal: number, questions: object[], { kind = "user_input", capability = "live", run = null as string | null } = {}) => {
   db.prepare("insert into orchestration_v2_projection_runtime_requests values (?, 'pending', ?, ?, ?, ?)").run(thread, id, kind, `2026-12-30T10:00:${String(ordinal).padStart(2, "0")}.000Z`, JSON.stringify({ id, kind, status: "pending", responseCapability: { type: capability } }));

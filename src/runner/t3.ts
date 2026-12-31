@@ -54,6 +54,7 @@ const queriesFor = (named: string) => ({
   "version of a thread": "select count(*) as count, max(updated_at) as at from orchestration_v2_projection_turn_items where thread_id = ?",
   "times of the items": "select turn_item_id, updated_at from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
   "items of a thread": "select turn_item_id, updated_at, payload_json from orchestration_v2_projection_turn_items where thread_id = ? order by ordinal",
+  "messages of a turn": "select payload_json from orchestration_v2_projection_messages where run_id = ? and role = 'user' order by created_at, message_id",
   // Only the first items are looked at, since a thread can be long.
   "thread that begins with": `select i.thread_id, json_extract(i.payload_json, '$.text') as said
     from orchestration_v2_projection_threads t join orchestration_v2_projection_turn_items i on i.thread_id = t.thread_id
@@ -219,6 +220,12 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     if (itemsRead.size > MOST_READ) itemsRead.delete(itemsRead.keys().next().value!);
     return [...found.values()].map(({ item }) => item);
   };
+  // A message that waits for its turn has no item before that begins, so that of a turn that is held back is made here.
+  const heldIn = (runs: Run[], items: Item[]): Item[] =>
+    runs.filter((run) => run.held && !items.some((item) => item.runId === run.id && item.type === "user_message")).flatMap((run) => all("messages of a turn", run.id).map((row) => {
+      const message = itemIn(row);
+      return { ...message, type: "user_message", inputIntent: "queued_turn", status: "pending", runId: run.id, startedAt: message.createdAt };
+    }));
   const thread = (id: string): ReadThread | null => {
     const found = about(id);
     if (!found) return null;
@@ -234,7 +241,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
       run: activeRun(runs)?.id ?? null,
       question: askedIn(id),
       version: JSON.stringify([get("version of a thread", id), runs]), // Changes with any item or run.
-      rows: () => rowsOf(itemsOf(id, running), shown),
+      rows: () => { const items = itemsOf(id, running); return rowsOf([...items, ...heldIn(runs, items)], shown); },
       parts: (item) => { const row = get("item", id, item); return row ? partsOf(itemIn(row), shown) : null; },
     };
   };

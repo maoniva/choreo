@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { RunnerProblem } from "../src/runner/runner.ts";
 import { openT3 } from "../src/runner/t3.ts";
 import { pictureById } from "../src/pictures.ts";
-import { addItem, addThread, askingT3, emptyT3 } from "./fixture.ts";
+import { addItem, addWaiting, addThread, askingT3, emptyT3 } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-runner-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -124,6 +124,17 @@ test("of a running thread that was read, only the items that changed are read ag
   quietly(db, "agent-1-1", "one again");
   db.prepare("update orchestration_v2_projection_turn_items set updated_at = ? where turn_item_id = 'agent-1-1'").run(itemAt(5));
   assert.deepEqual(said(), ["one again", "three", "four"]);
+});
+
+test("a message that is held back is shown while T3 Code has no item of it, and only once when it has", () => {
+  const { db, say, said } = talking("held");
+  say(1, "one", 1);
+  addWaiting(db, "agent-1", "held", 2, "two");
+  assert.deepEqual(said(), ["one"]);
+  db.exec("update orchestration_v2_projection_runs set payload_json = '{\"queueHeld\":true}' where run_id = 'held'");
+  assert.deepEqual(said(), ["one", "two"]);
+  addItem(db, "agent-1", 2, { type: "user_message", runId: "held", text: "two", inputIntent: "queued_turn", status: "pending" });
+  assert.deepEqual(said(), ["one", "two"]);
 });
 
 test("an item that changes twice at the same time is read again, since the first change may be all that was seen", () => {
