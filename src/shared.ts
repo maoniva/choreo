@@ -26,7 +26,7 @@ export type Project = {
   title: string; // Empty while nobody gave it one.
   titleFrom: "owner" | "message" | null; // Whether the owner gave it, or it came from the first message. Null for a title of neither, such as a spec's.
   spec: string | null; // The spec that it builds, or null for none.
-  specTitle: string | null; // What the spec is called by itself, as its issue last said, also while the owner's title is shown. Null without a spec, or while that is not known.
+  specTitle: string | null; // What the spec is called by itself, also while the owner's title shows: as its issue was last read, or by its branch or number where it never was, as always in Linear. Null while neither is known.
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
   // One without a spec is "done" when the owner says so, until they write in it again.

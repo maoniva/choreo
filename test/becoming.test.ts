@@ -98,6 +98,17 @@ test("clearing a title brings back the issue's as it is by then, and one without
   assert.deepEqual(row(), ["Theirs again", null, "Theirs again"]);
 });
 
+test("a project that Choreo made keeps its issue's title when T3 Code gives no runs for a moment", () => {
+  const projects = openProjects(folder());
+  projects.learn([seen({ title: "Theirs" })], true);
+  projects.saveNotes("notebook-960", "Think first", 0);
+  projects.rename("notebook-960", "Mine");
+  projects.learn([], true);
+  projects.learn([seen({ title: "a-branch", isTitleSure: false })], true);
+  projects.rename("notebook-960", "");
+  assert.equal(projects.byId("notebook-960")!.title, "Theirs");
+});
+
 test("a file from before the issue's title was kept beside the owner's has it for all that the owner gave none", () => {
   const at = folder();
   const before = openProjects(at);

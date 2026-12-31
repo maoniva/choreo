@@ -34,7 +34,9 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
     ? <>{stageText(ticket)}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
     : <>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>
   const { label } = ticket ?? spec
-  const title = ticket ? ticket.title : projectOf(state, spec.key)?.specTitle ?? spec.title // The issue's own, also where the owner gave the project another.
+  // The spec's own, and never the owner's in its place: where it is not known, only the number shows.
+  const project = projectOf(state, spec.key)
+  const title = ticket ? ticket.title : project ? project.specTitle : spec.title
   return (
     <DetailSheet open={subject !== null} onClose={onClose} title={<><span className="text-muted-foreground">{label}</span> {title}</>} about={about}>
       <Views key={`${ticket?.id} ${event?.id} ${shown.view}`} spec={spec} subject={shown} />

@@ -60,7 +60,7 @@ export function Title({ project, children }: { project: Project; children: React
   }
   return (
     <form className="min-w-0 flex-1" onSubmit={(event) => { event.preventDefault(); void save() }}>
-      <Input autoFocus aria-label="Title" aria-invalid={change.error !== null} placeholder={titleOf({ title: project.specTitle ?? "" })} maxLength={MAX_TITLE} enterKeyHint="done" autoComplete="off"
+      <Input autoFocus aria-label="Title" aria-invalid={change.error !== null} placeholder={titleOf({ title: (project.spec !== null && project.specTitle) || "" })} maxLength={MAX_TITLE} enterKeyHint="done" autoComplete="off"
         value={change.text} onChange={(event) => keep(id, { ...change, isTouched: true, text: event.target.value, error: null })}
         onBlur={() => { if (changes.get(id)?.isTouched) void save(); else keep(id, null) }} onKeyDown={(event) => { if (event.key === "Escape") keep(id, null) }} />
       {change.error && <FieldError className="pt-1">{change.error}</FieldError>}

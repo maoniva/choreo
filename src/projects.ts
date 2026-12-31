@@ -116,7 +116,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     rename: (id: string, title: string) => using("write", (db) => changed(db, id, title === ""
       ? db.prepare("update projects set title = coalesce(spec_title, ''), title_from = null where id = ? and spec is not null").run(id)
       : db.prepare("update projects set title = ?, title_from = 'owner' where id = ?").run(title, id))),
-    // This and all others but `see` are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
+    // `markDone`, `goOn` and `remove` are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
     markDone: (id: string, now = new Date()) => using("write", (db) => changed(db, id, db.prepare("update projects set done_at = coalesce(done_at, ?), ended = 'done' where id = ? and spec is null").run(now.toISOString(), id))),
     // The owner has a part in it again, other than with a message, which `take` sees to.
     goOn: (id: string) => using("write", (db) => void bringBack(db, id)),
@@ -200,9 +200,10 @@ export const openProjects = (folder: string, later: Change[] = []) => {
           .run(next.workspace, next.spec, next.title, next.titleFrom, next.specTitle, next.leadThread, next.doneAt, next.ended, Number(next.isGone), before.id);
       };
       const seen = new Set(specs.map((each) => keyOf(each.workspace, each.spec)));
+      // One that Choreo made can only get the same spec back, so it keeps what that is called.
       if (isAll) for (const [key, each] of known) {
         if (seen.has(key)) continue;
-        if (isOwners(each) || (notesOf(db, each.id)?.text ?? "") !== "") { const without = { spec: null, specTitle: null, isGone: false }; set(each, without); free.add({ ...each, ...without }); }
+        if (isOwners(each) || (notesOf(db, each.id)?.text ?? "") !== "") { const without = { spec: null, specTitle: isOwners(each) ? null : each.specTitle, isGone: false }; set(each, without); free.add({ ...each, ...without }); }
         else if (specs.length > 0) set(each, { isGone: true });
       }
       // The first of a thread comes first, since that one is its project's.

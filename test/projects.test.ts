@@ -126,6 +126,27 @@ test("the owner's title of a spec shows also while T3 Code is away, and clearing
   assert.deepEqual(await titles(again), ["Mine notebook-940", "The menus"]);
 });
 
+test("while T3 Code is away and GitHub is not, clearing a title brings back the issue's as GitHub now has it", async () => {
+  const { at, t3, store, state, close } = await started();
+  await state();
+  for (const id of ["notebook-939", "notebook-940"]) store.projects.rename(id, "Mine");
+  store.projects.learn([seen({ title: "Known before" })]);
+  close();
+  away(t3);
+  const again = await serve(at);
+  const gh = join(at, "gh");
+  writeFileSync(gh, readFileSync(gh, "utf8").replace("The menus", "Renamed issue"));
+  const titles = async (id: string) => {
+    const { projects, specs, past } = await again.state();
+    const row = projects.find((each: any) => each.id === id);
+    return [[...specs, ...past].find((each: any) => each.key === id).title, row.title, row.specTitle];
+  };
+  for (let tries = 0; tries < 200 && (await titles("notebook-939"))[2] !== "Renamed issue"; tries += 1) await new Promise((next) => setTimeout(next, 50));
+  assert.deepEqual([await titles("notebook-939"), await titles("notebook-940")], [["Mine", "Mine", "Renamed issue"], ["Mine", "Mine", "Known before"]]);
+  for (const id of ["notebook-939", "notebook-940"]) again.store.projects.rename(id, "");
+  assert.deepEqual([await titles("notebook-939"), await titles("notebook-940")], [Array(3).fill("Renamed issue"), Array(3).fill("Known before")]);
+});
+
 test("while GitHub says nothing, a spec keeps the title that its issue had, also once the owner's is cleared", async () => {
   const { store, state } = await started();
   await state();
