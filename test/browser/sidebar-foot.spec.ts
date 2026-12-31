@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appsFolder } from "../../src/apps.ts";
-import { setLimits } from "../fixture.ts";
+import { limitsWindow, madeUpLimits, setLimits } from "../fixture.ts";
 import { expect, overflow, test, type Choreo } from "./stand-in.ts";
 
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
@@ -98,6 +98,27 @@ test("the link to a newer app shows with both, also where the sidebar is narrow"
   expect(add.right).toBeLessThanOrEqual(bar.right);
   expect(to.right <= add.left || to.bottom <= add.top).toBe(true);
   expect(to.left >= ring.right || to.bottom <= ring.top).toBe(true);
+});
+
+test("without a meter the link to a newer app stays at the right, beside the plus", async ({ page, choreo }) => {
+  setLimits(choreo.root, null);
+  await inApp(page, "macos");
+  newerApp(choreo);
+  await open(page, choreo);
+  const link = foot(page).locator("a", { hasText: "Update the app" });
+  await expect(link).toBeInViewport({ ratio: 1 });
+  const gap = (await boxOf(plus(page))).left - (await boxOf(link)).right;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(12);
+});
+
+test("a long old reading of the meter makes room for the plus where the sidebar is narrow", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "a phone's list is as wide as the phone");
+  setLimits(choreo.root, madeUpLimits([limitsWindow("seven_day", 0, 3)], new Date(Date.now() - (9 * 60 + 59) * 60_000).toISOString()));
+  await page.addInitScript(() => localStorage.setItem("sidebar width", "200"));
+  await open(page, choreo);
+  await expect(meter(page)).toContainText("100% · 9h 59m ago");
+  expect((await boxOf(meter(page))).right).toBeLessThanOrEqual((await boxOf(plus(page))).left);
 });
 
 test("nothing is left at the top of the sidebar in a browser", async ({ page, choreo }) => {

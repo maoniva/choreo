@@ -32,13 +32,13 @@ export function UsageMeter() {
         ref={ring} openOnHover delay={100} aria-label={`Claude usage: ${said}${old ? `, read ${old}` : ""}`} aria-describedby={by ? details : undefined}
         onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setBy("focus") }}
         onBlur={closeOnLeave}
-        render={<Button variant="ghost" size="sm" className="font-normal text-muted-foreground tabular-nums" />}
+        render={<Button variant="ghost" size="sm" className="max-w-full font-normal text-muted-foreground tabular-nums" />}
       >
         <svg viewBox="0 0 18 18" aria-hidden data-usage={week?.pace} className="size-4.5 -rotate-90" fill="none" strokeWidth="3">
           <circle cx="9" cy="9" r="7" className="stroke-foreground/15" />
           {week && <circle cx="9" cy="9" r="7" pathLength="100" strokeDasharray={`${week.left} 100`} className="stroke-(--usage)" />}
         </svg>
-        {week ? `${week.percent}%` : "–"}{old && ` · ${old}`}
+        <span className="truncate">{week ? `${week.percent}%` : "–"}{old && ` · ${old}`}</span>
       </PopoverTrigger>
       {/* The focus stays on the ring as it opens. */}
       <PopoverContent ref={popup} id={details} onBlur={closeOnLeave} side="top" align="start" initialFocus={false} finalFocus={false} className="w-80 gap-3 p-3">

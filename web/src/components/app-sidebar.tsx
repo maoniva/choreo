@@ -2,7 +2,7 @@ import { ArrowDownToLineIcon, ChevronLeftIcon, ChevronRightIcon, CircleHelpIcon 
 import { useLayoutEffect, useRef } from "react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
-import { NewProject, showMade } from "@/components/new-project"
+import { NewProjectBar, showMade } from "@/components/new-project"
 import { Path } from "@/components/path"
 import { SidebarResizer } from "@/components/sidebar-resizer"
 import { StageBar } from "@/components/stage-bar"
@@ -63,13 +63,13 @@ export function AppSidebar({ current }: { current: string | null }) {
         })}
       </SidebarContent>
       <SidebarFooter className="gap-1 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
-        <NewProject>
+        <NewProjectBar>
           {/* Where the sidebar is too narrow for both, the link is above the meter. */}
-          <div className="flex min-w-0 flex-1 flex-wrap-reverse justify-between gap-1 *:h-8">
+          <div className="flex min-w-0 flex-1 flex-wrap-reverse gap-1 *:h-8">
             <UsageMeter />
-            {toApp && <ButtonLink variant="ghost" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
+            {toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
           </div>
-        </NewProject>
+        </NewProjectBar>
       </SidebarFooter>
     </>
   )

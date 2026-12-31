@@ -2,6 +2,7 @@ import { FolderIcon, PlusIcon } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Button } from "@/components/ui/button"
+import { FINGER_ICON } from "@/components/section"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { FieldError } from "@/components/ui/field"
 import { useSidebar } from "@/components/ui/sidebar"
@@ -9,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { send, useLive } from "@/lib/live"
 import { projectHref } from "@/lib/route"
 import { store } from "@/lib/stored"
+import { cn } from "@/lib/utils"
 import { byName, foldKey } from "@/lib/workspace"
 import type { ShownWorkspace } from "../../../src/shared.ts"
 
@@ -27,7 +29,7 @@ export const showMade = (id: string, row: HTMLElement) => {
 }
 
 // A bar with a plus at its right, beside what it is given. The plus makes a project in the workspace that is tapped, and opens it.
-export function NewProject({ children }: { children: ReactNode }) {
+export function NewProjectBar({ children }: { children: ReactNode }) {
   const { state, refresh } = useLive()
   const { setOpenMobile } = useSidebar()
   const [making, setMaking] = useState(false)
@@ -70,7 +72,7 @@ export function NewProject({ children }: { children: ReactNode }) {
       <div className="flex items-end gap-2">
         {children}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="New project" disabled={making} className="relative ml-auto after:absolute pointer-coarse:after:-inset-[7px]" />}>{making ? <Spinner /> : <PlusIcon />}</DropdownMenuTrigger>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="New project" disabled={making} className={cn("ml-auto", FINGER_ICON)} />}>{making ? <Spinner /> : <PlusIcon />}</DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-auto max-w-(--available-width) min-w-48">
             {state.workspaces.toSorted(byName).map((each) => <DropdownMenuItem key={each.id} onClick={() => void make(each)}><FolderIcon />{each.name}</DropdownMenuItem>)}
           </DropdownMenuContent>
