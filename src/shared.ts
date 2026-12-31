@@ -29,6 +29,9 @@ export type Project = {
 // The notes of a project, in Markdown. Each save makes the next version, and 0 is that of a project without any.
 export const MAX_NOTES = 400_000;
 export type Notes = { text: string; version: number };
+// A save is named by the page that makes it and its number there. `after` is the last one of which that page did not hear whether it arrived: what that saved may be replaced.
+export type SaveName = { by: string; number: number };
+export type Save = SaveName & { after: SaveName | null };
 // Not saved: another device saved since the version that the text was made from, and this is what it saved.
 export type SavedNotes = Notes & { saved: boolean };
 

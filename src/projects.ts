@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { keyOf } from "./model.ts";
 import { lineOf } from "./runner/runner.ts";
-import type { Notes, Project, SavedNotes } from "./shared.ts";
+import type { Notes, Project, Save, SavedNotes } from "./shared.ts";
 
 type Change = (db: DatabaseSync) => void;
 // Each takes the tables from one version to the next, and the file says how many it has had. A new one goes at the end. It only adds:
@@ -15,7 +15,7 @@ const CHANGES: Change[] = [
   (db) => db.exec(`create table projects (id text primary key, workspace text not null, title text not null, lead_thread text, spec text,
     made_at text not null, done_at text, ended text, is_gone integer not null default 0, unique (workspace, spec)) strict`),
   // Each save of the notes is their next version. A project without any has no row.
-  (db) => db.exec("create table notes (project text primary key, text text not null, version integer not null, saved_at text not null) strict"),
+  (db) => db.exec("create table notes (project text primary key, text text not null, version integer not null, saved_at text not null, saved_by text, save_number integer) strict"),
 ];
 const BUSY_MS = { read: 250, write: 1000 }; // How long each waits for another process. The server does nothing else meanwhile.
 const AGAIN_MS = 1000; // After it failed the file is left alone for so long, since each try can take as long as another keeps it busy.
@@ -102,14 +102,16 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     })),
     // Both give null where there is no such project, and throw while the file cannot be read, which must not look like empty notes.
     notes: (id: string) => using("read", (db) => notesOf(db, id)),
-    // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back.
-    saveNotes: (id: string, text: string, from: number, now = new Date()) => using("write", (db) => atOnce(db, (): SavedNotes | null => {
+    // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back. Only what the
+    // same page saved, without having heard so, may be replaced, but by nothing that it sent before that.
+    saveNotes: (id: string, text: string, from: number, save: Save | null = null, now = new Date()) => using("write", (db) => atOnce(db, (): SavedNotes | null => {
       const before = notesOf(db, id);
       if (!before) return null;
       if (before.text === text) return { saved: true, ...before };
-      if (before.version !== from) return { saved: false, ...before };
-      const version = from + 1;
-      db.prepare("insert or replace into notes (project, text, version, saved_at) values (?, ?, ?, ?)").run(id, text, version, now.toISOString());
+      const isOwn = () => save?.after && db.prepare("select 1 from notes where project = ? and saved_by = ? and save_number <= ?").get(id, save.after.by, save.after.number);
+      if (before.version !== from && !isOwn()) return { saved: false, ...before };
+      const version = before.version + 1;
+      db.prepare("insert or replace into notes (project, text, version, saved_at, saved_by, save_number) values (?, ?, ?, ?, ?, ?)").run(id, text, version, now.toISOString(), save?.by ?? null, save?.number ?? null);
       return { saved: true, text, version };
     })),
     // Makes the project of each spec that has none, and keeps the others as their runs now are. One made here is called what the

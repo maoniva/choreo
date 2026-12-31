@@ -16,6 +16,7 @@ choreo follow <spec> --thread <thread>   Make a thread the one that hears from t
                                          has it, name that too: ${fullExamplesListed()}.
 choreo notes [<project>]                 Print the owner's notes on a project, as Markdown. <project> is its id or its
                                          spec. Without one, it is the project whose lead thread this runs in.
+                                         Of several, it takes the only one that is not done, or lists them and exits 1.
 choreo doctor                            Check that Choreo can read this T3 Code, as after an update of it. Shows
                                          none of what is in it, and exits 1 when something cannot be read.
 

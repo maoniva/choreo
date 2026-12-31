@@ -16,3 +16,13 @@ export const withoutStyles = (html: string): string => {
   }
   return body.innerHTML
 }
+
+// Code editors put beside a text the same in html, with only its colours. The text then says more, since the signs of Markdown are in it.
+// `mode` is what VS Code says of the text: code in some language is no Markdown.
+export const isOnlyColoured = (html: string, mode: string): boolean => {
+  let language: string | null = null
+  try { language = (JSON.parse(mode) as { mode?: string } | null)?.mode ?? null } catch { /* It is from elsewhere. */ }
+  if (language !== null) return language === "markdown" || language === "plaintext"
+  if (/<pre style="background-color:[^"]*font-family:/i.test(html)) return true // As JetBrains' editors do.
+  return !/<(?!\/?(?:html|head|body|meta|div|span|br)\b)\/?[a-z]/i.test(html)
+}

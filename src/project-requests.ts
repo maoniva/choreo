@@ -1,7 +1,7 @@
 // Takes what the page asks of a project that no workflow builds: to make one, to give it a title, and to delete it. Notes are of every project.
 import type { Outcome } from "./answer.ts";
 import type { Projects } from "./projects.ts";
-import { MAX_NOTES, MAX_TITLE, type SavedNotes } from "./shared.ts";
+import { MAX_NOTES, MAX_TITLE, type Save, type SavedNotes, type SaveName } from "./shared.ts";
 import { WORKSPACES } from "./workspaces.ts";
 
 const wrong = (status: number, error: string): Outcome => ({ status, error });
@@ -16,6 +16,12 @@ const taking = <A>(fields: string[], work: (input: Record<string, unknown>) => O
   if (Object.keys(input).some((key) => !fields.includes(key))) return wrong(400, `The request takes only ${fields.join(" and ")}.`);
   return work(input as Record<string, unknown>);
 };
+
+const isName = (value: unknown): value is SaveName => {
+  const { by, number } = (value ?? {}) as Partial<SaveName>;
+  return typeof by === "string" && by !== "" && by.length <= 64 && Number.isSafeInteger(number) && number! > 0;
+};
+const isSave = (value: unknown): value is Save => isName(value) && ((value as Save).after === null || isName((value as Save).after));
 
 export type ProjectRequests = ReturnType<typeof openProjectRequests>;
 export const openProjectRequests = (projects: Projects) => ({
@@ -36,10 +42,11 @@ export const openProjectRequests = (projects: Projects) => ({
   // One that is not there was deleted before, by a request whose answer was not heard or on another page.
   delete: taking(["id"], ({ id }) =>
     projects.remove(String(id)) === "refused" ? wrong(409, "This project has a thread or a spec, so it cannot be deleted.") : DONE),
-  saveNotes: taking(["project", "text", "version"], ({ project, text, version }): Outcome | SavedNotes => {
+  saveNotes: taking(["project", "text", "version", "save"], ({ project, text, version, save }): Outcome | SavedNotes => {
     if (typeof text !== "string") return wrong(400, "The notes are not text.");
     if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) return wrong(400, "The version is not one.");
     if (text.length > MAX_NOTES) return wrong(400, `Keep the notes to ${MAX_NOTES} characters.`);
-    return projects.saveNotes(String(project), text, version) ?? wrong(404, NO_PROJECT);
+    if (save !== undefined && !isSave(save)) return wrong(400, "The save has no name.");
+    return projects.saveNotes(String(project), text, version, save) ?? wrong(404, NO_PROJECT);
   }),
 });

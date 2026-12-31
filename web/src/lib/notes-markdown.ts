@@ -2,7 +2,7 @@
 import { InputRule, Node as TiptapNode, type Extensions } from "@tiptap/core"
 import Code from "@tiptap/extension-code"
 import { TaskItem, TaskList } from "@tiptap/extension-list"
-import { Fragment, type Mark, type Node, type Schema } from "@tiptap/pm/model"
+import { Fragment, type Mark, type Node, type Schema, type Slice } from "@tiptap/pm/model"
 import StarterKit from "@tiptap/starter-kit"
 import MarkdownIt from "markdown-it"
 import { defaultMarkdownSerializer, MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown"
@@ -61,6 +61,13 @@ export const EXTENSIONS: Extensions = [
 const reader = new MarkdownIt("commonmark", { html: false, linkify: true }).enable(["linkify", "strikethrough"]).disable("image")
 reader.validateLink = isLink
 reader.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false }).add("ftp:", null).add("//", null)
+
+reader.normalizeLinkText = (address) => address // An address shows as it was written.
+// `writeApart` puts this between two marks that would not be read as such right beside each other. It is nothing, and goes again here.
+const APART = "&#8203;"
+reader.core.ruler.before("text_join", "apart", ({ tokens }) => {
+  for (const { children } of tokens) for (const each of children ?? []) if (each.type === "text_special" && each.markup === APART) each.content = ""
+})
 
 // Makes a checklist of the items that begin with `[ ]` or `[x]`. A list with both kinds becomes one list after another.
 const TASK = /^\[([ xX])\](?:\s+|$)/
@@ -130,21 +137,118 @@ const isSecond = (parent: Node, index: number) => {
   return before % 2 === 1
 }
 
-// Puts a backslash before each sign that would be read as formatting.
+// Puts a backslash before each sign that would be read as formatting, and writes the first space of a line as a number, or it would be lost or begin code.
 const escaped = (text: string, startsLine: boolean) => {
-  const inside = text.replace(/[`*\\~[\]_]|<(?=[a-z/!?])|&(?=#?\w+;)/gi, (sign, at: number) => (sign === "_" && /\w/.test(text[at - 1] ?? "") && /\w/.test(text[at + 1] ?? "") ? sign : `\\${sign}`))
+  const inside = text.replace(/[`*\\~[\]_]|<(?=[a-z/!?])|&(?=#?\w+;)/gi, (sign, at: number) => (sign === "_" && /\w/.test(text[at - 1] ?? "") && /\w/.test(text[at + 1] ?? "") ? sign : `\\${sign}`)).replace(/[ \t]+(?=\n)/g, "")
   return inside.split("\n").map((line, at) => (at === 0 && !startsLine ? line
-    : line.replace(/^(\s*)(?=>|#{1,6}(?:\s|$)|[-+](?:\s|$)|-[-\s]*$|=+\s*$)/, "$1\\").replace(/^(\s*\d{1,9})(?=[.)](?:\s|$))/, "$1\\"))).join("\n")
+    : line.replace(/^(\s*)(?=>|#{1,6}(?:\s|$)|[-+](?:\s|$)|-[-\s]*$|=+\s*$)/, "$1\\").replace(/^(\s*\d{1,9})(?=[.)](?:\s|$))/, "$1\\")
+      .replace(/^\s/, (space) => `&#${space.charCodeAt(0)};`))).join("\n")
 }
+// An address in it would be read as a link with the backslashes in it, so it is written as the link that it will be.
+const AUTOLINK = /^(?:https?|mailto):[^\s<>]*$/i
+const plain = (text: string, startsLine: boolean) => {
+  let out = ""
+  let at = 0
+  for (const { index, lastIndex, raw } of reader.linkify.match(text) ?? []) {
+    if (!AUTOLINK.test(raw)) continue
+    out += `${escaped(text.slice(at, index), startsLine && at === 0)}<${raw}>`
+    at = lastIndex
+  }
+  return out + escaped(text.slice(at), startsLine && at === 0)
+}
+const wordsOf = (node: Node, startsLine: boolean) => (node.marks.some((mark) => mark.type.name === "link") ? escaped : plain)(node.text!, startsLine)
 const isBalanced = (href: string) => /^[^()]*(\([^()]*\)[^()]*)*$/.test(href)
 const linkTo = (mark: Mark) => {
-  const href = String(mark.attrs.href).replace(/\s/g, encodeURIComponent).replace(/[\\<>]/g, "\\$&").replace(/[()]/g, isBalanced(String(mark.attrs.href)) ? "$&" : "\\$&")
+  const href = String(mark.attrs.href).replace(/\s/g, encodeURIComponent).replace(/[\\<>]|&(?=#?\w+;)/g, "\\$&").replace(/[()]/g, isBalanced(String(mark.attrs.href)) ? "$&" : "\\$&")
   return mark.attrs.title ? `${href} "${String(mark.attrs.title).replace(/\s+/g, " ").replace(/[\\"]/g, "\\$&")}"` : href
 }
 
+// A link whose text is its address.
+const isPlainLink = (mark: Mark, parent: Node, index: number) => {
+  const { text, marks } = parent.child(index)
+  return !mark.attrs.title && text !== undefined && AUTOLINK.test(text) && reader.normalizeLink(text) === mark.attrs.href && marks.at(-1) === mark
+    && !(index + 1 < parent.childCount && mark.isInSet(parent.child(index + 1).marks))
+}
+const isBreak = (node: Node | null | undefined) => node?.type.name === "hardBreak"
+
 const { nodes, marks } = defaultMarkdownSerializer
-const link = marks.link!
-const close = link.close as Exclude<typeof link.close, string>
+const lineWriter = new MarkdownSerializer({
+  paragraph: nodes.paragraph!, hardBreak: nodes.hard_break!,
+  text: (state: State, node, parent, index) => state.text(state.inAutolink ? node.text! : wordsOf(node, index === 0 || isBreak(parent.child(index - 1))), false),
+}, {
+  bold: marks.strong!, italic: marks.em!, code: marks.code!, strike: { open: "~~", close: "~~", mixable: true, expelEnclosingWhitespace: true },
+  link: {
+    open: (state: State, mark, parent, index) => ((state.inAutolink = isPlainLink(mark, parent, index)) ? "<" : "["),
+    close: (state: State, mark) => { const isPlain = state.inAutolink; state.inAutolink = undefined; return isPlain ? ">" : `](${linkTo(mark)})` },
+    mixable: true,
+  },
+}, { hardBreakNodeName: "hardBreak" })
+
+const has = (node: Node, name: string) => node.marks.some((mark) => mark.type.name === name)
+const linkOf = (node: Node | undefined) => node?.marks.find((mark) => mark.type.name === "link")
+const codeOf = (text: string) => {
+  const fence = "`".repeat(Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length)) + 1)
+  const isPadded = /^`|`$/.test(text) || (/^ .* $/s.test(text) && text.trim() !== "")
+  return isPadded ? `${fence} ${text} ${fence}` : fence + text + fence
+}
+// Closes all marks before it opens the next, with APART between them. Harder to read than what `lineWriter` makes, but always read back the same.
+const writeApart = (line: Node): string => {
+  let out = ""
+  line.forEach((node, _, at) => {
+    const before = at > 0 ? line.child(at - 1) : undefined
+    const after = at + 1 < line.childCount ? line.child(at + 1) : undefined
+    if (!node.isText) { if (after) out += "\\\n"; return }
+    const startsLine = !before || isBreak(before)
+    const link = linkOf(node)
+    if (!startsLine) out += APART
+    if (link && isPlainLink(link, line, at)) { out += `<${node.text}>`; return }
+    if (link && linkOf(before) !== link) out += "["
+    const signs = [["bold", "**"], ["italic", "*"], ["strike", "~~"]].filter(([name]) => has(node, name!)).map(([, sign]) => sign!)
+    // Spaces at an end of a mark are written as numbers, or the mark would not begin or end there.
+    const words = has(node, "code") ? codeOf(node.text!) : signs.length === 0 ? wordsOf(node, startsLine)
+      : wordsOf(node, startsLine).replace(/^\s|\s$/g, (space) => `&#${space.charCodeAt(0)};`)
+    out += signs.join("") + words + signs.toReversed().join("")
+    if (link && linkOf(after) !== link) out += `](${linkTo(link)})`
+  })
+  return out
+}
+// What can be told of a line by looking at it: each sign with its marks. Not whether a space is bold, nor that an address became a link.
+const lookOf = (line: Node, links?: string[]): string[] => {
+  const look: string[] = []
+  line.forEach((node) => {
+    const href = linkOf(node)?.attrs.href ?? ""
+    const marks = ["bold", "italic", "strike", "code"].filter((name) => has(node, name))
+    for (const sign of node.text ?? "\\\n") { look.push(`${sign}${/\s/.test(sign) ? "" : marks.join()}`); links?.push(href) }
+  })
+  while (/^\s+$|^\\\n$/.test(look.at(-1) ?? "")) look.pop()
+  return look
+}
+const isSame = (line: Node, text: string) => {
+  const back = fromMarkdown(text, line.type.schema)
+  if (back.childCount !== 1 || back.firstChild!.type.name !== "paragraph") return false
+  const [had, has]: [string[], string[]] = [[], []]
+  const [look, now] = [lookOf(line, had), lookOf(back.firstChild!, has)]
+  return look.length === now.length && look.every((each, at) => each === now[at] && (had[at] === "" || had[at] === has[at]))
+}
+// The words of a paragraph or a heading. A node never changes, so each is written and checked once, and typing in long notes stays quick.
+const written = new WeakMap<Node, string>()
+const lineOf = (node: Node): string => {
+  const known = written.get(node)
+  if (known !== undefined) return known
+  // A heading is one line.
+  const { schema } = node.type
+  const words: Node[] = []
+  const isHeading = node.type.name === "heading"
+  node.forEach((each) => words.push(!isHeading ? each : isBreak(each) ? schema.text(" ") : schema.text(each.text!.replace(/\n/g, " "), each.marks)))
+  const line = schema.nodes.paragraph!.create(null, Fragment.from(words))
+  const first = lineWriter.serialize(schema.topNodeType.create(null, line))
+  let made = line.childCount === 0 || isSame(line, first) ? first : writeApart(line)
+  if (isHeading) made = made.replace(/(^|\s)(#+\s*)$/, "$1\\$2")
+  written.set(node, made)
+  return made
+}
+const writeLine = (state: MarkdownSerializerState, node: Node) => { const line = lineOf(node); if (line !== "") state.text(line, false); state.closeBlock(node) }
+
 type Writes = (typeof MarkdownSerializer.prototype.nodes)[string]
 // Right below words, a list that begins so, or with another number than 1, would be read as more words. `write` puts an empty line there.
 const beginsEmpty = (list: Node) => list.type.name !== "taskList" && list.firstChild?.firstChild?.childCount === 0
@@ -154,17 +258,10 @@ const bullets: Writes = (state, node, parent, index) => {
   state.renderList(node, "  ", () => sign)
 }
 const writer = new MarkdownSerializer({
-  paragraph: nodes.paragraph!, blockquote: nodes.blockquote!, listItem: nodes.list_item!, hardBreak: nodes.hard_break!,
+  paragraph: writeLine, blockquote: nodes.blockquote!, listItem: nodes.list_item!,
   taskItem: (state, node) => { state.write(`[${node.attrs.checked ? "x" : " "}] `); state.renderContent(node) },
   horizontalRule: (state, node) => { state.write("---"); state.closeBlock(node) },
-  heading: (state, node) => {
-    // It is one line there.
-    const words: Node[] = []
-    node.forEach((each) => words.push(each.type.name === "hardBreak" ? node.type.schema.text(" ") : each))
-    state.write(`${"#".repeat(node.attrs.level)} `)
-    state.renderInline(node.copy(Fragment.from(words)), false)
-    state.closeBlock(node)
-  },
+  heading: (state, node) => { state.write(`${"#".repeat(node.attrs.level)} `); writeLine(state, node) },
   codeBlock: (state, node) => {
     const longest = Math.max(2, ...[...node.textContent.matchAll(/`{3,}/g)].map(([run]) => run.length))
     const fence = "`".repeat(longest + 1)
@@ -181,22 +278,17 @@ const writer = new MarkdownSerializer({
     if (sign === ")" || start !== 1 || beginsEmpty(node)) state.write()
     state.renderList(node, " ".repeat(String(start + node.childCount - 1).length + 2), (at) => `${start + at}${sign} `)
   },
-  text: (state: State, node, parent, index) => {
-    if (state.inAutolink) return state.text(node.text!, false)
-    if (parent.type.name !== "heading") return state.text(escaped(node.text!, index === 0 || parent.child(index - 1).type.name === "hardBreak"), false)
-    const text = escaped(node.text!.replace(/\n/g, " "), false)
-    state.text(index === parent.childCount - 1 ? text.replace(/(^|\s)(#+\s*)$/, "$1\\$2") : text, false)
-  },
-}, {
-  bold: marks.strong!, italic: marks.em!, code: marks.code!, strike: { open: "~~", close: "~~", mixable: true, expelEnclosingWhitespace: true },
-  link: { ...link, close: (state: State, mark, parent, index) => (state.inAutolink ? close(state, mark, parent, index) : `](${linkTo(mark)})`) },
-}, { hardBreakNodeName: "hardBreak" })
+}, {})
 
 export const toMarkdown = (doc: Node): string => writer.serialize(doc, { tightLists: true }).replace(/\n+$/, "")
-// Of a part of the document, such as what is copied. A part of one line is that line, and code is as it is.
-export const partToMarkdown = (part: Fragment, schema: Schema): string => {
-  const first = part.firstChild
-  if (!first) return ""
-  if (part.childCount === 1 && first.type.spec.code) return first.textContent
-  return toMarkdown(schema.topNodeType.create(null, first.isInline ? schema.nodes.paragraph!.create(null, part) : part))
+// Of what is copied. A part of one line is only its words, without the sign of the heading, list or quote that it is in, and code is as it is.
+export const partToMarkdown = ({ content, openStart, openEnd }: Slice, schema: Schema): string => {
+  let part = content
+  for (let depth = Math.min(openStart, openEnd); depth > 0 && part.childCount === 1; depth -= 1) {
+    const { type, content: inside } = part.firstChild!
+    if (type.spec.code) return inside.textBetween(0, inside.size)
+    if (type.isTextblock) return toMarkdown(schema.topNodeType.create(null, schema.nodes.paragraph!.create(null, inside)))
+    part = inside
+  }
+  return toMarkdown(schema.topNodeType.create(null, content))
 }

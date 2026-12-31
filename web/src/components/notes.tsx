@@ -1,5 +1,5 @@
 import { Editor } from "@tiptap/core"
-import { Slice } from "@tiptap/pm/model"
+import { Slice, type Schema } from "@tiptap/pm/model"
 import type { EditorView } from "@tiptap/pm/view"
 import { BoldIcon, CodeIcon, HeadingIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, TextQuoteIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react"
 import { useEffect, useReducer, useRef, useState } from "react"
@@ -14,7 +14,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { useNotes } from "@/lib/notes"
 import type { NotesState } from "@/lib/notes-keeper"
 import { EXTENSIONS, fromMarkdown, isLink, partToMarkdown, toMarkdown } from "@/lib/notes-markdown"
-import { withoutStyles } from "@/lib/notes-paste"
+import { isOnlyColoured, withoutStyles } from "@/lib/notes-paste"
 
 // The notes of a project, which are saved as they are typed. It needs only the project's id.
 export function Notes({ project }: { project: string }) {
@@ -71,15 +71,23 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
   const now = useRef({ text, write })
   now.current = { text, write }
   const held = useRef("") // What it holds, as the editor writes it, which can differ a little from the text it was given.
+  const takeText = useRef<() => void>(() => {})
+  const lastGiven = useRef(given)
   useEffect(() => {
+    const pastedSlice = (pasted: string, schema: Schema) => Slice.maxOpen(fromMarkdown(pasted.replace(/\r\n?/g, "\n"), schema).content)
     const margin = (keyboard = 0) => ({ top: SHOWN_ABOVE, right: 0, bottom: SHOWN_BELOW + keyboard, left: 0 })
     const props = {
       attributes: { class: "notes prose reading", role: "textbox", "aria-multiline": "true", "aria-label": "Notes" },
-      clipboardTextSerializer: ({ content }: Slice, { state: { schema, selection } }: EditorView) =>
-        (selection.$from.parent.type.spec.code && selection.$from.sameParent(selection.$to) ? content.textBetween(0, content.size) : partToMarkdown(content, schema)),
+      clipboardTextSerializer: (copied: Slice, { state: { schema } }: EditorView) => partToMarkdown(copied, schema),
       // Pasted "as plain text", the signs stay signs, which is what the editor does without this.
       clipboardTextParser: (pasted: string, _: unknown, isPlain: boolean, { state: { schema } }: EditorView) =>
-        (isPlain ? undefined! : Slice.maxOpen(fromMarkdown(pasted.replace(/\r\n?/g, "\n"), schema).content)),
+        (isPlain ? undefined! : pastedSlice(pasted, schema)),
+      handlePaste: (view: EditorView, { clipboardData }: ClipboardEvent) => {
+        const [text, html, mode] = ["text/plain", "text/html", "vscode-editor-data"].map((type) => clipboardData?.getData(type) ?? "") as [string, string, string]
+        if (!text || !html || view.state.selection.$from.parent.type.spec.code || !isOnlyColoured(html, mode)) return false
+        view.dispatch(view.state.tr.replaceSelection(pastedSlice(text, view.state.schema)).scrollIntoView())
+        return true
+      },
       transformPastedHTML: withoutStyles,
       handleClickOn: (_: EditorView, __: number, ___: unknown, ____: number, event: MouseEvent) => {
         const link = (event.target as Element).closest?.("a")
@@ -91,7 +99,7 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
     }
     // Its styles are in style.css, since the page allows none that a script puts in.
     const made = new Editor({ element: place.current!, extensions: EXTENSIONS, injectCSS: false, editorProps: props })
-    const show = () => {
+    takeText.current = () => {
       const { state, view } = made
       const next = fromMarkdown(now.current.text, state.schema)
       const start = state.doc.content.findDiffStart(next.content)
@@ -103,7 +111,7 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
       }
       held.current = toMarkdown(made.state.doc)
     }
-    show()
+    takeText.current()
     made.on("update", () => {
       const markdown = toMarkdown(made.state.doc)
       if (markdown === held.current) return
@@ -111,7 +119,6 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
       now.current.write(markdown)
     })
     made.on("transaction", redraw)
-    shows.current = show
     setEditor(made)
     // The iPhone app's keyboard covers the page, and what is written has to stay above it.
     const follow = ({ detail: { height } }: WindowEventMap["keyboard"]) => {
@@ -121,9 +128,7 @@ function useEditor(text: string, given: number, write: (text: string) => void) {
     addEventListener("keyboard", follow)
     return () => { removeEventListener("keyboard", follow); setEditor(null); made.destroy() }
   }, [])
-  const shows = useRef<() => void>(() => {})
-  const shown = useRef(given)
-  useEffect(() => { if (shown.current !== given) { shown.current = given; shows.current() } }, [given])
+  useEffect(() => { if (lastGiven.current !== given) { lastGiven.current = given; takeText.current() } }, [given])
   return { place, editor }
 }
 

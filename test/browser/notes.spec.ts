@@ -127,6 +127,54 @@ test("copying gives Markdown as plain text, and pasted Markdown is formatted", a
   expect((await copied(page)).trim()).toBe("const a = 1;");
 });
 
+test("Markdown copied in a code editor is formatted, though its colours come along as html", async ({ page, choreo }) => {
+  const text = "# Plan\n\n- One\n- **Two**";
+  const lines = text.split("\n").map((line) => (line ? `<div><span style="color: #569cd6;font-weight: bold;">${line}</span></div>` : "<br>")).join("");
+  const html = `<meta charset='utf-8'><div style="color: #d4d4d4;background-color: #1e1e1e;font-family: Menlo;white-space: pre;">${lines}</div>`;
+  const id = await open(page, choreo);
+  await box(page).click();
+  await paste(page, { "text/plain": text, "text/html": html });
+  await savedAs(choreo, id, text);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await paste(page, { "text/plain": "# x = 1", "text/html": html.replace(lines, "<div><span># x = 1</span></div>"), "vscode-editor-data": '{"mode":"python"}' });
+  await savedAs(choreo, id, `${text}\n\n\`\`\`python\n# x = 1\n\`\`\``); // Code is no heading.
+  await page.keyboard.press("ArrowDown");
+  await paste(page, { "text/plain": "## More", "text/html": html.replace(lines, "<div><span>## More</span></div>"), "vscode-editor-data": '{"mode":"markdown"}' });
+  await savedAs(choreo, id, `${text}\n\n\`\`\`python\n# x = 1\n\`\`\`\n\n## More`);
+});
+
+test("a word is copied without the sign of its block", async ({ page, choreo }) => {
+  await open(page, choreo, "## milk\n\n- [ ] milk\n\n> milk");
+  for (const tag of ["h2", "li p", "blockquote"]) {
+    await box(page).locator(tag).getByText("milk").dblclick();
+    await expect.poll(() => copied(page)).toBe("milk");
+  }
+});
+
+test("an address typed at the end is the same after a reload", async ({ page, choreo }) => {
+  const id = await open(page, choreo);
+  await box(page).click();
+  await page.keyboard.type("https://example.com/~me/_a_");
+  await savedAs(choreo, id, "<https://example.com/~me/_a_>");
+  await page.reload();
+  await expect(box(page).getByRole("link", { name: "https://example.com/~me/_a_" })).toHaveAttribute("href", "https://example.com/~me/_a_");
+});
+
+test("what is typed while a slow save is on its way is saved as the page is left", async ({ page, choreo }) => {
+  const id = await open(page, choreo);
+  let saves = 0;
+  await page.route("**/api/notes/save", async (route) => { saves += 1; if (saves === 1) await new Promise((done) => setTimeout(done, 600)); await route.continue().catch(() => {}); });
+  await box(page).click();
+  await page.keyboard.type("One");
+  await expect.poll(() => saves).toBe(1);
+  await page.keyboard.type(" two");
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
+  await expect.poll(() => saves, { timeout: 500 }).toBe(2);
+  await savedAs(choreo, id, "One two");
+  await expect(status(page)).toHaveText("Saved");
+});
+
 test("pasted html brings in no script, style or remote picture", async ({ page, choreo }) => {
   const asked: string[] = [];
   page.on("request", (request) => { if (!request.url().startsWith(choreo.url)) asked.push(request.url()); });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getSchema } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
-import { EXTENSIONS, fromMarkdown, toMarkdown } from "../web/src/lib/notes-markdown.ts";
+import { EXTENSIONS, fromMarkdown, partToMarkdown, toMarkdown } from "../web/src/lib/notes-markdown.ts";
 
 const schema = getSchema(EXTENSIONS);
 const again = (text: string) => toMarkdown(fromMarkdown(text, schema));
@@ -46,13 +46,57 @@ test("what was typed without meaning any formatting stays plain", () => {
   assert.deepEqual(fromMarkdown(toMarkdown(heading), schema).toJSON(), heading.toJSON());
 });
 
+test("an address that is no link yet comes back as it was typed, as a link to it", () => {
+  for (const address of ["https://example.com/~me", "https://example.com/_a_/b*c*", "https://example.com/?b[]=1&amp;c=2", "https://example.com/a%20b", "https://example.com/ä"]) {
+    for (const text of [address, `See ${address}, or not`, `(${address})`]) {
+      const back = fromMarkdown(toMarkdown(doc(paragraph(says(text)))), schema);
+      assert.equal(back.textContent, text);
+      back.descendants((node) => { for (const mark of node.marks) assert.equal(mark.attrs.href, encodeURI(address).replaceAll("%2520", "%20")); });
+      assert.match(JSON.stringify(back.toJSON()), /"link"/);
+      assert.equal(toMarkdown(fromMarkdown(toMarkdown(back), schema)), toMarkdown(back));
+    }
+  }
+});
+
+test("spaces at the start of a line stay, and make no code of it", () => {
+  for (const text of ["    four spaces", "\ta tab", " one", "    - a", "  # a"]) for (const made of [doc(paragraph(says(text))), doc(paragraph(says(text, "bold"))), doc(paragraph(says("x"), { type: "hardBreak" }, says(text))), doc(paragraph(says(`x  \n${text}`)))]) {
+    const back = fromMarkdown(toMarkdown(made), schema);
+    assert.equal(back.firstChild!.type.name, "paragraph");
+    assert.equal(back.textContent, made.textContent.replace("x  \n", "x\n"), toMarkdown(made));
+  }
+});
+
+// The kinds of each sign, without what cannot be seen: whether a space is bold.
+const marksOf = (node: Node) => { const all: string[] = []; node.descendants((each) => { if (each.isText) for (const sign of each.text!) all.push(sign + (/\s/.test(sign) ? "" : each.marks.map((mark) => mark.type.name).sort().join())); }); return all; };
+test("marks right against other text and against each other stay what they are", () => {
+  const kinds = [[], ["bold"], ["italic"], ["strike"], ["code"], ["bold", "italic"], ["italic", "strike"], ["bold", "code"]];
+  const words = ["b", "b.", "(b)", " b", "b "];
+  for (const one of kinds) for (const two of kinds) for (const first of words) for (const second of words) {
+    const made = doc(paragraph(says("a"), says(first, ...one), says(second, ...two), says("c")));
+    assert.deepEqual(marksOf(fromMarkdown(toMarkdown(made), schema)), marksOf(made), toMarkdown(made));
+  }
+  assert.equal(toMarkdown(doc(paragraph(says("a "), says("b", "bold"), says(" c")))), "a **b** c"); // Nothing is added where it is not needed.
+  const code = doc(paragraph(says(" a ", "code")));
+  assert.equal(fromMarkdown(toMarkdown(code), schema).textContent, " a ");
+});
+
+test("a part of one line is copied without the sign of its block, and more than that with them", () => {
+  const all = fromMarkdown("## Buy milk\n\n- [ ] milk\n- [ ] **oat** milk\n\n> milk\n\n```\nmilk * 2\n```", schema);
+  const parts: string[] = [];
+  all.descendants((node, at) => { if (node.isTextblock) { const from = at + 1 + node.textContent.lastIndexOf("milk"); parts.push(partToMarkdown(all.slice(from, from + 4, true), schema)); } });
+  assert.deepEqual(parts, ["milk", "milk", "milk", "milk", "milk"]);
+  assert.equal(partToMarkdown(all.slice(0, all.content.size, true), schema), toMarkdown(all));
+  const list = all.child(1);
+  const start = all.firstChild!.nodeSize;
+  assert.equal(partToMarkdown(all.slice(start + 3, start + list.nodeSize - 3, true), schema), "- [ ] milk\n- [ ] **oat** milk");
+});
+
 test("bold beside other signs stays bold", () => {
   for (const content of [[says("Note:", "bold"), says(" text")], [says("Note:", "bold"), says("text")], [says("a"), says("(b)", "italic"), says("c")], [says("a "), says(" b ", "bold"), says("c")]]) {
     const back = fromMarkdown(toMarkdown(doc(paragraph(...content))), schema);
     const marked = (node: Node) => { let text = ""; node.descendants((each) => { if (each.marks.length > 0) text += each.text; }); return text.trim(); };
     assert.equal(marked(back), marked(doc(paragraph(...content))), toMarkdown(doc(paragraph(...content))));
-    // Markdown has no way to end bold between a sign and a letter, so a space comes in there.
-    assert.equal(back.textContent.replaceAll(" ", ""), doc(paragraph(...content)).textContent.replaceAll(" ", ""));
+    assert.equal(back.textContent, doc(paragraph(...content)).textContent);
   }
 });
 
