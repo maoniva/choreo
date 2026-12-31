@@ -4,7 +4,7 @@ import { useEffect } from "react"
 import { useRoute } from "@/lib/route"
 import { useParam } from "./params"
 
-const LOOKS: Record<string, string> = { A: "Finder", B: "Photo wall", C: "Gallery", now: "The list now" }
+const LOOKS: Record<string, string> = { A: "Finder", B: "Photo wall", C: "Gallery", D: "A × B", now: "The list now" }
 const WITH = "#/notebook-940/artifacts", WITHOUT = "#/0123456789abcdef0123456789abcdef/artifacts"
 
 export function PrototypeBar() {

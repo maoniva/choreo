@@ -1,7 +1,7 @@
 // PROTOTYPE, variant B: as in Photos. What can be seen fills the width, by day and in its own shape, without words. What cannot is in
 // rows below, which open at once. Only pictures and videos follow each other in the viewer.
 import { ArrowUpRightIcon, DownloadIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Age } from "@/components/links"
 import { useNow } from "@/lib/live"
 import { cn } from "@/lib/utils"
@@ -15,11 +15,11 @@ import { Thumb } from "./thumb"
 import { view } from "./viewer"
 
 const GAP = 3
-const isSeen = ({ kind }: Entry) => kind === "image" || kind === "video"
+export const isSeen = ({ kind }: Entry) => kind === "image" || kind === "video"
 
 // The server does not say what shape a picture has, so each is asked first. In earnest it would be kept with the file.
 const shapes = new Map<string, number>()
-function useShapes(entries: Entry[]) {
+export function useShapes(entries: Entry[]) {
   const [, setCount] = useState(0)
   useEffect(() => {
     for (const { id, kind, href } of entries) {
@@ -29,14 +29,23 @@ function useShapes(entries: Entry[]) {
       else { const video = document.createElement("video"); video.preload = "metadata"; video.onloadedmetadata = () => heard(video.videoWidth / video.videoHeight); video.onerror = () => heard(1); video.src = href }
     }
   }, [entries])
-  return ({ id }: Entry) => Math.min(3, Math.max(0.56, shapes.get(id) ?? 1.4))
+  return ({ id }: Entry) => shapes.get(id) ?? 1.4
 }
 
-function rowsOf(entries: Entry[], shapeOf: (entry: Entry) => number, width: number, height: number) {
+export const clamped = (shape: number) => Math.min(3, Math.max(0.56, shape))
+export function rowsOf(entries: Entry[], shapeOf: (entry: Entry) => number, width: number, height: number, gap = GAP) {
   const rows: { entries: Entry[]; height: number }[] = []
   let row: Entry[] = []
-  const full = (all: Entry[]) => (width - GAP * (all.length - 1)) / all.reduce((sum, entry) => sum + shapeOf(entry), 0)
-  for (const entry of entries) { row.push(entry); if (full(row) <= height) { rows.push({ entries: row, height: full(row) }); row = [] } }
+  const full = (all: Entry[]) => (width - gap * (all.length - 1)) / all.reduce((sum, entry) => sum + shapeOf(entry), 0)
+  // A row ends before or after the one that no longer fits, whichever leaves it nearer to the height that is wanted.
+  for (const entry of entries) {
+    const more = [...row, entry]
+    if (full(more) > height) { row = more; continue }
+    const before = row.length > 0 && full(row) / height < height / full(more)
+    const done = before ? row : more
+    rows.push({ entries: done, height: full(done) })
+    row = before ? [entry] : []
+  }
   if (row.length > 0) rows.push({ entries: row, height: Math.min(height, full(row)) })
   return rows
 }
@@ -53,7 +62,8 @@ export function Wall({ entries, tickets }: Looks) {
   const [only, setOnly] = useParam("only", "all")
   const [ticket, setTicket] = useParam("ticket", "")
   const kept = entries.filter((entry) => (only === "all" || (only === "seen") === isSeen(entry)) && (!tickets || !ticket || entry.ticket === ticket))
-  const shapeOf = useShapes(entries.filter(isSeen))
+  const own = useShapes(useMemo(() => entries.filter(isSeen), [entries]))
+  const shapeOf = (entry: Entry) => clamped(own(entry))
   const order = kept.filter(isSeen)
   const chip = "h-7 shrink-0 rounded-full border px-3 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-transparent aria-pressed:bg-foreground aria-pressed:text-background"
   const used = tickets ? [...tickets.keys()].filter((id) => entries.some((entry) => entry.ticket === id)) : []
