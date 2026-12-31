@@ -230,6 +230,8 @@ test("a project that got a thread meanwhile is not deleted, and the page says wh
   db.close();
   await instead(page, "delete", "same");
   await ask.getByRole("button", { name: "Delete" }).click();
+  await page.waitForResponse("**/api/state"); // The page hears of the thread, and still says why.
+  await page.waitForResponse("**/api/state");
   await expect(ask.getByRole("alert")).toHaveText("This project has a thread or a spec, so it cannot be deleted.");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("button", { name: "Delete the project" })).toHaveCount(0);
