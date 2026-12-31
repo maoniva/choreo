@@ -1,8 +1,8 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Heard } from "./notes-keeper"
 import { grouped, specKeyOf, withOpen, type Groups } from "./posts"
-import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
-export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
+import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TicketDetails, TimelinePage } from "../../../src/shared.ts"
+export type { Agent, Artifact, Comment, Delivery, Finding, Icon, Lane, Merge, OpenQuestion, Part, Reply, ReviewRound, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TicketDetails, TimelineRow, Turn } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
@@ -127,6 +127,9 @@ export function OpenSpec({ own, children }: { own: Own | null; children: ReactNo
 // Of a spec or one of its tickets, or without a spec of every one, or every one of a workspace.
 export const useActivity = ({ spec, ticket }: { spec: string; ticket: string }, limit: number) =>
   usePolled<ActivityPage>(`/api/activity?${new URLSearchParams({ spec, ticket, limit: String(limit) })}`)
+
+// PROTOTYPE for issue #70.
+export const useTicket = (spec: string, ticket: string | null) => usePolled<TicketDetails>(ticket === null ? null : `/api/prototype/ticket?${new URLSearchParams({ spec, ticket })}`)
 
 export const useTimeline = (spec: string, limit: number, lanes: number) => usePolled<TimelinePage>(`/api/timeline?${new URLSearchParams({ spec, limit: String(limit), lanes: String(lanes) })}`)
 

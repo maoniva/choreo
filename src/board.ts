@@ -14,6 +14,7 @@ import type { Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
 import type { Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, postName, type Store } from "./store.ts";
+import { ticketDetails } from "./prototype-ticket.ts";
 import { timeline } from "./timeline.ts";
 import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
 
@@ -162,6 +163,10 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
       const limit = limitIn(query);
       const lanes = Math.max(1, Math.trunc(Number(query.get("lanes"))) || LANES);
       return cached(JSON.stringify(["timeline", spec, limit, lanes]), () => timeline(runner.snapshot(), spec, limit, lanes));
+    },
+    ticket: (query: URLSearchParams) => {
+      const [spec, ticket] = [query.get("spec") ?? "", query.get("ticket") ?? ""];
+      return cached(JSON.stringify(["prototype", spec, ticket]), () => ticketDetails(runner.snapshot(), spec, ticket));
     },
     activity: (query: URLSearchParams) => {
       const spec = query.get("spec") ?? "";

@@ -64,6 +64,7 @@ export const ROUTES: Route[] = [
   read("/api/state", (board, query) => board.state(query.get("spec") ?? undefined)),
   read("/api/activity", (board, query) => board.activity(query)),
   read("/api/timeline", (board, query) => board.timeline(query)),
+  read("/api/prototype/ticket", (board, query) => board.ticket(query)),
   find("/api/thread", (board, query) => board.thread(query), NO_THREAD),
   find("/api/step", (board, query) => board.step(query), NO_THREAD),
   find("/api/details", (board, query) => board.details(query), "There is no such thing here.", "Its description could not be read."),

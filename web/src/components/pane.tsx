@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
 import { conversation } from "@/lib/posts"
 import { checksText, clock, plural, stageText, stateOf, times } from "@/lib/words"
+import { TicketVariant } from "@/prototype/ticket"
+import { useVariant } from "@/prototype/variant"
 
 export type View = "update" | "issue" | "pull"
 // A ticket, or without one the spec itself, and what happened to it if that was opened.
@@ -18,6 +20,7 @@ export type Subject = { ticket: Ticket | null; event: Activity | null; view: Vie
 
 type Waiting = { title: string; failure: Failure | null }
 export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: Spec | null; subject: Subject | null; waiting?: Waiting | null; onClose: () => void }) {
+  const variant = useVariant()
   // What it showed stays while it slides away.
   const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
   if (given && subject) last.current = { spec: given, subject }
@@ -33,6 +36,11 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
     ? <>{stageText(ticket)}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
     : <>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>
   const { label, title } = ticket ?? spec
+  if (ticket && variant !== "now") return (
+    <DetailSheet bare className={variant === "C" ? "data-[side=right]:w-[min(72rem,94vw)] data-[side=right]:sm:max-w-none" : "data-[side=right]:sm:max-w-xl"} open={subject !== null} onClose={onClose} title={title}>
+      <TicketVariant key={`${variant} ${spec.key} ${ticket.id}`} variant={variant} spec={spec} ticket={ticket} pull={shown.view === "pull"} about={about} />
+    </DetailSheet>
+  )
   return (
     <DetailSheet open={subject !== null} onClose={onClose} title={<><span className="text-muted-foreground">{label}</span> {title}</>} about={about}>
       <Views key={`${ticket?.id} ${event?.id} ${shown.view}`} spec={spec} subject={shown} />

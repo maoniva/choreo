@@ -19,6 +19,7 @@ import { keepDrafts } from "@/lib/posts"
 import { hrefTo, projectHref, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
 import { progressOf, titleOf } from "@/lib/words"
 import { nameIn, useWorkspace } from "@/lib/workspace"
+import { PrototypeBar } from "@/prototype/variant"
 
 export function App() {
   return (
@@ -81,6 +82,7 @@ function Shell() {
         </div>
       </SidebarInset>
       <ThreadPane lead={lead} />
+      <PrototypeBar keys />
     </SidebarProvider>
     </OpenSpec>
   )

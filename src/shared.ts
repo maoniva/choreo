@@ -6,10 +6,11 @@
 export type ShownWorkspace = { id: string; name: string; site: string; prefix: string; tracker: string };
 export type PrInfo = { state: string; passed: number; failed: number; pending: number };
 export type CheckState = "passed" | "failed" | "pending";
-export type Check = { name: string; state: CheckState };
+export type Check = { name: string; state: CheckState; startedAt: string | null; endedAt: string | null; url: string | null }; // PROTOTYPE: the times and the link.
+export type Comment = { id: string; by: string; at: string; body: string }; // PROTOTYPE
 export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
 // `body` is null where Choreo cannot read it, as in a Linear workspace without a key.
-export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
+export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null; comments: Comment[] };
 
 // --- Projects
 
@@ -139,6 +140,14 @@ export type TimelineRow = {
   on: (Lane & { before: Lane | null; cut: { above: boolean; below: boolean } }) | null;
 } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
 export type TimelinePage = { total: number; width: number; rows: TimelineRow[] };
+
+// --- PROTOTYPE for issue #70: the details of a ticket
+export type Finding = { id: string; round: number; blocking: boolean; place: string; text: string; thread: string | null; state: "open" | "fixing" | "fixed" | "declined"; answer: string };
+export type ReviewRound = {
+  round: number; startedAt: string; endedAt: string | null; reviewers: { thread: string | null; model: string | null; running: boolean }[];
+  fix: { thread: string | null; startedAt: string; endedAt: string | null } | null; findings: Finding[];
+};
+export type TicketDetails = { rounds: ReviewRound[]; rows: TimelineRow[] };
 
 // --- One thread
 

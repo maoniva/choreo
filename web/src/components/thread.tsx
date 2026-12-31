@@ -17,6 +17,8 @@ import { closeThread, hasThreadBelow, threadHref, useThreadRoute } from "@/lib/r
 import { followPull } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
 import { age, clock, dayOf, lasting, modelName } from "@/lib/words"
+import { ThreadAbout } from "@/prototype/thread-about"
+import { PrototypeBar } from "@/prototype/variant"
 
 type Of<Kind extends Row["kind"]> = Extract<Row, { kind: Kind }>
 
@@ -61,6 +63,7 @@ export function ThreadPane({ lead }: { lead: string | null }) {
     <Sheet open={open !== null} onOpenChange={(to) => { if (!to && !isViewing()) closeThread({ all: true }) }}>
       <SheetContent ref={setPage} data-page initialFocus={() => page} showCloseButton={false} className="gap-0 outline-none select-text data-[side=right]:w-full data-[side=right]:border-l-0 data-[side=right]:sm:max-w-none md:data-[side=right]:max-w-2xl md:data-[side=right]:border-l">
         {thread && <Thread key={thread} thread={thread} />}
+        <PrototypeBar />
       </SheetContent>
     </Sheet>
   )
@@ -83,6 +86,7 @@ function Thread({ thread }: { thread: string }) {
         <ButtonLink variant="ghost" size="icon" className="shrink-0" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(thread)}><SquareArrowOutUpRightIcon /></ButtonLink>
         <Button variant="ghost" size="icon" className="shrink-0 max-md:hidden" aria-label="Close" onClick={() => closeThread({ all: true })}><XIcon /></Button>
       </header>
+      <ThreadAbout thread={thread} />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={box} className="min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain">
           <div ref={inner} data-pictures onClick={viewPressed} onClickCapture={holds} className="reading px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
