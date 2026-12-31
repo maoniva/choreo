@@ -11,7 +11,7 @@ import { barOf, landedIn, stateOf } from "@/lib/words"
 // it on a phone. A press opens the counts. On a phone one on `children` does too, unless that `takesPresses` itself.
 export function Progress({ spec, takesPresses, children }: { spec: Spec; takesPresses: boolean; children: ReactNode }) {
   return (
-    <div className="@container grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 md:[--label:30cqw] md:grid-cols-[fit-content(45%)_minmax(4rem,1fr)_auto]">
+    <div className="@container grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 md:[--label-width:30cqw] md:grid-cols-[fit-content(45%)_minmax(4rem,1fr)_auto]">
       <div className={cn("z-1 col-start-1 row-start-1 min-w-0", !takesPresses && "pointer-events-none")}>{children}</div>
       <DropdownMenu>
         <DropdownMenuTrigger className="relative col-span-full col-start-1 row-span-2 row-start-1 grid grid-cols-subgrid grid-rows-subgrid items-center rounded-sm text-sm outline-none after:absolute after:-inset-x-1.5 after:-inset-y-1 after:rounded-md hover:after:bg-foreground/5 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 md:col-start-2 md:row-span-1">
