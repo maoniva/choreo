@@ -101,11 +101,12 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
   // are about: the one that a reply names, and each question with the key of one of theirs, since the oldest has what was written under the key alone.
   const shownOf = (posts: ShownPost[], replies: Reply[], isShown: (spec: string) => boolean) => {
     const isOf = ({ workspace, spec }: Post | Reply) => spec !== null && isShown(keyOf(workspace, spec));
+    const isLoose = ({ spec, project }: Post) => spec === null && project !== null; // PROTOTYPE: of a project without a run.
     const shown = replies.filter(isOf);
     const named = new Set(shown.flatMap((each) => (each.to === null ? [] : [postName({ workspace: each.workspace, key: each.to })])));
     const asked = new Set(posts.filter((post) => post.kind === "question" && isOf(post)).map((post) => post.key));
     const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(postName(post)));
-    return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
+    return { posts: posts.filter((post) => isOf(post) || isNeeded(post) || isLoose(post)), replies: shown };
   };
   const stateNow = (only?: string): State => {
     const { specs, past, posts, fed, runnerProblem: runsProblem } = runsWith(only);

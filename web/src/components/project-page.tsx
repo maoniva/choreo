@@ -1,5 +1,6 @@
 import { CircleCheckIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
+import { ProjectArtifacts } from "@/components/artifacts-prototype"
 import { Confirm } from "@/components/confirm"
 import { Dock, useHasDock } from "@/components/dock"
 import { LeadThread } from "@/components/lead-thread"
@@ -26,7 +27,7 @@ export function ProjectPage({ project }: { project: Project }) {
   const hasDock = useHasDock()
   const tab = useProjectTab()
   const hrefOf = (to: Tab) => projectHref(project.id, to as ProjectTab)
-  const show = useCallback((tab: Tab) => (tab === "notes" ? <Notes key={project.id} project={project.id} /> : <LeadThread project={project} />), [project])
+  const show = useCallback((tab: Tab) => (tab === "artifacts" ? <ProjectArtifacts project={project} /> : tab === "notes" ? <Notes key={project.id} project={project.id} /> : <LeadThread project={project} />), [project])
   if (hasDock) return (
     <div className="flex h-[calc(100svh-var(--header))] flex-none flex-col">
       <div className="shrink-0"><Head project={project} /></div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
-import { ArtifactsTab } from "@/components/artifacts-tab"
+import { SpecArtifacts } from "@/components/artifacts-prototype"
 import { Conversation } from "@/components/conversation"
 import { Dock, useHasDock } from "@/components/dock"
 import { LeadThread } from "@/components/lead-thread"
@@ -43,7 +43,7 @@ function DockedPage({ spec, route, setSmall }: Props) {
       case "chat": return <Conversation spec={spec} />
       case "tickets": return <TicketsPanel spec={spec} />
       case "timeline": return <Timeline spec={spec} />
-      case "artifacts": return <div className="mx-auto flex w-full max-w-4xl flex-col px-4 pt-3 pb-10"><ArtifactsTab spec={spec} /></div>
+      case "artifacts": return <SpecArtifacts spec={spec} />
       case "thread": return threadOf(spec)
       case "notes": return notesOf(spec)
     }
@@ -126,7 +126,7 @@ function TabbedPage({ spec, route, small, setSmall }: Props) {
       </div>
       <TabsContent data-panel="chat" value="chat" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
       <TabsContent data-panel="tickets" value="tickets" className={cn(still ? "min-h-0" : "flex-none", panel)}><div className={cn(wide, "max-w-none", still && "h-full pb-0 sm:gap-0 sm:px-0 sm:pt-0")}><Tickets spec={spec} board={board} /></div></TabsContent>
-      <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
+      <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><SpecArtifacts spec={spec} /></TabsContent>
       <TabsContent data-panel="timeline" value="timeline" className={cn("flex flex-col", panel)}><Timeline spec={spec} /></TabsContent>
       <TabsContent data-panel="thread" value="thread" className={cn("flex flex-col", panel)}>{threadOf(spec)}</TabsContent>
       <TabsContent data-panel="notes" value="notes" className={cn("flex flex-col", panel)}>{notesOf(spec)}</TabsContent>

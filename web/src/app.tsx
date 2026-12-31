@@ -2,6 +2,7 @@ import { SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
 import { ButtonLink, useThreadUrl } from "@/components/links"
+import { PrototypeBar } from "@/components/artifacts-prototype/bar"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
 import { ProjectPage } from "@/components/project-page"
 import { SpecPage } from "@/components/spec-page"
@@ -81,6 +82,7 @@ function Shell() {
         </div>
       </SidebarInset>
       <ThreadPane lead={lead} />
+      <PrototypeBar />
     </SidebarProvider>
     </OpenSpec>
   )

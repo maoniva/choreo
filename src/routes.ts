@@ -21,7 +21,7 @@ export const sender = (request: IncomingMessage, response: ServerResponse): Send
   const headers = {
     "content-type": type, etag: tag, "cache-control": lasts, "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer", "x-frame-options": "DENY",
-    "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'",
+    "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'",
   };
   if (request.headers["if-none-match"] === tag || request.headers["if-none-match"] === `W/${tag}`) return void response.writeHead(304, headers).end();
   if (!String(request.headers["accept-encoding"]).includes("gzip")) return void response.writeHead(status, headers).end(body);

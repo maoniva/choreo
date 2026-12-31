@@ -5,10 +5,10 @@ import type { Artifact } from "./shared.ts";
 
 // Artifacts come from agents, so none may act as this page: a sandbox without allow-same-origin gives html
 // and svg an origin of their own, and html may load nothing from elsewhere.
-const NOTHING = "default-src 'none'; frame-ancestors 'none'";
+const NOTHING = "default-src 'none'; frame-ancestors 'self'";
 const policyOf = (type: string) =>
   type.startsWith("text/html") ? `${NOTHING}; sandbox allow-scripts; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'`
-    : type === "application/pdf" ? "frame-ancestors 'none'" // A browser's own PDF viewer does not open in a sandbox.
+    : type === "application/pdf" ? "frame-ancestors 'self'" // A browser's own PDF viewer does not open in a sandbox.
       : `${NOTHING}; sandbox; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'`;
 
 // Safari plays a video only from a server that answers byte ranges.

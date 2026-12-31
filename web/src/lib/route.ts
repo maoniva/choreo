@@ -29,7 +29,7 @@ export const hrefTo = (spec: string, tab: Tab = "chat", ticket?: string | null, 
   `#/${[spec, ...(tab === "chat" && !ticket ? [] : [tab]), ...(ticket ? [ticket] : []), ...(ticket && pull ? ["pull"] : [])].map(encodeURIComponent).join("/")}`
 
 // The tabs of a project that no workflow builds: #/<project>[/notes]
-export const PROJECT_TABS = ["thread", "notes"] as const satisfies Tab[]
+export const PROJECT_TABS = ["thread", "artifacts", "notes"] as const satisfies Tab[]
 export type ProjectTab = (typeof PROJECT_TABS)[number]
 export const projectHref = (project: string, tab: ProjectTab = "thread") => `#/${encodeURIComponent(project)}${tab === "thread" ? "" : `/${tab}`}`
 export const projectTabIn = (hash: string): ProjectTab => PROJECT_TABS.find((tab) => tab === partsOf(hash)[1]) ?? "thread"

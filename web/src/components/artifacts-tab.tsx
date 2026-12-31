@@ -16,9 +16,9 @@ const FILE_ICONS = { video: FilmIcon, download: DownloadIcon } as Record<string,
 const isPull = (url: string) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)
 
 // What agents posted that can be opened, whether a link, a photo, a video or another file, newest first.
-export function ArtifactsTab({ spec }: { spec: Spec }) {
+export function ArtifactsTab({ spec, posts }: { spec?: Spec; posts?: Post[] }) { // PROTOTYPE: also of posts by themselves.
   const { groups } = useLive()
-  const rows = postsOf(groups, spec).flatMap((post) => [
+  const rows = (posts ?? postsOf(groups, spec!)).flatMap((post) => [
     ...post.links.filter(({ url }) => !isPull(url)).map(({ label, url }, index) => <LinkRow key={`${post.kind} ${post.key} ${index}`} href={url} title={label}>{post.title && `${post.title} · `}<From post={post} /></LinkRow>),
     ...post.artifacts.map((file) => <File key={file.id} post={post} file={file} />),
   ])
