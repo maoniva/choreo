@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { groupRuns, isLive, type RunRow } from "./model.ts";
 import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
-import { examplesListed, kindOf, workspaceNamed, workspaceOf, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
+import { examplesListed, fullExamplesListed, kindOf, workspaceNamed, workspaceOf, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 
 const USAGE = `choreo post                              Post a message or a question: one JSON object on stdin.
 choreo attach                            Put files or links on a ticket or a spec: one JSON object on stdin.
@@ -12,8 +12,8 @@ choreo answer <key> --choice <label> [--reason <text>] [--workspace <workspace>]
                                          Store the answer the owner gave in chat. Sends nothing. The workspace is
                                          needed only where the key is in more than one.
 choreo follow <spec> --thread <thread>   Make a thread the one that hears from the spec's live run.
-                                         <spec> is a number such as 12 or AVH-26. Where more than one workspace has it,
-                                         name that too: ${examplesListed()}.
+                                         <spec> is an issue, such as ${examplesListed()}. Where more than one workspace
+                                         has it, name that too: ${fullExamplesListed()}.
 
 The JSON of post, for a message. Fields marked ? can be left out; an unknown field is refused.
   key         Your name for it. Posting the same key again replaces the earlier post.

@@ -14,7 +14,7 @@ import { hrefTo } from "@/lib/route"
 import { draftOf, specKeyOf } from "@/lib/posts"
 import { store, useAllStored, useStored } from "@/lib/stored"
 import { plural } from "@/lib/words"
-import { labelIn } from "@/lib/workspace"
+import { useLabel } from "@/lib/workspace"
 
 type Choice = { value: string; description: string; requireReason: boolean }
 // Not an option to pick: writing an answer picks it.
@@ -149,8 +149,8 @@ export function RunQuestion({ question, ticket, spec }: { question: Question; ti
 }
 
 function TicketLink({ spec, workspace, id }: { spec: string; workspace: string; id: string }) {
-  const { state } = useLive()
-  return <a className="underline underline-offset-4" href={hrefTo(spec, "tickets", id)}>{labelIn(state.workspaces, workspace, id)}</a>
+  const labelOf = useLabel()
+  return <a className="underline underline-offset-4" href={hrefTo(spec, "tickets", id)}>{labelOf(workspace, id)}</a>
 }
 
 // What it comes to, if it is an answer yet. Words without an option are one of their own.

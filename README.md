@@ -42,7 +42,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
 - `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key
-  for each team's place there, in `~/.local/share/choreo/linear-keys/<name>`, mode 600, where `<name>` is as in
+  for each Linear organisation, in `~/.local/share/choreo/linear-keys/<name>`, mode 600, where `<name>` is as in
   `linear.app/<name>/issue/…`. A new key needs no restart.
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).

@@ -2,7 +2,7 @@
 
 // What a workflow of a workspace does, whatever it is called there.
 export type Kind = "implement-spec" | "implement-specs" | "implement-ticket" | "merge-ticket" | "spec-pr" | "ios-check" | "ios-fix";
-// `at` is a repository on GitHub, as in owner/name, or the name that Linear has for a team's place in it.
+// `at` is a repository on GitHub, as in owner/name, or the name of a Linear organisation, as in its addresses.
 export type Tracker = { kind: "GitHub" | "Linear"; at: string };
 type Row = {
   // `id` stands in addresses, posts and the command, so it never changes. `alsoCalled` is what agents call it besides.
@@ -51,7 +51,9 @@ export const WORKSPACES: Workspace[] = [
 
 const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
 export const workspacesListed = () => listed(WORKSPACES.map((each) => `"${each.id}"`));
-export const examplesListed = () => listed(WORKSPACES.map((each) => `${each.id}/${each.example}`));
+// Specs as the command takes them: by themselves, and with their workspace.
+export const examplesListed = () => listed(WORKSPACES.map((each) => each.example));
+export const fullExamplesListed = () => listed(WORKSPACES.map((each) => `${each.id}/${each.example}`));
 
 export const workspaceNamed = (name: unknown): Workspace | null =>
   (typeof name === "string" && WORKSPACES.find((each) => each.id === name.toLowerCase() || each.alsoCalled?.includes(name.toLowerCase()))) || null;

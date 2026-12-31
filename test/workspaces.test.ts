@@ -56,10 +56,11 @@ test("an iOS check or fix that an Ecos spec starts is one of its agents, and its
 });
 
 test("nothing but the table names a workspace, its place at a tracker, or how an issue is labelled", () => {
+  const LABEL = /(?<!PR |&)#\$\{|["'`]#["'`] *\+|\? "#"/; // A # put before an id, unlike a pull request's or a character's number in HTML.
   const names = WORKSPACES.flatMap((each) => [each.id, each.tracker.at, ...(each.alsoCalled ?? [])]).filter((name) => name !== "choreo"); // Choreo is also this app's own name.
   const found = ["src", "web/src"].flatMap((folder) => readdirSync(join(import.meta.dirname, "..", folder), { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/.test(file) && file !== "workspaces.ts")
-    .flatMap((file) => { const text = readFileSync(join(import.meta.dirname, "..", folder, file), "utf8"); return names.filter((name) => new RegExp(`\\b${name}\\b`, "i").test(text)).concat(/`#\$\{|\? "#"/.exec(text)?.[0] ?? []).map((name) => `${folder}/${file}: ${name}`); }));
+    .flatMap((file) => { const text = readFileSync(join(import.meta.dirname, "..", folder, file), "utf8"); return [...names.filter((name) => new RegExp(`\\b${name}\\b`, "i").test(text)), ...(LABEL.exec(text) ?? [])].map((each) => `${folder}/${file}: ${each}`); }));
   assert.deepEqual(found, []);
 });
 

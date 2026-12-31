@@ -14,6 +14,9 @@ export function useWorkspace() {
 
 export const nameIn = (all: ShownWorkspace[], workspace: string) => all.find(({ id }) => id === workspace)?.name ?? workspace
 // An issue as its workspace writes it, such as #12.
-export const labelIn = (all: ShownWorkspace[], workspace: string, issue: string) => `${all.find(({ id }) => id === workspace)?.prefix ?? ""}${issue}`
+export function useLabel() {
+  const { workspaces } = useLive().state
+  return (workspace: string, issue: string) => `${workspaces.find(({ id }) => id === workspace)?.prefix ?? ""}${issue}`
+}
 // What the page calls the site that an address leads to.
 export const siteIn = (all: ShownWorkspace[], url: string) => all.find(({ site }) => new URL(site).host === new URL(url).host)?.tracker ?? new URL(url).host

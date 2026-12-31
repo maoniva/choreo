@@ -10,12 +10,12 @@ import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuLabel, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Message, MessageContent, MessageFooter, MessageHeader } from "@/components/ui/message"
-import { send, useLive, useNow, type Post, type Spec } from "@/lib/live"
+import { send, useNow, type Post, type Spec } from "@/lib/live"
 import { inSets, placed, specKeyOf, type Asked, type Said } from "@/lib/posts"
 import { hrefTo } from "@/lib/route"
 import { cn } from "@/lib/utils"
 import { clock, dayOf } from "@/lib/words"
-import { labelIn } from "@/lib/workspace"
+import { useLabel } from "@/lib/workspace"
 
 const PLACE = "scroll-mt-[calc(var(--top)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
@@ -85,13 +85,13 @@ function SaidRow({ said, spec, starts, name, onReply }: { said: Asked; spec: Spe
 }
 
 function PostRow({ post, starts, name, onReply }: { post: Post; starts: boolean; name: string | null; onReply?: OnReply }) {
-  const { state } = useLive()
+  const labelOf = useLabel()
   const key = specKeyOf(post)
   const link = "underline underline-offset-4"
   // Whom or what it is about is said once, where someone starts.
   const about = starts ? [
     name && <span key="name">{name}</span>,
-    post.ticket && (key ? <a key="ticket" className={link} href={hrefTo(key, "chat", post.ticket)}>{labelIn(state.workspaces, post.workspace, post.ticket)}</a> : <span key="ticket">{post.ticket}</span>),
+    post.ticket && (key ? <a key="ticket" className={link} href={hrefTo(key, "chat", post.ticket)}>{labelOf(post.workspace, post.ticket)}</a> : <span key="ticket">{post.ticket}</span>),
   ].filter(Boolean) : []
   return (
     <Message>

@@ -185,7 +185,8 @@ test("questions asks which workspace is meant where a number has open ones in tw
   assert.match(either.error, /^spec 12 is in more than one workspace: name it as (notebook\/12 or choreo|choreo\/12 or notebook)\/12$/);
   assert.match(choreo(["questions", "choreo/#12"]).out, /^key: q\nwhere: choreo, spec 12\n(?!.*where)/s);
   assert.equal(choreo(["questions"]).out.split("\n\n").length, 2);
-  assert.match(choreo(["questions", "x/y"]).error, /not a spec/);
+  assert.equal(choreo(["questions", "x/y"]).error, '"x/y" is not a spec, such as 940, 12 or AVH-26');
+  assert.equal(choreo(["questions", "ecos/12"]).error, '"ecos/12" is not a spec, such as ecos/AVH-26');
 });
 
 test("answer asks which workspace is meant where a key is in two", () => {
