@@ -8,6 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { useLive, type Artifact, type Post, type Spec } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
+import { useLabel } from "@/lib/workspace"
 
 const FILE_ICONS = { video: FilmIcon, download: DownloadIcon } as Record<string, typeof FileTextIcon | undefined>
 
@@ -27,7 +28,7 @@ export function ArtifactsTab({ spec }: { spec: Spec }) {
   return <div data-pictures><Rows>{rows}</Rows></div>
 }
 
-const From = ({ post }: { post: Post }) => <>{post.ticket && `${/^\d+$/.test(post.ticket) ? "#" : ""}${post.ticket} · `}<Age since={post.postedAt} past /></>
+const From = ({ post }: { post: Post }) => { const labelOf = useLabel(); return <>{post.ticket && `${labelOf(post.workspace, post.ticket)} · `}<Age since={post.postedAt} past /></> }
 
 function LinkRow({ href, title, children }: { href: string; title: string; children: ReactNode }) {
   return (

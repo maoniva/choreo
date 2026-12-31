@@ -3,11 +3,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync,
-  writeFileSync,
+  utimesSync, writeFileSync, type Stats,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { typeOf, type Shown } from "./artifact.ts";
+import { workspaceNamed, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 
 export class InputError extends Error {}
 const wrong = (reason: string): never => { throw new InputError(reason); };
@@ -15,32 +16,33 @@ const wrong = (reason: string): never => { throw new InputError(reason); };
 export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
 export type Link = { label: string; url: string };
 export type Option = { label: string; description: string };
-// How far what the owner wrote has come on its way to the orchestrator thread.
-export type Delivery = { delivery: "sending" | "sent" | "failed"; at: string; thread: string | null; problem: string };
+// How far what the owner wrote has come on its way to the orchestrator thread. `unsure`: nobody heard whether it arrived.
+export type Delivery = { delivery: "sending" | "sent" | "failed" | "unsure"; at: string; thread: string | null; problem: string };
 // An answer given in chat was heard by the orchestrator itself, so it has no delivery.
 export type Answer = { choice: string; reason: string } & (({ by: "page" } & Delivery) | { by: "chat"; at: string });
-// What the owner wrote back: on a message, or on the spec as a whole.
-export type Reply = { id: string; to: string | null; project: string; spec: string | null; text: string } & Delivery;
+// What the owner wrote back: on a message, which `to` names by its key, or on the spec as a whole.
+export type Reply = { id: string; to: string | null; workspace: string; spec: string | null; text: string } & Delivery;
 export type Waits = { run: string; wait: string };
 export type Post = {
-  key: string; project: string; spec: string | null; ticket: string | null; run: string | null;
+  key: string; workspace: string; spec: string | null; ticket: string | null; run: string | null;
   kind: "message" | "question" | "attachment"; title: string; text: string; from: string;
   options: Option[]; recommendation: string; why: string;
   // The blocking question of a run that this one puts to the owner.
   waits: Waits | null;
   links: Link[]; artifacts: Artifact[]; postedAt: string; answer: Answer | null;
 };
+// What tells a message or a question from every other: two workspaces can use the same key. An attachment can share both with one of them.
+export type PostName = Pick<Post, "workspace" | "key">;
 export type PostInput = Omit<Post, "artifacts" | "postedAt" | "answer"> & { artifacts: { path: string; caption: string }[] };
 export const OTHER_ANSWER = "Something else";
 export const MAX_REASON = 4000;
 
 // --- Checking a post ----------------------------------------------------------------------------
 
-const PROJECTS: Record<string, string> = { notebook: "notebook", choreo: "choreo", ecos: "ecos", ecosconnect: "ecos" };
-export const isProject = (name: unknown) => typeof name === "string" && Object.values(PROJECTS).includes(name);
 const KINDS = ["message", "question"] as const;
-// `replaces` meant something once. Agents that began before may still give it, and are not refused for it.
-const FIELDS = ["key", "project", "spec", "ticket", "run", "kind", "title", "text", "from", "replaces",
+// `replaces` meant something once, and `project` is what `workspace` was called. Agents that began before may still give
+// them, and are not refused for it.
+const FIELDS = ["key", "workspace", "project", "spec", "ticket", "run", "kind", "title", "text", "from", "replaces",
   "options", "recommendation", "why", "waits", "links", "artifacts"];
 const MAX_ARTIFACTS = 12;
 const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024;
@@ -64,23 +66,26 @@ const list = (value: unknown, name: string, limit: number): unknown[] => {
   if (value.length > limit) wrong(`"${name}" has more than ${limit} entries`);
   return value;
 };
-export const issueId = (project: string, value: string, name: string): string => {
-  const id = project === "ecos" ? value.toUpperCase() : value.replace(/^#/, "");
-  if (!(project === "ecos" ? /^[A-Z]+-\d+$/ : /^\d+$/).test(id)) wrong(`"${name}" is not an issue of ${project}, such as "${project === "ecos" ? "AVH-26" : "940"}"`);
-  return id;
+const workspaceIn = (input: Record<string, unknown>) => {
+  const [said, before] = ["workspace", "project"].map((name) => {
+    if (input[name] === undefined || input[name] === null) return null;
+    return workspaceNamed(text(input[name], name, 40, true)) ?? wrong(`"${name}" must be ${workspacesListed()}`);
+  });
+  if (said && before && said !== before) wrong('"workspace" and "project" name two workspaces; leave out "project"');
+  return said ?? before ?? wrong('"workspace" is missing');
 };
 
 export const checkPost = (value: unknown): PostInput => {
   const input = object(value, "the post", FIELDS);
   const key = text(input.key, "key", 300, true);
-  const named = text(input.project, "project", 40, true).toLowerCase();
-  const project = Object.hasOwn(PROJECTS, named) ? PROJECTS[named]! : wrong('"project" must be "notebook", "choreo" or "ecos"');
+  const workspace = workspaceIn(input);
   const kind = KINDS.find((each) => each === input.kind) ?? wrong(`"kind" must be ${KINDS.map((each) => `"${each}"`).join(", ")}`);
   if (kind === "question") {
     const extra = ["text", "links", "artifacts"].find((name) => input[name] !== undefined && input[name] !== null);
     if (extra !== undefined) wrong(`a question takes no "${extra}"; send a message beside it`);
   }
-  const id = (name: "spec" | "ticket") => (input[name] === undefined || input[name] === null ? null : issueId(project, text(input[name], name, 40, true), name));
+  const id = (name: "spec" | "ticket") => (input[name] === undefined || input[name] === null ? null
+    : workspace.issueIn(text(input[name], name, 40, true)) ?? wrong(`"${name}" is not an issue of ${workspace.id}, such as "${workspace.example}"`));
   const options = list(input.options, "options", 8).map((each, index) => {
     const option = object(each, `options[${index}]`, ["label", "description"]);
     return { label: text(option.label, `options[${index}].label`, 100, true), description: text(option.description, `options[${index}].description`, 500, false) };
@@ -112,7 +117,7 @@ export const checkPost = (value: unknown): PostInput => {
     return { label: text(link.label, `links[${index}].label`, 80, true), url };
   });
   return {
-    key, project, kind, spec: id("spec"), ticket: id("ticket"), run: text(input.run, "run", 100, false) || null,
+    key, workspace: workspace.id, kind, spec: id("spec"), ticket: id("ticket"), run: text(input.run, "run", 100, false) || null,
     title: text(input.title, "title", kind === "question" ? 1000 : 300, true), text: text(input.text, "text", 20_000, false), from: text(input.from, "from", 120, false),
     options, recommendation, why: text(input.why, "why", 4000, kind === "question"), waits, links, artifacts,
   };
@@ -120,12 +125,15 @@ export const checkPost = (value: unknown): PostInput => {
 
 // Files and links on a ticket or a spec, which are no message.
 export const checkAttachment = (value: unknown): PostInput => {
-  const input = object(value, "the attachment", ["key", "project", "spec", "ticket", "run", "from", "title", "links", "artifacts"]);
+  const input = object(value, "the attachment", ["key", "workspace", "project", "spec", "ticket", "run", "from", "title", "links", "artifacts"]);
   if (![input.artifacts, input.links].some((each) => Array.isArray(each) && each.length > 0)) wrong('it needs at least one file in "artifacts" or one of "links"');
   if (["spec", "ticket", "run"].every((name) => input[name] === undefined || input[name] === null)) wrong('say what they are for: a "spec", a "ticket" or a "run"');
   const { title, ...rest } = input;
   return { ...checkPost({ ...rest, kind: "message", title: "files" }), kind: "attachment", title: text(title, "title", 300, false) };
 };
+
+const LEFT_MS = 10_000; // After this a lock is one that a crash left.
+const UNNAMED_MS = 24 * 3_600_000;
 
 // --- The folder ---------------------------------------------------------------------------------
 
@@ -142,9 +150,23 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     writeFileSync(next, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx" });
     renameSync(next, path);
   };
-  // Attachments have keys of their own, so one never takes a message's place.
-  const fileOf = (key: string, kind = "") => join(posts, `${createHash("sha256").update(kind === "attachment" ? `attachment\n${key}` : key).digest("hex")}.json`);
-  const readPost = <A = Post>(path: string): A | null => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; } };
+  // Before it was a workspace it was called a project, and what was stored then stays as it is until it changes.
+  const readFrom = <A>(path: string): A | null => {
+    try {
+      const { project, ...value } = JSON.parse(readFileSync(path, "utf8"));
+      return { ...value, workspace: value.workspace ?? project };
+    } catch { return null; }
+  };
+  const hashed = (name: string) => join(posts, `${createHash("sha256").update(name).digest("hex")}.json`);
+  // Where a post is, or would be. Attachments have keys of their own, so one never takes a message's place. A file from when its
+  // name held no workspace keeps that name, for the workspace it is of.
+  const fileOf = ({ workspace, key }: PostName, kind = ""): string => {
+    const isAttachment = kind === "attachment";
+    const path = hashed(JSON.stringify([workspace, isAttachment ? "attachment" : "", key]));
+    const old = hashed(isAttachment ? `attachment\n${key}` : key);
+    return !existsSync(path) && readFrom<Post>(old)?.workspace === workspace ? old : path;
+  };
+  const find = (name: PostName, kind = "") => readFrom<Post>(fileOf(name, kind));
   const mediaPath = (artifact: { id: string }) => join(media, artifact.id);
 
   const keepArtifact = ({ path, caption }: { path: string; caption: string }): Artifact => {
@@ -157,6 +179,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     try {
       copyFileSync(path, copy, constants.COPYFILE_EXCL);
       chmodSync(copy, 0o600);
+      utimesSync(copy, new Date(), new Date()); // Some systems copy the time too, and the sweep goes by it.
       // The copy is what is served, so the copy is what is looked at.
       return { ...artifact, ...typeOf(readFileSync(copy), artifact.name) };
     } catch (error) {
@@ -165,19 +188,55 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     }
   };
 
-  // Commands and the page change the same files, so a change that builds on what is there takes turns.
+  // Commands and the page change the same files, so a change that builds on what is there takes turns. The lock is a folder with
+  // a file in it, because one cannot be renamed over another that is not empty: that makes both taking it and taking it over
+  // something that only one can do.
   const inTurn = <A>(work: () => A): A => {
     const lock = join(folder, "lock");
-    for (let tries = 0; ; tries += 1) {
-      try { mkdirSync(lock); break; } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
-        if (Date.now() - since > 10_000) rmSync(lock, { recursive: true, force: true });
-        else if (tries > 100) throw new Error(`${lock} is held by another command`);
-        else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    const own = join(folder, `lock-${randomBytes(6).toString("hex")}`);
+    mkdirSync(own, { mode: 0o700 });
+    writeFileSync(join(own, "held"), "");
+    const lockNow = () => statSync(lock, { throwIfNoEntry: false });
+    const moved = (from: string, to: string) => {
+      try { renameSync(from, to); return true; } catch (error) {
+        if (["EEXIST", "ENOTEMPTY", "ENOENT"].includes((error as NodeJS.ErrnoException).code!)) return false;
+        throw error;
       }
-    }
-    try { return work(); } finally { rmSync(lock, { recursive: true, force: true }); }
+    };
+    // Some filesystems give a new folder the inode of one that is gone, so the time tells them apart too. A move keeps both.
+    const isSame = (a: Stats | undefined, b: Stats | undefined) => a?.ino === b?.ino && a?.mtimeMs === b?.mtimeMs;
+    // Moves away this lock and no other. One that took its place at the last moment is put back.
+    const moveAway = (seen: Stats, to: string) => {
+      if (isSame(lockNow(), seen) && moved(lock, to) && !isSame(statSync(to, { throwIfNoEntry: false }), seen)) moved(to, lock);
+    };
+    // Moves it to a name made from the lock that was seen. Whoever saw the same one but comes later finds that name taken, and so
+    // cannot move away the lock of the one who was first.
+    const takeOver = (seen: Stats) => {
+      let left = seen;
+      try {
+        // Choreo's earlier versions left it empty. Filling it changes its time.
+        if (readdirSync(lock).length === 0) { writeFileSync(join(lock, "held"), ""); left = statSync(lock); }
+      } catch { return; }
+      if (left.ino === seen.ino) moveAway(left, join(folder, `lock-left-${seen.ino}`));
+    };
+    try {
+      // How long it has waited for the lock that is there: while others only go first, it does not give up.
+      let waited: { lock?: Stats; since: number } = { since: Date.now() };
+      let mine: Stats;
+      for (;;) {
+        const held = lockNow();
+        if (!held) {
+          utimesSync(own, new Date(), new Date()); // It counts as left by its age.
+          mine = statSync(own);
+          if (moved(own, lock)) break;
+        } else if (!isSame(held, waited.lock)) waited = { lock: held, since: Date.now() };
+        const isLeft = held !== undefined && Date.now() - held.mtimeMs > LEFT_MS;
+        if (isLeft) takeOver(held);
+        if (Date.now() - waited.since > 2 * LEFT_MS) throw new Error(`${lock} is held by another command`);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, held && !isLeft ? 50 : 1);
+      }
+      try { return work(); } finally { moveAway(mine, own); }
+    } finally { rmSync(own, { recursive: true, force: true }); }
   };
   const sameQuestion = (a: PostInput, b: Post) =>
     a.kind === "question" && a.title === b.title && a.recommendation === b.recommendation && JSON.stringify(a.options) === JSON.stringify(b.options)
@@ -194,7 +253,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         const at = statSync(join(of, name), { throwIfNoEntry: false })?.mtimeMs;
         if (at === undefined) continue;
         const before = known.get(name);
-        next.set(name, before?.at === at ? before : { at, value: readPost<A>(join(of, name)) });
+        next.set(name, before?.at === at ? before : { at, value: readFrom<A>(join(of, name)) });
       }
       known = next;
       return [...next.values()].flatMap(({ value }) => (value ? [value] : []));
@@ -218,9 +277,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       try {
         for (const artifact of input.artifacts) kept.push(keepArtifact(artifact));
         return inTurn(() => {
-          const path = fileOf(input.key, input.kind);
-          const before = readPost(path);
-          if (before && before.project !== input.project) wrong(`the key ${input.key} is taken by a post of ${before.project}; choose another`);
+          const path = fileOf(input, input.kind);
+          const before = readFrom<Post>(path);
           const post: Post = { ...input, artifacts: kept, postedAt: now.toISOString(), answer: before && sameQuestion(input, before) ? before.answer : null };
           write(path, post);
           for (const artifact of before?.artifacts ?? []) rmSync(mediaPath(artifact), { force: true });
@@ -231,15 +289,19 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         throw error;
       }
     },
-    find: (key: string): Post | null => readPost(fileOf(key)),
+    find: (name: PostName): Post | null => find(name),
+    // Those of a kind with this key, of every workspace or only of one.
+    withKey: (kind: Post["kind"], key: string, only: Workspace | null = null): Post[] =>
+      (only ? [only] : WORKSPACES).flatMap(({ id }) => find({ workspace: id, key }) ?? []).filter((each) => each.kind === kind),
     // Changes a question's answer from what it is at that moment; null from `change` leaves it alone.
-    answer: (key: string, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
-      const post = readPost(fileOf(key));
+    answer: (name: PostName, change: (post: Post) => Answer | null): Post | null => inTurn(() => {
+      const path = fileOf(name);
+      const post = readFrom<Post>(path);
       if (post?.kind !== "question") return null;
       const answer = change(post);
       if (answer === null) return null;
       const next = { ...post, answer };
-      write(fileOf(key), next);
+      write(path, next);
       return next;
     }),
     // Newest first.
@@ -249,7 +311,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       return found && existsSync(mediaPath(found)) ? { ...found, path: mediaPath(found) } : null;
     },
     replies: () => readReplies().sort((a, b) => (a.at < b.at ? 1 : -1)),
-    reply: (to: Pick<Reply, "to" | "project" | "spec" | "text">, id = randomBytes(16).toString("hex"), now = new Date()): Reply => {
+    reply: (to: Pick<Reply, "to" | "workspace" | "spec" | "text">, id = randomBytes(16).toString("hex"), now = new Date()): Reply => {
       const reply: Reply = { ...to, id, delivery: "sending", at: now.toISOString(), thread: null, problem: "" };
       write(join(replies, `${reply.id}.json`), reply);
       return reply;
@@ -258,10 +320,27 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     // As `answer`, for a reply.
     changeReply: (id: string, change: (reply: Reply) => Reply | null): Reply | null => inTurn(() => {
       const path = join(replies, `${id}.json`);
-      const reply = /^[0-9a-f]{32}$/.test(id) ? readPost<Reply>(path) : null;
+      const reply = /^[0-9a-f]{32}$/.test(id) ? readFrom<Reply>(path) : null;
       const next = reply && change(reply);
       if (next) write(path, next);
       return next;
+    }),
+    // Removes the media that no post names, once they are a day old: a post copies its files before it is written. A post that
+    // cannot be read may name any of them, so then all stay. Gives back how many went. What is left of old locks goes too, by
+    // `ctime`, which is when they were moved: their `mtime` is when the lock was taken.
+    sweep: (now = Date.now()): number => inTurn(() => {
+      const isOld = (at: number | undefined) => at !== undefined && now - at > UNNAMED_MS;
+      for (const name of readdirSync(folder)) {
+        const path = join(folder, name);
+        if (/^lock-/.test(name) && isOld(statSync(path, { throwIfNoEntry: false })?.ctimeMs)) rmSync(path, { recursive: true, force: true });
+      }
+      const all = readdirSync(posts).filter((name) => name.endsWith(".json")).map((name) => readFrom<Post>(join(posts, name)));
+      const unread = all.filter((post) => !Array.isArray(post?.artifacts)).length;
+      if (unread > 0) { console.error(`No file was removed from ${media}, since ${unread} of the posts cannot be read`); return 0; }
+      const named = new Set(all.flatMap((post) => post!.artifacts.map(({ id }) => id)));
+      const gone = readdirSync(media).filter((name) => /^[0-9a-f]{32}$/.test(name) && !named.has(name) && isOld(statSync(join(media, name), { throwIfNoEntry: false })?.mtimeMs));
+      for (const name of gone) rmSync(join(media, name), { force: true });
+      return gone.length;
     }),
     threads: readThreads,
     // Sends what a run tells `from` to `to`, and gives back who heard it before.

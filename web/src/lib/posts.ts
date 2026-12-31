@@ -1,4 +1,5 @@
 import type { OpenQuestion, Post, Reply, Spec, State, Ticket } from "./live"
+import { move } from "./stored.ts"
 
 export type Said =
   | { kind: "post"; id: string; at: string; post: Post }
@@ -8,9 +9,17 @@ export type Said =
 // Questions asked one after the other, which are answered together.
 export type Asked = Said | { kind: "set"; id: string; at: string; posts: Post[] }
 
-const keyOf = (of: { project: string; spec: string | null }) => (of.spec === null ? null : `${of.project}-${of.spec}`)
+const keyOf = (of: { workspace: string; spec: string | null }) => (of.spec === null ? null : `${of.workspace}-${of.spec}`)
 export const postsOf = (state: State, spec: Spec) => state.posts.filter((post) => keyOf(post) === spec.key)
 export const specKeyOf = keyOf
+
+// Under which this browser keeps what is picked and written for a question, until it is sent.
+export const draftOf = ({ workspace, key }: Pick<Post, "workspace" | "key">) => `post ${workspace} ${key}`
+// Before two workspaces could use the same key, it was kept under the key alone, which
+// was then the oldest one's. Posts come newest first.
+export const keepDrafts = (posts: Post[]) => {
+  for (const post of posts.toReversed()) if (post.kind === "question") for (const what of ["choice", "draft"]) move(`${what} post ${post.key}`, `${what} ${draftOf(post)}`)
+}
 
 const undelivered = (post: Post) => post.answer?.by === "page" && post.answer.delivery !== "sent"
 export const isOpen = (post: Post) => post.kind === "question" && !post.over && (!post.answer || undelivered(post))
@@ -18,9 +27,9 @@ export const blockingIn = (posts: Post[]) => posts.filter((post) => isOpen(post)
 
 // Everything said on a spec, oldest first as in any chat.
 export const conversation = (state: State, spec: Spec): Said[] => {
-  const isOf = (each: { project: string; spec: string | null }) => keyOf(each) === spec.key
+  const isOf = (each: { workspace: string; spec: string | null }) => keyOf(each) === spec.key
   const posts = state.posts.filter(isOf)
-  const byKey = new Map(state.posts.map((post) => [post.key, post]))
+  const byKey = new Map(state.posts.filter((post) => post.workspace === spec.workspace && post.kind !== "attachment").map((post) => [post.key, post]))
   const replies = state.replies.filter(isOf)
   const asked = [
     ...spec.questions.map((question) => ({ question, ticket: null })),
@@ -40,7 +49,7 @@ export type Placed = { said: Asked; day: boolean; timed: boolean; starts: boolea
 const PAUSE_MS = 60 * 60_000
 const SET = 3
 export const inSets = (all: Said[]): Asked[] => {
-  const of = (said: Said) => (said.kind === "post" && said.post.kind === "question" ? JSON.stringify([said.post.project, said.post.spec, said.post.run, said.post.from]) : null)
+  const of = (said: Said) => (said.kind === "post" && said.post.kind === "question" ? JSON.stringify([said.post.workspace, said.post.spec, said.post.run, said.post.from]) : null)
   const rows: Asked[] = []
   for (let from = 0, to = 1; from < all.length; from = to, to += 1) {
     while (to < all.length && of(all[from]!) !== null && of(all[to]!) === of(all[from]!) && Date.parse(all[to]!.at) - Date.parse(all[to - 1]!.at) < PAUSE_MS) to += 1

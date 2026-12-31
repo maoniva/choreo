@@ -11,9 +11,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { send, useLive, type OpenQuestion, type Post, type Spec, type Ticket } from "@/lib/live"
 import { sendsWith } from "@/lib/keys"
 import { hrefTo } from "@/lib/route"
-import { specKeyOf } from "@/lib/posts"
+import { draftOf, specKeyOf } from "@/lib/posts"
 import { store, useAllStored, useStored } from "@/lib/stored"
 import { plural } from "@/lib/words"
+import { useLabel } from "@/lib/workspace"
 
 type Choice = { value: string; description: string; requireReason: boolean }
 // Not an option to pick: writing an answer picks it.
@@ -22,13 +23,13 @@ const OTHER: Choice = { value: "Something else", description: "", requireReason:
 // A question has a card of its own, which holds the options too.
 const Frame = ({ children }: { children: ReactNode }) => <div className="squircle flex w-full max-w-md flex-col gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm leading-relaxed">{children}</div>
 const Title = ({ children, about }: { children: string; about: ReactNode }) => <p className="font-medium wrap-anywhere whitespace-pre-line">{children}{about && <span className="font-normal text-muted-foreground"> {about}</span>}</p>
-const ticketOf = (post: Post) => { const spec = specKeyOf(post); return post.ticket && (spec ? <TicketLink spec={spec} id={post.ticket} /> : post.ticket) }
+const ticketOf = (post: Post) => { const spec = specKeyOf(post); return post.ticket && (spec ? <TicketLink spec={spec} workspace={post.workspace} id={post.ticket} /> : post.ticket) }
 
 const choicesOf = (post: Post): Choice[] => [...post.options.map((option) => ({ value: option.label, description: option.description, requireReason: false })), OTHER]
 const Chosen = ({ choice, reason }: { choice: string; reason: string }) => (
   <span className="min-w-0 wrap-anywhere">{choice === OTHER.value && reason ? reason : <>{choice}{reason && <span className="text-muted-foreground"> · {reason}</span>}</>}</span>
 )
-const again = (posts: Post[]) => send("answer-posts", { answers: posts.map(({ key }) => ({ post: key, again: true })) })
+const again = (posts: Post[]) => send("answer-posts", { answers: posts.map(({ workspace, key }) => ({ workspace, post: key, again: true })) })
 
 // An agent's question. The work goes on with the recommendation, unless a run waits for the answer.
 export function PostedQuestion({ post }: { post: Post }) {
@@ -42,14 +43,13 @@ export function PostedQuestion({ post }: { post: Post }) {
           {answer.by === "page" && <DeliveryLine of={answer} again={() => again([post])} />}
         </>
       ) : post.over ? <p className="text-muted-foreground">No longer waiting for an answer</p> : (
-        <AnswerForm id={idOf(post)} choices={choicesOf(post)} recommendation={post.recommendation} why={post.why} waits={post.waits !== null}
-          send={(choice, reason) => send("answer-posts", { answers: [{ post: post.key, choice, reason }] })} />
+        <AnswerForm id={draftOf(post)} choices={choicesOf(post)} recommendation={post.recommendation} why={post.why} waits={post.waits !== null}
+          send={(choice, reason) => send("answer-posts", { answers: [{ workspace: post.workspace, post: post.key, choice, reason }] })} />
       )}
     </Frame>
   )
 }
 
-const idOf = (post: Post) => `post ${post.key}`
 const REVIEW = "review"
 const NEXT_MS = 220 // Long enough to see what was picked.
 
@@ -58,8 +58,8 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
   const { refresh } = useLive()
   const open = posts.filter((post) => !post.answer && !post.over)
   const answered = posts.filter((post) => post.answer)
-  const picked = useAllStored(open.map((post) => `choice ${idOf(post)}`))
-  const reasons = useAllStored(open.map((post) => `draft ${idOf(post)}`))
+  const picked = useAllStored(open.map((post) => `choice ${draftOf(post)}`))
+  const reasons = useAllStored(open.map((post) => `draft ${draftOf(post)}`))
   const [at, setAt] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -74,16 +74,20 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
   const next = () => { const to = drafts.findIndex(({ chosen }, each) => each > index && !chosen); go(to < 0 ? open.length : to) }
   const submit = async () => {
     setBusy(true)
-    const wrong = await send("answer-posts", { answers: ready.map(({ post, chosen, reason }) => ({ post: post.key, choice: chosen!.value, reason })) })
-    if (!wrong) { for (const { post } of ready) { store(`choice ${idOf(post)}`, ""); store(`draft ${idOf(post)}`, "") } setAt(null) }
+    const wrong = await send("answer-posts", { answers: ready.map(({ post, chosen, reason }) => ({ workspace: post.workspace, post: post.key, choice: chosen!.value, reason })) })
+    if (!wrong) { for (const { post } of ready) { store(`choice ${draftOf(post)}`, ""); store(`draft ${draftOf(post)}`, "") } setAt(null) }
     await refresh()
     setError(wrong)
     setBusy(false)
   }
   const name = posts[0]!.from || "Questions"
-  const undelivered = answered.filter(({ answer }) => answer?.by === "page" && answer.delivery !== "sent")
-  const late = undelivered[0]?.answer
-  const delivery = late?.by === "page" && <DeliveryLine of={late} again={() => again(undelivered)} />
+  // They are sent at different times or in several messages, so how far they came can differ. What may have arrived is never sent
+  // again along with what did not.
+  const delivery = (["failed", "unsure", "sending"] as const).map((state) => {
+    const those = answered.filter(({ answer }) => answer?.by === "page" && answer.delivery === state)
+    const first = those[0]?.answer
+    return first?.by === "page" && <DeliveryLine key={state} of={first} again={() => again(those)} />
+  })
   const done = answered.length > 0 && (
     <Collapsible className="group/done flex flex-col">
       <CollapsibleTrigger className="flex items-center gap-2 text-left text-muted-foreground outline-none focus-visible:underline">
@@ -107,7 +111,7 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
       {current ? (
         <>
           <Title about={ticketOf(current.post)}>{current.post.title}</Title>
-          <AnswerForm key={current.post.key} id={idOf(current.post)} choices={choicesOf(current.post)} recommendation={current.post.recommendation} why={current.post.why} waits={current.post.waits !== null} next={next} />
+          <AnswerForm key={current.post.key} id={draftOf(current.post)} choices={choicesOf(current.post)} recommendation={current.post.recommendation} why={current.post.why} waits={current.post.waits !== null} next={next} />
         </>
       ) : (
         <>
@@ -121,7 +125,7 @@ export function QuestionSet({ posts }: { posts: Post[] }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" className="rounded-full bg-blue-600 text-white hover:bg-blue-600/90" disabled={busy || ready.length === 0} onClick={() => void submit()}>{busy && <Spinner />}Send {plural(ready.length, "answer")}</Button>
-            {left.length > 0 && <Button size="sm" variant="ghost" className="rounded-full" disabled={busy} onClick={() => { for (const { post } of left) store(`choice ${idOf(post)}`, post.recommendation) }}>{ready.length > 0 ? "Accept the rest" : "Accept all"}</Button>}
+            {left.length > 0 && <Button size="sm" variant="ghost" className="rounded-full" disabled={busy} onClick={() => { for (const { post } of left) store(`choice ${draftOf(post)}`, post.recommendation) }}>{ready.length > 0 ? "Accept the rest" : "Accept all"}</Button>}
           </div>
           {error && <FieldError>{error}</FieldError>}
         </>
@@ -140,7 +144,7 @@ export function RunQuestion({ question, ticket, spec }: { question: OpenQuestion
   const advised = question.choices.some((choice) => choice.value === question.recommendation)
   return (
     <Frame>
-      <Title about={ticket && <TicketLink spec={spec.key} id={ticket.id} />}>{question.text}</Title>
+      <Title about={ticket && <TicketLink spec={spec.key} workspace={spec.workspace} id={ticket.id} />}>{question.text}</Title>
       {sent ? <p className="text-muted-foreground">Answer sent. The run picks it up in a moment.</p>
         : question.choices.length === 0 ? thread && <ButtonLink size="sm" className="self-start" href={threadUrl(thread)}>Orchestrator</ButtonLink>
         : <AnswerForm id={id} choices={question.choices} recommendation={question.recommendation} advice={advised ? "" : question.recommendation} why={question.why} waits
@@ -149,7 +153,10 @@ export function RunQuestion({ question, ticket, spec }: { question: OpenQuestion
   )
 }
 
-const TicketLink = ({ spec, id }: { spec: string; id: string }) => <a className="underline underline-offset-4" href={hrefTo(spec, "tickets", id)}>{/^\d+$/.test(id) ? `#${id}` : id}</a>
+function TicketLink({ spec, workspace, id }: { spec: string; workspace: string; id: string }) {
+  const labelOf = useLabel()
+  return <a className="underline underline-offset-4" href={hrefTo(spec, "tickets", id)}>{labelOf(workspace, id)}</a>
+}
 
 // What it comes to, if it is an answer yet. Words without an option are one of their own.
 const decided = (choices: Choice[], picked: string, reason: string) => {

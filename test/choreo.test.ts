@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, test } from "node:test";
 import { typeOf } from "../src/artifact.ts";
+import { checkPost, openStore } from "../src/store.ts";
 import { emptyT3 } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-test-"));
@@ -23,8 +24,8 @@ const post = (value: unknown) => choreo(["post"], JSON.stringify(value));
 const posts = () => readdirSync(join(folder, "posts")).map((name) => JSON.parse(readFileSync(join(folder, "posts", name), "utf8")));
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(20)]);
 const picture = (name: string, content: Buffer | string = PNG) => { const path = join(root, name); writeFileSync(path, content); return path; };
-const message = { key: "k", project: "notebook", spec: "940", kind: "message", title: "T" };
-const question = { key: "q", project: "notebook", spec: "940", ticket: "1200", run: "ticket", from: "implementer", kind: "question", title: "Above or below?",
+const message = { key: "k", workspace: "notebook", spec: "940", kind: "message", title: "T" };
+const question = { key: "q", workspace: "notebook", spec: "940", ticket: "1200", run: "ticket", from: "implementer", kind: "question", title: "Above or below?",
   options: [{ label: "Above", description: "As iOS does" }, { label: "Below" }], recommendation: "Above", why: "Fingers" };
 
 before(() => {
@@ -63,26 +64,26 @@ test("with only a run, the spec and ticket come from its parents", () => {
 
 test("the help names every field of a post and an attachment", () => {
   const { out } = choreo(["--help"]);
-  for (const field of ["key", "project", "spec", "ticket", "run", "from", "kind", "title", "text", "links", "artifacts", "options", "recommendation", "why", "waits", "label", "url", "path", "caption", "description", "wait"])
+  for (const field of ["key", "workspace", "project", "spec", "ticket", "run", "from", "kind", "title", "text", "links", "artifacts", "options", "recommendation", "why", "waits", "label", "url", "path", "caption", "description", "wait"])
     assert.match(out, new RegExp(`\\b${field}\\b`));
 });
 
 test("attach keeps files apart from the messages, also under the same key", () => {
   post(message);
-  const done = choreo(["attach"], JSON.stringify({ key: "k", project: "notebook", ticket: "1200", artifacts: [{ path: picture("a.png"), caption: "C" }] }));
+  const done = choreo(["attach"], JSON.stringify({ key: "k", workspace: "notebook", ticket: "1200", artifacts: [{ path: picture("a.png"), caption: "C" }] }));
   assert.deepEqual([done.code, done.out], [0, "Attached 1 artifact on spec 940, ticket 1200."]);
   assert.deepEqual(posts().map((each) => [each.kind, each.spec, each.ticket]).sort(), [["attachment", "940", "1200"], ["message", "940", null]]);
 });
 
 test("attach takes a link by itself, and what agents still say of replacing is let through", () => {
-  const done = choreo(["attach"], JSON.stringify({ key: "l", project: "notebook", spec: "940", links: [{ label: "Install on iPhone", url: "https://x.test/a" }] }));
+  const done = choreo(["attach"], JSON.stringify({ key: "l", workspace: "notebook", spec: "940", links: [{ label: "Install on iPhone", url: "https://x.test/a" }] }));
   assert.deepEqual([done.code, done.out], [0, "Attached 1 artifact on spec 940."]);
   assert.equal(post({ ...message, replaces: "notebook-build" }).code, 0);
   assert.deepEqual(posts().map((each) => [each.links.length, "replaces" in each]).sort(), [[0, false], [1, false]]);
 });
 
 test("attach needs files or links and something to put them on", () => {
-  const attach = (value: object) => choreo(["attach"], JSON.stringify({ key: "k", project: "notebook", ...value }));
+  const attach = (value: object) => choreo(["attach"], JSON.stringify({ key: "k", workspace: "notebook", ...value }));
   const artifacts = [{ path: picture("a.png") }];
   assert.match(attach({ spec: "940" }).error, /at least one file .*"links"/);
   assert.match(attach({ artifacts }).error, /a "spec", a "ticket" or a "run"/);
@@ -104,14 +105,15 @@ test("a question of a chain before its first spec is posted on the spec that com
   const done = post({ ...bare, waits: { run: "chain", wait: "question/start/1" } });
   assert.deepEqual([done.code, posts()[0]?.spec, posts()[0]?.ticket], [0, "950", null], done.error);
   assert.match(post({ ...message, spec: undefined, run: "chain" }).error, /no spec was found/);
-  assert.match(post({ ...bare, project: "ecos", waits: { run: "chain", wait: "question/start/1" } }).error, /belongs to notebook, not ecos/);
+  assert.match(post({ ...bare, workspace: "ecos", waits: { run: "chain", wait: "question/start/1" } }).error, /belongs to notebook, not ecos/);
 });
 
 test("wrong input exits 1 with a plain reason and keeps nothing", () => {
   const file = picture("good.png");
   const cases: [unknown, RegExp][] = [
     [{ ...message, title: undefined }, /"title" is missing/], [{ ...message, titel: "x" }, /unknown field "titel"/],
-    [{ ...message, kind: "build" }, /"kind" must be "message", "question"/], [{ ...message, project: "constructor" }, /"project" must be/],
+    [{ ...message, kind: "build" }, /"kind" must be "message", "question"/], [{ ...message, workspace: "constructor" }, /"workspace" must be "notebook", "choreo" or "ecos"/],
+    [{ ...message, workspace: undefined }, /"workspace" is missing/], [{ ...message, project: "choreo" }, /name two workspaces/], [{ ...message, spec: "AVH-1" }, /"spec" is not an issue of notebook, such as "940"/],
     [{ ...message, spec: 940 }, /"spec" must be a string/], [{ ...message, links: [{ label: "x", url: "javascript:alert(1)" }] }, /not a web address/],
     [{ ...message, options: [] }, /a message takes no "options"/], [{ ...message, artifacts: [{ path: "a.png" }] }, /not an absolute path/],
     [{ ...message, artifacts: [{ path: file }, { path: "/nowhere/a.png" }] }, /there is no file/], [{ ...message, artifacts: [{ path: root }] }, /there is no file/],
@@ -173,11 +175,38 @@ test("the same question posted again keeps its answer, and a changed one asks an
   assert.equal(posts()[0].answer, null);
 });
 
-test("a post that no page would show is refused, and so is a key of another project", () => {
+test("a post that no page would show is refused", () => {
   const { spec, ...nowhere } = message;
   assert.match(post(nowhere).error, /no spec was found/);
-  assert.equal(post(message).code, 0);
-  assert.match(post({ ...message, project: "ecos", spec: "AVH-1" }).error, /taken by a post of notebook/);
+});
+
+test("post and attach still take a workspace as project, and store it as workspace", () => {
+  const { workspace, ...rest } = message;
+  assert.equal(post({ ...rest, project: "notebook" }).code, 0);
+  assert.equal(post({ ...rest, key: "e", project: "EcosConnect", spec: "avh-1" }).code, 0);
+  assert.equal(choreo(["attach"], JSON.stringify({ key: "k", project: "notebook", spec: "940", links: [{ label: "x", url: "https://x.test" }] })).code, 0);
+  assert.deepEqual(posts().map((each) => [each.key, each.kind, each.workspace, each.spec, "project" in each]).sort(), [["e", "message", "ecos", "AVH-1", false], ["k", "attachment", "notebook", "940", false], ["k", "message", "notebook", "940", false]]);
+});
+
+test("questions asks which workspace is meant where a number has open ones in two", () => {
+  post({ ...question, ticket: undefined, run: undefined, spec: "12" }); post({ ...question, workspace: "choreo", ticket: undefined, run: undefined, spec: "12" });
+  const either = choreo(["questions", "12"]);
+  assert.equal(either.code, 1);
+  assert.match(either.error, /^spec 12 is in more than one workspace: name it as (notebook\/12 or choreo|choreo\/12 or notebook)\/12$/);
+  assert.match(choreo(["questions", "choreo/#12"]).out, /^key: q\nwhere: choreo, spec 12\n(?!.*where)/s);
+  assert.equal(choreo(["questions"]).out.split("\n\n").length, 2);
+  assert.equal(choreo(["questions", "x/y"]).error, '"x/y" is not a spec, such as 940, 12 or AVH-26');
+  assert.equal(choreo(["questions", "ecos/12"]).error, '"ecos/12" is not a spec, such as ecos/AVH-26');
+});
+
+test("answer asks which workspace is meant where a key is in two", () => {
+  const bare = { ...question, key: "a/q", ticket: undefined, run: undefined };
+  post(bare); post({ ...bare, workspace: "choreo", spec: "12" }); post({ ...message, workspace: "ecos", spec: "AVH-1", key: "a/q" });
+  const either = choreo(["answer", "a/q", "--choice", "Below"]);
+  assert.deepEqual([either.code, either.error], [1, "the key a/q is in more than one workspace: add --workspace notebook or --workspace choreo"]);
+  assert.match(choreo(["answer", "a/q", "--choice", "Below", "--workspace", "nope"]).error, /--workspace must be "notebook"/);
+  assert.equal(choreo(["answer", "a/q", "--choice", "Below", "--workspace", "choreo"]).code, 0);
+  assert.deepEqual(posts().filter((each) => each.kind === "question").map((each) => [each.workspace, each.answer?.choice]).sort(), [["choreo", "Below"], ["notebook", undefined]]);
 });
 
 test("the same question for another wait keeps no answer", () => {
@@ -205,7 +234,7 @@ test("follow says when nothing is live, and refuses a thread T3 does not have", 
   assert.deepEqual([choreo(["follow", "940", "--thread", "nope"]).code, existsSync(join(folder, "threads.json"))], [1, false]);
 });
 
-test("follow asks which project is meant where two have a live spec of that number", () => {
+test("follow asks which workspace is meant where two have a live spec of that number", () => {
   const db = new DatabaseSync(join(root, "t3/statev2.sqlite"));
   const run = db.prepare("insert into workflow_runs values (?, ?, ?, 'waiting', null, ?, null, null, null, '2026-12-30T10:00:00Z', null)");
   run.run("n12", "implement-spec", "Spec #12", '{"spec":12,"notify":"first"}'); run.run("c12", "choreo-implement-spec", "Spec #12", '{"spec":12,"notify":"first"}');
@@ -216,11 +245,21 @@ test("follow asks which project is meant where two have a live spec of that numb
   assert.match(choreo(["follow", "choreo/12", "--thread", "second"]).out, /Run: c12 /);
 });
 
-test("follows at the same moment all land", async () => {
-  mkdirSync(folder);
-  const { openStore } = await import("../src/store.ts");
-  openStore(folder);
-  await Promise.all(["a", "b", "c", "d"].map((id) => new Promise((done) => spawn(process.execPath,
-    ["-e", `import(${JSON.stringify(join(import.meta.dirname, "../src/store.ts"))}).then((m) => m.openStore(${JSON.stringify(folder)}).follow("${id}", "x"))`]).on("exit", done))));
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(folder, "threads.json"), "utf8"))).sort(), ["a", "b", "c", "d"]);
+test("files that no post names go after a day, and none while a post cannot be read", () => {
+  const store = openStore(folder);
+  const { artifacts: [kept] } = store.post(checkPost({ ...message, artifacts: [{ path: picture("a.png") }] }));
+  const media = join(folder, "media");
+  const files = () => readdirSync(media).sort();
+  const add = (name: string, hoursAgo: number) => { const at = new Date(Date.now() - hoursAgo * 3_600_000); writeFileSync(join(media, name), "x"); utimesSync(join(media, name), at, at); };
+  const [old, young] = ["a".repeat(32), "b".repeat(32)];
+  add(old, 25); add(young, 23); add("notes.txt", 25);
+  const long = new Date(Date.now() - 48 * 3_600_000);
+  utimesSync(join(media, kept!.id), long, long);
+  const broken = join(folder, "posts", "broken.json");
+  writeFileSync(broken, "{");
+  assert.equal(store.sweep(), 0);
+  assert.deepEqual(files(), [old, young, "notes.txt", kept!.id].sort());
+  rmSync(broken);
+  assert.equal(store.sweep(), 1);
+  assert.deepEqual(files(), [young, "notes.txt", kept!.id].sort());
 });

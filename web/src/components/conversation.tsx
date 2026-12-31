@@ -82,7 +82,7 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
     const said = text.trim()
     if (!said || !heard) return
     const to = replyTo
-    const about = to ? { to: to.key, text: said } : { project: spec.project.toLowerCase(), spec: spec.id, text: said }
+    const about = to ? { workspace: to.workspace, to: to.key, text: said } : { workspace: spec.workspace, spec: spec.id, text: said }
     const same = JSON.stringify(about)
     const id = unsure.current?.same === same ? unsure.current.id : crypto.randomUUID().replaceAll("-", "")
     const going = send("reply", { ...about, id })

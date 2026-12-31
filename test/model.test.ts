@@ -4,6 +4,7 @@ import { activity } from "../src/activity.ts";
 import { hearerOf } from "../src/answer.ts";
 import { withQuestionsLeft } from "../src/feed.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
+import type { Workspace } from "../src/workspaces.ts";
 
 const NOW = Date.parse("2026-12-30T12:00:00.000Z");
 const at = (minute: number) => `2026-12-30T11:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -150,15 +151,15 @@ test("the thread that a spec shows is the one that hears what is written on it",
   for (const [name, runs, expected] of cases) for (const asks of [false, true]) {
     const from = sources(runs, asks ? ASKS : {}, { question: () => ASKED });
     const shown = build(from, NOW, "notebook-9").specs.concat(build(from, NOW, "notebook-9").past)[0];
-    const hears = hearerOf({ project: "notebook", spec: "9", run: null }, runs, (thread) => thread);
+    const hears = hearerOf({ workspace: "notebook", spec: "9", run: null }, runs, (thread) => thread);
     assert.deepEqual([shown?.coordinator?.threadId ?? null, hears], [expected, expected], `${name}, ${asks ? "asking" : "quiet"}`);
   }
-  assert.equal(hearerOf({ project: "notebook", spec: "10", run: null }, [chain("chain")], (thread) => thread), null);
+  assert.equal(hearerOf({ workspace: "notebook", spec: "10", run: null }, [chain("chain")], (thread) => thread), null);
 });
 
 test("an answer goes to the thread of the run that asks, before that of its spec", () => {
   const hears = (post: { run?: string; waits?: string }, runs: RunRow[]) =>
-    hearerOf({ project: "notebook", spec: "9", run: post.run ?? null, waits: post.waits ? { run: post.waits, wait: ASKED.wait } : null }, runs, (thread) => thread);
+    hearerOf({ workspace: "notebook", spec: "9", run: post.run ?? null, waits: post.waits ? { run: post.waits, wait: ASKED.wait } : null }, runs, (thread) => thread);
   assert.equal(hears({ waits: "c" }, [own("running", "own"), chain("chain")]), "chain");
   assert.equal(hears({ waits: "c" }, [own("running"), chain("chain")]), "chain");
   assert.equal(hears({ waits: "t" }, [own("running", "own"), chain("chain"), ticketRun()]), "own");
@@ -256,7 +257,7 @@ test("only the newest of the activity comes, with how much there is", () => {
 });
 
 test("a run that waits for another spec says for which, and needs nobody", () => {
-  const issue = (key: string) => (key === "Notebook/940" ? { title: "Native menus", closed: false } : undefined);
+  const issue = (workspace: Workspace, id: string) => (workspace.id === "notebook" && id === "940" ? { title: "Native menus", closed: false } : undefined);
   const wait = (name: string) => build(sources([spec], { s: [step("waits-for/3", 1), step(name, 2, { kind: "wait", status: "running", ended_at: null })] }, { issue }), NOW).specs[0]!;
   assert.deepEqual([wait("waits-for/940/3").status, wait("waits-for/940/3").phase, wait("waits-for/940/3").waitsFor], ["running", "Waiting for #940", [{ label: "#940", title: "Native menus", url: "https://github.com/maoniva/notebook/issues/940" }]]);
   assert.equal(wait("waits-for/940-1052/end/2").phase, "Waiting for #940, #1052");

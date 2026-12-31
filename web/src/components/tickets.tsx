@@ -13,7 +13,7 @@ import { checksText, lasting, modelName, STAGE_GROUPS, stageText, ticketsIn, tim
 // As a board where its columns fit, and otherwise as a list of the same groups.
 export function Tickets({ spec, board }: { spec: Spec; board: boolean }) {
   const { state } = useLive()
-  const known = (label: string) => { const other = [...state.specs, ...state.past].find((each) => each.label === label && each.project === spec.project); return other && other.status !== "next" ? hrefTo(other.key) : null }
+  const known = (label: string) => { const other = [...state.specs, ...state.past].find((each) => each.label === label && each.workspace === spec.workspace); return other && other.status !== "next" ? hrefTo(other.key) : null }
   const groups = STAGE_GROUPS.map((group) => ({ group, tickets: ticketsIn(spec, group) }))
   const landed = groups.at(-1)!
   const moving = groups.slice(0, -1).filter(({ tickets }) => tickets.length > 0).reverse()

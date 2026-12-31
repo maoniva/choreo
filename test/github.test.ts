@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, mock, test } from "node:test";
 import { openGitHub } from "../src/github.ts";
+import { workspaceNamed } from "../src/workspaces.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-github-"));
+const CHOREO = workspaceNamed("choreo")!;
 const PULL = "https://github.com/maoniva/choreo/pull/2";
 const gh = process.env.GH_CLI = join(root, "gh");
 const says = (output: string, code = 0) => { writeFileSync(gh, `#!/bin/sh\ncat <<'END'\n${output}\nEND\nexit ${code}\n`); chmodSync(gh, 0o755); };
@@ -25,7 +27,7 @@ const MINUTE = 60_000;
 // What is known once all that is due was read.
 const open = () => {
   const github = openGitHub();
-  const known = () => ({ closed: github.issue("Choreo/1")?.closed, pull: github.pr(PULL)?.state });
+  const known = () => ({ closed: github.issue(CHOREO, "1")?.closed, pull: github.pr(PULL)?.state });
   return { github, read: async () => { known(); await github.settle(); return known(); } };
 };
 
@@ -56,10 +58,10 @@ test("a closed issue that could not be read again is tried again within a minute
   assert.match(github.problem()!, /GitHub could not be read/);
   says(data({ q0: issue("OPEN") }));
   now += MINUTE;
-  github.issue("Choreo/1");
+  github.issue(CHOREO, "1");
   // Not settle(), which stops while a problem stands.
   for (let tries = 0; tries < 100 && github.problem(); tries += 1) await new Promise((done) => setTimeout(done, 50));
-  assert.equal(github.issue("Choreo/1")!.closed, false);
+  assert.equal(github.issue(CHOREO, "1")!.closed, false);
 });
 
 test("what gh gives before it exits with an error is used", async () => {
@@ -67,10 +69,10 @@ test("what gh gives before it exits with an error is used", async () => {
   for (const [commits, passed] of [[checks([null, { conclusion: "SUCCESS" }]), 1], [null, 0], [{ nodes: [null] }, 0]] as const) {
     says(`\n${data({ q0: pull("OPEN", commits), q1: issue("OPEN") })}`, 1);
     const { github } = open();
-    github.pr(PULL); github.issue("Choreo/1");
+    github.pr(PULL); github.issue(CHOREO, "1");
     await github.settle();
     assert.equal(github.problem(), null);
-    assert.deepEqual([github.pr(PULL)?.passed, github.issue("Choreo/1")?.title], [passed, "One"]);
+    assert.deepEqual([github.pr(PULL)?.passed, github.issue(CHOREO, "1")?.title], [passed, "One"]);
   }
 });
 
