@@ -275,6 +275,28 @@ for (const slow of ["the answer", "the read after it"]) test(`the old title can 
   expect(choreo.store.projects.byId(id)!.title).toBe("Old");
 });
 
+test("leaving an untouched title field does not undo the new title that is on its way", async ({ page, choreo }) => {
+  const { id } = choreo.store.projects.add({ workspace: "notebook", title: "Old" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  const box = page.getByRole("textbox", { name: "Title" });
+  let go = () => {};
+  const held = new Promise<void>((done) => { go = done; });
+  const sent: string[] = [];
+  await page.route("**/api/project/rename", async (route) => { sent.push(route.request().postDataJSON().title); await held; await route.fallback(); });
+  await page.getByRole("button", { name: "Change the title" }).click();
+  await box.fill("First");
+  await box.press("Enter");
+  await box.press("Escape");
+  await page.getByRole("button", { name: "Change the title" }).click();
+  await expect(box).toHaveValue("Old");
+  await page.getByRole("tab", { name: "Notes" }).click();
+  await expect(box).toHaveCount(0);
+  go();
+  await expect(heading(page)).toHaveText("First");
+  await page.waitForResponse("**/api/state");
+  expect([sent, choreo.store.projects.byId(id)!.title]).toEqual([["First"], "First"]);
+});
+
 test("deleting asks first, and then the project is gone on every page", async ({ page, choreo, context }) => {
   const { id } = choreo.store.projects.add({ workspace: "notebook", title: "A slip" });
   const other = await context.newPage();

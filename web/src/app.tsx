@@ -49,8 +49,9 @@ function Shell() {
   const areUnread = state.projects.length === 0 // While the projects cannot be read there are none, which says nothing.
   const first = () => {
     if (stays) return keySince(state, stays.id) ?? stays.id
-    const last = areUnread && state.specs.find((each) => each.key === lastShown.current?.key && isKept(each))
-    if (last) return last.key
+    // Where no project was known as it showed, the spec's key is what is known of it.
+    const last = areUnread || lastShown.current?.project === null ? state.specs.find((each) => each.key === lastShown.current?.key && isKept(each)) : undefined
+    if (last && (projectOf(state, last.key)?.doneAt ?? null) === null) return last.key
     const spec = state.specs.find((each) => hasPage(state, each) && isKept(each))
     return spec?.key ?? projects.find(goesOn)?.id ?? null
   }
@@ -58,7 +59,8 @@ function Shell() {
   const key = since ?? route.spec ?? first()
   const project = projects.find((each) => each.id === key) ?? null
   useEffect(() => {
-    if (route.spec !== null || key === null) lastShown.current = null
+    if (route.spec !== null) lastShown.current = null
+    else if (key === null) { if (!areUnread) lastShown.current = null }
     else lastShown.current = { project: areUnread ? (lastShown.current?.project ?? null) : ((project ?? projectOf(state, key))?.id ?? null), key }
   }, [route.spec, project, state, key, areUnread])
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
