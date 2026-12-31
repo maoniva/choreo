@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import type { Tab } from "./route"
 
@@ -82,6 +82,17 @@ export function useFits(of: RefObject<HTMLElement | null>, width: number) {
     return () => resized.disconnect()
   }, [of, width])
   return fits
+}
+
+// Says when the top part of a page is scrolled away, up to what sticks above the tabs below it.
+export function useScrolledAway(top: RefObject<HTMLElement | null>, tabs: RefObject<HTMLElement | null>, say: (isAway: boolean) => void) {
+  useEffect(() => {
+    // It can be scrolled away to the pixel, and what only touches the edge would still count as seen: hence one more.
+    const above = parseFloat(getComputedStyle(tabs.current!).top) + 1
+    const seen = new IntersectionObserver(([entry]) => say(!entry!.isIntersecting), { root: innerScroller(), rootMargin: `-${above}px 0px 0px 0px` })
+    seen.observe(top.current!)
+    return () => seen.disconnect()
+  }, [top, tabs, say])
 }
 
 // The tabs that open where the newest is.

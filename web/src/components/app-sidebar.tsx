@@ -3,6 +3,7 @@ import { useRef } from "react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
 import { NewProject } from "@/components/new-project"
+import { Path } from "@/components/path"
 import { SidebarResizer } from "@/components/sidebar-resizer"
 import { StageBar } from "@/components/stage-bar"
 import { Badge } from "@/components/ui/badge"
@@ -21,7 +22,7 @@ import { hrefTo, projectHref } from "@/lib/route"
 import { useSwipeToList } from "@/lib/swipe"
 import { useUnread } from "@/lib/unread"
 import { cn } from "@/lib/utils"
-import { AGENT_STATES, landedIn, stateOf, titleOf } from "@/lib/words"
+import { landedIn, projectState, stateOf, titleOf } from "@/lib/words"
 
 export function AppSidebar({ current }: { current: string | null }) {
   const { state } = useLive()
@@ -113,20 +114,27 @@ const Unread = ({ count, className }: { count: number; className?: string }) => 
 // Beside a title, for what is new.
 const Dot = () => <i aria-hidden data-news className="size-2 shrink-0 rounded-full bg-blue-600" />
 
+// The name of an entry's workspace, or null where the sidebar keeps to one.
+function useShownWorkspaceName(id: string) {
+  const { state } = useLive()
+  return useWorkspace().workspace === null ? nameIn(state.workspaces, id) : null
+}
+
 // One that no workflow builds.
 function ProjectItem({ project, active }: { project: Project; active: boolean }) {
-  const { state } = useLive()
+  const workspace = useShownWorkspaceName(project.workspace)
   const isNew = project.news !== null
-  const does = project.agent ? AGENT_STATES[project.agent] : project.leadThread && "State not known"
+  const does = projectState(project)
+  const waits = project.doneAt === null && project.agent === "waits"
   return (
     <SidebarMenuItem>
       <SidebarMenuButton size="lg" isActive={active} render={<a href={projectHref(project.id)} />} className="h-auto">
         <span className="flex w-full min-w-0 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5">{isNew && <Dot />}<span className={cn("truncate", isNew ? "font-semibold" : "font-medium")}>{titleOf(project)}</span></span>
-          <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-            {project.agent === "waits" && <CircleHelpIcon className="size-3.5 shrink-0 text-destructive" />}
-            <span className="truncate">{does && <><span className={cn(project.agent === "waits" && "font-medium text-destructive")}>{does}</span> · </>}{nameIn(state.workspaces, project.workspace)}</span>
-          </span>
+          {(does || workspace) && <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            {waits && <CircleHelpIcon className="size-3.5 shrink-0 text-destructive" />}
+            <span className="truncate">{does && <><span className={cn(waits && "font-medium text-destructive")}>{does}</span>{workspace && " · "}</>}{workspace}</span>
+          </span>}
           {isNew && <span className="sr-only">new</span>}
         </span>
         <ChevronRightIcon className="text-muted-foreground md:hidden" />
@@ -137,6 +145,7 @@ function ProjectItem({ project, active }: { project: Project; active: boolean })
 
 function SpecItem({ spec, active, unread, needs }: { spec: Spec; active: boolean; unread: number; needs: number }) {
   const { state } = useLive()
+  const workspace = useShownWorkspaceName(spec.workspace)
   const isOpenable = hasPage(state, spec)
   const link = isOpenable ? <a href={hrefTo(spec.key)} /> : <OutLink href={spec.url!} />
   const live = spec.status === "running" || spec.status === "stopped"
@@ -145,9 +154,7 @@ function SpecItem({ spec, active, unread, needs }: { spec: Spec; active: boolean
       <SidebarMenuButton size="lg" isActive={active} render={link} className="h-auto">
         <span className="flex w-full min-w-0 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5">{unread > 0 && <Dot />}<span className={cn("truncate", unread > 0 ? "font-semibold" : "font-medium")}>{spec.title}</span></span>
-          <span className="truncate text-xs text-muted-foreground">
-            {spec.label} · {stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length} landed`}
-          </span>
+          <Path workspace={workspace} label={spec.label} className="text-xs text-muted-foreground">{stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length}`}</Path>
           {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-1" />}
           {needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
         </span>

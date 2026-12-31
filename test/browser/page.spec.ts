@@ -14,7 +14,7 @@ test("the sidebar leads to a run, and each of its tabs shows something", async (
   if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
   await page.getByRole("link", { name: /940/ }).first().click();
   await expect(page).toHaveURL(/#\/notebook-940/);
-  await expect(page.getByText(/^Notebook #940/)).toBeVisible();
+  await expect(page.locator("header").getByText(/^Notebook \/ #940/)).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message to the orchestrator" })).toBeVisible();
   await tab(page, "Tickets").click();
   await expect(page.getByText("The iPhone's menus once more").first()).toBeVisible();
@@ -38,7 +38,7 @@ test("while T3 Code is away, the sidebar has the projects from their own rows", 
   await expect(page.getByRole("link", { name: /Without a spec.*Notebook/ })).toBeVisible();
   await page.getByRole("link", { name: /Went on before/ }).click();
   await expect(page).toHaveURL(/#\/notebook-938/);
-  await expect(page.getByText(/^Notebook #938 · State not known/)).toBeVisible();
+  await expect(page.locator("header").getByText(/^Notebook \/ #938 · State not known/)).toBeVisible();
 });
 
 test("nothing is wider than the screen", async ({ page, choreo }) => {
