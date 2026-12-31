@@ -48,7 +48,7 @@ function Title({ project }: { project: Project }) {
   const { refresh } = useLive()
   const [text, setText] = useState<string | null>(null) // Null while it is not being changed.
   const [error, setError] = useState<string | null>(null)
-  const before = useRef("") // What the field was opened on: the title can be changed elsewhere meanwhile.
+  const before = useRef<string | null>(null) // What the field was opened on, since the title can be changed elsewhere meanwhile. Null once a new one was sent, which may have arrived.
   const isSaving = useRef(false) // Enter can be followed by leaving the field.
   const close = () => { setText(null); setError(null) }
   const save = async () => {
@@ -57,6 +57,7 @@ function Title({ project }: { project: Project }) {
     if (title === before.current) return close()
     if (title === "") return setError("Give it a title.")
     isSaving.current = true
+    before.current = null
     const wrong = await send("project/rename", { id: project.id, title })
     if (wrong) setError(wrong)
     else { await refresh(); close() }

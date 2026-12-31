@@ -147,6 +147,22 @@ test("leaving a title as it was keeps what it was changed to elsewhere", async (
   expect(choreo.store.projects.byId(id)!.title).toBe("Renamed elsewhere");
 });
 
+test("after a new title whose answer was lost, the old one can be given back", async ({ page, choreo }) => {
+  const { id } = choreo.store.projects.add({ workspace: "notebook", title: "An idea" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  const box = page.getByRole("textbox", { name: "Title" });
+  await page.getByRole("button", { name: "Change the title" }).click();
+  await instead(page, "rename", "lost");
+  await box.fill("Wrong");
+  await box.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Choreo is out of reach, so this may not have been sent.");
+  await expect(page).toHaveTitle("Wrong"); // It was saved.
+  await box.fill("An idea");
+  await box.press("Enter");
+  await expect(heading(page)).toHaveText("An idea");
+  expect(choreo.store.projects.byId(id)!.title).toBe("An idea");
+});
+
 test("deleting asks first, and then the project is gone on every page", async ({ page, choreo, context }) => {
   const { id } = choreo.store.projects.add({ workspace: "notebook", title: "A slip" });
   const other = await context.newPage();

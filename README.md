@@ -29,7 +29,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   The state has the posts and replies only of the specs that go on, with the few posts of others that these need: the one that a reply names, and a question with the same key. Of one that is over it says when each post was made, for the unread marks, and the page gets the
   posts from the state of that spec alone, once it is open.
 - `src/cli.ts` is the `choreo` command. It reads and writes the same folder as the server, and works while that is stopped.
-- `src/shared.ts` has the types of what the server tells the page, which imports no other file of the server.
+- `src/shared.ts` has the types of what the server tells the page, and the longest title that both take. The page imports no other file of the server.
 - `src/problems.ts` logs what goes wrong with a request, and with what the server does by itself: once until it went well or something else is wrong
   with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time; `src/delivery.ts` does the same for an answer.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
