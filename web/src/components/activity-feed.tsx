@@ -2,6 +2,7 @@ import { BanIcon, CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon 
 import { useEffect, useRef, useState } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Pane, type View } from "@/components/pane"
+import { FINGER, FINGER_BELOW, SOFT, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
@@ -40,7 +41,7 @@ export function ActivityFeed({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
           )
         })}
       </ItemGroup>
-      {value.total > value.events.length && <Button variant="outline" className="self-center" disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({value.total - value.events.length})</Button>}
+      {value.total > value.events.length && <Button variant="outline" className={cn("self-center", FINGER_BELOW)} disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({value.total - value.events.length})</Button>}
     </div>
   )
 }
@@ -65,15 +66,15 @@ export function EventRow({ event, inTicket = false, onOpen, beside = false }: { 
   const Icon = KIND_ICONS[event.kind]
   const name = `${!inTicket && event.ticket ? `${event.ticket.label} ` : ""}${event.title}`
   return (
-    <Item size="sm" className={cn("relative items-start", inTicket ? "px-0" : "rounded-none px-4", beside && "flex-nowrap pl-2", onOpen && "hover:bg-muted/50 has-[>button:active]:bg-muted")}>
-      {onOpen && <button type="button" aria-label={name} className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" onClick={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
+    <Item size="sm" className={cn("relative items-start", onOpen && SOFT, inTicket ? "px-0 [--from-edge:-0.5rem]" : "px-3", beside && "flex-nowrap")}>
+      {onOpen && <Whole name={name} onPress={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
       <ItemMedia variant="icon" className={cn("pt-0.5 text-muted-foreground", alarms && "text-destructive")}>{event.stage && event.kind === "stage" ? <StageIcon stage={event.stage} /> : <Icon aria-hidden />}</ItemMedia>
       <ItemContent className={cn("min-w-0", beside && "flex-initial")}>
         <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}><Title running={event.now}>{name}</Title></ItemTitle>
         {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{hasFindings(event.notes) ? <Findings of={event.notes} /> : inShort(event.notes)}</ItemDescription>}
       </ItemContent>
       <ItemActions className="self-start">
-        {event.link && !inTicket && onOpen && <Button variant="outline" size="xs" className="relative" onClick={() => onOpen("pull")}>{event.link.label}</Button>}
+        {event.link && !inTicket && onOpen && <Button variant="outline" size="xs" className={FINGER} onClick={() => onOpen("pull")}>{event.link.label}</Button>}
         {!beside && <time className="text-xs text-muted-foreground tabular-nums" dateTime={event.at}>{clock(event.at)}</time>}
       </ItemActions>
     </Item>

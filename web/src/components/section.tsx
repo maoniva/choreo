@@ -1,5 +1,6 @@
 import { ChevronRightIcon } from "lucide-react"
 import { useRef, type ComponentProps, type ReactNode } from "react"
+import { OutLink } from "@/components/links"
 import { StageIcon } from "@/components/stage-icon"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Item, ItemGroup } from "@/components/ui/item"
@@ -9,7 +10,8 @@ import { scroller } from "@/lib/screen"
 import { useStored } from "@/lib/stored"
 import type { StageGroup } from "@/lib/words"
 
-// A band over the page's full width that folds what is under it. What the reader folds stays so.
+// A band over the full width that folds what is under it. What the reader folds stays so. What it is in is a container, and where that is
+// narrower than 40rem, as on a phone, it goes from edge to edge.
 // A stage's band floats under the tabs while its tickets scroll, until the next one pushes it away.
 export function Section({ title, count, stage, folded = false, children }: {
   title: string; count?: number; stage?: Stage; folded?: boolean; children: ReactNode
@@ -24,8 +26,8 @@ export function Section({ title, count, stage, folded = false, children }: {
   }
   return (
     <Collapsible defaultOpen={start} onOpenChange={(open) => { if (!open) toStart(); setStored(open ? "open" : "folded") }} data-stage={stage} className="group/section">
-      <div ref={band} className="group-data-stage/section:sticky group-data-stage/section:top-[calc(var(--top)+2.5rem+1px)] group-data-stage/section:z-5 group-data-stage/section:bg-background sm:group-data-stage/section:-mt-2 sm:group-data-stage/section:pt-2">
-        <CollapsibleTrigger className="flex h-9 w-full items-center gap-2 bg-muted px-4 text-sm font-medium outline-none select-none active:brightness-95 dark:active:brightness-125 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset group-data-stage/section:bg-(--stage)/12 group-data-stage/section:text-(--stage) sm:rounded-md">
+      <div ref={band} className="group-data-stage/section:sticky group-data-stage/section:top-[calc(var(--top)+2.5rem+1px)] group-data-stage/section:z-5 group-data-stage/section:bg-background @min-[40rem]:group-data-stage/section:-mt-2 @min-[40rem]:group-data-stage/section:pt-2 pointer-events-none">{/* What it has above it lies over the row before, which is still to be pressed there. */}
+        <CollapsibleTrigger className="pointer-events-auto flex h-9 w-full items-center gap-2 bg-muted px-3 text-sm font-medium outline-none select-none active:brightness-95 pointer-coarse:h-11 dark:active:brightness-125 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset group-data-stage/section:bg-(--stage)/12 group-data-stage/section:text-(--stage) @min-[40rem]:rounded-md">
           {stage && <StageIcon stage={stage} className="size-4" />}
           {title}
           {count !== undefined && <span className="font-normal text-muted-foreground tabular-nums">{count}</span>}
@@ -36,7 +38,18 @@ export function Section({ title, count, stage, folded = false, children }: {
     </Collapsible>
   )
 }
+// For an item that can be pressed as a whole, by itself or by what is `data-whole` in it: see `soft-row` in style.css, which takes the place of the item's own.
+export const SOFT = "soft-row focus-visible:border-transparent focus-visible:ring-0 [a]:hover:bg-transparent"
+// What covers such an item and takes its press: a link with `href`, else a button.
+export const Whole = ({ name, href, onPress }: { name: string } & ({ href: string; onPress?: never } | { href?: never; onPress: () => void })) => {
+  const own = { "data-whole": true, "aria-label": name, className: "absolute inset-0 outline-none" }
+  return href === undefined ? <button type="button" {...own} onClick={onPress} /> : <OutLink {...own} href={href} />
+}
+// Makes the room of a button large enough for a finger, counted from inside its border: 44 pixels for the size `xs`, the smallest. The
+// second, from the size `sm` on, takes less above, where something else is near.
+export const FINGER = "relative after:absolute after:-inset-[11px]"
+export const FINGER_BELOW = cn(FINGER, "after:-top-[7px]")
 // Rows over the full width with a line between them.
 export const Rows = ({ children }: { children: ReactNode }) => <ItemGroup className="gap-0! divide-y">{children}</ItemGroup>
-export const Row = ({ className, ...props }: ComponentProps<typeof Item>) => <div role="listitem"><Item className={cn("relative rounded-none px-4 has-[a[data-whole]:active]:bg-muted [a]:active:bg-muted", className)} {...props} /></div>
+export const Row = ({ className, ...props }: ComponentProps<typeof Item>) => <div role="listitem"><Item className={cn(SOFT, "px-3", className)} {...props} /></div>
 export const StageSection = ({ group, ...props }: { group: StageGroup; count: number; folded?: boolean; children: ReactNode }) => <Section title={group.name} stage={group.as} {...props} />

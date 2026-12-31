@@ -81,6 +81,9 @@ write in a project without a run goes to its lead thread, which the first messag
   own question with `workflows.answer` there too, since `t3 workflow signal` takes it only as an argument, which other users of the machine
   can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
   After a stop T3 Code holds the messages that waited. The page shows them as held back, and they are let go (`queue.resume`) before the next one is sent.
+- `src/runner/usage.ts` reads how much of Claude's limits is used with `t3 usage limits`, which gives what T3 Code has cached and uses up nothing. It does so at most every five minutes
+  and only while a page asks (`/api/usage`, apart from the state, which never waits for it). Only the week, Fable's week and when they were checked leave it, never the account's email, plan or id.
+  Where they cannot be read, as with a T3 Code that has no such command, the page has no meter and the log says why once.
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
   then: if this fails, the log says so and the agent reads it in its next turn.
 - `src/runner/socket.ts` asks over the socket of T3's own page. The token for it lasts two minutes, is made only when needed and is never written down.
@@ -116,8 +119,10 @@ write in a project without a run goes to its lead thread, which the first messag
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.
   On a phone and in the iPad's app they are in one row, which scrolls sideways where they do not fit (`components/tab-row.tsx`).
-  Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
+  In the dock, Cmd or Ctrl with ] and [ goes to the next and the previous tab, through all panels in order, and with Shift through those of one panel, as Ctrl Tab
+  and Ctrl Shift Tab do in the Mac app. The key ` alone fills the page with the panel in focus and brings the others back, except while something is typed.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
+  The ring at the foot of the sidebar (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   Once a workflow builds it, its address leads to that of the spec, where Chat opens, or Notes where those were open. A title that is being
   changed meanwhile goes on there (`components/title.tsx`).

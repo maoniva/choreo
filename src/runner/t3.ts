@@ -8,11 +8,12 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlit
 import { isLive, type RunRow, type StepRow, type ThreadRow } from "../model.ts";
 import { pictureAt } from "../pictures.ts";
 import { workflowNames } from "../workspaces.ts";
-import { t3Cli } from "./command.ts";
+import { openCommand, t3Cli } from "./command.ts";
 import { t3Folder } from "./folder.ts";
 import { RunnerProblem, type Check, type ReadThread, type Runner } from "./runner.ts";
 import { questionIn } from "./question.ts";
 import { ACTIVE, activeRun, partsOf, rowsOf, type Item, type Run } from "./thread.ts";
+import { openUsage } from "./usage.ts";
 import { openWriter } from "./write.ts";
 import type { Doing, Question } from "../shared.ts";
 
@@ -296,6 +297,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     started: (words, since) => { const row = get("thread that begins with", since, words); return row ? { thread: String(row.thread_id), said: String(row.said) } : null; },
     questionState: (thread, id) => { const status = get("state of a question", thread, id)?.status; return status === "pending" ? "open" : status === "resolved" ? "answered" : "closed"; },
     ...openWriter(folder, cli, { isAsking, turns }),
+    usage: openUsage(openCommand(cli)),
     check,
     runs: () => all("runs", ...names) as unknown as RunRow[],
     snapshot: () => {

@@ -2,8 +2,8 @@ import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, u
 import type { Heard } from "./notes-keeper"
 import { grouped, specKeyOf, withOpen, type Groups } from "./posts"
 import { isOwners } from "../../../src/shared.ts"
-import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
-export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
+import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage, Usage } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn, UsageWindow } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
@@ -12,6 +12,7 @@ export type { State, Thread }
 
 const REFRESH_MS = 4000
 const THREAD_MS = 2000
+const USAGE_MS = 60_000
 const CLOCK_MS = 15_000
 
 // A restart or a phone waking up fails a read or two, which the next ones put right.
@@ -38,7 +39,8 @@ export const useBehind = () => [...useSyncExternalStore(subscribeToBehind, () =>
 
 // Reads a path now and every few seconds while the page is seen, or only until it was read. What it gives changes only when the answer did.
 // `begins` is called as each read begins, and gives what is told its answer, also one that is as before.
-function usePolled<A>(path: string | null, every: number | "once" = REFRESH_MS, begins?: () => (value: A) => void) {
+// With `unmarked` the mark in the header says nothing of it.
+function usePolled<A>(path: string | null, every: number | "once" = REFRESH_MS, { begins, unmarked = false }: { begins?: () => (value: A) => void; unmarked?: boolean } = {}) {
   const [read, setRead] = useState<{ path: string; text: string; value: A } | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [slow, setSlow] = useState(false)
@@ -85,7 +87,7 @@ function usePolled<A>(path: string | null, every: number | "once" = REFRESH_MS, 
   }, [refresh, path, every])
   const failed = failure?.path === path ? failure : null
   const shown = read !== null
-  useEffect(() => { if (path !== null) mark(path, shown ? (failed ?? (slow ? "slow" : null)) : null) }, [path, shown, failed, slow])
+  useEffect(() => { if (path !== null) mark(path, shown && !unmarked ? (failed ?? (slow ? "slow" : null)) : null) }, [path, shown, unmarked, failed, slow])
   useEffect(() => () => { if (path !== null) mark(path, null) }, [path])
   return { value: read?.value ?? null, fresh: read?.path === path, failure: failed, refresh }
 }
@@ -148,7 +150,7 @@ export function useDetails({ spec, ticket, view }: { spec: string; ticket: strin
 }
 
 export function useThread(thread: string | null, begins?: () => (value: Thread) => void) {
-  const { value, fresh, failure, refresh } = usePolled<Thread>(thread === null ? null : `/api/thread?${new URLSearchParams({ thread })}`, THREAD_MS, begins)
+  const { value, fresh, failure, refresh } = usePolled<Thread>(thread === null ? null : `/api/thread?${new URLSearchParams({ thread })}`, THREAD_MS, { begins })
   return { value: fresh ? value : null, failure, refresh }
 }
 // What a step put in and out, which changes only while it runs.
@@ -156,6 +158,9 @@ export function useStep(thread: string, item: string, running: boolean) {
   const { value, fresh, failure } = usePolled<StepParts>(`/api/step?${new URLSearchParams({ thread, item })}`, running ? THREAD_MS : "once")
   return { value: fresh ? value : null, failure }
 }
+
+// How much of Claude's limits is used, or null where that is not known. The rest of the page does not notice when it cannot be read.
+export const useUsage = () => usePolled<Usage | null>("/api/usage", USAGE_MS, { unmarked: true }).value
 
 export function useNotesRead(project: string) {
   const { value, fresh, failure } = usePolled<Notes>(`/api/notes?${new URLSearchParams({ project })}`)

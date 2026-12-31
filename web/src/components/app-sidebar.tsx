@@ -14,6 +14,7 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu,
   SidebarMenuButton, SidebarMenuItem, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar"
+import { UsageMeter } from "@/components/usage-meter"
 import { appLink } from "@/lib/app"
 import { hasPage, projectsIn, useLive, type Project, type Spec } from "@/lib/live"
 import { nameIn, useWorkspace } from "@/lib/workspace"
@@ -70,7 +71,10 @@ export function AppSidebar({ current }: { current: string | null }) {
             </CollapsibleContent>
           </Collapsible>
         )}
-        {toApp && <ButtonLink variant="ghost" className="self-end" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
+        <div className="flex flex-wrap items-center justify-between gap-1 empty:hidden">
+          <UsageMeter />
+          {toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
+        </div>
       </SidebarFooter>
     </>
   )
