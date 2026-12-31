@@ -1,5 +1,5 @@
-// Takes what the page asks of a project that no workflow builds: to make one, to give it a title, to mark it seen or done, and to delete it. A title is also for one
-// with a spec that the owner made, and notes are of every project.
+// Takes what the page asks of a project that no workflow builds: to make one, to mark it seen or done, and to delete it. A title and
+// notes are of every project.
 import { DONE, type Outcome } from "./answer.ts";
 import type { Projects } from "./projects.ts";
 import { isId, MAX_NOTES, MAX_TITLE, type SavedNotes, type SaveName } from "./shared.ts";
@@ -8,6 +8,7 @@ import { WORKSPACES } from "./workspaces.ts";
 export const wrong = (status: number, error: string): Outcome => ({ status, error });
 const isTime = (at: unknown): at is string => typeof at === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(at);
 export const NO_PROJECT = "There is no such project.";
+const NO_TITLE = "Give it a title.";
 
 // Reads the fields of a request for `work`. One that is not known is refused, so that nobody takes it to do something.
 export const taking = <A>(fields: string[], work: (input: Record<string, unknown>) => Outcome | A) => (body: string): Outcome | A => {
@@ -33,11 +34,11 @@ export const openProjectRequests = (projects: Projects, adoptBeforeDelete: (proj
     return projects.add({ id, workspace: of.id, title: "" }).workspace === of.id ? DONE : wrong(409, "This project is already in another workspace.");
   }),
   rename: taking(["id", "title"], ({ id, title: said }) => {
-    const title = typeof said === "string" ? said.replace(/\s+/g, " ").trim() : "";
-    if (title === "") return wrong(400, "Give it a title.");
+    if (typeof said !== "string") return wrong(400, NO_TITLE);
+    const title = said.replace(/\s+/g, " ").trim(); // An empty one gives a project with a spec the spec's title again.
     if (title.length > MAX_TITLE) return wrong(400, `Keep the title to ${MAX_TITLE} characters.`);
     const done = projects.rename(String(id), title);
-    return done === "refused" ? wrong(409, "This project has the title of its spec.") : done === "missing" ? wrong(404, NO_PROJECT) : DONE;
+    return done === "refused" ? wrong(400, NO_TITLE) : done === "missing" ? wrong(404, NO_PROJECT) : DONE;
   }),
   // `at` is that of the news which the page showed, so what came since stays new.
   seen: taking(["id", "at"], ({ id, at }) => {

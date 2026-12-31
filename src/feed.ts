@@ -27,8 +27,9 @@ export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): Shown
 export const specFromRow = ({ workspace: name, spec, title, leadThread, madeAt, doneAt, ended, isGone }: Project, heard: (thread: string) => string, issue: Sources["issue"]): Spec[] => {
   const workspace = workspaceNamed(name);
   if (!workspace || spec === null || isGone) return [];
+  const bare = bareSpec(workspace, spec, "", issue);
   return [{
-    ...bareSpec(workspace, spec, "", issue), title, status: doneAt === null ? "unknown" : "past", ended: ended ?? "", startedAt: madeAt, endedAt: doneAt,
+    ...bare, title: title || bare.title, status: doneAt === null ? "unknown" : "past", ended: ended ?? "", startedAt: madeAt, endedAt: doneAt,
     leadThread: leadThread === null ? null : { threadId: heard(leadThread), title: LEAD_THREAD },
   }];
 };

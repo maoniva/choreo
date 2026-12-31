@@ -115,3 +115,49 @@ test("a workspace is cut only where the line is full, and a project that is done
   await expect(name).toBeVisible();
   expect(await name.evaluate((each) => each.scrollWidth - each.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test("a project with a spec takes the owner's title everywhere, its details keep the issue's, and an empty title brings that back", async ({ page, choreo, context }) => {
+  const other = await context.newPage();
+  await other.goto(`${choreo.url}/${PAGE}`);
+  await page.goto(`${choreo.url}/${PAGE}`);
+  const heading = (of: Page) => head(of).getByRole("heading", { level: 1 });
+  const field = page.getByRole("textbox", { name: "Title" });
+  const change = page.getByRole("button", { name: "Change the title" });
+  await expect(heading(page)).toHaveText("spec-native");
+  await change.click();
+  await expect(field).toHaveValue("spec-native");
+  await field.fill("By my own words");
+  await field.press("Enter");
+  for (const each of [page, other]) {
+    await expect(heading(each)).toHaveText("By my own words");
+    await expect(each).toHaveTitle("#940 By my own words");
+  }
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  if (isPhone(page)) { // Only there the top part scrolls away, and the header has the title then.
+    choreo.store.projects.saveNotes("notebook-940", LINES, 0);
+    await page.getByRole("tab", { name: "Notes" }).click();
+    await expect(page.getByText("Line 79")).toBeAttached();
+    await page.evaluate(() => scrollTo({ top: 1500, behavior: "instant" }));
+    await expect(header(page).getByText("By my own words")).toBeVisible();
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  }
+  await openList(page);
+  await expect(inList(page, /By my own words.*#940/)).toBeVisible();
+  await inList(page, /By my own words.*#940/).click();
+  await heading(page).getByRole("link").click();
+  const details = page.getByRole("dialog");
+  await expect(details.getByRole("heading", { name: "#940 spec-native" })).toBeVisible();
+  await expect(details).not.toContainText("By my own words");
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+
+  await change.click();
+  await field.fill("");
+  await expect(field).toHaveAttribute("placeholder", "spec-native");
+  await field.press("Enter");
+  for (const each of [page, other]) {
+    await expect(heading(each)).toHaveText("spec-native");
+    await expect(each).toHaveTitle("#940 spec-native");
+  }
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
