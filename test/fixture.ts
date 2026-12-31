@@ -1,5 +1,8 @@
-// A stand-in for T3 Code's database, with one spec whose ticket waits on a question.
-import { mkdirSync, writeFileSync } from "node:fs";
+// Stand-ins for T3 Code: its database, with one spec whose ticket waits on a question, its command and its socket.
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -37,4 +40,47 @@ export const askingT3 = (folder: string) => {
     { value: "Something else", description: "Put the answer in your own words in the reason", requireReason: true }] }), time);
   for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, '{}')").run(id!, title!, time);
   return db;
+};
+
+// A stand-in for T3's command. It adds to `<folder>/calls` each argument on a line of its own, so a split or a shell would show,
+// and what it reads for a `-`. As T3 does, it refuses more than 120,000 characters. Files in the folder change what it does:
+// `hold` makes it wait, `die` makes it end without a word once it has the message, and `queued` lets the message wait for a turn.
+export const t3Command = (folder: string) => {
+  const path = join(folder, "fake-t3");
+  writeFileSync(path, `#!/bin/sh
+cd '${folder}'
+for each in "$@"; do printf '%s\\n' "$each" >> calls; last=$each; done
+[ "$1" = auth ] && { echo a-token; exit; }
+if [ "$last" = - ]; then
+  cat > "message-$$"
+  [ "$(LC_ALL=C.UTF-8 wc -m < "message-$$")" -le 120000 ] || { echo 'Message exceeds 120,000 characters' >&2; exit 1; }
+  { cat "message-$$"; echo; } >> calls
+fi
+while [ -e hold ]; do sleep 0.02; done
+[ -e die ] && kill -9 $$
+if [ -e queued ]; then echo '{"delivery":"queued","runId":"waiting"}'; else echo '{"delivery":"started","runId":"r"}'; fi
+`);
+  chmodSync(path, 0o755);
+  return path;
+};
+
+// Just enough of T3's socket: it reads one short masked frame, and answers it. T3's folder then says where it is.
+export type Dispatched = { url: string; token: string; message: any };
+export const t3Socket = async (folder: string, exit: (seen: Dispatched) => object): Promise<Server> => {
+  const server = createServer().on("upgrade", (request, socket) => {
+    const accept = createHash("sha1").update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    socket.on("error", () => {}).once("data", (frame: Buffer) => {
+      const long = (frame[1]! & 127) === 126;
+      const length = long ? frame.readUInt16BE(2) : frame[1]! & 127;
+      const start = long ? 4 : 2;
+      const body = Buffer.from(frame.subarray(start + 4, start + 4 + length).map((byte, index) => byte ^ frame[start + (index % 4)]!));
+      const answer = Buffer.from(JSON.stringify({ _tag: "Exit", requestId: "1", exit: exit({ url: request.url!, token: request.headers.authorization!, message: JSON.parse(body.toString()) }) }));
+      socket.write(Buffer.concat([Buffer.from([0x81, answer.length]), answer]));
+      socket.once("data", () => socket.end(Buffer.from([0x88, 0]))); // It asks to close.
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  writeFileSync(join(folder, "server-runtime.json"), JSON.stringify({ origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
+  return server;
 };

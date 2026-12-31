@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync,
-  writeFileSync,
+  utimesSync, writeFileSync, type Stats,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
@@ -16,8 +16,8 @@ const wrong = (reason: string): never => { throw new InputError(reason); };
 export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
 export type Link = { label: string; url: string };
 export type Option = { label: string; description: string };
-// How far what the owner wrote has come on its way to the orchestrator thread.
-export type Delivery = { delivery: "sending" | "sent" | "failed"; at: string; thread: string | null; problem: string };
+// How far what the owner wrote has come on its way to the orchestrator thread. `unsure`: nobody heard whether it arrived.
+export type Delivery = { delivery: "sending" | "sent" | "failed" | "unsure"; at: string; thread: string | null; problem: string };
 // An answer given in chat was heard by the orchestrator itself, so it has no delivery.
 export type Answer = { choice: string; reason: string } & (({ by: "page" } & Delivery) | { by: "chat"; at: string });
 // What the owner wrote back: on a message, which `to` names by its key, or on the spec as a whole.
@@ -132,6 +132,9 @@ export const checkAttachment = (value: unknown): PostInput => {
   return { ...checkPost({ ...rest, kind: "message", title: "files" }), kind: "attachment", title: text(title, "title", 300, false) };
 };
 
+const LEFT_MS = 10_000; // After this a lock is one that a crash left.
+const UNNAMED_MS = 24 * 3_600_000;
+
 // --- The folder ---------------------------------------------------------------------------------
 
 export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), ".local/share/choreo")) => {
@@ -176,6 +179,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     try {
       copyFileSync(path, copy, constants.COPYFILE_EXCL);
       chmodSync(copy, 0o600);
+      utimesSync(copy, new Date(), new Date()); // Some systems copy the time too, and the sweep goes by it.
       // The copy is what is served, so the copy is what is looked at.
       return { ...artifact, ...typeOf(readFileSync(copy), artifact.name) };
     } catch (error) {
@@ -184,19 +188,55 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     }
   };
 
-  // Commands and the page change the same files, so a change that builds on what is there takes turns.
+  // Commands and the page change the same files, so a change that builds on what is there takes turns. The lock is a folder with
+  // a file in it, because one cannot be renamed over another that is not empty: that makes both taking it and taking it over
+  // something that only one can do.
   const inTurn = <A>(work: () => A): A => {
     const lock = join(folder, "lock");
-    for (let tries = 0; ; tries += 1) {
-      try { mkdirSync(lock); break; } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
-        if (Date.now() - since > 10_000) rmSync(lock, { recursive: true, force: true });
-        else if (tries > 100) throw new Error(`${lock} is held by another command`);
-        else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    const own = join(folder, `lock-${randomBytes(6).toString("hex")}`);
+    mkdirSync(own, { mode: 0o700 });
+    writeFileSync(join(own, "held"), "");
+    const lockNow = () => statSync(lock, { throwIfNoEntry: false });
+    const moved = (from: string, to: string) => {
+      try { renameSync(from, to); return true; } catch (error) {
+        if (["EEXIST", "ENOTEMPTY", "ENOENT"].includes((error as NodeJS.ErrnoException).code!)) return false;
+        throw error;
       }
-    }
-    try { return work(); } finally { rmSync(lock, { recursive: true, force: true }); }
+    };
+    // Some filesystems give a new folder the inode of one that is gone, so the time tells them apart too. A move keeps both.
+    const isSame = (a: Stats | undefined, b: Stats | undefined) => a?.ino === b?.ino && a?.mtimeMs === b?.mtimeMs;
+    // Moves away this lock and no other. One that took its place at the last moment is put back.
+    const moveAway = (seen: Stats, to: string) => {
+      if (isSame(lockNow(), seen) && moved(lock, to) && !isSame(statSync(to, { throwIfNoEntry: false }), seen)) moved(to, lock);
+    };
+    // Moves it to a name made from the lock that was seen. Whoever saw the same one but comes later finds that name taken, and so
+    // cannot move away the lock of the one who was first.
+    const takeOver = (seen: Stats) => {
+      let left = seen;
+      try {
+        // Choreo's earlier versions left it empty. Filling it changes its time.
+        if (readdirSync(lock).length === 0) { writeFileSync(join(lock, "held"), ""); left = statSync(lock); }
+      } catch { return; }
+      if (left.ino === seen.ino) moveAway(left, join(folder, `lock-left-${seen.ino}`));
+    };
+    try {
+      // How long it has waited for the lock that is there: while others only go first, it does not give up.
+      let waited: { lock?: Stats; since: number } = { since: Date.now() };
+      let mine: Stats;
+      for (;;) {
+        const held = lockNow();
+        if (!held) {
+          utimesSync(own, new Date(), new Date()); // It counts as left by its age.
+          mine = statSync(own);
+          if (moved(own, lock)) break;
+        } else if (!isSame(held, waited.lock)) waited = { lock: held, since: Date.now() };
+        const isLeft = held !== undefined && Date.now() - held.mtimeMs > LEFT_MS;
+        if (isLeft) takeOver(held);
+        if (Date.now() - waited.since > 2 * LEFT_MS) throw new Error(`${lock} is held by another command`);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, held && !isLeft ? 50 : 1);
+      }
+      try { return work(); } finally { moveAway(mine, own); }
+    } finally { rmSync(own, { recursive: true, force: true }); }
   };
   const sameQuestion = (a: PostInput, b: Post) =>
     a.kind === "question" && a.title === b.title && a.recommendation === b.recommendation && JSON.stringify(a.options) === JSON.stringify(b.options)
@@ -284,6 +324,23 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       const next = reply && change(reply);
       if (next) write(path, next);
       return next;
+    }),
+    // Removes the media that no post names, once they are a day old: a post copies its files before it is written. A post that
+    // cannot be read may name any of them, so then all stay. Gives back how many went. What is left of old locks goes too, by
+    // `ctime`, which is when they were moved: their `mtime` is when the lock was taken.
+    sweep: (now = Date.now()): number => inTurn(() => {
+      const isOld = (at: number | undefined) => at !== undefined && now - at > UNNAMED_MS;
+      for (const name of readdirSync(folder)) {
+        const path = join(folder, name);
+        if (/^lock-/.test(name) && isOld(statSync(path, { throwIfNoEntry: false })?.ctimeMs)) rmSync(path, { recursive: true, force: true });
+      }
+      const all = readdirSync(posts).filter((name) => name.endsWith(".json")).map((name) => readFrom<Post>(join(posts, name)));
+      const unread = all.filter((post) => !Array.isArray(post?.artifacts)).length;
+      if (unread > 0) { console.error(`No file was removed from ${media}, since ${unread} of the posts cannot be read`); return 0; }
+      const named = new Set(all.flatMap((post) => post!.artifacts.map(({ id }) => id)));
+      const gone = readdirSync(media).filter((name) => /^[0-9a-f]{32}$/.test(name) && !named.has(name) && isOld(statSync(join(media, name), { throwIfNoEntry: false })?.mtimeMs));
+      for (const name of gone) rmSync(join(media, name), { force: true });
+      return gone.length;
     }),
     threads: readThreads,
     // Sends what a run tells `from` to `to`, and gives back who heard it before.

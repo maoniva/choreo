@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkPost, openStore } from "../../src/store.ts";
-import { addItem, askingT3 } from "../fixture.ts";
+import { addItem, askingT3, t3Command } from "../fixture.ts";
 
 type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string };
 export { addItem, checkPost, expect };
@@ -14,12 +14,11 @@ export const test = base.extend<{ choreo: Choreo; quiet: void }>({
     const root = mkdtempSync(join(tmpdir(), "choreo-browser-"));
     const db = askingT3(join(root, "t3"));
     const store = openStore(join(root, "store"));
-    const sent = join(root, "sent");
-    const t3 = join(root, "t3-cli");
-    writeFileSync(t3, `#!/bin/sh\nfor each in "$@"; do printf '%s\\n' "$each" >> ${sent}; done\necho '{"delivery":"started","runId":"r"}'\n`);
+    const sent = join(root, "calls");
+    const t3 = t3Command(root);
     const gh = join(root, "gh-cli");
     writeFileSync(gh, `#!/bin/sh\ncase "$1 $2" in "issue view") echo '{"title":"The menus","state":"OPEN","body":"Do **this** first","createdAt":"2026-12-30T10:00:00Z"}';; *) echo '{"data":{}}';; esac\n`);
-    for (const each of [t3, gh]) chmodSync(each, 0o755);
+    chmodSync(gh, 0o755);
     const server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../../src/server.ts")], {
       env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: gh }, stdio: ["ignore", "pipe", "inherit"] });
     try {
