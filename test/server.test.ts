@@ -7,9 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
-import { answerPosts } from "../src/answer.ts";
 import { checkPost, openStore } from "../src/store.ts";
-import { addItem, askingT3, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
+import { addItem, askingT3, SOCKET_DONE, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-server-"));
 const PORT = await new Promise<number>((done) => {
@@ -87,10 +86,21 @@ test("a question comes with its options and the agent's recommendation", async (
   assert.deepEqual(question.choices.map((each: any) => [each.value, each.requireReason]), [["Above the word", false], ["Below the word", false], ["Something else", true]]);
 });
 
-test("an answer reaches t3 as it was written, whatever is in it", async () => {
+test("an answer to a run's own question reaches T3 Code as it was written, whatever is in it, and no command's arguments", async () => {
   const reason = "It's $(touch /tmp/x) `id` \"fine\"";
-  assert.equal((await answer({ choice: "Something else", reason })).status, 200);
-  assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["workflow", "signal", "--run", "ticket", "--wait", WAIT, JSON.stringify({ choice: "Something else", reason })]);
+  const seen: Dispatched[] = [];
+  const socket = await t3Socket(join(root, "t3"), (each) => { seen.push(each); return SOCKET_DONE; });
+  try {
+    assert.equal((await answer({ choice: "Something else", reason })).status, 200);
+    assert.deepEqual(seen.map(({ message }) => [message.tag, message.payload]), [["workflows.answer", { runId: "ticket", name: WAIT, choice: "Something else", reason }]]);
+    assert.doesNotMatch(readFileSync(calls, "utf8"), /touch|Something else/);
+  } finally { socket.closeAllConnections(); socket.close(); }
+});
+
+test("an answer is taken only for a run of a workspace's workflow", async () => {
+  db.exec("update workflow_runs set workflow = 'somebody-elses' where run_id = 'ticket'");
+  try { assert.equal((await answer({})).status, 409); } finally { db.exec("update workflow_runs set workflow = 'implement-ticket' where run_id = 'ticket'"); }
+  assert.equal(existsSync(calls), false);
 });
 
 test("only Choreo's own page can answer", async () => {
@@ -452,18 +462,9 @@ test("a message that T3's command was stopped with may have arrived too", async 
   assert.equal(written("Cut off").delivery, "sent");
 });
 
-test("an answer that could not be stamped was not sent, and says why", async () => {
-  posted("unstamped");
-  let changes = 0; // The first takes the answer, and the second stamps it as its sending starts.
-  const failing = { ...store, answer: ((key, change) => { if ((changes += 1) === 2) throw new Error("the disk is full"); return store.answer(key, change); }) as typeof store.answer };
-  const { status, delivery } = await answerPosts(JSON.stringify({ answers: [{ post: "unstamped", choice: "Below" }] }), failing, () => { throw new Error("nothing may be sent"); });
-  await delivery;
-  assert.deepEqual([status, pageAnswer("unstamped").delivery, pageAnswer("unstamped").problem], [200, "failed", "the disk is full"]);
-});
-
 test("a message goes from the page's request into the turn that runs", async () => {
   const seen: Dispatched[] = [];
-  const socket = await t3Socket(join(root, "t3"), (each) => { seen.push(each); return { _tag: "Success", value: { sequence: 1 } }; });
+  const socket = await t3Socket(join(root, "t3"), (each) => { seen.push(each); return SOCKET_DONE; });
   const turn = db.prepare("insert into orchestration_v2_projection_runs values (?, 'first', ?, ?, '2026-12-30T10:00:00Z', null, '{}')");
   turn.run("current", "running", 1); turn.run("waiting", "queued", 2);
   flag("queued", true);

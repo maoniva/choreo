@@ -66,6 +66,7 @@ if [ -e queued ]; then echo '{"delivery":"queued","runId":"waiting"}'; else echo
 
 // Just enough of T3's socket: it reads one short masked frame, and answers it. T3's folder then says where it is.
 export type Dispatched = { url: string; token: string; message: any };
+export const SOCKET_DONE = { _tag: "Success", value: { sequence: 1 } };
 export const t3Socket = async (folder: string, exit: (seen: Dispatched) => object): Promise<Server> => {
   const server = createServer().on("upgrade", (request, socket) => {
     const accept = createHash("sha1").update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
@@ -76,7 +77,8 @@ export const t3Socket = async (folder: string, exit: (seen: Dispatched) => objec
       const start = long ? 4 : 2;
       const body = Buffer.from(frame.subarray(start + 4, start + 4 + length).map((byte, index) => byte ^ frame[start + (index % 4)]!));
       const answer = Buffer.from(JSON.stringify({ _tag: "Exit", requestId: "1", exit: exit({ url: request.url!, token: request.headers.authorization!, message: JSON.parse(body.toString()) }) }));
-      socket.write(Buffer.concat([Buffer.from([0x81, answer.length]), answer]));
+      const size = answer.length < 126 ? [answer.length] : [126, answer.length >> 8, answer.length & 255];
+      socket.write(Buffer.concat([Buffer.from([0x81, ...size]), answer]));
       socket.once("data", () => socket.end(Buffer.from([0x88, 0]))); // It asks to close.
     });
   });

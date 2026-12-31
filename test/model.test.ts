@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activity } from "../src/activity.ts";
-import { hearersIn } from "../src/answer.ts";
+import { hearersIn } from "../src/delivery.ts";
 import { withQuestionsLeft } from "../src/feed.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
 import type { Workspace } from "../src/workspaces.ts";
