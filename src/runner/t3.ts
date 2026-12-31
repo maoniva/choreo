@@ -1,14 +1,17 @@
-// Reads T3 Code's database. It is opened read-only, and each query is short so T3's writes never wait. It is T3's own and undocumented:
-// it is opened when first needed, and again after anything went wrong or once another file is in its place.
+// T3 Code as the runner: this reads its database, and `write.ts` has what is written to it. The database is opened read-only, and each
+// query is short so T3's writes never wait. It is T3's own and undocumented: it is opened when first needed, and again after anything
+// went wrong or once another file is in its place.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { isLive, type Question, type RunRow, type StepRow, type ThreadRow } from "../model.ts";
 import { pictureAt } from "../pictures.ts";
 import { workflowNames } from "../workspaces.ts";
+import { t3Cli } from "./command.ts";
 import { t3Folder } from "./folder.ts";
 import { RunnerProblem, type Check, type ReadThread, type Runner } from "./runner.ts";
 import { partsOf, rowsOf, type Item, type Run } from "./thread.ts";
+import { openWriter } from "./write.ts";
 
 // `named` has a ? for each workflow of a workspace. Results can be long, so of the steps only those the board reads are loaded.
 const queriesFor = (named: string) => ({
@@ -40,7 +43,7 @@ type Query = keyof ReturnType<typeof queriesFor>;
 
 const ENDINGS = ["png", "jpg", "jpeg", "webp", "gif"];
 
-export const openT3 = (folder = t3Folder()): Runner => {
+export const openT3 = (folder = t3Folder(), cli = t3Cli()): Runner => {
   const names = workflowNames();
   const queries = queriesFor(names.map(() => "?").join(", "));
   const path = join(folder, "statev2.sqlite");
@@ -158,11 +161,18 @@ export const openT3 = (folder = t3Folder()): Runner => {
     return {
       title: found.title, model: (found.payload.modelSelection?.model ?? null) as string | null,
       running: runs.some((run) => run.status === "running"),
-      asking: all("threads that ask").some((row) => row.thread_id === id),
+      asking: isAsking(id),
       version: JSON.stringify([get("version of a thread", id), runs]), // Changes with any item or run.
       rows: () => rowsOf(all("items of a thread", id).map(itemIn), shown),
       parts: (item) => { const row = get("item", id, item); return row ? partsOf(itemIn(row), shown) : null; },
     };
+  };
+
+  const isAsking = (thread: string) => all("threads that ask").some((row) => row.thread_id === thread);
+  const turns = (thread: string) => {
+    const rows = all("turns that go on", thread);
+    const of = (status: string) => rows.filter((row) => row.status === status).map((row) => String(row.run_id));
+    return { running: of("running").at(-1) ?? null, queued: of("queued") };
   };
 
   const environmentId = () => readFileSync(join(folder, "environment-id"), "utf8").trim();
@@ -183,6 +193,7 @@ export const openT3 = (folder = t3Folder()): Runner => {
     question,
     isShown,
     thread,
+    ...openWriter(folder, cli, { isAsking, turns }),
     check,
     runs: () => all("runs", ...names) as unknown as RunRow[],
     snapshot: () => {
@@ -214,12 +225,6 @@ export const openT3 = (folder = t3Folder()): Runner => {
             });
           }
           return threads.get(id);
-        },
-        // As it is now, not at the time of the snapshot.
-        turns: (thread: string) => {
-          const rows = all("turns that go on", thread);
-          const of = (status: string) => rows.filter((row) => row.status === status).map((row) => String(row.run_id));
-          return { running: of("running").at(-1) ?? null, queued: of("queued") };
         },
         question,
         result,

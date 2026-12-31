@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { activity } from "./activity.ts";
 import { newestBuilds, pageFiles, sendApp } from "./apps.ts";
-import { answer, answerPosts, postNow, replyFromPage, replyNow, sameOrigin } from "./answer.ts";
+import { openAnswering, sameOrigin } from "./answer.ts";
 import { openDetails } from "./details.ts";
 import { withQuestionsLeft } from "./feed.ts";
 import { openGitHub } from "./github.ts";
@@ -28,6 +28,7 @@ const LANES = 4; // How many tickets the timeline draws beside each other, unles
 const runner = openT3();
 const github = openGitHub();
 const store = openStore();
+const answering = openAnswering(store, runner);
 const details = openDetails(store.folder);
 // The page as `npm run build` leaves it.
 const PAGE = process.env.PAGE_FOLDER ?? new URL("../dist", import.meta.url).pathname;
@@ -76,8 +77,8 @@ const runsWith = (posts: Post[], replies: Reply[], only?: string) => {
   }
 };
 const stateNow = (only?: string) => {
-  const posts = store.posts().map(postNow);
-  const replies = store.replies().map(replyNow);
+  const posts = store.posts().map(answering.postNow);
+  const replies = store.replies().map(answering.replyNow);
   const { specs, past, posts: fed, runnerProblem } = runsWith(posts, replies, only);
   const left = (each: (typeof specs)[number]) => withQuestionsLeft(each, posts, Date.now());
   // What the app needs to know that it, or the page it shows, is no longer the newest.
@@ -178,10 +179,8 @@ const serve = async (request: IncomingMessage, response: ServerResponse) => {
     if (request.method === "POST" && ["/api/answer", "/api/answer-posts", "/api/reply"].includes(url.pathname)) {
       if (!sameOrigin(request.headers)) return send(403, "application/json", '{"error":"Answers are taken only from Choreo\'s own page."}');
       const body = await readBody(request);
-      const going = body === null ? { status: 413, error: "The answer is too long." }
-        : url.pathname === "/api/answer" ? answer(body, runner.question)
-        : (url.pathname === "/api/reply" ? replyFromPage : answerPosts)(body, store, () => runner.snapshot());
-      const done = await going;
+      const take = url.pathname === "/api/answer" ? answering.answerRun : url.pathname === "/api/reply" ? answering.reply : answering.answerPosts;
+      const done = body === null ? { status: 413, error: "The answer is too long." } : await take(body);
       if (done.status === 200) logged.delete(asked);
       cache.clear(); // It shows as being sent while it is on its way, and the page asks again.
       if ("delivery" in done) void done.delivery?.catch((error) => console.error(error)).finally(() => cache.clear());

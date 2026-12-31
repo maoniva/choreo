@@ -24,8 +24,8 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 
 - `src/workspaces.ts` is the one list of workspaces: name, tracker, the exact names of the workflows, how an issue is checked, labelled and linked, and
   the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
-- `src/runner/` has all that knows T3 Code's database, folder, tools and attachments. Choreo reads through the interface in `runner.ts`, which
-  gives runs and steps as T3's own rows. Sending does not go through it yet: `src/answer.ts` calls `steer.ts`. `t3.ts` reads the database
+- `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
+  in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, with the other specs that something was
   posted or written on. It is only in memory. So after a restart only those specs show, as past ones, and a question that was answered elsewhere
@@ -34,16 +34,19 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
-- `src/answer.ts` is all that the page writes to T3 Code: answers and replies with `t3 thread send`, and with
-  `t3 workflow signal` the answer to a run's own question. It takes only same-origin JSON. It holds a message back while
-  the thread waits on a question of its own, since T3 Code would take the message as the answer. What goes with `thread send`
-  goes over stdin, unlike the answer of `workflow signal`, which takes none. Many long answers go as several messages, since T3 Code
+- `src/answer.ts` takes what the owner answers and writes on the page, only as same-origin JSON, checks it and stores it. An answer to a run's own
+  question is taken only for a run of a workspace's workflow.
+- `src/delivery.ts` decides which thread hears a message, words it, and keeps how far it is. Many long answers go as several messages, since T3 Code
   refuses one of more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
   timeout cut off can, and the page says that it may have arrived.
+- `src/runner/write.ts` is the only way in which the page writes to T3 Code: messages with `t3 thread send`, over stdin, and the answer to a run's
+  own question with `workflows.answer` over the socket, since `t3 workflow signal` takes it only as an argument, which other users of the machine
+  can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
+- `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
+  then: if this fails, the log says so and the agent reads it in its next turn.
+- `src/runner/socket.ts` asks over the socket of T3's own page. The token for it lasts two minutes, is made only when needed and is never written down.
 - `src/guard.ts` decides who is answered: the owner, as Tailscale names them, under this machine's own name, and programs on this machine.
   A tagged device is nobody's, so it is refused.
-- `src/runner/steer.ts` then moves the message into the turn the agent is in, as "Send now" does, with a token of two minutes over the
-  socket of T3's own page. T3 has the message by then: if this fails, the log says so and the agent reads it in its next turn.
 - `src/feed.ts` decides what shows. A run's own question shows only when its orchestrator has not posted it within 15
   minutes, or has not passed the answer on within 15 minutes, or when no thread hears from the run.
 - `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
