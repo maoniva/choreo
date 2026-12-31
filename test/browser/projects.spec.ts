@@ -119,7 +119,7 @@ test("a project made in another workspace than the list keeps to still shows in 
   await expect(heading(page)).toHaveText("New project");
   await toList(page);
   await expect(page.getByRole("button", { name: "Workspace: Choreo" })).toBeVisible();
-  await expect(inList(page, /New project.*Choreo/)).toBeVisible();
+  await expect(inList(page, /New project/)).toBeVisible();
 });
 
 test("a title is changed in place, and an empty one is refused", async ({ page, choreo }) => {

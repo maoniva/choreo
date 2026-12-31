@@ -16,7 +16,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { projectOf, useLive, type Project, type Spec } from "@/lib/live"
 import { hrefTo, replaceWith, SPEC, TABS, type Route, type Tab } from "@/lib/route"
-import { innerScroller, useFits, useSummary } from "@/lib/screen"
+import { useFits, useScrolledAway, useSummary } from "@/lib/screen"
 import { cn } from "@/lib/utils"
 import { isOwners } from "../../../src/shared.ts"
 
@@ -71,12 +71,13 @@ function Summary({ spec, tab }: { spec: Spec; tab: Tab }) {
   const project = projectOf(useLive().state, spec.key)
   const heading = <h1 className="min-w-0 flex-1 font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
   return (
-    <div className="flex flex-col gap-2 px-4 pt-3">
+    <div data-slot="page-head" className="flex flex-col gap-2 px-4 pt-3">
       {project && isOwners(project) ? <div className="flex items-start gap-1"><Title project={project}>{heading}</Title></div> : heading}
       {spec.tickets.length > 0 && <StageBar spec={spec} />}
-      <div className="flex gap-3 text-xs text-muted-foreground">
-        <p className="flex flex-1 flex-wrap gap-x-3">{spec.url && <span>{spec.label}</span>}<StageCounts spec={spec} /></p>
-        <Age since={spec.startedAt} />
+      {/* On a wide screen the header has the time. */}
+      <div className={cn("flex gap-3 text-xs text-muted-foreground", spec.tickets.length === 0 && "md:hidden")}>
+        <p className="flex flex-1 flex-wrap gap-x-3"><StageCounts spec={spec} /></p>
+        <span className="md:hidden"><Age since={spec.startedAt} /></span>
       </div>
     </div>
   )
@@ -98,13 +99,7 @@ function TabbedPage({ spec, route, small, setSmall }: Props) {
   // Once its title and counts are scrolled away, only a small version stays.
   const summary = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // It can be scrolled away to the pixel, and what only touches the edge would still count as seen: hence one more.
-    const above = parseFloat(getComputedStyle(tabs.current!).top) + 1
-    const seen = new IntersectionObserver(([entry]) => setSmall(!entry!.isIntersecting), { root: innerScroller(), rootMargin: `-${above}px 0px 0px 0px` })
-    seen.observe(summary.current!)
-    return () => seen.disconnect()
-  }, [setSmall])
+  useScrolledAway(summary, tabs, setSmall)
   const page = useRef<HTMLDivElement>(null)
   const board = useFits(page, BOARD_WIDTH)
   const { fills, pinned, press } = useSummary(summary, route.tab, board)
