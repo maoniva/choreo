@@ -17,21 +17,17 @@ export const store = (key: string, value: string) => {
 // Both do nothing where it holds something else by now. Space around it is nothing else to `drop`.
 export const swap = (key: string, from: string, to: string) => { if (read(key) === from) store(key, to) }
 export const drop = (key: string, value: string) => { if (read(key).trim() === value.trim()) store(key, "") }
-// As a paragraph of its own after what is there.
-export const append = (key: string, value: string) => store(key, [read(key).trimEnd(), value].filter(Boolean).join("\n\n"))
+// As a paragraph of its own after what is there, unless it ends with that already: another tab can have added the same.
+export const append = (key: string, value: string) => {
+  const known = read(key).trimEnd()
+  if (!`\n\n${known}`.endsWith(`\n\n${value}`)) store(key, [known, value].filter(Boolean).join("\n\n"))
+}
 export const move = (from: string, to: string) => {
   const value = read(from)
   if (value === "") return
   if (read(to) === "") store(to, value)
   store(from, "")
 }
-// Another tab can answer the same question. What it keeps of that holds here too, over what was typed here before.
-export const ANSWER = "answer project "
-if (typeof window !== "undefined") window.addEventListener("storage", ({ key }) => {
-  if (!key?.startsWith(ANSWER)) return
-  memory.delete(key)
-  for (const listener of listeners) listener()
-})
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => { listeners.delete(listener) }

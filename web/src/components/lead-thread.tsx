@@ -28,9 +28,9 @@ function Talk({ project }: { project: Project }) {
   const { state } = useLive()
   const { page, box, toFoot, holds } = useStaysAtFoot()
   const { id, leadThread: thread } = project
-  const { value, failure, refresh } = useThread(thread)
   const [notice, setNotice] = useState<string | null>(null) // Of what did not get to the agent, until the owner writes on.
-  useLeftUnsent({ project: id, thread: value, draft: draftOf(id), say: setNotice })
+  const { onRead, onFailed } = useLeftUnsent({ project: id, draft: draftOf(id), say: setNotice })
+  const { value, failure, refresh } = useThread(thread, onRead)
   const unsent = state.messages.filter((each) => each.project === id)
   const isStarting = thread === null && unsent.some((each) => each.delivery !== "failed")
   const run = value?.run ?? null
@@ -55,7 +55,7 @@ function Talk({ project }: { project: Project }) {
         <div ref={box} data-slot="chat-foot" className="pointer-events-none sticky bottom-0 z-10 *:pointer-events-auto pb-[max(env(safe-area-inset-bottom),0.75rem)]">
           {notice && <FieldError className="mx-auto w-full max-w-3xl px-4 pt-1">{notice}</FieldError>}
           {value?.question
-            ? <Asked key={value.question.id} project={id} question={value.question} refresh={refresh} beside={stop} />
+            ? <Asked key={value.question.id} project={id} question={value.question} refresh={refresh} onFailed={onFailed} beside={stop} />
             : <Composer project={id} arrived={unsent.map((each) => each.id)} canSend={!isStarting} beside={stop} onWrite={() => setNotice(null)} onSent={toFoot} />}
         </div>
       </div>
