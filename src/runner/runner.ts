@@ -5,6 +5,8 @@ import type { Part, Row } from "./thread.ts";
 
 // The runner cannot be read. Its message says why, for the owner, and never quotes what the runner holds.
 export class RunnerProblem extends Error {}
+// What the page and the log say of an error.
+export const lineOf = (error: unknown) => (error as Error).message.split("\n")[0]!.slice(0, 300);
 
 // Runs and steps as they are now. Each step is read once, when it is first asked for.
 export type Snapshot = {
@@ -37,6 +39,6 @@ export type Runner = {
   thread: (id: string) => ReadThread | null;
   // Gives a thread a message, which its agent reads as soon as it can, also in the middle of a turn. Never throws.
   send: (thread: string, message: string) => Promise<Sent>;
-  answer: (run: string, wait: string, answer: { choice: string; reason: string }) => Promise<void>; // To a run's own question. Throws why it was not taken.
+  answer: (run: string, wait: string, answer: { choice: string; reason: string }) => Promise<Sent>; // To a run's own question. Never throws.
   check: () => Check[]; // Whether each thing that Choreo reads can be read, without reading any of it.
 };

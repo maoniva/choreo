@@ -1,7 +1,6 @@
 // Takes what the owner answers and writes on the page: checks it, stores it and has it delivered.
 import type { IncomingHttpHeaders } from "node:http";
-import { openDeliveries, stamp, type Deliveries } from "./delivery.ts";
-import type { RunRow } from "./model.ts";
+import { answerName, openDeliveries, stamp, type Deliveries } from "./delivery.ts";
 import type { Runner } from "./runner/runner.ts";
 import { checkChoice, MAX_REASON, type Post, type Reply, type Store } from "./store.ts";
 import { workspaceNamed, workspaceOf } from "./workspaces.ts";
@@ -36,10 +35,9 @@ const openRunAnswers = (runner: Pick<Runner, "runs" | "question" | "answer">) =>
     if (underway.has(key)) return STILL_UNDERWAY;
     underway.add(key);
     try {
-      await runner.answer(id, wait, { choice, reason: reason.trim() });
-      return { status: 200 };
-    } catch (error) {
-      return { status: 502, error: `T3 Code did not take the answer: ${(error as Error).message}` };
+      const { delivery, problem } = await runner.answer(id, wait, { choice, reason: reason.trim() });
+      if (delivery === "sent") return { status: 200 };
+      return { status: 502, error: `${delivery === "unsure" ? "The answer may have arrived" : "T3 Code did not take the answer"}: ${problem}` };
     } finally { underway.delete(key); }
   };
 };
@@ -95,7 +93,7 @@ const answerPosts = async (body: string, store: Store, deliveries: Deliveries): 
     const wrong = post && !post.answer && again !== true ? checkChoice(post, choice, reason) : null;
     if (wrong) return { status: 400, error: wrong };
   }
-  const names = named.flatMap((post) => (post ? [JSON.stringify([post.workspace, post.key])] : []));
+  const names = named.flatMap((post) => (post ? [answerName(post)] : []));
   if (new Set(names).size < names.length) return { status: 400, error: "A question can be answered only once." };
   let refused: Outcome = { status: 409, error: "This question is no longer there." };
   const taken = answers.flatMap(({ choice, reason = "", again = false }, at) => (named[at] && store.answer(named[at], (now) => {
@@ -115,7 +113,7 @@ const answerPosts = async (body: string, store: Store, deliveries: Deliveries): 
   return { status: 200, delivery: deliveries.sendAnswers(taken) };
 };
 
-export const openAnswering = (store: Store, runner: Pick<Runner, "runs" | "question" | "send" | "answer"> & { snapshot: () => { runs: RunRow[] } }) => {
+export const openAnswering = (store: Store, runner: Pick<Runner, "runs" | "question" | "send" | "answer">) => {
   const deliveries = openDeliveries(store, runner);
   return {
     answerRun: openRunAnswers(runner),

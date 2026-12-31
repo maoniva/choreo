@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ const calls = () => (existsSync(callsFile) ? readFileSync(callsFile, "utf8") : "
 const REASON = "It's $(touch /tmp/x) `id` \"fine\"";
 let socket: Server;
 let seen: Dispatched[] = [];
-let exit: object = SOCKET_DONE;
+let exit: object | "hangs up" = SOCKET_DONE;
 
 before(async () => { socket = await t3Socket(folder, (each) => { seen.push(each); return exit; }); });
 after(() => { socket.closeAllConnections(); socket.close(); db.close(); rmSync(root, { recursive: true, force: true }); });
@@ -54,7 +54,7 @@ test("a message that is refused says why, and one that was cut off may have arri
 });
 
 test("an answer to a run's question reaches T3 Code as it was written, and is in no command's arguments", async () => {
-  await runner.answer("ticket", WAIT, { choice: "Something else", reason: REASON });
+  assert.deepEqual(await runner.answer("ticket", WAIT, { choice: "Something else", reason: REASON }), { delivery: "sent", problem: "" });
   const [{ url, token, message }] = seen as [Dispatched];
   assert.deepEqual([url, token, message._tag, message.tag], ["/ws?orchestrationProtocol=2", "Bearer a-token", "Request", "workflows.answer"]);
   assert.deepEqual(message.payload, { runId: "ticket", name: WAIT, choice: "Something else", reason: REASON });
@@ -67,14 +67,45 @@ test("an answer without a reason has none", async () => {
   assert.deepEqual(seen[0]!.message.payload, { runId: "ticket", name: WAIT, choice: "Above the word" });
 });
 
-test("an answer that T3 Code refuses says why in its words, without the token", async () => {
-  exit = { _tag: "Failure", cause: [{ _tag: "Fail", error: { _tag: "WorkflowRequestError", message: "The question was already answered." } }] };
-  await assert.rejects(runner.answer("ticket", WAIT, { choice: "Above the word", reason: "" }), { message: "The question was already answered." });
+const refusal = (message: string) => ({ _tag: "Failure", cause: [{ _tag: "Fail", error: { _tag: "WorkflowRequestError", message } }] });
+test("an answer that T3 Code refuses says why in its words, in one line", async () => {
+  exit = refusal("The question was already answered.");
+  const answer = () => runner.answer("ticket", WAIT, { choice: "Above the word", reason: "" });
+  assert.deepEqual(await answer(), { delivery: "failed", problem: "The question was already answered." });
+  exit = refusal(`${"x".repeat(400)}\nmore`);
+  assert.deepEqual(await answer(), { delivery: "failed", problem: "x".repeat(300) });
+});
+
+test("an answer may have arrived when T3 Code hangs up on it", async () => {
+  exit = "hangs up";
+  assert.equal((await runner.answer("ticket", WAIT, { choice: "Above the word", reason: "" })).delivery, "unsure");
 });
 
 test("no token is made for an answer while T3 Code does not run", async () => {
   const other = join(root, "still");
   askingT3(other).close();
-  await assert.rejects(openT3(other, join(root, "fake-t3")).answer("ticket", WAIT, { choice: "Above the word", reason: "" }), { message: "T3 Code is not running" });
+  assert.deepEqual(await openT3(other, join(root, "fake-t3")).answer("ticket", WAIT, { choice: "Above the word", reason: "" }), { delivery: "failed", problem: "T3 Code is not running" });
   assert.equal(calls(), "");
+});
+
+test("the token is in no problem, log or file, also when T3 Code refuses what it is for", async (context) => {
+  const log = context.mock.method(console, "error", () => {});
+  exit = "hangs up";
+  const { problem } = await runner.answer("ticket", WAIT, { choice: "Above the word", reason: "" });
+  // The second look at the turns fails, which ends the steering with a line in the log.
+  db.exec("insert into orchestration_v2_projection_runs values ('current', 'first', 'running', 1, '', null, '{}'), ('waiting', 'first', 'queued', 2, '', null, '{}')");
+  writeFileSync(join(root, "queued"), "");
+  try {
+    exit = refusal("stays queued");
+    await runner.send("first", "Hello");
+    for (let tries = 0; tries < 150 && seen.length < 2; tries += 1) await new Promise((next) => setTimeout(next, 20));
+    db.exec("alter table orchestration_v2_projection_runs rename column status to state");
+    for (let tries = 0; tries < 200 && log.mock.callCount() === 0; tries += 1) await new Promise((next) => setTimeout(next, 20));
+  } finally { rmSync(join(root, "queued")); }
+  assert.equal(seen[1]?.token, "Bearer a-token");
+  const logged = log.mock.calls.map((each) => each.arguments.join(" "));
+  assert.match(logged.join("\n"), /^A message waits for the next turn: /);
+  assert.doesNotMatch([problem, ...logged].join("\n"), /a-token/);
+  const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((each) => each.isFile() && each.name !== "fake-t3");
+  assert.deepEqual(files.filter((each) => readFileSync(join(each.parentPath, each.name)).includes("a-token")), []);
 });

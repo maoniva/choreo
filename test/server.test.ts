@@ -97,12 +97,6 @@ test("an answer to a run's own question reaches T3 Code as it was written, whate
   } finally { socket.closeAllConnections(); socket.close(); }
 });
 
-test("an answer is taken only for a run of a workspace's workflow", async () => {
-  db.exec("update workflow_runs set workflow = 'somebody-elses' where run_id = 'ticket'");
-  try { assert.equal((await answer({})).status, 409); } finally { db.exec("update workflow_runs set workflow = 'implement-ticket' where run_id = 'ticket'"); }
-  assert.equal(existsSync(calls), false);
-});
-
 test("only Choreo's own page can answer", async () => {
   const { origin, ...noOrigin } = own;
   for (const headers of [{ ...own, origin: "https://evil.test" }, noOrigin, { ...own, "content-type": "text/plain" }, { ...own, "sec-fetch-site": "cross-site" }, { ...own, host: "evil.test", origin: "http://evil.test" }])

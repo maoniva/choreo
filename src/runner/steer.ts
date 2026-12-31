@@ -2,7 +2,7 @@
 // agent reads it after the tools it is using. T3's own command can only queue. The message is T3's before any of this, so
 // whatever goes wrong here leaves it to be read in the next turn.
 import { randomUUID } from "node:crypto";
-import type { Ask } from "./socket.ts";
+import { RequestProblem, type Ask } from "./socket.ts";
 
 export type Turns = (thread: string) => { running: string | null; queued: string[] };
 
@@ -23,7 +23,10 @@ export const sendNow = async (thread: string, sent: string, { ask, turns }: { as
       // `unattended`: refused where joining the turn would stop something, such as a compaction.
       await ask("orchestration.dispatchCommand", { type: "queued-message.promote-to-steer", commandId: `choreo:${randomUUID()}`, threadId: thread, queuedRunId: runId, targetRunId: running, unattended: true });
       return "this turn";
-    } catch (error) { problem = (error as Error).message; }
+    } catch (error) {
+      if (!(error instanceof RequestProblem)) throw error; // T3 Code does not run or gives no token, which waiting does not change.
+      problem = error.message;
+    }
   }
   throw new Error(problem);
 };

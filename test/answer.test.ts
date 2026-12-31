@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { openAnswering } from "../src/answer.ts";
 import type { RunRow } from "../src/model.ts";
+import type { Sent } from "../src/runner/runner.ts";
 import { checkPost, openStore } from "../src/store.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-answer-"));
@@ -19,14 +20,15 @@ const spec = live("spec", "implement-spec", { spec: 940, branch: "spec-native", 
 const chain = live("chain", "implement-specs", { specs: [{ spec: 940, branch: "spec-native" }], notify: "of-chain" });
 let told: { thread: string; message: string }[] = [];
 let taken: unknown[][] = [];
-let refuses = "";
-beforeEach(() => { told = []; taken = []; refuses = ""; });
+const SENT: Sent = { delivery: "sent", problem: "" };
+let ends = SENT;
+beforeEach(() => { told = []; taken = []; ends = SENT; });
 const choices = [{ value: "Above", description: "", requireReason: false }, { value: "Something else", description: "", requireReason: true }];
 const answering = (runs: () => RunRow[], stored = store) => openAnswering(stored, {
-  runs, snapshot: () => ({ runs: runs() }),
+  runs,
   question: (run, wait) => (wait === "open" ? { run, wait, choices, text: "Which?", recommendation: "Above", why: "", askedAt: "2026-12-30T10:00:00.000Z" } : null),
-  send: async (thread, message) => { told.push({ thread, message }); return { delivery: "sent", problem: "" }; },
-  answer: async (...given) => { taken.push(given); if (refuses) throw new Error(refuses); },
+  send: async (thread, message) => { told.push({ thread, message }); return SENT; },
+  answer: async (...given) => { taken.push(given); return ends; },
 });
 
 // Two questions on one spec, one of the chain's and one of the spec run's, whose runs tell different threads.
@@ -81,8 +83,10 @@ const toRun = (value: object, runs = [spec]) => answering(() => runs).answerRun(
 test("the answer to a run's own question goes to the runner, and why it was refused comes back", async () => {
   assert.deepEqual(await toRun({ choice: "Something else", reason: " Beside it " }), { status: 200 });
   assert.deepEqual(taken, [["spec", "open", { choice: "Something else", reason: "Beside it" }]]);
-  refuses = "It was answered.";
+  ends = { delivery: "failed", problem: "It was answered." };
   assert.deepEqual(await toRun({}), { status: 502, error: "T3 Code did not take the answer: It was answered." });
+  ends = { delivery: "unsure", problem: "T3 Code did not answer in time" };
+  assert.deepEqual(await toRun({}), { status: 502, error: "The answer may have arrived: T3 Code did not answer in time" });
 });
 
 test("an answer is taken only for a run of a workspace's workflow", async () => {

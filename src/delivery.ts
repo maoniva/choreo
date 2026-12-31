@@ -1,6 +1,6 @@
 // The messages to the agents: which thread hears one, what it says, and how far it is.
 import { groupRuns, inheritedNotifyOf, keyOf, leadNotifyOf, type RunRow } from "./model.ts";
-import type { Runner } from "./runner/runner.ts";
+import { lineOf, type Runner } from "./runner/runner.ts";
 import { heardBy, type Answer, type Delivery, type Post, type PostName, type Reply, type Store } from "./store.ts";
 
 // --- Who hears
@@ -18,7 +18,6 @@ export const hearersIn = (runs: RunRow[], heard: (thread: string) => string) => 
 
 // The thread that a message goes to, or why there is none.
 type Hearer = { thread: string; problem?: undefined } | { thread: null; problem: string };
-const lineOf = (error: unknown) => (error as Error).message.split("\n")[0]!.slice(0, 300);
 
 // --- The wording
 
@@ -62,11 +61,11 @@ export const replyMessage = (reply: Reply, post: Post | null) => [
 // --- How far it is
 
 export const stamp = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
-const answerName = ({ workspace, key }: PostName) => `answer ${JSON.stringify([workspace, key])}`;
+export const answerName = ({ workspace, key }: PostName) => `answer ${JSON.stringify([workspace, key])}`;
 const replyName = (id: string) => `reply ${id}`;
 
 export type Deliveries = ReturnType<typeof openDeliveries>;
-export const openDeliveries = (store: Store, runner: Pick<Runner, "send"> & { snapshot: () => { runs: RunRow[] } }) => {
+export const openDeliveries = (store: Store, runner: Pick<Runner, "runs" | "send">) => {
   // What is being sent or is about to be. An answer or a reply that is stored as being sent and is not here was left by a restart.
   const underway = new Set<string>();
   const now = <A extends Delivery>(name: string, of: A): A =>
@@ -75,7 +74,7 @@ export const openDeliveries = (store: Store, runner: Pick<Runner, "send"> & { sn
   // Each is found once, so that what is sent together has one thread.
   const findHearers = (abouts: About[]): Hearer[] => {
     try {
-      const hearerOf = hearersIn(runner.snapshot().runs, heardBy(store));
+      const hearerOf = hearersIn(runner.runs(), heardBy(store));
       return abouts.map((about) => {
         const thread = hearerOf(about);
         return thread === null ? { thread, problem: "no thread hears from this run" } : { thread };

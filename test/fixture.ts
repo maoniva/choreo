@@ -64,10 +64,10 @@ if [ -e queued ]; then echo '{"delivery":"queued","runId":"waiting"}'; else echo
   return path;
 };
 
-// Just enough of T3's socket: it reads one short masked frame, and answers it. T3's folder then says where it is.
+// Just enough of T3's socket: it reads one short masked frame, and answers it, or says nothing or hangs up. T3's folder then says where it is.
 export type Dispatched = { url: string; token: string; message: any };
 export const SOCKET_DONE = { _tag: "Success", value: { sequence: 1 } };
-export const t3Socket = async (folder: string, exit: (seen: Dispatched) => object): Promise<Server> => {
+export const t3Socket = async (folder: string, exit: (seen: Dispatched) => object | "nothing" | "hangs up"): Promise<Server> => {
   const server = createServer().on("upgrade", (request, socket) => {
     const accept = createHash("sha1").update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
@@ -76,10 +76,13 @@ export const t3Socket = async (folder: string, exit: (seen: Dispatched) => objec
       const length = long ? frame.readUInt16BE(2) : frame[1]! & 127;
       const start = long ? 4 : 2;
       const body = Buffer.from(frame.subarray(start + 4, start + 4 + length).map((byte, index) => byte ^ frame[start + (index % 4)]!));
-      const answer = Buffer.from(JSON.stringify({ _tag: "Exit", requestId: "1", exit: exit({ url: request.url!, token: request.headers.authorization!, message: JSON.parse(body.toString()) }) }));
+      const ends = exit({ url: request.url!, token: request.headers.authorization!, message: JSON.parse(body.toString()) });
+      socket.once("data", () => socket.end(Buffer.from([0x88, 0]))); // It asks to close.
+      if (ends === "nothing") return;
+      if (ends === "hangs up") return void socket.destroy();
+      const answer = Buffer.from(JSON.stringify({ _tag: "Exit", requestId: "1", exit: ends }));
       const size = answer.length < 126 ? [answer.length] : [126, answer.length >> 8, answer.length & 255];
       socket.write(Buffer.concat([Buffer.from([0x81, ...size]), answer]));
-      socket.once("data", () => socket.end(Buffer.from([0x88, 0]))); // It asks to close.
     });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));

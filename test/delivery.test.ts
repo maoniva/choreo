@@ -20,7 +20,7 @@ const spec: RunRow = {
 // A runner that takes a message once it is let go.
 const holding = () => {
   const told: { thread: string; message: string; end: (sent: Sent) => void }[] = [];
-  const runner = { snapshot: () => ({ runs: [spec] }), send: (thread: string, message: string) => new Promise<Sent>((end) => { told.push({ thread, message, end }); }) };
+  const runner = { runs: () => [spec], send: (thread: string, message: string) => new Promise<Sent>((end) => { told.push({ thread, message, end }); }) };
   return { told, deliveries: openDeliveries(store, runner) };
 };
 const question = (key: string, more: object = {}): Post => store.post(checkPost({ key, workspace: "notebook", spec: "940", ticket: "1200", kind: "question", title: "Above or below?",
@@ -92,7 +92,7 @@ test("answers with the same hearer are one message, and several where T3 Code wo
   await short;
   const long = deliveries.sendAnswers(Array.from({ length: 30 }, (_, at) => answered(`c${at}`, "Below", "x".repeat(4000))));
   for (let at = 1; at < 3; at += 1) {
-    while (!told[at]) await new Promise((next) => setImmediate(next));
+    for (let tries = 0; tries < 1000 && !told[at]; tries += 1) await new Promise((next) => setImmediate(next));
     assert.ok(told[at]!.message.length <= 100_000);
     told[at]!.end(SENT);
   }
