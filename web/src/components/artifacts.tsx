@@ -18,6 +18,9 @@ export function Picture({ src, alt }: { src: string; alt: string }) {
   )
 }
 
+// As wide as the picture in it will be, before it is loaded: 13rem high, and at most 18rem wide. One whose shape is not known gets its width as it loads.
+const roomFor = ({ width, height }: Artifact) => (width === null ? undefined : { width: `min(18rem, ${(13 * width) / height}rem)` })
+
 export function Artifacts({ of }: { of: Artifact[] }) {
   const pictures = of.filter((each) => each.shown === "image")
   const videos = of.filter((each) => each.shown === "video")
@@ -31,7 +34,7 @@ export function Artifacts({ of }: { of: Artifact[] }) {
         <AttachmentGroup className="scroll-fade-none scroll-px-(--gutter) px-(--gutter)">
           {pictures.map((each) => (
             <figure key={each.id} className="flex-none snap-start has-[figcaption]:min-w-40">
-              <a href={src(each)} {...pictureLink(each)} aria-label={`Open ${each.caption || each.name}`} className="relative block h-52 w-fit rounded-xl outline-none [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/50 has-[span]:min-w-24 has-[span]:bg-muted [&_img]:h-full [&_img]:w-auto [&_img]:max-w-72 [&_img]:rounded-xl [&_img]:object-cover">
+              <a href={src(each)} {...pictureLink(each)} aria-label={`Open ${each.caption || each.name}`} style={roomFor(each)} className={cn("relative block h-52 rounded-xl outline-none [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/50 has-[span]:bg-muted [&_img]:h-full [&_img]:rounded-xl [&_img]:object-cover", each.width === null ? "w-fit has-[span]:min-w-24 [&_img]:w-auto [&_img]:max-w-72" : "[&_img]:w-full")}>
                 <Picture src={src(each)} alt={each.caption || each.name} />
               </a>
               {/* It adds nothing to the width, which is the picture's, or 10rem below a narrower one. */}
@@ -45,7 +48,7 @@ export function Artifacts({ of }: { of: Artifact[] }) {
       )}
       {videos.map((each) => (
         <figure key={each.id} className="w-full max-w-sm">
-          <video className="max-h-96 w-full rounded-xl border bg-muted" src={src(each)} controls playsInline preload="metadata" />
+          <video className="max-h-96 w-full rounded-xl border bg-muted" width={each.width ?? undefined} height={each.height ?? undefined} src={src(each)} controls playsInline preload="metadata" />
           {each.caption && <figcaption className="px-1 pt-1 text-[13px] text-muted-foreground">{each.caption}</figcaption>}
         </figure>
       ))}

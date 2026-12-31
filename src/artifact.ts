@@ -4,7 +4,7 @@ import type { Shown } from "./shared.ts";
 
 // HEIC and AVIF pictures share the MP4 container, so its brand decides.
 const MP4_BRANDS = /^(isom|iso[2-9]|mp4[12]|avc1|M4V |MSNV|dash|f4v )$/;
-const PROLOGUE = /^\uFEFF?\s*(<\?xml[^>]*\?>\s*|<!--[\s\S]*?-->\s*|<!doctype svg[^>]*>\s*)*/i;
+export const PROLOGUE = /^\uFEFF?\s*(<\?xml[^>]*\?>\s*|<!--[\s\S]*?-->\s*|<!doctype svg[^>]*>\s*)*/i;
 
 const textOf = (content: Buffer): string | null => {
   const head = content.subarray(0, 65536);

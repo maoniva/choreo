@@ -10,6 +10,7 @@ import { basename, isAbsolute, join } from "node:path";
 import { typeOf } from "./artifact.ts";
 import { keyOf } from "./model.ts";
 import { openProjects } from "./projects.ts";
+import { shapeOf } from "./shape.ts";
 import { workspaceNamed, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 import type { Answer, Artifact, Post, Reply, Waits } from "./shared.ts";
 
@@ -148,7 +149,13 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
   const mended = (post: Post): Post => {
     const listOf = (value: unknown): any[] => (Array.isArray(value) ? value.filter((each) => typeof each === "object" && each !== null) : []);
     const isWhole = typeof post.waits?.run === "string" && typeof post.waits.wait === "string";
-    return { ...post, options: listOf(post.options), links: listOf(post.links), artifacts: listOf(post.artifacts).filter(isNamed), waits: isWhole ? post.waits : null };
+    return { ...post, options: listOf(post.options), links: listOf(post.links), artifacts: listOf(post.artifacts).filter(isNamed).map(withShape), waits: isWhole ? post.waits : null };
+  };
+  // One from before its shape was kept gets it as its post is read, which is once while that stays as it is.
+  const withShape = (artifact: Artifact): Artifact => {
+    const { width, height } = artifact;
+    const isKept = (width === null && height === null) || [width, height].every((each) => Number.isInteger(each) && each! > 0);
+    return isKept ? artifact : { ...artifact, ...shapeOf(mediaPath(artifact), artifact.type) };
   };
   const isNamed = (artifact: Partial<Artifact> | null) => typeof artifact?.id === "string";
   const readPost = (path: string): Post | null => { const post = readFrom<Post>(path); return post && mended(post); };
@@ -187,7 +194,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       chmodSync(copy, 0o600);
       utimesSync(copy, new Date(), new Date()); // Some systems copy the time too, and the sweep goes by it.
       // The copy is what is served, so the copy is what is looked at.
-      return { ...artifact, ...typeOf(readFileSync(copy), artifact.name) };
+      const about = typeOf(readFileSync(copy), artifact.name);
+      return { ...artifact, ...about, ...shapeOf(copy, about.type) };
     } catch (error) {
       rmSync(copy, { force: true });
       throw error;

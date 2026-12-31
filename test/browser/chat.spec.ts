@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { crc32, deflateSync } from "node:zlib";
 import type { Locator, Page } from "@playwright/test";
 import type { openStore } from "../../src/store.ts";
+import { png } from "../media.ts";
 import { checkPost, expect, test } from "./stand-in.ts";
 
 type Store = ReturnType<typeof openStore>;
@@ -15,19 +15,6 @@ const box = async (of: Locator) => (await of.boundingBox())!;
 const start = Date.now() - 10 * 60_000;
 const post = (store: Store, key: string, minute: number, more: object = {}) =>
   store.post(checkPost({ key, workspace: "notebook", spec: "940", ticket: "1200", kind: "message", title: `Title of ${key}`, ...more }), new Date(start + minute * 60_000));
-
-const png = (width: number, height: number) => {
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const size = Buffer.alloc(4), sum = Buffer.alloc(4);
-    size.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(body));
-    return Buffer.concat([size, body, sum]);
-  };
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head.set([8, 2], 8);
-  const line = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from([70, 130, 180]))]);
-  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.concat(Array(height).fill(line)))), chunk("IEND", Buffer.alloc(0))]);
-};
 
 for (const [where, address] of [["the chat", SPEC], ["a ticket's details", `${SPEC}/tickets/1200`]] as const) {
   const canReply = address === SPEC;

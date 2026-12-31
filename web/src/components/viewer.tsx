@@ -10,14 +10,14 @@ import { cn } from "@/lib/utils"
 
 declare global { interface WindowEventMap { saved: CustomEvent<"saved" | "failed" | "denied"> } }
 
-type Shown = { src: string; width: number; height: number; known: boolean; id: string; name: string; caption: string; msrc?: string; element: HTMLElement }
+type Shown = { src: string; width: number; height: number; id: string; name: string; caption: string; msrc?: string; element: HTMLElement }
 
 // While it shows, a press or Escape is for it and not for a sheet below.
 export const isViewing = () => document.querySelector(".pswp") !== null
 
 // For a link to a picture: a press opens it over the page, with those around it (`data-pictures`) to its sides.
-export const pictureLink = ({ id, name, caption }: Artifact) => ({
-  "data-picture": id, "data-name": name, "data-caption": caption, target: "_blank", rel: "noopener",
+export const pictureLink = ({ id, name, caption, width, height }: Artifact) => ({
+  "data-picture": id, "data-name": name, "data-caption": caption, "data-width": width ?? undefined, "data-height": height ?? undefined, target: "_blank", rel: "noopener",
   onClick: (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return
     event.preventDefault()
@@ -47,10 +47,11 @@ function view(pressed: HTMLElement) {
   const links = [...(pressed.closest("[data-pictures]") ?? pressed.parentElement!).querySelectorAll<HTMLAnchorElement>("a[data-picture]")]
   const pictures = links.map((link): Shown => {
     const image = link.querySelector("img")
-    // One further away may not be loaded yet, and until then takes the screen's size.
-    const known = image !== null && image.naturalWidth > 0
-    const { picture = "", name = "", caption = "" } = link.dataset
-    return { src: link.href, width: known ? image.naturalWidth : innerWidth, height: known ? image.naturalHeight : innerHeight, known, id: picture, name, caption, msrc: known ? link.href : undefined, element: link }
+    const isLoaded = image !== null && image.naturalWidth > 0
+    const { picture = "", name = "", caption = "", width, height } = link.dataset
+    // One that is not loaded yet has the shape that the server read, or else the screen's until it is.
+    const size = isLoaded ? { width: image.naturalWidth, height: image.naturalHeight } : { width: Number(width) || innerWidth, height: Number(height) || innerHeight }
+    return { src: link.href, ...size, id: picture, name, caption, msrc: isLoaded ? link.href : undefined, element: link }
   })
   const viewer = new PhotoSwipe({
     paddingFn: around,
@@ -61,8 +62,8 @@ function view(pressed: HTMLElement) {
   viewer.on("loadComplete", ({ content }) => {
     const picture = content.data as Shown
     const image = content.element as HTMLImageElement | undefined
-    if (picture.known || !image?.naturalWidth) return
-    Object.assign(picture, { width: image.naturalWidth, height: image.naturalHeight, known: true })
+    if (!image?.naturalWidth || (picture.width === image.naturalWidth && picture.height === image.naturalHeight)) return
+    Object.assign(picture, { width: image.naturalWidth, height: image.naturalHeight })
     viewer.refreshSlideContent(content.index)
   })
   viewer.on("uiRegister", () => viewer.ui!.registerElement({
