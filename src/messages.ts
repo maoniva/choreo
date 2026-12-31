@@ -23,7 +23,7 @@ ${markOf(project)} The owner reads it and writes to you there. They also keep no
 const LEFT_MS = 120_000;
 const LATE_MS = 30_000; // How long a thread can take to show after the command that starts it was cut off.
 const LOOK_MS = 250;
-const FAILED_MS = 600_000; // How long a thread is looked for by itself after the command that starts it failed.
+const FAILED_MS = 600_000; // How long a thread is looked for by itself where its start failed, from when that try began.
 
 export type Messages = ReturnType<typeof openMessages>;
 export const openMessages = (store: Store, runner: Pick<Runner, "start" | "started" | "send">, lateMs = LATE_MS) => {
@@ -46,10 +46,10 @@ export const openMessages = (store: Store, runner: Pick<Runner, "start" | "start
     const found = oldest ? runner.started(markOf(project), oldest.triedSince ?? oldest.madeAt) : null;
     if (!found) return null;
     projects.begin(project, found.thread, found.said);
-    // Only as far as the owner's own words go, since another version of Choreo can have said the rest otherwise.
-    const [words] = firstMessage(project, "").split(markOf(project));
-    const ownWords = found.said.slice(0, found.said.lastIndexOf(markOf(project)));
-    const arrived = waiting.filter(({ text }) => ownWords === `${text}${words}`).map(({ id }) => id);
+    // All that comes before the line with the mark is compared, and nothing after it, since another version of Choreo can have said that otherwise.
+    const [separator] = firstMessage(project, "").split(markOf(project));
+    const beforeMark = found.said.slice(0, found.said.lastIndexOf(markOf(project)));
+    const arrived = waiting.filter(({ text }) => beforeMark === `${text}${separator}`).map(({ id }) => id);
     for (const id of arrived) projects.told(id, { delivery: "sent", thread: found.thread, problem: "" });
     return { thread: found.thread, arrived };
   };
@@ -99,7 +99,7 @@ export const openMessages = (store: Store, runner: Pick<Runner, "start" | "start
   return {
     settle,
     // Gives a project the thread that its first message started after all, if there is one, before the project is deleted. Null once that is settled, or
-    // else why it could not be. Not while a message is on its way, which is refused as it is.
+    // else why it could not be. Null too while a message is on its way, when nothing is looked for: `remove` refuses the delete then.
     adoptBeforeDelete: (project: string): string | null => {
       try { if (projects.byId(project)?.leadThread === null && !isUnderway(project)) adoptThread(project); return null; } catch (error) { return lineOf(error); }
     },
