@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { keyOf } from "./model.ts";
 import { lineOf } from "./runner/runner.ts";
-import type { Notes, Project, SavedNotes, SaveName } from "./shared.ts";
+import { MAX_TITLE, type Delivery, type Message, type Notes, type Project, type SavedNotes, type SaveName } from "./shared.ts";
 
 type Change = (db: DatabaseSync) => void;
 // Each takes the tables from one version to the next, and the file says how many it has had. A new one goes at the end. It only adds:
@@ -14,16 +14,27 @@ type Change = (db: DatabaseSync) => void;
 const CHANGES: Change[] = [
   (db) => db.exec(`create table projects (id text primary key, workspace text not null, title text not null, lead_thread text, spec text,
     made_at text not null, done_at text, ended text, is_gone integer not null default 0, unique (workspace, spec)) strict`),
+  // Where a title came from was not kept before, but only the owner could give one to a project without a spec.
+  (db) => db.exec(`alter table projects add column title_from text;
+    update projects set title_from = 'owner' where spec is null and title <> '';
+    create table messages (id text primary key, project text not null, text text not null, made_at text not null,
+      at text not null, delivery text not null, thread text, problem text not null) strict;
+    create index messages_of on messages (project)`),
   // Each save of the notes is their next version. A project without any has no row.
   (db) => db.exec("create table notes (project text primary key, text text not null, version integer not null, saved_at text not null, saved_by text, save_number integer) strict"),
 ];
 const BUSY_MS = { read: 250, write: 1000 }; // How long each waits for another process. The server does nothing else meanwhile.
 const AGAIN_MS = 1000; // After it failed the file is left alone for so long, since each try can take as long as another keeps it busy.
-const COLUMNS = "id, workspace, title, lead_thread as leadThread, spec, made_at as madeAt, done_at as doneAt, ended, is_gone as isGone";
+const COLUMNS = "id, workspace, title, title_from as titleFrom, lead_thread as leadThread, spec, made_at as madeAt, done_at as doneAt, ended, is_gone as isGone";
+const MESSAGE = "id, project, text, at, delivery, thread, problem, made_at as madeAt, (select min(made_at) from messages of where of.project = messages.project) as triedSince";
 const projectIn = (row: Record<string, unknown>) => ({ ...row, isGone: row.isGone === 1 }) as Project;
 
 // A spec as the runs give it, with the start of the first and the end of the last. A title or an end is not sure while the tracker has not said what it knows of the issue.
 export type Seen = Pick<Project, "workspace" | "title" | "leadThread" | "doneAt" | "ended"> & { spec: string; startedAt: string; isTitleSure: boolean; isDoneSure: boolean };
+
+// A message as it is stored: when it was first sent, and since when any was in its project, or null where this is the first try of the first.
+export type Kept = Message & { madeAt: string; triedSince: string | null };
+const titleIn = (text: string) => text.trim().split("\n")[0]!.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE).replace(/[\uD800-\uDBFF]$/, "");
 
 // All of the work or none of it. No other process writes from its first read on.
 const atOnce = <A>(db: DatabaseSync, work: () => A): A => {
@@ -67,8 +78,8 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     }
   };
   const rows = (db: DatabaseSync) => db.prepare(`select ${COLUMNS} from projects order by made_at, id`).all().map(projectIn);
-  const insert = (db: DatabaseSync, { id, workspace, title, leadThread, spec, madeAt, doneAt, ended }: Project) =>
-    void db.prepare("insert into projects (id, workspace, title, lead_thread, spec, made_at, done_at, ended) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing").run(id, workspace, title, leadThread, spec, madeAt, doneAt, ended);
+  const insert = (db: DatabaseSync, { id, workspace, title, titleFrom, leadThread, spec, madeAt, doneAt, ended }: Project) =>
+    void db.prepare("insert into projects (id, workspace, title, title_from, lead_thread, spec, made_at, done_at, ended) values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing").run(id, workspace, title, titleFrom, leadThread, spec, madeAt, doneAt, ended);
   const rowOf = (db: DatabaseSync, id: string) => db.prepare(`select ${COLUMNS} from projects where id = ?`).get(id);
   // How a change of one row went, which only changes it where it may.
   const changed = (db: DatabaseSync, id: string, { changes }: { changes: number | bigint }) => (Number(changes) > 0 ? "done" : rowOf(db, id) ? "refused" : "missing");
@@ -77,6 +88,9 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     const row = db.prepare("select text, version from notes where project = ?").get(id);
     return { text: String(row?.text ?? ""), version: Number(row?.version ?? 0) };
   };
+  // From a first message, unless the owner gave it one.
+  const giveTitle = (db: DatabaseSync, project: string, text: string) => db.prepare("update projects set title = ?, title_from = 'message' where id = ? and title_from is not 'owner'").run(titleIn(text), project);
+  const isStarting = (db: DatabaseSync, project: string, but: string) => db.prepare("select 1 from messages where project = ? and id <> ? and delivery <> 'failed'").get(project, but) !== undefined;
   // What is read is empty while the file cannot be, since posts, replies and answers have to go on without it. `problem` says why.
   const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using("read", work); } catch { return otherwise; } };
   const one = (where: string, ...values: string[]) =>
@@ -90,16 +104,50 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     // One without a spec. The same `id` again makes no other, and gives the one that is there.
     add: ({ id = randomBytes(16).toString("hex"), workspace, title, leadThread = null }: Pick<Project, "workspace" | "title"> & Partial<Pick<Project, "id" | "leadThread">>, now = new Date()): Project =>
       using("write", (db) => {
-        insert(db, { id, workspace, title, leadThread, spec: null, madeAt: now.toISOString(), doneAt: null, ended: null, isGone: false });
+        insert(db, { id, workspace, title, titleFrom: title === "" ? null : "owner", leadThread, spec: null, madeAt: now.toISOString(), doneAt: null, ended: null, isGone: false });
         return projectIn(rowOf(db, id)!);
       }),
-    // Both are for one without a spec, and `remove` only for one that has no thread either.
-    rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ? where id = ? and spec is null").run(title, id))),
+    // Both are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
+    rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ?, title_from = 'owner' where id = ? and spec is null").run(title, id))),
     remove: (id: string) => using("write", (db) => atOnce(db, () => {
-      const done = changed(db, id, db.prepare("delete from projects where id = ? and spec is null and lead_thread is null").run(id));
-      if (done === "done") db.prepare("delete from notes where project = ?").run(id);
+      const done = changed(db, id, db.prepare("delete from projects where id = ? and spec is null and lead_thread is null and not exists (select 1 from messages where project = projects.id and delivery <> 'failed')").run(id));
+      if (done !== "refused") { db.prepare("delete from messages where project = ?").run(id); db.prepare("delete from notes where project = ?").run(id); }
       return done;
     })),
+    // Takes a message to be sent, in one step with what decides whether it may be, and gives it. `known`: it was taken before. `starting`: another one
+    // is starting the thread. `deaf`: its spec has no thread. Each that would start the thread gives the project its title, unless the owner did, also when it goes again, and so
+    // does what the thread then begins with.
+    take: (message: Message): Kept | "known" | "missing" | "deaf" | "starting" => using("write", (db) => atOnce(db, () => {
+      const { id, project: of, text, at, delivery, thread, problem } = message;
+      if (db.prepare("select 1 from messages where id = ?").get(id)) return "known";
+      const project = rowOf(db, of);
+      if (!project) return "missing";
+      if (project.leadThread === null) {
+        if (project.spec !== null) return "deaf";
+        if (isStarting(db, of, id)) return "starting";
+        giveTitle(db, of, text);
+      }
+      const { since } = db.prepare("select min(made_at) as since from messages where project = ?").get(of)!;
+      db.prepare("insert into messages (id, project, text, made_at, at, delivery, thread, problem) values (?, ?, ?, ?, ?, ?, ?, ?)").run(id, of, text, at, at, delivery, thread, problem);
+      return { ...message, madeAt: at, triedSince: since as string | null };
+    })),
+    // The same for one that did not get through. False where another one is starting the thread.
+    takeAgain: (id: string, { at, delivery, thread, problem }: Delivery) => using("write", (db) => atOnce(db, () => {
+      const row = db.prepare("select m.project, m.text, p.lead_thread from messages m join projects p on p.id = m.project where m.id = ? and m.delivery <> 'sent'").get(id);
+      if (!row || (row.lead_thread === null && isStarting(db, String(row.project), id))) return false;
+      if (row.lead_thread === null) giveTitle(db, String(row.project), String(row.text));
+      db.prepare("update messages set at = ?, delivery = ?, thread = ?, problem = ? where id = ?").run(at, delivery, thread, problem, id);
+      return true;
+    })),
+    // How it went. The runner has the text of one that was sent, so only its id is kept, and it stays sent whatever is said of it later.
+    told: (id: string, { delivery, thread, problem }: Pick<Delivery, "delivery" | "thread" | "problem">) => using("write", (db) =>
+      void db.prepare("update messages set delivery = ?1, thread = ?2, problem = ?3, text = case when ?1 = 'sent' then '' else text end where id = ?4 and delivery <> 'sent'").run(delivery, thread, problem, id)),
+    // With what the thread begins with, since another message can have given the title meanwhile.
+    begin: (id: string, thread: string, said: string) => using("write", (db) => atOnce(db, () => {
+      const { changes } = db.prepare("update projects set lead_thread = ? where id = ? and lead_thread is null").run(thread, id);
+      if (Number(changes) > 0) giveTitle(db, id, said);
+    })),
+    unsent: (): Kept[] => read((db) => db.prepare(`select ${MESSAGE} from messages where delivery <> 'sent' order by made_at, rowid`).all() as unknown as Kept[], []),
     // Both give null where there is no such project, and throw while the file cannot be read, which must not look like empty notes.
     notes: (id: string) => using("read", (db) => notesOf(db, id)),
     // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back, unless that is
@@ -129,7 +177,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
         const key = keyOf(workspace, spec);
         const before = known.get(key);
         known.delete(key);
-        if (!before) { insert(db, { id: key, workspace, title, leadThread, spec, madeAt: startedAt, doneAt, ended, isGone: false }); continue; }
+        if (!before) { insert(db, { id: key, workspace, title, titleFrom: null, leadThread, spec, madeAt: startedAt, doneAt, ended, isGone: false }); continue; }
         const isNewer = isDoneSure || before.doneAt === null || (doneAt !== null && doneAt > before.doneAt);
         const end = isNewer ? { doneAt, ended } : { doneAt: before.doneAt, ended: before.ended };
         set(before, { title: isTitleSure ? title : before.title, leadThread, ...end, isGone: false });

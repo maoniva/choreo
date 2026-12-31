@@ -24,7 +24,7 @@ const make = async (letter: string) => { assert.deepEqual(await ask("add", { id:
 test("a project is made in a workspace, without a title or a thread, and asking twice makes one", async () => {
   const [first, second] = await Promise.all([0, 1].map(() => ask("add", { id: idOf("a"), workspace: "choreo" })));
   assert.deepEqual([first, second], [[200, undefined], [200, undefined]]);
-  assert.deepEqual((await added()).map(({ madeAt, ...rest }: any) => rest), [{ id: idOf("a"), workspace: "choreo", title: "", spec: null, leadThread: null, doneAt: null, ended: null, isGone: false }]);
+  assert.deepEqual((await added()).map(({ madeAt, ...rest }: any) => rest), [{ id: idOf("a"), workspace: "choreo", title: "", titleFrom: null, spec: null, leadThread: null, doneAt: null, ended: null, isGone: false }]);
   assert.deepEqual(await ask("add", { id: idOf("a"), workspace: "notebook" }), [409, "This project is already in another workspace."]);
 });
 

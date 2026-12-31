@@ -6,6 +6,7 @@ import { openBoard } from "./board.ts";
 import { openDetails } from "./details.ts";
 import { openGitHub, type GitHub } from "./github.ts";
 import { openGuard, readBody, sameOrigin, type Guard } from "./guard.ts";
+import { openMessages } from "./messages.ts";
 import { openPage } from "./page.ts";
 import { openProblems, type Problems } from "./problems.ts";
 import { openProjectRequests } from "./project-requests.ts";
@@ -24,15 +25,17 @@ type Given = {
   // What can be left out is as it is on the owner's machine.
   allowed?: Guard; details?: ReturnType<typeof openDetails>; pageFolder?: string; problems?: Problems; preview?: boolean; freshMs?: number;
   keepUpMs?: number; // How often the runs are read also while no page asks, so that the projects follow them.
+  lateMs?: number; // How long a thread whose start was cut off is waited for.
 };
 export const makeServer = ({
   runner, store, github, allowed = openGuard(), details = openDetails(store.folder), pageFolder = new URL("../dist", import.meta.url).pathname,
-  problems = openProblems(), preview = false, freshMs = FRESH_MS, keepUpMs = KEEP_UP_MS,
+  problems = openProblems(), preview = false, freshMs = FRESH_MS, keepUpMs = KEEP_UP_MS, lateMs,
 }: Given): Server => {
   const page = openPage(pageFolder);
   const answering = openAnswering(store, runner);
-  const board = openBoard({ runner, store, github, page, problems, answering, details, preview, freshMs });
-  const parts: AnswersFrom = { board, answering, projects: openProjectRequests(store.projects), store, page, problems };
+  const messages = openMessages(store, runner, lateMs);
+  const board = openBoard({ runner, store, github, page, problems, answering, messages, details, preview, freshMs });
+  const parts: AnswersFrom = { board, answering, messages, projects: openProjectRequests(store.projects, messages.adoptBeforeDelete), store, page, problems };
 
   // Without this, a spec whose issue is closed would show as stopped until GitHub is first read.
   // The page is served meanwhile, and what it asks for waits, so a restart looks like a slow answer and not a failure.

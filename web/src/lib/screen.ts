@@ -65,7 +65,9 @@ export function useStaysAtFoot() {
     return () => { grown.disconnect(); footed.disconnect(); panel?.removeEventListener("putback", putBack); document.removeEventListener("scroll", look, { capture: true }) }
   }, [])
   const toFoot = useCallback(() => { stays.current = true; glide(foot(page.current), page.current) }, [])
-  return { page, box, atFoot, toFoot }
+  // What the reader opens stays in its place.
+  const holds = useCallback((event: { target: EventTarget }) => { if ((event.target as Element).closest("button")) stays.current = false }, [])
+  return { page, box, atFoot, toFoot, holds }
 }
 
 // Whether something is at least this wide. The sidebar changes that as much as the window does.

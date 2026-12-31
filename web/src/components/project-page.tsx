@@ -1,16 +1,16 @@
 import { PencilIcon, Trash2Icon } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState } from "react"
 import { Confirm } from "@/components/confirm"
+import { LeadThread } from "@/components/lead-thread"
+import { Age } from "@/components/links"
 import { Notes } from "@/components/notes"
-import { Age, ButtonLink } from "@/components/links"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useSidebar } from "@/components/ui/sidebar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { send, useLive, type Project } from "@/lib/live"
-import { projectHref, replaceWith, threadHref, useProjectTab, type ProjectTab } from "@/lib/route"
+import { projectHref, replaceWith, useProjectTab, type ProjectTab } from "@/lib/route"
 import { titleOf } from "@/lib/words"
 import { nameIn } from "@/lib/workspace"
 import { MAX_TITLE } from "../../../src/shared.ts"
@@ -20,12 +20,13 @@ const tab = "h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px
 // A project that no workflow builds.
 export function ProjectPage({ project }: { project: Project }) {
   const { state } = useLive()
+  const canDelete = project.leadThread === null && !state.messages.some((each) => each.project === project.id && each.delivery !== "failed")
   return (
     <Tabs value={useProjectTab()} onValueChange={(to) => replaceWith(projectHref(project.id, to as ProjectTab))} className="flex-1 gap-0">
       <div className="flex flex-col gap-2 px-4 pt-3">
         <div className="flex items-start gap-1">
           <Title project={project} />
-          {project.leadThread === null && <Delete project={project} />}
+          {canDelete && <Delete project={project} />}
         </div>
         <div className="flex justify-between gap-3 text-xs text-muted-foreground"><p>{nameIn(state.workspaces, project.workspace)}</p><Age since={project.madeAt} /></div>
       </div>
@@ -35,14 +36,11 @@ export function ProjectPage({ project }: { project: Project }) {
           <TabsTrigger className={tab} value="notes">Notes</TabsTrigger>
         </TabsList>
       </div>
-      <TabsContent value="thread" className="flex flex-col">
-        {project.leadThread === null ? <Nothing>No thread yet</Nothing> : <Empty><ButtonLink href={threadHref(project.leadThread)}>Open the thread</ButtonLink></Empty>}
-      </TabsContent>
+      <TabsContent data-panel="thread" value="thread" className="flex flex-col"><LeadThread project={project} /></TabsContent>
       <TabsContent value="notes" className="flex flex-col"><Notes key={project.id} project={project.id} /></TabsContent>
     </Tabs>
   )
 }
-const Nothing = ({ children }: { children: ReactNode }) => <Empty><EmptyHeader><EmptyTitle>{children}</EmptyTitle></EmptyHeader></Empty>
 
 // The title, which becomes a field once it is pressed. Enter and leaving the field keep what is in it, and Escape does not.
 function Title({ project }: { project: Project }) {

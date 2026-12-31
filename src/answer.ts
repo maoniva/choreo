@@ -7,7 +7,7 @@ import type { Post, Reply } from "./shared.ts";
 
 // `delivery` ends once the runner has the message or has refused it, which can take a minute. The page is answered before that.
 export type Outcome = { status: number; error?: string; delivery?: Promise<void> };
-const STILL_UNDERWAY: Outcome = { status: 409, error: "This is still being sent." };
+export const STILL_UNDERWAY: Outcome = { status: 409, error: "This is still being sent." };
 
 // The answer to a run's own question.
 const openRunAnswers = (runner: Pick<Runner, "runs" | "question" | "answer">) => {

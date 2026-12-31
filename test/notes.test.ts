@@ -72,7 +72,7 @@ test("a request that is not one is refused", async () => {
     [{ project, text: 1, version: 0 }, "The notes are not text."], [{ project, version: 0 }, "The notes are not text."],
     [{ project, text: "x", version: -1 }, "The version is not one."], [{ project, text: "x" }, "The version is not one."],
     [{ project, text: "x".repeat(400_001), version: 0 }, "Keep the notes to 400000 characters."],
-    [{ project, text: "x", version: 0, path: "/" }, "The request takes only project and text and version and save."],
+    [{ project, text: "x", version: 0, path: "/" }, "The request takes only project, text, version and save."],
   ] as const) assert.deepEqual(await save(body), [400, { error }]);
   assert.deepEqual(await read(project), [200, { text: "", version: 0 }]);
 });

@@ -2,7 +2,8 @@
 
 A web page for starting projects and for following the T3 Code workflows that build specs: each spec, its tickets by stage, links to the tickets, pull
 requests, T3 Code threads and Claude cloud sessions, the questions for the owner, and the messages and
-files that agents post. What the owner answers or writes goes to the orchestrator: the thread that hears from the run.
+files that agents post. What the owner answers or writes on a spec goes to the orchestrator: the thread that hears from the run. What they
+write in a project without a run goes to its lead thread, which the first message starts.
 
 ## Commands
 
@@ -25,13 +26,13 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 ## Files
 
 - `src/workspaces.ts` is the one list of workspaces: name, tracker, the exact names of the workflows, how an issue is checked, labelled and linked, and
-  the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
+  the folder, in which the threads of its projects are started. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
 - `src/server.ts` makes the server from the runner, the store and GitHub, and listens only when it is run. Each request goes through the checks of
   `src/guard.ts` first, and then to the one list in `src/routes.ts`. `src/board.ts` has what the page reads there, and `src/page.ts` the page's own files.
   The state has the posts and replies only of the specs that go on, with the few posts of others that these need: the one that a reply names, and a question with the same key. Of one that is over it says when each post was made, for the unread marks, and the page gets the
   posts from the state of that spec alone, once it is open.
 - `src/cli.ts` is the `choreo` command. It reads and writes the same folder as the server, and works while that is stopped.
-- `src/shared.ts` has the types of what the server tells the page, and the longest title that both take. The page imports no other file of the server.
+- `src/shared.ts` has the types of what the server tells the page, and the longest title and message that both take. The page imports no other file of the server.
 - `src/problems.ts` logs what goes wrong with a request, and with what the server does by itself: once until it went well or something else is wrong
   with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time; `src/delivery.ts` does the same for an answer.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
@@ -43,10 +44,15 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. While the file cannot be read, posts, replies and answers
   go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
-  empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread.
+  empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread and none is
+  being started. The file also says whether the owner gave a title or it came from the first message, and has what the owner writes in a project until T3 Code has it.
   The notes of each project, also of a spec, are there too, as Markdown. Each save is a new version and says which one it was made from: if another was saved since, nothing
   changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
 - `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to delete it and to save its notes.
+- `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and
+  then what the agent has to know of the project; the others go into that thread as they are. T3 Code takes no id of ours, so a start that nobody heard
+  the end of is looked for in its database, by the project's id in that first message, and nothing is started again before that.
+  A project whose first message failed is deleted only once no such thread is found.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
   projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question
   that was answered elsewhere counts as open until T3 Code is back.
@@ -61,7 +67,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/delivery.ts` decides which thread hears a message (the one that the message's own run tells, or else the lead thread of its project), words it,
   and keeps how far it is. Many long answers go as several messages, since T3 Code refuses one of more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
   timeout cut off can, and the page says that it may have arrived.
-- `src/runner/write.ts` is the only way in which the page writes to T3 Code: messages with `t3 thread send`, over stdin, and the answer to a run's
+- `src/runner/write.ts` is the only way in which the page writes to T3 Code: new threads with `t3 thread start` and messages with `t3 thread send`, over stdin, and the answer to a run's
   own question with `workflows.answer` over the socket, since `t3 workflow signal` takes it only as an argument, which other users of the machine
   can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
@@ -87,7 +93,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
   T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
   folder it works in (its worktree or its workspace's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
-  the thread that hears from a run, the lead thread of a project, and those that any of these started. One found to be the board's stays so until the database is opened again, also when it no longer hears from a run. To write in one, the page links to T3 Code.
+  the thread that hears from a run, the lead thread of a project, and those that any of these started. One found to be the board's stays so until the database is opened again, also when it no longer hears from a run. The page writes only in the lead thread of a project (`components/lead-thread.tsx`); for any other it links to T3 Code.
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
