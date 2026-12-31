@@ -82,13 +82,15 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
   };
   // The projects with what the agents of those without a spec do, which is not asked for where the runner has a problem already.
   const withAgents = (projects: Project[], known: string | null): { projects: ShownProject[]; runnerProblem: string | null } => {
-    const unknown = projects.map((each): ShownProject => ({ ...each, agent: null, news: null, activeAt: each.spec === null ? newestOf([each.madeAt, each.doneAt]) : null }));
+    // Of one without a spec, with what its agent did.
+    const activeAt = ({ spec, madeAt, doneAt }: Project, agentAt = "") => (spec === null ? newestOf([madeAt, doneAt, agentAt]) : null);
+    const unknown = projects.map((each): ShownProject => ({ ...each, agent: null, news: null, activeAt: activeAt(each) }));
     if (known) return { projects: unknown, runnerProblem: known };
     try {
       const shown = projects.map((each): ShownProject => {
         const doing = each.spec === null && each.leadThread !== null ? runner.doing(each.leadThread) : null;
         const newsAt = doing?.newsAt ?? null;
-        return { ...each, agent: doing?.state ?? null, news: newsAt !== null && newsAt > (each.seenAt ?? "") ? newsAt : null, activeAt: each.spec === null ? newestOf([each.madeAt, each.doneAt, doing?.activeAt]) : null };
+        return { ...each, agent: doing?.state ?? null, news: newsAt !== null && newsAt > (each.seenAt ?? "") ? newsAt : null, activeAt: activeAt(each, doing?.activeAt) };
       });
       problems.clear("the agents of the projects");
       return { projects: shown, runnerProblem: null };

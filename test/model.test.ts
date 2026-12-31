@@ -348,3 +348,22 @@ test("the last activity of a run is its last change of stage, or what an agent o
   const over = build(sources([{ ...spec, status: "completed", ended_at: at(30) }], {}, { thread: lead }), NOW).past[0]!;
   assert.equal(over.activeAt, at(30));
 });
+
+test("a lead thread is activity only of the spec whose run goes on, and not of others that it leads", () => {
+  const other = (id: string, number: number, more: Partial<RunRow>) => run(id, "implement-spec", { spec: number, branch: `spec-${number}`, notify: "thread-1" }, more);
+  const thread = () => ({ title: "", updatedAt: "2026-12-30T11:50:00.000Z", model: null, asking: false });
+  const chain = run("c", "implement-specs", { specs: [{ spec: 9, branch: "spec-x" }, { spec: 12, branch: "y" }], notify: "thread-1" });
+  const { specs } = build(sources([chain, spec, other("o", 8, { status: "stopped", ended_at: at(10) })], {}, { thread }), NOW);
+  assert.deepEqual(specs.map((each) => [each.id, each.status, each.activeAt]), [["9", "running", at(50)], ["8", "stopped", at(10)], ["12", "next", at(0)]]);
+});
+
+test("a question that a chain asks between specs is activity of the last one it ran, also once it is answered", () => {
+  const chain = run("c", "implement-specs", { specs: [{ spec: 9, branch: "spec-x" }, { spec: 12, branch: "y" }] });
+  const ran = { ...spec, parent_run_id: "c", status: "stopped", ended_at: at(5) };
+  const activeAt = (ask: StepRow) => build(sources([chain, ran], { c: [ask] }), NOW).specs.map((each) => [each.id, each.activeAt]);
+  assert.deepEqual(activeAt(step("question/9/next/1", 20, { kind: "ask", status: "running", ended_at: null })), [["9", at(20)], ["12", at(0)]]);
+  assert.deepEqual(activeAt(step("question/9/next/1", 20, { kind: "ask", ended_at: at(30) })), [["9", at(30)], ["12", at(0)]]);
+  // Before the first has begun it is of that one.
+  const { specs } = build(sources([chain], { c: [step("question/9/start/1", 20, { kind: "ask", ended_at: at(30) })] }), NOW);
+  assert.deepEqual(Object.fromEntries(specs.map((each) => [each.id, each.activeAt])), { 9: at(30), 12: at(0) });
+});

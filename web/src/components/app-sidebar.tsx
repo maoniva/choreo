@@ -1,8 +1,8 @@
 import { ArrowDownToLineIcon, ChevronLeftIcon, ChevronRightIcon, CircleHelpIcon } from "lucide-react"
-import { useRef } from "react"
+import { useLayoutEffect, useRef } from "react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
-import { NewProject } from "@/components/new-project"
+import { NewProject, showMade } from "@/components/new-project"
 import { Path } from "@/components/path"
 import { SidebarResizer } from "@/components/sidebar-resizer"
 import { StageBar } from "@/components/stage-bar"
@@ -19,13 +19,15 @@ import { useUnread } from "@/lib/unread"
 import { cn } from "@/lib/utils"
 import { landedIn, projectState, stateOf, titleOf } from "@/lib/words"
 import { byName } from "@/lib/workspace"
+import { waitsOnOthers } from "../../../src/shared.ts"
 
 // Where in its workspace each comes.
 const placeOf = ({ doneAt, agent, news }: Project): Entry["is"] => (doneAt !== null ? "done" : agent === "waits" ? "needs" : agent === "works" ? "going" : news !== null ? "finished" : "rest")
-const placeOfSpec = ({ status, phase }: Spec, needs: number, unread: number): Entry["is"] => {
+const placeOfSpec = (spec: Spec, needs: number, unread: number): Entry["is"] => {
+  const { status } = spec
   if (status === "past") return "done"
   if (needs > 0) return "needs"
-  if (status === "running") return phase.startsWith("Waiting for") ? "rest" : "going" // It then waits for another spec.
+  if (status === "running") return waitsOnOthers(spec) ? "rest" : "going"
   return unread > 0 ? "finished" : "rest"
 }
 
@@ -86,11 +88,13 @@ const Dot = () => <i aria-hidden data-news className="size-2 shrink-0 rounded-fu
 
 // One that no workflow builds.
 function ProjectItem({ project, active }: { project: Project; active: boolean }) {
+  const row = useRef<HTMLLIElement>(null)
+  useLayoutEffect(() => showMade(project.id, row.current!), [project.id])
   const isNew = project.news !== null
   const does = projectState(project)
   const waits = project.doneAt === null && project.agent === "waits"
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem ref={row}>
       <SidebarMenuButton size="lg" isActive={active} render={<a href={projectHref(project.id)} />} className={ROW}>
         <span className="flex w-full min-w-0 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5">{isNew && <Dot />}<span className={cn("truncate", isNew ? "font-semibold" : "font-medium")}>{titleOf(project)}</span></span>

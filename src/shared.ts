@@ -91,6 +91,8 @@ export type Spec = {
   // What the coordinator step of its run said the last time it looked, if it found the spec off track.
   offTrack: { text: string; at: string } | null;
 };
+// Whether its run only waits for another spec, which its phase says.
+export const waitsOnOthers = ({ phase }: Pick<Spec, "phase">) => phase.startsWith("Waiting for");
 // `asks`: a question of it is open, also one that shows only as its orchestrator put it.
 export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boolean })[] };
 

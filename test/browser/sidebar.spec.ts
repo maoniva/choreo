@@ -141,7 +141,7 @@ test("the keyboard folds, unfolds and opens, and what it comes to is not under t
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Idea 5 of notebook");
 });
 
-test("a run that something was posted on comes before one where nothing happened since", async ({ page, choreo }) => {
+test("a project that something was posted on comes before one where nothing happened since", async ({ page, choreo }) => {
   const add = choreo.db.prepare("insert into workflow_runs values (?, 'implement-spec', 'x', 'waiting', null, ?, null, null, null, ?, null)");
   choreo.db.exec("delete from workflow_runs; delete from workflow_steps; delete from workflow_waits");
   for (const [spec, minutes] of [[951, 20], [952, 10]]) add.run(`run-${spec}`, JSON.stringify({ spec, branch: `spec-${spec}` }), minutesAgo(minutes!).toISOString());
@@ -149,4 +149,15 @@ test("a run that something was posted on comes before one where nothing happened
   await expect.poll(() => titles(page)).toEqual(["spec-952", "spec-951"]);
   choreo.store.post(checkPost({ key: "m", workspace: "notebook", spec: "951", kind: "message", title: "The first has landed" }));
   await expect.poll(() => titles(page)).toEqual(["spec-951", "spec-952"]);
+});
+
+test("a project that was just made is in view in the list, also far down in it", async ({ page, choreo }) => {
+  ideas(choreo, 25, "choreo");
+  await open(page, choreo);
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("menuitem", { name: "Notebook" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("New project");
+  if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
+  await expect(entry(page, "New project")).toBeInViewport({ ratio: 1 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });

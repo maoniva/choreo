@@ -24,7 +24,7 @@ export function WorkspaceFold({ workspace: { id, name }, entries }: { workspace:
   const isOpen = kept !== "folded", isDoneOpen = keptDone === "open"
   const sorted = entries.toSorted(inOrder)
   const own = sorted.filter((each) => each.is !== "done"), done = sorted.filter((each) => each.is === "done")
-  const needs = own.filter((each) => each.is === "needs").length, isNew = newIn(entries)
+  const needs = own.filter((each) => each.is === "needs").length, news = newIn(entries)
   const turn = (to: boolean) => {
     // Folded from far down in it, its heading would else be scrolled away.
     const scroller = group.current?.closest("[data-slot=sidebar-content]")
@@ -37,10 +37,10 @@ export function WorkspaceFold({ workspace: { id, name }, entries }: { workspace:
         <SidebarGroupLabel className={cn(LABEL, LINE, "h-10 border-b bg-[light-dark(oklch(0.94_0_0),oklch(0.24_0_0))] max-md:h-12")} render={<CollapsibleTrigger />}>
           <FolderIcon /><span className="truncate text-sm font-semibold text-sidebar-foreground">{name}</span>
           <span aria-hidden className="font-normal tabular-nums">{own.length}</span>
-          <span className="sr-only">{[`${own.length} not done`, needs > 0 && `${needs} need${needs === 1 ? "s" : ""} you`, isNew > 0 && `${isNew} new`].filter(Boolean).join(", ")}</span>
+          <span className="sr-only">{[`${own.length} not done`, needs > 0 && `${needs} need${needs === 1 ? "s" : ""} you`, news > 0 && `${news} new`].filter(Boolean).join(", ")}</span>
           <span className="ml-auto" />
           {needs > 0 && <span aria-hidden className="flex items-center gap-0.5 font-medium text-destructive tabular-nums"><CircleHelpIcon className="size-3.5" />{needs}</span>}
-          <New count={isNew} /><Chevron isOpen={isOpen} />
+          <New count={news} /><Chevron isOpen={isOpen} />
         </SidebarGroupLabel>
       </h2>
       <CollapsibleContent className={cn(LINE, "border-b")}>
