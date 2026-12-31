@@ -1,4 +1,4 @@
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Heard } from "./notes-keeper"
 import { grouped, specKeyOf, withOpen, type Groups } from "./posts"
 import { isOwners } from "../../../src/shared.ts"
@@ -37,18 +37,22 @@ const subscribeToBehind = (changed: () => void) => { listeners.add(changed); ret
 export const useBehind = () => [...useSyncExternalStore(subscribeToBehind, () => behind).values()]
 
 // Reads a path now and every few seconds while the page is seen, or only until it was read. What it gives changes only when the answer did.
-function usePolled<A>(path: string | null, every: number | "once" = REFRESH_MS) {
+// `begins` is called as each read begins, and gives what is told its answer, also one that is as before.
+function usePolled<A>(path: string | null, every: number | "once" = REFRESH_MS, begins?: () => (value: A) => void) {
   const [read, setRead] = useState<{ path: string; text: string; value: A } | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [slow, setSlow] = useState(false)
   const newest = useRef(0)
   const reading = useRef(false)
   const done = useRef<string | null>(null)
+  const atBegin = useRef(begins)
+  useLayoutEffect(() => { atBegin.current = begins })
   const refresh = useCallback(async () => {
     if (path === null) return
     const turn = (newest.current += 1)
     const isNewest = () => turn === newest.current
     reading.current = true
+    const heard = atBegin.current?.()
     const patience = setTimeout(() => { if (isNewest()) setSlow(true) }, SLOW_MS)
     try {
       const response = await fetch(path, { signal: AbortSignal.timeout(TIMEOUT_MS) })
@@ -59,6 +63,7 @@ function usePolled<A>(path: string | null, every: number | "once" = REFRESH_MS) 
       setRead((known) => (known?.path === path && known.text === text ? known : { path, text, value }))
       setFailure(null)
       done.current = path
+      heard?.(value)
     } catch (problem) {
       if (!isNewest()) return
       const message = problem instanceof Refused ? problem.message : "Choreo is out of reach."
@@ -142,8 +147,8 @@ export function useDetails({ spec, ticket, view }: { spec: string; ticket: strin
   return { value: fresh ? value : null, failure }
 }
 
-export function useThread(thread: string | null) {
-  const { value, fresh, failure, refresh } = usePolled<Thread>(thread === null ? null : `/api/thread?${new URLSearchParams({ thread })}`, THREAD_MS)
+export function useThread(thread: string | null, begins?: () => (value: Thread) => void) {
+  const { value, fresh, failure, refresh } = usePolled<Thread>(thread === null ? null : `/api/thread?${new URLSearchParams({ thread })}`, THREAD_MS, begins)
   return { value: fresh ? value : null, failure, refresh }
 }
 // What a step put in and out, which changes only while it runs.

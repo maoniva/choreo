@@ -4,42 +4,78 @@ import { MessageBox } from "@/components/message-box"
 import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { send, type Thread } from "@/lib/live"
-import { ANSWER, append, read, store, swap, useStored } from "@/lib/stored"
+import { append, read, store, swap, useStored } from "@/lib/stored"
 import { answerTo, MAX_MESSAGE, type AnswerDraft, type QuestionPart, type ThreadQuestion } from "../../../src/shared.ts"
 
 // What was picked and written for a question so far, by its parts. `onItsWay`: a page sends it, and holds the lock of the
 // question until it has heard how it went. The browser frees that where the page is gone. `problem`: why it did not get there the last time.
 type Kept = { question: string; drafts: Record<string, AnswerDraft>; onItsWay: boolean; problem: string }
-const keyOf = (project: string) => `${ANSWER}${project}`
+const keyOf = (project: string) => `answer project ${project}`
 const lockOf = (question: string) => `answer to ${question}` // Not of the project, whose agent can ask again before the last answer was heard of.
 const readKept = (kept: string) => (kept === "" ? null : (JSON.parse(kept) as Kept))
+const writeKept = (kept: Kept) => JSON.stringify(kept)
 
-// Says so when a question that the owner was answering is no longer open. What they wrote goes into the message box, whose text is kept under `draft`.
-export function useLeftUnsent({ project, thread, draft, say }: { project: string; thread: Thread | null; draft: string; say: (what: string) => void }) {
+// What holds for a project's lead thread also while it is left and opened again, since an answer can be on its way meanwhile.
+// `shown`: the question that the last read found open. `say`: tells the owner, where the thread is open. `unsaid`: what waits for that.
+// `begun`: how many reads of it began, on any page. `heard`: which of them was the last to be heard of.
+type LeadThreadState = { begun: number; heard: number; shown: string | null; say: ((what: string) => void) | null; unsaid: string | null }
+const leadThreads = new Map<string, LeadThreadState>()
+const leadThreadOf = (project: string) => {
+  const lead = leadThreads.get(project) ?? { begun: 0, heard: 0, shown: null, say: null, unsaid: null }
+  leadThreads.set(project, lead)
+  return lead
+}
+
+// Gives the owner what they wrote for a question that is no longer open: it goes into the message box, whose text is kept under `draft`, and `say` says why.
+// `onRead` is called as each read of the thread begins, and gives what is told its answer.
+export function useLeftUnsent({ project, draft, say }: { project: string; draft: string; say: (what: string) => void }) {
   const key = keyOf(project)
-  const [text, setText] = useStored(key)
+  const lead = leadThreadOf(project)
   useEffect(() => {
-    const kept = readKept(text)
-    if (!thread || !kept || kept.question === thread.question?.id) return
-    const { drafts, problem, onItsWay } = kept
-    const giveBack = () => {
-      const all = Object.values(drafts)
-      const words = all.map((each) => each.words.trim()).filter(Boolean)
-      if (words.length > 0) append(draft, words.join("\n\n"))
-      if (words.length > 0 || all.some((each) => each.picked.length > 0))
-        say(`${problem || `The question is no longer open, ${onItsWay ? "and your answer may not have arrived" : "so your answer was not sent"}.`}${words.length > 0 ? " What you wrote is in the message box." : ""}`)
-      setText("")
+    lead.say = say
+    if (lead.unsaid !== null) say(lead.unsaid)
+    lead.unsaid = null
+    return () => { lead.say = null }
+  }, [lead, say])
+  const giveBack = ({ drafts, onItsWay, problem }: Kept) => {
+    const all = Object.values(drafts)
+    const words = all.map((each) => each.words.trim()).filter(Boolean)
+    if (words.length > 0) append(draft, words.join("\n\n"))
+    if (words.length === 0 && all.every((each) => each.picked.length === 0)) return
+    const what = `${problem || `The question is no longer open, ${onItsWay ? "and your answer may not have arrived" : "so your answer was not sent"}.`}${words.length > 0 ? " What you wrote is in the message box." : ""}`
+    if (lead.say) lead.say(what); else lead.unsaid = what
+  }
+  const onRead = () => {
+    const before = read(key)
+    const turn = (lead.begun += 1)
+    return ({ question }: Thread) => {
+      if (turn < lead.heard) return // One that began later knows more. This one can be of a page that was left.
+      lead.heard = turn
+      const wasShown = lead.shown
+      lead.shown = question?.id ?? null
+      const text = read(key)
+      const kept = readKept(text)
+      if (!kept || kept.question === question?.id) return
+      // Another tab can write to a question that came after this read began, which then says nothing about it.
+      if (kept.question !== wasShown && text !== before) return
+      const leave = () => { if (read(key) === text) { store(key, ""); giveBack(kept) } }
+      if (!kept.onItsWay) return leave()
+      // The page that sends it sees to it. Where that is gone nobody holds the lock.
+      void navigator.locks.request(lockOf(kept.question), { ifAvailable: true }, (lock) => { if (lock) leave() })
     }
-    if (!onItsWay) return giveBack()
-    // Whoever sends it, here or in another tab, changes what is kept once it has heard. Where that did not happen, nobody will.
-    let left = false
-    void navigator.locks.request(lockOf(kept.question), () => { if (!left && read(key) === text) giveBack() })
-    return () => { left = true }
-  }, [thread, text])
+  }
+  // An answer that did not get there stays with its question, unless that one no longer shows, or another is being answered by now.
+  const onFailed = (sent: Kept, problem: string) => {
+    const failed = { ...sent, onItsWay: false, problem }
+    const stays = lead.shown === sent.question && readKept(read(key))?.question === sent.question
+    swap(key, writeKept(sent), stays ? writeKept(failed) : "")
+    if (!stays) giveBack(failed)
+  }
+  return { onRead, onFailed }
 }
 
 // What the lead thread's agent asks, in the place of the message box. A question with several parts shows one at a time and is sent whole.
-export function Asked({ project, question, refresh, beside }: { project: string; question: ThreadQuestion; refresh: () => Promise<void>; beside: ReactNode }) {
+export function Asked({ project, question, refresh, onFailed, beside }: { project: string; question: ThreadQuestion; refresh: () => Promise<void>; onFailed: ReturnType<typeof useLeftUnsent>["onFailed"]; beside: ReactNode }) {
   const key = keyOf(project)
   const [text, setText] = useStored(key)
   const kept = useMemo(() => { const found = readKept(text); return found?.question === question.id ? found : null }, [text, question.id])
@@ -50,7 +86,7 @@ export function Asked({ project, question, refresh, beside }: { project: string;
   const isAnswered = (part: QuestionPart) => answerTo(part, draftOf(part)) !== null
   const part = parts[at]!
   const draft = draftOf(part)
-  const change = (to: Partial<AnswerDraft>) => setText(JSON.stringify({ question: question.id, drafts: { ...kept?.drafts, [part.id]: { ...draft, ...to } }, onItsWay: false, problem: "" } satisfies Kept))
+  const change = (to: Partial<AnswerDraft>) => setText(writeKept({ question: question.id, drafts: { ...kept?.drafts, [part.id]: { ...draft, ...to } }, onItsWay: false, problem: "" }))
   const left = parts.findIndex((each) => !isAnswered(each))
   const next = at < parts.length - 1 ? at + 1 : left >= 0 && left !== at ? left : null // Null once it can be sent.
   const submit = async () => {
@@ -58,13 +94,13 @@ export function Asked({ project, question, refresh, beside }: { project: string;
     if (next !== null) return setAt(next)
     setSending(true)
     const drafts = Object.fromEntries(parts.map((each) => [each.id, draftOf(each)]))
-    const as = (onItsWay: boolean, problem: string) => JSON.stringify({ question: question.id, drafts, onItsWay, problem } satisfies Kept)
-    const going = as(true, "")
+    const answer: Kept = { question: question.id, drafts, onItsWay: true, problem: "" }
+    const going = writeKept(answer)
     await navigator.locks.request(lockOf(question.id), async () => {
-      if (read(key) !== text) return refresh() // Another tab sent it meanwhile, or something later is kept.
+      if (read(key) !== text) return refresh() // It was sent before the project was left and opened again, and that has been heard of by now.
       store(key, going)
       const wrong = await send("project/answer", { project, question: question.id, answers: drafts })
-      if (wrong) swap(key, going, as(false, wrong))
+      if (wrong) onFailed(answer, wrong)
       await refresh()
       if (!wrong) swap(key, going, "")
     })
