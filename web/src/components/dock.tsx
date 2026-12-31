@@ -176,9 +176,9 @@ function Panel({ tab, opened, children }: { tab: Tab; opened: Set<Tab>; children
   }, [tab, opened])
   return (
     <div className="relative h-full">
-    <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
-      <FootPlace value={null}>{children}</FootPlace>
-    </div>
+      <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
+        <FootPlace value={null}>{children}</FootPlace>
+      </div>
     </div>
   )
 }
