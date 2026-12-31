@@ -32,6 +32,8 @@ export const addItem = (db: DatabaseSync, thread: string, ordinal: number, item:
   const whole = { id: `${thread}-${ordinal}`, status: "completed", runId: null, startedAt: "2026-12-30T10:00:00.000Z", completedAt: null, updatedAt: "2026-12-30T10:00:00.000Z", title: null, ...item };
   db.prepare("insert into orchestration_v2_projection_turn_items values (?, ?, ?, ?, ?)").run(whole.id, thread, ordinal, whole.updatedAt, JSON.stringify(whole));
 };
+export const addThread = (db: DatabaseSync, id: string, { title = "x", updatedAt = "", payload = {}, project = "project" } = {}) =>
+  void db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, ?, ?)").run(id, title, updatedAt, JSON.stringify(payload), project);
 export const askingT3 = (folder: string) => {
   const db = emptyT3(folder);
   const time = new Date(Date.now() - 12 * 60_000).toISOString();
@@ -45,7 +47,7 @@ export const askingT3 = (folder: string) => {
   db.prepare("insert into workflow_waits values ('ticket', ?, ?, null, ?)").run(WAIT, JSON.stringify({ title: "For the owner: which?", choices: [
     { value: "Above the word", description: "As the iPhone's own menus do" }, { value: "Below the word", description: "Nearer the next line" },
     { value: "Something else", description: "Put the answer in your own words in the reason", requireReason: true }] }), time);
-  for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, '{}', 'project')").run(id!, title!, time);
+  for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) addThread(db, id!, { title, updatedAt: time });
   return db;
 };
 

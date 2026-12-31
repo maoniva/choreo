@@ -160,7 +160,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     const found = about(id);
     if (!found) return null;
     const runs = all("turns of a thread", id).map((row): Run => ({ id: String(row.run_id), status: String(row.status), startedAt: (row.started_at ?? row.requested_at) as string | null, completedAt: row.completed_at as string | null }));
-    // One without a worktree works in the checkout of its project.
+    // One without a worktree works in the checkout of its workspace.
     const workedIn = (found.payload.worktreePath || get("checkout of a thread", id)?.workspace_root || null) as string | null;
     const shown = { runs, folder: workedIn, picture: (source: string) => pictureAt(source, workedIn, [workedIn ?? [], attachments, ...temporary].flat()), attachment };
     const itemIn = (row: Record<string, unknown>) => payloadIn(row) as Item;

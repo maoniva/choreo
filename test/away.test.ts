@@ -158,6 +158,16 @@ test("what is asked is logged again once it was answered in between, also when t
   assert.equal(log.length - before, 2);
 });
 
+test("each delivery that fails in Choreo itself is logged, also with the same message", async () => {
+  const before = log.length;
+  mock.method(store, "changeReply", () => { throw new Error("no space left"); });
+  try {
+    for (const text of ["One", "Two"]) assert.equal((await send("/api/reply", { workspace: "notebook", spec: "940", text })).status, 200);
+    for (let tries = 0; tries < 100 && log.length < before + 2; tries += 1) await new Promise((next) => setTimeout(next, 20));
+  } finally { mock.restoreAll(); }
+  assert.deepEqual(log.slice(before).map((each) => each.split("\n")[0]), Array(2).fill("Error: no space left"));
+});
+
 test("what goes wrong with a request in Choreo itself is logged once too, and is not told to the page", async () => {
   const before = log.length;
   mock.method(store, "artifact", () => { throw new TypeError("a secret"); });

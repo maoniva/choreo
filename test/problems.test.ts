@@ -22,6 +22,14 @@ test("what is thrown and is no Error is logged too, also the first time", () => 
   assert.deepEqual(lines, [undefined, null, "a text", { some: "object" }]);
 });
 
+test("what is said without a name is always logged, and takes no place of what is remembered", () => {
+  const { lines, log, say } = open();
+  log("a", "x");
+  for (let each = 0; each < 200; each += 1) say(new RunnerProblem("away"));
+  log("a", "x");
+  assert.deepEqual(lines, ["x", ...Array(200).fill("away")]);
+});
+
 test("of too many, the one logged longest ago is forgotten first", () => {
   const { lines, log } = open();
   for (let each = 0; each < 100; each += 1) log(String(each), "x");

@@ -12,7 +12,7 @@ import { ROUTES } from "../src/routes.ts";
 import { openT3 } from "../src/runner/t3.ts";
 import { makeServer } from "../src/server.ts";
 import { checkPost, openStore } from "../src/store.ts";
-import { addItem, askingT3, listen, SOCKET_DONE, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
+import { addItem, addThread, askingT3, listen, SOCKET_DONE, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-server-"));
 const calls = join(root, "calls");
@@ -556,8 +556,8 @@ test("a thread of the board's is read with its pictures, and what a step put out
 });
 
 test("only threads that belong to the board are read: its agents, who hears from a run, and what those started", async () => {
-  const add = db.prepare("insert into orchestration_v2_projection_threads values (?, 'x', '', ?, 'project')");
-  add.run("private", "{}"); add.run("child", '{"lineage":{"parentThreadId":"agent-1"}}'); add.run("other-child", '{"lineage":{"parentThreadId":"private"}}');
+  addThread(db, "private");
+  for (const [id, parentThreadId] of [["child", "agent-1"], ["other-child", "private"]] as const) addThread(db, id, { payload: { lineage: { parentThreadId } } });
   for (const [thread, status] of [["first", 200], ["child", 200], ["private", 404], ["other-child", 404], ["none", 404], ["", 404]] as const) assert.equal((await ask("GET", `/api/thread?thread=${thread}`)).status, status, thread);
   addItem(db, "private", 1, { type: "command_execution", input: "ls", output: "secret" });
   assert.equal((await ask("GET", "/api/step?thread=private&item=private-1")).status, 404);

@@ -1,5 +1,5 @@
 // All that the server answers. `server.ts` checks who asks before it looks here, and of a POST also that Choreo's own page sent it.
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { gzipSync } from "node:zlib";
 import type { Answering, Outcome } from "./answer.ts";
@@ -29,18 +29,18 @@ export const sendError = (send: Send, status: number, error: string) => send(sta
 export type AnswersFrom = { board: Board; answering: Answering; store: Store; page: Page; problems: Problems };
 type Asked = { request: IncomingMessage; response: ServerResponse; send: Send; path: string; query: URLSearchParams; body: string };
 // A path that ends in * is all that begins as it does. HEAD is answered as GET.
-export type Route = { method: "GET" | "POST"; path: string; answer: (asked: Asked, from: AnswersFrom) => void | Promise<void> };
+export type Route = { method: "GET" | "POST"; path: string; answer: (asked: Asked, parts: AnswersFrom) => void | Promise<void> };
 
 type Read<Found> = (board: Board, query: URLSearchParams) => Found;
 const read = (path: string, of: Read<string>): Route => ({ method: "GET", path, answer: ({ send, query }, { board }) => send(200, "application/json", of(board, query)) });
-// As `read`, for what may not be there. `unread` is said where something else than the runner is read, and fails.
-const find = (path: string, of: Read<string | null | Promise<string | null>>, gone: string, unread?: string): Route => ({
+// As `read`, for what may not be there. `failed` is said where something else than the runner is read, and fails.
+const find = (path: string, of: Read<string | null | Promise<string | null>>, gone: string, failed?: string): Route => ({
   method: "GET", path, answer: async ({ request, send, query }, { board, problems }) => {
     let found: string | null;
     try { found = await of(board, query); } catch (error) {
-      if (unread === undefined) throw error;
+      if (failed === undefined) throw error;
       problems.log(request.url!, lineOf(error)); // The rest of it can quote what was read.
-      return sendError(send, 502, unread);
+      return sendError(send, 502, failed);
     }
     return found === null ? sendError(send, 404, gone) : send(200, "application/json", found);
   },
@@ -49,7 +49,7 @@ const take = (path: string, of: (answering: Answering, body: string) => Promise<
   method: "POST", path, answer: async ({ send, body }, { answering, board, problems }) => {
     const { status, error, delivery } = await of(answering, body);
     board.refresh(); // It shows as being sent while it is on its way, and the page asks again.
-    void delivery?.catch((thrown) => problems.log(`delivery ${randomUUID()}`, thrown)).finally(board.refresh); // Each is logged, since none is asked for again.
+    void delivery?.catch(problems.say).finally(board.refresh);
     return error ? sendError(send, status, error) : send(status, "application/json", "{}");
   },
 });

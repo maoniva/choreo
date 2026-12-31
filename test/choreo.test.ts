@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, test } from "node:test";
 import { typeOf } from "../src/artifact.ts";
 import { checkPost, openStore } from "../src/store.ts";
-import { emptyT3 } from "./fixture.ts";
+import { addThread, emptyT3 } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-test-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -35,7 +35,7 @@ before(() => {
   run.run("ticket", "implement-ticket", "#1200", "waiting", '{"ticket":1200,"base":"spec-x"}', "spec", "2026-12-30T01:01:00Z");
   run.run("old", "implement-spec", "Spec #939", "completed", '{"spec":939,"branch":"spec-y","notify":"first"}', null, "2026-12-29T01:00:00Z");
   run.run("chain", "implement-specs", "Specs", "waiting", '{"specs":[{"spec":950,"branch":"spec-z"}],"notify":"first"}', null, "2026-12-30T01:00:00Z");
-  for (const id of ["first", "second", "third"]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, '2026-12-30T01:00:00Z', '{}', 'project')").run(id, `Thread ${id}`);
+  for (const id of ["first", "second", "third"]) addThread(db, id, { title: `Thread ${id}`, updatedAt: "2026-12-30T01:00:00Z" });
   db.close();
 });
 
