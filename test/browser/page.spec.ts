@@ -192,7 +192,7 @@ test("a past run whose steps cannot be read says so, though the list of runs can
   await expect(page.getByText("T3 Code could not be read: no such column: kind. Runs may be old, missing or without their tickets.")).toBeVisible();
 });
 
-test("a run that is over counts what is new in the sidebar, and has its posts once it is open", async ({ page, choreo }) => {
+test("a project that is over counts what is new in the sidebar, and has its posts once it is open", async ({ page, choreo }) => {
   choreo.db.exec("update workflow_runs set status = 'completed', ended_at = '2026-12-30T11:00:00.000Z'");
   choreo.store.post(checkPost({ key: "m", workspace: "notebook", spec: "940", kind: "message", title: "It is done", links: [{ label: "The result", url: "https://result.test/" }] }));
   await page.addInitScript(() => localStorage.setItem("unread since", "2026-12-30T00:00:00.000Z"));
@@ -212,4 +212,16 @@ test("a run that is over counts what is new in the sidebar, and has its posts on
   await expect(page.getByRole("link", { name: /The result/ })).toBeVisible();
   if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
   await expect(page.getByLabel("1 unread")).toHaveCount(0);
+});
+
+test("when what an open project that is over says can no longer be read, its posts stay and the mark in the header says so", async ({ page, choreo }) => {
+  choreo.db.exec("update workflow_runs set status = 'completed', ended_at = '2026-12-30T11:00:00.000Z'");
+  choreo.store.post(checkPost({ key: "m", workspace: "notebook", spec: "940", kind: "message", title: "It is done" }));
+  await page.waitForTimeout(2100); // The server keeps what it read for two seconds.
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByText("It is done")).toBeVisible();
+  // The state of all is still read. An answer that is no JSON fails without an error in the page's console, as an error's status would give.
+  await page.route("**/api/state?spec=*", (route) => route.fulfill({ body: "not JSON" }));
+  await expect(page.getByRole("button", { name: "Not up to date" })).toBeVisible({ timeout: 18_000 });
+  await expect(page.getByText("It is done")).toBeVisible();
 });

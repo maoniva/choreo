@@ -264,7 +264,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
   let files: { of: Post[]; byId: Map<string, Artifact> } = { of: [], byId: new Map() };
   const readPosts = (): Post[] => {
     const all = postsNow();
-    if (files.of !== all) files = { of: all, byId: new Map(all.flatMap((post) => post.artifacts.map((each) => [each.id, each]))) };
+    if (files.of !== all) files = { of: all, byId: new Map(all.flatMap((post) => (post.artifacts ?? []).map((each) => [each.id, each]))) };
     return all;
   };
   const readReplies = reader<Reply>(replies);
@@ -315,6 +315,7 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     posts: () => allWithProject(readPosts()).sort((a, b) => (a.postedAt < b.postedAt ? 1 : -1)),
     artifact(id: string): (Artifact & { path: string }) | null {
       // Its file goes with its post, and is there before it. So the posts are looked at only for one that was posted since they last were.
+      // Where a post was removed by hand and its file was not, that is still given until the posts are next read.
       if (!existsSync(mediaPath({ id }))) return null;
       if (!files.byId.has(id)) readPosts();
       const found = files.byId.get(id);

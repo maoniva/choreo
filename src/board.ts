@@ -19,6 +19,7 @@ import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
 const LANES = 4; // How many tickets the timeline draws beside each other, unless asked for another number.
 const ACTIVITY_SHOWN = 60;
 const ACTIVITY_LIMIT = 5000;
+const nameOf = (workspace: string, key: string) => JSON.stringify([workspace, key]); // Of a post.
 
 type ReadsFrom = {
   runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">;
@@ -78,15 +79,15 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
     const last = lastRuns.last(posts, store.projects.all().flatMap((each) => specFromRow(each, heard, github.issue)), only);
     return { specs: last.specs, past: last.past, posts, fed: last.posts, runnerProblem };
   };
-  // Of the posts and replies, those of the specs that `isSent` names. With them come the posts that the page needs to tell what these
+  // Of the posts and replies, those of the specs that `isShown` names. With them come the posts that the page needs to tell what these
   // are about: the one that a reply names, and each question with the key of one of theirs, since the oldest has what was written under the key alone.
-  const sentOf = (posts: ShownPost[], replies: Reply[], isSent: (spec: string) => boolean) => {
-    const isOf = ({ workspace, spec }: Post | Reply) => spec !== null && isSent(keyOf(workspace, spec));
-    const sent = replies.filter(isOf);
-    const named = new Set(sent.flatMap((each) => (each.to === null ? [] : [keyOf(each.workspace, each.to)])));
+  const shownOf = (posts: ShownPost[], replies: Reply[], isShown: (spec: string) => boolean) => {
+    const isOf = ({ workspace, spec }: Post | Reply) => spec !== null && isShown(keyOf(workspace, spec));
+    const shown = replies.filter(isOf);
+    const named = new Set(shown.flatMap((each) => (each.to === null ? [] : [nameOf(each.workspace, each.to)])));
     const asked = new Set(posts.filter((post) => post.kind === "question" && isOf(post)).map((post) => post.key));
-    const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(keyOf(post.workspace, post.key)));
-    return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: sent };
+    const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(nameOf(post.workspace, post.key)));
+    return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
   };
   const stateNow = (only?: string): State => {
     const { specs, past, posts, fed, runnerProblem } = runsWith(only);
@@ -102,7 +103,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
     const left = (each: Spec): ShownSpec => withQuestionsLeft(each, posts, Date.now());
     return {
       page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,
-      workspaces: shownWorkspaces(), ...sentOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), projects,
+      workspaces: shownWorkspaces(), ...shownOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), projects,
     };
   };
   const state = (only?: string) => cached(stateKey(only), () => stateNow(only));

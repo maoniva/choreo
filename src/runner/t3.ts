@@ -85,6 +85,8 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
       throw new RunnerProblem(`T3 Code could not be read: ${(error as Error).message}`);
     }
   };
+  // The database that is there now. Where that is another one, or the last read failed, nothing is remembered of the one before.
+  const openedNow = () => using((now) => now);
   const query = <A>(name: Query, read: (statement: StatementSync) => A): A => using(({ db, prepared }) => {
     const statement = prepared.get(name) ?? db.prepare(queries[name]);
     prepared.set(name, statement);
@@ -151,14 +153,14 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     return row ? { title: String(row.title), payload: payloadIn(row) } : null;
   };
   const isShown = (thread: string, hearersNow: () => Set<string>): boolean => {
-    const from = using((now) => now); // What is remembered is of the database that is there now.
+    const database = openedNow();
     if (shownThreads.has(thread)) return true;
     const hearers = hearersNow();
     const seen = new Set<string>();
     for (let at: string | null = thread; at && !seen.has(at); at = about(at)?.payload.lineage?.parentThreadId ?? null) {
       seen.add(at);
       if (!shownThreads.has(at) && !hearers.has(at) && !get("agent of a run", at, ...names)) continue;
-      if (opened === from) for (const each of seen) shownThreads.add(each);
+      if (opened === database) for (const each of seen) shownThreads.add(each);
       return true;
     }
     return false;
@@ -173,13 +175,13 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
   // While a thread runs, only what changed since it was last read is read again. What changed last then can have changed once more at the
   // same time, so that is too.
   const itemsOf = (thread: string, isRunning: boolean): Item[] => {
-    const times = itemsRead.has(thread) ? all("times of the items", thread) : [];
-    const before = itemsRead.get(thread); // Gone if the database was replaced just now.
+    const database = openedNow();
+    const before = itemsRead.get(thread);
     let found: NonNullable<typeof before>;
     if (before) {
       let newest = "";
       for (const { at } of before.values()) if (at > newest) newest = at;
-      found = new Map(times.flatMap((row) => {
+      found = new Map(all("times of the items", thread).flatMap((row) => {
         const [id, at] = [String(row.turn_item_id), String(row.updated_at)];
         const known = before.get(id);
         if (known?.at === at && at < newest) return [[id, known]];
@@ -187,9 +189,8 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
         return now ? [[id, { at, item: itemIn(now) }]] : [];
       }));
     } else found = new Map(all("items of a thread", thread).map((row) => [String(row.turn_item_id), { at: String(row.updated_at), item: itemIn(row) }]));
-    const isReplaced = before !== undefined && itemsRead.get(thread) !== before;
     itemsRead.delete(thread);
-    if (isRunning && !isReplaced) itemsRead.set(thread, found);
+    if (isRunning && opened === database) itemsRead.set(thread, found);
     if (itemsRead.size > MOST_READ) itemsRead.delete(itemsRead.keys().next().value!);
     return [...found.values()].map(({ item }) => item);
   };

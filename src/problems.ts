@@ -7,9 +7,9 @@ const MOST_LOGGED = 100;
 export type Problems = ReturnType<typeof openProblems>;
 export const openProblems = (write: (line: unknown) => void = console.error) => {
   const logged = new Map<string, string>(); // The one logged longest ago first.
-  const logEachTime = (error: unknown) => write(error instanceof RunnerProblem ? error.message : error);
+  const writeLine = (error: unknown) => write(error instanceof RunnerProblem ? error.message : error);
   return {
-    logEachTime, // For what nobody asks for again.
+    logEachTime: writeLine, // For what nobody asks for again.
     // For what is asked for every few seconds: once, until it is cleared or something else is wrong with it.
     // `error` is whatever was thrown, which may be no Error.
     logOnce: (asked: string, error: unknown) => {
@@ -18,7 +18,7 @@ export const openProblems = (write: (line: unknown) => void = console.error) => 
       logged.delete(asked);
       logged.set(asked, said);
       if (logged.size > MOST_LOGGED) logged.delete(logged.keys().next().value!);
-      logEachTime(error);
+      writeLine(error);
     },
     clear: (asked: string) => { logged.delete(asked); },
   };

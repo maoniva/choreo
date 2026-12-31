@@ -26,11 +26,11 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
 - `src/server.ts` makes the server from the runner, the store and GitHub, and listens only when it is run. Each request goes through the checks of
   `src/guard.ts` first, and then to the one list in `src/routes.ts`. `src/board.ts` has what the page reads there, and `src/page.ts` the page's own files.
-  The state has the posts and replies only of the specs that go on. Of one that is over it says when each post was made, for the unread marks, and the page gets the
+  The state has the posts and replies only of the specs that go on, with the few posts of others that these need: the one that a reply names, and a question with the same key. Of one that is over it says when each post was made, for the unread marks, and the page gets the
   posts from the state of that spec alone, once it is open.
 - `src/shared.ts` has the types of what the server tells the page, which imports no other file of the server.
 - `src/problems.ts` logs what goes wrong with a request, and with what the server does by itself: once until it went well or something else is wrong
-  with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time.
+  with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time; `src/delivery.ts` does the same for an answer.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
   in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place.
@@ -79,7 +79,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
   T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
   folder it works in (its worktree or its workspace's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
-  the thread that hears from a run, the lead thread of a project, and those that any of these started. To write in one, the page links to T3 Code.
+  the thread that hears from a run, the lead thread of a project, and those that any of these started. One found to be the board's stays so until the database is opened again, also when it no longer hears from a run. To write in one, the page links to T3 Code.
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.

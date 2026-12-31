@@ -15,7 +15,8 @@ export function useUnread(specs: Spec[]): number[] {
     if (spec.status === "next") return 0
     const after = seen[index] || (spec.status === "past" || spec.status === "unknown" ? since || "9" : "")
     // Of one that is over, the state has only when each thing was said, beside the questions.
-    const times = spec.status === "past" ? [...state.saidAt[spec.key] ?? [], ...questionsIn(spec).map(({ question }) => question.askedAt)] : conversation(groups, spec).filter(isTheirs).map((said) => said.at)
+    const saidAt = state.saidAt[spec.key]
+    const times = saidAt ? [...saidAt, ...questionsIn(spec).map(({ question }) => question.askedAt)] : conversation(groups, spec).filter(isTheirs).map((said) => said.at)
     return times.filter((at) => at > after).length
   })
 }
