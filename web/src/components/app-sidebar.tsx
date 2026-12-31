@@ -127,7 +127,7 @@ function SpecItem({ spec, active, unread, needs, at, time, dim }: { spec: Spec; 
             {spec.status === "past" && <CircleCheckIcon className="size-3.5 shrink-0" />}
             <span className="truncate">{`${of(spec)} ${spec.label}`.trim()} · {spec.tickets.length > 0 && `${landedIn(spec)}/${spec.tickets.length} · `}{stateOf(spec)}</span>
           </span>
-          {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-[3px]" />}
+          {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-[5px]" />}
           {needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
         </span>
         <Unread count={unread} />

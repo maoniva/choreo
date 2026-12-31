@@ -9,4 +9,4 @@ The owner chose list b and bar c, which open without a choice in the address, an
 small plus in a bar at the bottom, in line with the usage meter, a line between projects, workspace headings that stay while their projects scroll by, no workspace on each project, the
 link to T3 Code in the Thread tab and not in the header, the bar over all of the header's room, and the counts below the title too. `chosen-*.png` show it and `test/browser/prototype-chosen.ts` checks it. The other
 pictures are from before.
-At the end the dark colours became a little stronger again and the bar in the header a little thicker.
+At the end the dark colours became a little stronger again and the bars, in the header and in the list, a little thicker.
