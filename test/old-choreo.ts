@@ -54,5 +54,7 @@ export const serveOld = async (root: string, keepUpMs?: number, lateMs = 0) => {
   return { store, url, close: () => { server.closeAllConnections(); server.close(); }, state: async (spec?: string) => (await fetch(`${url}/api/state${spec ? `?spec=${encodeURIComponent(spec)}` : ""}`)).json() as Promise<any> };
 };
 export const OLD_KEYS = ["notebook-940", "notebook-939", "notebook-950", "ecos-AVH-26", "notebook-on:loose"];
-// What the last version without projects said. It called the lead thread of a spec its coordinator.
-export const oldState = () => JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8").replaceAll('"coordinator":', '"leadThread":'));
+// What the last version without projects said. It called the lead thread of a spec its coordinator, and did not say
+// apart from its phase whether a run was at its end.
+export const oldState = () => JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8").replaceAll('"coordinator":', '"leadThread":'),
+  (_, value) => (typeof value?.phase === "string" ? { ...value, finalStep: value.phase === "Starting" ? "before" : null } : value));

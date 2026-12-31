@@ -64,7 +64,7 @@ export const conversation = (groups: Groups, spec: Spec): Said[] => {
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
 }
 
-// How each thing said stands to those around it. Where a `day` starts its date shows, and where it is `timed` its time: the
+// How each thing said stands to those around it. Where a `day` starts its date shows, and where it is `timed` its time by touch, without a tap: the
 // last thing before a pause or of all, and the last of an agent's. Where someone else `starts`, or the same one on something
 // else, there is room between them. `name` is a writer's, where it is not the orchestrator or the last one.
 export type Placed = { said: Asked; day: boolean; timed: boolean; starts: boolean; name: string | null }
