@@ -103,7 +103,9 @@ export type Message = { id: string; project: string; text: string } & Delivery;
 
 // How an artifact is shown.
 export type Shown = "image" | "video" | "open" | "download";
-export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
+// In pixels, as it is seen: both or neither. Only a picture or a video has them, where its content says so.
+export type Shape = { width: number; height: number } | { width: null; height: null };
+export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string } & Shape;
 export type Link = { label: string; url: string };
 export type Option = { label: string; description: string };
 // How far what the owner wrote has come on its way to the orchestrator thread. `unsure`: nobody heard whether it arrived.

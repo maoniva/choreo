@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, mock, test } from "node:test";
 import { checkPost, openStore } from "../src/store.ts";
-import type { Post } from "../src/shared.ts";
+import type { Artifact, Post } from "../src/shared.ts";
+import { png, track, video } from "./media.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-store-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -99,4 +100,48 @@ test("no file is removed while a post lacks its list of files, though it is read
   assert.equal(said.mock.callCount(), 5);
   rmSync(path);
   assert.equal(store.sweep(), 1);
+});
+
+const shapes = (post: Post) => post.artifacts.map(({ name, width, height }) => [name, width, height]);
+const withMedia = (key: string) => {
+  const files: [string, string | Buffer][] = [["a.png", png(300, 200)], ["b.mp4", video([track(640, 360, { turn: 90 })])], ["cut.png", png(300, 200).subarray(0, 12)], ["c.txt", "x"]];
+  return checkPost({ key, workspace: "notebook", spec: "940", kind: "message", title: key, artifacts: files.map(([name, content]) => { writeFileSync(join(root, name), content); return { path: join(root, name) }; }) });
+};
+const SHAPES = [["a.png", 300, 200], ["b.mp4", 360, 640], ["cut.png", null, null], ["c.txt", null, null]];
+
+test("a picture and a video are kept with their width and height, and one that is damaged without", () => {
+  const store = openStore(join(root, "shapes"));
+  assert.deepEqual(shapes(store.post(withMedia("m"))), SHAPES);
+  assert.deepEqual(shapes(JSON.parse(fs.readFileSync(join(store.folder, "posts", fs.readdirSync(join(store.folder, "posts"))[0]!), "utf8"))), SHAPES);
+});
+
+test("what was posted before has its width and height too, however it is found, and its post stays as it was written", () => {
+  const store = openStore(join(root, "shapes-before"));
+  const kept = store.post(withMedia("m"));
+  const before = kept.artifacts.map(({ width, height, ...artifact }) => artifact);
+  for (const more of [{}, { width: "300", height: 200 }, { width: 300 }, { width: -1, height: 5 }]) {
+    const path = damage(store.folder, { ...kept, artifacts: before.map((each) => ({ ...each, ...more })) });
+    const text = fs.readFileSync(path, "utf8");
+    assert.deepEqual(shapes(store.posts()[0]!), SHAPES, JSON.stringify(more));
+    assert.deepEqual(shapes(store.find(kept)!), SHAPES);
+    assert.deepEqual([store.artifact(kept.artifacts[0]!.id)!.width, store.artifact(kept.artifacts[0]!.id)!.height], [300, 200]);
+    assert.equal(fs.readFileSync(path, "utf8"), text);
+  }
+  // Its file is gone, and it still shows.
+  rmSync(join(store.folder, "media", kept.artifacts[0]!.id));
+  damage(store.folder, { ...kept, artifacts: before });
+  assert.deepEqual(shapes(store.posts()[0]!)[0], ["a.png", null, null]);
+});
+
+test("the content of a file is not looked at again while its post stays as it is", () => {
+  const store = openStore(join(root, "shapes-once"));
+  const kept = store.post(withMedia("m"));
+  damage(store.folder, { ...kept, artifacts: kept.artifacts.map(({ width, height, ...artifact }) => artifact as Artifact) });
+  const opened = mock.method(fs, "openSync");
+  syncBuiltinESMExports();
+  store.posts();
+  const first = opened.mock.callCount();
+  assert.ok(first > 0);
+  store.posts();
+  assert.equal(opened.mock.callCount(), first);
 });
