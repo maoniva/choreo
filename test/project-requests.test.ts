@@ -46,7 +46,7 @@ test("a title is changed, kept on one line, and never empty", async () => {
   assert.equal(await title(), "Notes in the margin");
   for (const empty of ["", " \n "]) assert.deepEqual(await ask("rename", { id, title: empty }), [400, "Give it a title."]);
   assert.deepEqual(await ask("rename", { id }), [400, "Give it a title."]);
-  assert.deepEqual(await ask("rename", { id, title: "x".repeat(201) }), [400, "Keep the title under 200 characters."]);
+  assert.deepEqual(await ask("rename", { id, title: "x".repeat(201) }), [400, "Keep the title to 200 characters."]);
   assert.equal(await title(), "Notes in the margin");
   assert.deepEqual(await ask("rename", { id: idOf("d"), title: "x" }), [404, "There is no such project."]);
   assert.deepEqual(await ask("rename", { id: "notebook-940", title: "x" }), [409, "This project has the title of its spec."]);

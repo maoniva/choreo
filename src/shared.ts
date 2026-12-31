@@ -1,4 +1,4 @@
-// The types of what the server tells the page. The page imports no other file of the server, and this one imports nothing.
+// The types of what the server tells the page, and a limit that both keep to. The page imports no other file of the server, and this one imports nothing.
 
 // --- Workspaces, and what GitHub and Linear say
 
@@ -12,6 +12,8 @@ export type Pull = { draft: boolean; added: number; removed: number; files: numb
 export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
 
 // --- Projects
+
+export const MAX_TITLE = 200;
 
 export type Project = {
   id: string; workspace: string;

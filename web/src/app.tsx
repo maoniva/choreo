@@ -39,6 +39,7 @@ function Shell() {
   const [small, setSmall] = useState(false)
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
+  // The key of a spec or the id of a project without one.
   const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find(isKept)?.id ?? null
   const project = projects.find((each) => each.id === key) ?? null
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)

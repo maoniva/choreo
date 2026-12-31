@@ -62,6 +62,9 @@ test("a workspace pressed twice makes one project, and so does pressing it again
   expect(made(choreo.store)).toHaveLength(1);
 
   await toList(page);
+  // Until the page hears of it from the state either, which it reads every few seconds.
+  const before = await (await page.request.get(`${choreo.url}/api/state`)).text();
+  await page.route("**/api/state", (route) => route.fulfill({ body: before, contentType: "application/json" }));
   await instead(page, "add", "lost");
   await newProject(page).click();
   await page.getByRole("menuitem", { name: "Choreo" }).click();
@@ -70,8 +73,24 @@ test("a workspace pressed twice makes one project, and so does pressing it again
   await newProject(page).click();
   await page.getByRole("menuitem", { name: "Choreo" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.unroute("**/api/state");
   await expect(page.locator("header").getByText("Choreo")).toBeVisible();
   expect(made(choreo.store)).toHaveLength(2);
+});
+
+test("once a project whose answer was lost shows in the list, the next one is another", async ({ page, choreo }) => {
+  await page.goto(`${choreo.url}/`);
+  await toList(page);
+  await instead(page, "add", "lost");
+  await newProject(page).click();
+  await page.getByRole("menuitem", { name: "Choreo" }).click();
+  await expect(inList(page, /New project.*Choreo/)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0); // It did go through.
+  choreo.store.projects.rename(made(choreo.store)[0]!.id, "First idea");
+  await newProject(page).click();
+  await page.getByRole("menuitem", { name: "Choreo" }).click();
+  await expect(heading(page)).toHaveText("New project");
+  expect(made(choreo.store).map((each) => each.title).sort()).toEqual(["", "First idea"]);
 });
 
 test("a project made in another workspace than the list keeps to still shows in it", async ({ page, choreo }) => {
@@ -114,6 +133,18 @@ test("a title is changed in place, and an empty one is refused", async ({ page, 
   expect(title()).toBe("Beside the text");
   await toList(page);
   await expect(inList(page, /Beside the text.*Notebook/)).toBeVisible();
+});
+
+test("leaving a title as it was keeps what it was changed to elsewhere", async ({ page, choreo }) => {
+  const { id } = choreo.store.projects.add({ workspace: "notebook", title: "An idea" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  await page.getByRole("button", { name: "Change the title" }).click();
+  choreo.store.projects.rename(id, "Renamed elsewhere");
+  await expect(page).toHaveTitle("Renamed elsewhere");
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("An idea");
+  await page.getByRole("tab", { name: "Notes" }).click();
+  await expect(heading(page)).toHaveText("Renamed elsewhere");
+  expect(choreo.store.projects.byId(id)!.title).toBe("Renamed elsewhere");
 });
 
 test("deleting asks first, and then the project is gone on every page", async ({ page, choreo, context }) => {

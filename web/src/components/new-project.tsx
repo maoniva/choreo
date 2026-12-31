@@ -1,5 +1,5 @@
 import { FolderIcon, PlusIcon } from "lucide-react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { FieldError } from "@/components/ui/field"
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar"
@@ -15,10 +15,15 @@ export function NewProject() {
   const { workspace: kept, setWorkspace } = useWorkspace()
   const { setOpenMobile } = useSidebar()
   const [making, setMaking] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ of: string; text: string } | null>(null)
   const isMaking = useRef(false) // A second tap can come before the page shows the first.
-  // What may or may not have been made is asked for again under the same id, so it is made once.
+  // What may or may not have been made is asked for again under the same id, so it is made once. Once it shows, it was, and the next is another.
   const unsure = useRef(new Map<string, string>())
+  useEffect(() => {
+    const isThere = (id: string) => state.projects.some((each) => each.id === id)
+    for (const [workspace, id] of unsure.current) if (isThere(id)) unsure.current.delete(workspace)
+    if (error && isThere(error.of)) setError(null)
+  }, [state.projects, error])
   const make = async (workspace: ShownWorkspace) => {
     if (isMaking.current) return
     isMaking.current = true
@@ -26,7 +31,7 @@ export function NewProject() {
     const id = unsure.current.get(workspace.id) ?? crypto.randomUUID().replaceAll("-", "")
     unsure.current.set(workspace.id, id)
     const wrong = await send("project/add", { id, workspace: workspace.id })
-    if (wrong) setError(wrong)
+    if (wrong) setError({ of: id, text: wrong })
     else {
       unsure.current.delete(workspace.id)
       await refresh()
@@ -46,7 +51,7 @@ export function NewProject() {
             {state.workspaces.toSorted(byName).map((each) => <DropdownMenuItem key={each.id} onClick={() => void make(each)}><FolderIcon />{each.name}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
-        {error && <FieldError className="px-2 pt-1">{error}</FieldError>}
+        {error && <FieldError className="px-2 pt-1">{error.text}</FieldError>}
       </SidebarMenuItem>
     </SidebarMenu>
   )
