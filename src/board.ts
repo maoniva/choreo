@@ -108,10 +108,10 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
   };
   const stateNow = (only?: string): State => {
+    messages.settle(); // First, so that a run finds the project of the thread that started it.
     const { specs, past, posts, fed, runnerProblem: runsProblem } = runsWith(only);
     const replies = store.replies().map(answering.replyNow);
     const heard = heardBy(store);
-    messages.settle();
     const { projects, runnerProblem } = withAgents(store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) })), runsProblem);
     const projectsProblem = store.projects.problem();
     if (projectsProblem) problems.logOnce("the projects", projectsProblem); else problems.clear("the projects");
@@ -119,7 +119,8 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     const saidAt: State["saidAt"] = Object.fromEntries(past.map((spec) => [spec.key, []]));
     for (const { workspace, spec, postedAt } of posts) if (spec !== null) saidAt[keyOf(workspace, spec)]?.push(postedAt);
     const goingOn = new Set(specs.map((spec) => spec.key));
-    const left = (each: Spec): ShownSpec => withQuestionsLeft(each, posts, Date.now());
+    const named = new Map(projects.flatMap((each) => (each.spec !== null && each.titleFrom === "owner" ? [[keyOf(each.workspace, each.spec), each.title]] : [])));
+    const left = (each: Spec): ShownSpec => ({ ...withQuestionsLeft(each, posts, Date.now()), title: named.get(each.key) ?? each.title });
     return {
       page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,
       workspaces: shownWorkspaces(), ...shownOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), messages: messages.unsent(), projects,

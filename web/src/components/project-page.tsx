@@ -1,14 +1,14 @@
-import { CircleCheckIcon, PencilIcon, Trash2Icon } from "lucide-react"
-import { useCallback, useRef, useState } from "react"
+import { CircleCheckIcon, Trash2Icon } from "lucide-react"
+import { useCallback, useState } from "react"
 import { Confirm } from "@/components/confirm"
 import { Dock, useHasDock } from "@/components/dock"
 import { LeadThread } from "@/components/lead-thread"
 import { Age } from "@/components/links"
 import { Notes } from "@/components/notes"
 import { TabRow } from "@/components/tab-row"
+import { Title } from "@/components/title"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { useSidebar } from "@/components/ui/sidebar"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { send, useLive, type Project } from "@/lib/live"
@@ -16,7 +16,6 @@ import { PROJECT_TABS, projectHref, replaceWith, useProjectTab, type ProjectTab,
 import { useNewsSeen } from "@/lib/unread"
 import { titleOf } from "@/lib/words"
 import { nameIn } from "@/lib/workspace"
-import { MAX_TITLE } from "../../../src/shared.ts"
 
 // A project that no workflow builds.
 export function ProjectPage({ project }: { project: Project }) {
@@ -49,7 +48,7 @@ function Head({ project }: { project: Project }) {
   return (
     <div className="flex flex-col gap-2 px-4 pt-3">
       <div className="flex items-start gap-1">
-        <Title project={project} />
+        <Title project={project}><h1 className="min-w-0 flex-1 py-0.5 font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{titleOf(project)}</h1></Title>
         {project.doneAt === null && <Button variant="ghost" size="icon" aria-label="Mark as done" title="Mark as done" disabled={done.busy} onClick={done.mark}><CircleCheckIcon /></Button>}
         <Delete project={project} can={canDelete} />
       </div>
@@ -71,43 +70,6 @@ function useDone({ id }: Project) {
     setBusy(false)
   }
   return { busy, error, mark: () => void mark() }
-}
-
-// The title, which becomes a field once it is pressed. Enter and leaving the field keep what is in it, and Escape does not.
-function Title({ project }: { project: Project }) {
-  const { refresh } = useLive()
-  const [text, setText] = useState<string | null>(null) // Null while it is not being changed.
-  const [error, setError] = useState<string | null>(null)
-  const before = useRef<string | null>(null) // What the field was opened on, since the title can be changed elsewhere meanwhile. Null once a new one was sent, which may have arrived.
-  const isSaving = useRef(false) // Enter can be followed by leaving the field.
-  const close = () => { setText(null); setError(null) }
-  const save = async () => {
-    if (text === null || isSaving.current) return
-    const title = text.trim()
-    if (title === before.current) return close()
-    if (title === "") return setError("Give it a title.")
-    isSaving.current = true
-    before.current = null
-    const wrong = await send("project/rename", { id: project.id, title })
-    // One that failed may have arrived. It can be sent again before the page knows.
-    if (wrong) { setError(wrong); void refresh() }
-    else { await refresh(); close() }
-    isSaving.current = false
-  }
-  if (text === null) return (
-    <>
-      <h1 className="min-w-0 flex-1 py-0.5 font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{titleOf(project)}</h1>
-      <Button variant="ghost" size="icon" aria-label="Change the title" title="Change the title" onClick={() => { before.current = project.title; setText(project.title) }}><PencilIcon /></Button>
-    </>
-  )
-  return (
-    <form className="min-w-0 flex-1" onSubmit={(event) => { event.preventDefault(); void save() }}>
-      <Input autoFocus aria-label="Title" aria-invalid={error !== null} placeholder={titleOf({ title: "" })} maxLength={MAX_TITLE} enterKeyHint="done" autoComplete="off"
-        value={text} onChange={(event) => { setText(event.target.value); setError(null) }}
-        onBlur={() => void save()} onKeyDown={(event) => { if (event.key === "Escape") close() }} />
-      {error && <FieldError className="pt-1">{error}</FieldError>}
-    </form>
-  )
 }
 
 // Once it cannot be deleted any more this goes, but not while it is open, where it says why.

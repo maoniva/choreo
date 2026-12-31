@@ -198,6 +198,36 @@ test("a new title whose answer was lost is what the field opens on next", async 
   await expect(box).toHaveValue("Arrived");
 });
 
+for (const ends of ["arrives", "is refused"]) test(`a title that is given while an earlier one is on its way is sent after it, and is what stays, also where the earlier one ${ends}`, async ({ page, choreo }) => {
+  const { id } = choreo.store.projects.add({ workspace: "notebook", title: "An idea" });
+  await page.goto(`${choreo.url}/#/${id}`);
+  const box = page.getByRole("textbox", { name: "Title" });
+  const change = page.getByRole("button", { name: "Change the title" });
+  if (ends === "is refused") await instead(page, "rename", { refused: "Not this one." });
+  const sent: string[] = [];
+  let go = () => {}, goOn = () => {};
+  const held = [new Promise<void>((done) => { go = done; }), new Promise<void>((done) => { goOn = done; })];
+  await page.route("**/api/project/rename", async (route) => { await held[sent.push(route.request().postDataJSON().title) - 1]; await route.fallback(); });
+  await change.click();
+  await box.fill("First");
+  await box.press("Enter");
+  await expect.poll(() => sent).toEqual(["First"]);
+  await box.press("Escape");
+  await change.click();
+  await box.fill("Second");
+  await box.press("Enter");
+  await page.waitForTimeout(300);
+  expect(sent).toEqual(["First"]); // Or they could arrive the other way round.
+  go();
+  await expect.poll(() => sent).toEqual(["First", "Second"]);
+  await box.press("Enter");
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  goOn();
+  await expect(heading(page)).toHaveText("Second");
+  expect([sent, choreo.store.projects.byId(id)!.title]).toEqual([["First", "Second"], "Second"]);
+});
+
 test("deleting asks first, and then the project is gone on every page", async ({ page, choreo, context }) => {
   const { id } = choreo.store.projects.add({ workspace: "notebook", title: "A slip" });
   const other = await context.newPage();

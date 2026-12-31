@@ -51,6 +51,12 @@ const withoutThread = (hash: string) => hash.replace(/\?.*$/, "") || "#/"
 export const threadHref = (thread: string, hash = location.hash) => `${withoutThread(hash)}?${new URLSearchParams({ thread })}`
 const threadsOpened = () => ((history.state as { threads?: number } | null)?.threads ?? 0)
 const changed = () => dispatchEvent(new Event("hashchange")) // The history's own functions do not say it.
+// The same page under its newer address, with the thread that is read over it.
+export const renameTo = (hash: string) => {
+  const thread = threadIn(location.hash)
+  history.replaceState(history.state, "", thread === null ? hash : threadHref(thread, hash))
+  changed()
+}
 export const openThread = (thread: string) => {
   // Not by going there, which would close what is opened below (`useOpened`).
   history.pushState({ ...(history.state as object | null), threads: threadsOpened() + 1 }, "", threadHref(thread))

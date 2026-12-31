@@ -1,5 +1,5 @@
 import { SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
 import { ButtonLink, useThreadUrl } from "@/components/links"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
@@ -14,9 +14,9 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
-import { LiveProvider, OpenSpec, projectOf, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
+import { hasPage, LiveProvider, OpenSpec, keySince, projectOf, projectsIn, useLive, useSpec, type Failure, type Project } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
-import { hrefTo, projectHref, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
+import { hrefTo, projectHref, renameTo, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
 import { progressOf, titleOf } from "@/lib/words"
 import { nameIn, useWorkspace } from "@/lib/workspace"
 
@@ -39,14 +39,32 @@ function Shell() {
   const [small, setSmall] = useState(false)
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
+  const since = keySince(state, route.spec)
+  // Without an address, what shows stays on the page while it goes on, also once its own run or another one begins.
+  const lastShown = useRef<string | null>(null)
+  const goesOn = (each: Project) => each.doneAt === null && isKept(each)
+  const isThere = (each: Project) => each.spec === null || state.specs.some((spec) => spec.key === keySince(state, each.id))
+  const stays = state.projects.find((each) => each.id === lastShown.current && goesOn(each) && isThere(each))
+  const first = () => {
+    if (stays) return keySince(state, stays.id) ?? stays.id
+    const spec = state.specs.find((each) => hasPage(state, each) && isKept(each))
+    return spec?.key ?? projects.find(goesOn)?.id ?? null
+  }
   // The key of a spec or the id of a project without one.
-  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find((each) => each.doneAt === null && isKept(each))?.id ?? null
+  const key = since ?? route.spec ?? first()
   const project = projects.find((each) => each.id === key) ?? null
+  // While the projects cannot be read there are none, which says nothing.
+  useEffect(() => {
+    if (route.spec !== null) lastShown.current = null
+    else if (state.projects.length > 0) lastShown.current = (project ?? projectOf(state, key))?.id ?? null
+  }, [route.spec, project, state, key])
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
-  // The lead thread is read in its tab, also where a link or an address from before names it as any other thread. One whose
+  const isOld = since !== null && since !== route.spec
+  useLayoutEffect(() => { if (isOld) renameTo(hrefTo(since!, route.tab, route.ticket, route.pull)) }, [isOld, since, route.tab, route.ticket, route.pull])
+  // The lead thread is read in its tab, also where a link or an address from before names it as any other thread. A project whose
   // runs are gone has no page, so no tab either.
-  const owner = project ?? projectOf(state, key)
-  const lead = owner && !owner.isGone ? owner.leadThread : null
+  const opened = project ?? ([...state.specs, ...state.past].some((each) => each.key === key) ? projectOf(state, key) : null)
+  const lead = opened?.leadThread ?? null
   const isLeadNamed = useThreadRoute() === lead && lead !== null
   useLayoutEffect(() => { if (isLeadNamed) replaceWith(project ? projectHref(project.id) : hrefTo(key!, "thread")) }, [isLeadNamed, project, key])
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.
