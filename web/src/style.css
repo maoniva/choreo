@@ -187,6 +187,10 @@
 
 /* A panel of the dock scrolls by itself, and its tabs, for which what sticks leaves 2.5rem, are not in it. */
 [data-scrolls] { --top: calc(-2.5rem - 1px); }
+/* The rows of the artifacts follow the width, so a scrollbar that takes up room would change them as it comes, and could then come and go
+   without end. Its room is kept, in whichever scrolls them. */
+:is([data-scrolls], [data-inner] [data-slot=page-scroll]):has([data-wall]) { scrollbar-gutter: stable; }
+@media (width < 48rem) { html:not([data-inner]):has([data-wall]) { scrollbar-gutter: stable; } }
 
 /* What is over a picture that is viewed: it goes when the picture is tapped, and as it closes. */
 :root { --unsafe-top: env(safe-area-inset-top); --unsafe-right: env(safe-area-inset-right); --unsafe-bottom: env(safe-area-inset-bottom); --unsafe-left: env(safe-area-inset-left); } /* For viewer.tsx to read. */

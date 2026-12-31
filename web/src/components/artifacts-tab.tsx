@@ -56,7 +56,7 @@ function Wall({ posts }: { posts: Shown[] }) {
   }, [])
   const dayAt = (index: number) => (posts[index] ? dayOf(posts[index].post.postedAt, now) : null)
   return (
-    <div data-pictures className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] text-sm">
+    <div data-pictures data-wall className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] text-sm">
       <div ref={ruler} />
       {width > 0 && posts.map(({ post, entries }, index) => (
         <section key={`${post.kind} ${post.key}`} aria-label={post.title || dayAt(index)!} className="not-last:pb-9">
@@ -72,17 +72,18 @@ function Wall({ posts }: { posts: Shown[] }) {
   )
 }
 
-function Tile({ placed: { of: { link, file }, width, row, height } }: { placed: Placed<Entry> }) {
+function Tile({ placed: { of: { link, file }, width, rowHeight, height } }: { placed: Placed<Entry> }) {
+  const name = link ? link.label : file.caption || file.name
   const own = {
     "data-tile": true, style: { width }, className: "group/tile flex shrink-0 flex-col gap-1.5 text-[13px] leading-snug outline-none",
     children: <>
       {/* One that is lower than its row stands on the same line as the others. */}
-      <span className="flex items-end" style={{ height: row }}>
+      <span className="flex items-end" style={{ height: rowHeight }}>
         <span data-frame style={{ height }} className="relative block w-full overflow-hidden rounded-lg ring-1 ring-black/10 transition-[filter] group-hover/tile:brightness-95 group-focus-visible/tile:ring-3 group-focus-visible/tile:ring-ring dark:ring-white/15 dark:group-hover/tile:brightness-110">
           {link ? <Site url={link.url} /> : file.shown === "image" ? <Photo of={file} /> : file.shown === "video" ? <Film of={file} /> : <Ending of={file} />}
         </span>
       </span>
-      <span className="line-clamp-2 wrap-anywhere" title={link ? link.label : file.caption || file.name}>{link ? link.label : file.caption || file.name}</span>
+      <span className="line-clamp-2 wrap-anywhere" title={name}>{name}</span>
     </>,
   }
   if (link) return <OutLink href={link.url} {...own} />
@@ -90,13 +91,12 @@ function Tile({ placed: { of: { link, file }, width, row, height } }: { placed: 
 }
 const srcOf = ({ id }: Artifact) => `/media/${id}`
 
-// A very tall one is cut at its foot. One whose shape was not known, or turns out to be another, is whole in the room it has.
-const fitOf = (file: Artifact, loaded: Shape | null) => (file.width !== null && (!loaded || isAlike(file, loaded)) ? "object-cover object-top" : "object-contain")
+// One whose shape was not known, or turns out to be another, is whole in the room it has. A very tall one is else cut at its foot.
+const isWhole = (file: Artifact, loaded: Shape | null) => file.width === null || (loaded !== null && !isAlike(file, loaded))
 
 function Photo({ of }: { of: Artifact }) {
   const [loaded, setLoaded] = useState<Shape | null>(null)
-  const fit = fitOf(of, loaded)
-  return <span className={cn("absolute inset-0 has-[span]:bg-muted [&_img]:size-full", fit === "object-contain" ? "bg-muted [&_img]:object-contain" : "[&_img]:object-cover [&_img]:object-top")}><Picture src={srcOf(of)} alt="" onSize={setLoaded} /></span>
+  return <span className={cn("absolute inset-0 has-[span]:bg-muted [&_img]:size-full [&_img]:object-cover [&_img]:object-top", isWhole(of, loaded) && "bg-muted [&_img]:object-contain [&_img]:object-center")}><Picture src={srcOf(of)} alt="" onSize={setLoaded} /></span>
 }
 
 function Film({ of }: { of: Artifact }) {
@@ -113,7 +113,7 @@ function Film({ of }: { of: Artifact }) {
   return (
     <span className="absolute inset-0 flex items-center justify-center bg-muted text-muted-foreground">
       {/* Safari shows a frame only of a video that is to begin at a time. */}
-      <video ref={frame} src={isNear ? `${srcOf(of)}#t=0.001` : undefined} preload="metadata" muted playsInline tabIndex={-1} aria-hidden className={cn("pointer-events-none absolute inset-0 size-full", fitOf(of, loaded))} onError={() => setFailed(true)}
+      <video ref={frame} src={isNear ? `${srcOf(of)}#t=0.001` : undefined} preload="metadata" muted playsInline tabIndex={-1} aria-hidden className={cn("pointer-events-none absolute inset-0 size-full", isWhole(of, loaded) ? "object-contain" : "object-cover object-top")} onError={() => setFailed(true)}
         onLoadedMetadata={({ currentTarget: { duration, videoWidth: width, videoHeight: height } }) => { setSeconds(duration); if (width > 0) setLoaded({ width, height }) }} />
       {failed ? <ImageOffIcon role="img" aria-label="Could not be loaded" className="size-4" /> : <span className="relative flex size-9 items-center justify-center rounded-full bg-black/55 text-white"><PlayIcon role="img" aria-label="Video" className="size-4 translate-x-px fill-current" /></span>}
       {seconds !== null && Number.isFinite(seconds) && <span className="absolute right-1.5 bottom-1.5 rounded bg-black/60 px-1 text-[11px] leading-4 font-medium text-white tabular-nums">{playingTime(seconds)}</span>}
@@ -122,7 +122,7 @@ function Film({ of }: { of: Artifact }) {
 }
 
 const plain = "absolute inset-0 flex flex-col items-center justify-center gap-2 px-2"
-const Ending = ({ of: { name } }: { of: Artifact }) => <span className={cn(plain, "bg-muted font-mono text-xl font-semibold text-muted-foreground uppercase")}><span className="max-w-full truncate">{/\.(\w{1,8})$/.exec(name)?.[1] ?? "file"}</span></span>
+const Ending = ({ of: { name } }: { of: Artifact }) => <span className={cn(plain, "bg-muted font-mono text-xl font-semibold text-muted-foreground uppercase")}><span className="max-w-full truncate">{/\.(\w{1,20})$/.exec(name)?.[1] ?? "file"}</span></span>
 function Site({ url }: { url: string }) {
   const { protocol, host } = new URL(url)
   const isInstall = protocol === "itms-services:"

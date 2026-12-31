@@ -3,8 +3,8 @@
 export const GAP = 14
 // As wide for its height as a tile can be. One that is taller than this is cut, and one that is wider is lower than its row.
 const NARROWEST = 0.56, WIDEST = 3
-// `ratio`: of its width to its height. It gets a tile of `width` in a row that is `row` high, in which it is `height` high itself.
-export type Placed<A> = { of: A; width: number; row: number; height: number }
+// `ratio`: of its width to its height. It gets a tile of `width` in a row that is `rowHeight` high, in which it is `height` high itself.
+export type Placed<A> = { of: A; width: number; rowHeight: number; height: number }
 
 export function inRows<A extends { ratio: number }>(all: A[], width: number): Placed<A>[] {
   const wanted = width < 600 ? 150 : 190
@@ -23,5 +23,5 @@ export function inRows<A extends { ratio: number }>(all: A[], width: number): Pl
   }
   if (row.length > 0) rows.push({ row, height: Math.min(wanted, fullHeight(row)) })
   // Rounded down, since a row that is a hair too wide would break.
-  return rows.flatMap(({ row, height }) => row.map((of) => ({ of, width: Math.floor(height * ratioOf(of) * 100) / 100, row: height, height: height * Math.min(1, ratioOf(of) / of.ratio) })))
+  return rows.flatMap(({ row, height }) => row.map((of) => ({ of, width: Math.floor(height * ratioOf(of) * 100) / 100, rowHeight: height, height: height * Math.min(1, ratioOf(of) / of.ratio) })))
 }

@@ -11,7 +11,7 @@ const FILES: Record<string, Buffer | string> = {
   "wide.png": png(900, 300), "flat.png": png(300, 200), "tall.png": png(200, 900), "square.png": png(200, 200), "banner.png": png(1000, 100), "drawn.svg": svg('viewBox="0 0 40 60"'),
   "turned.mp4": PLAYS, "wide.mp4": PLAYS_WIDE, "cut.png": png(300, 200).subarray(0, 12), "other.png": png(300, 200, pngChunk("eXIf", tiff(6, "MM"))),
   "unsaid.svg": svg('width="20ex" height="80ex"'), // Which depends on the font, so the server cannot say it.
-  "notes.txt": "First line", "report.pdf": "%PDF-1.4\n", "page.html": "<!doctype html><p>A page", "data.zip": Buffer.from("504b0304", "hex"),
+  "notes.txt": "First line", "report.pdf": "%PDF-1.4\n", "page.html": "<!doctype html><p>A page", "plan.excalidraw": "{}", "data.zip": Buffer.from("504b0304", "hex"),
 };
 type File = string | { name: string; caption: string };
 const post = ({ root, store }: Choreo, key: string, at: Date, files: File[], more: object = {}) => {
@@ -128,14 +128,14 @@ test("pictures and videos far out of view are not loaded", async ({ page, choreo
 
 test("each kind shows what it is, and a press does what it did", async ({ page, choreo }) => {
   await page.context().route("https://www.plan.test/**", (route) => route.fulfill({ body: "The plan" }));
-  post(choreo, "kinds", noon(0), ["flat.png", "wide.mp4", "notes.txt", "report.pdf", "page.html", "data.zip"], { links: [{ label: "Its plan", url: "https://www.plan.test/a" }, { label: "The app", url: "itms-services://?action=download-manifest&url=https://app.test/a.plist" }] });
-  await open(page, choreo, 8);
-  const [plan, app, picture, video, text, pdf, html, zip] = await tiles(page).all() as [Locator, Locator, Locator, Locator, Locator, Locator, Locator, Locator];
+  post(choreo, "kinds", noon(0), ["flat.png", "wide.mp4", "notes.txt", "report.pdf", "page.html", "data.zip", "plan.excalidraw"], { links: [{ label: "Its plan", url: "https://www.plan.test/a" }, { label: "The app", url: "itms-services://?action=download-manifest&url=https://app.test/a.plist" }] });
+  await open(page, choreo, 9);
+  const [plan, app, picture, video, text, pdf, html, zip, drawing] = await tiles(page).all() as [Locator, Locator, Locator, Locator, Locator, Locator, Locator, Locator, Locator];
   await expect(plan).toContainText("plan.test");
   await expect(app).toContainText("Install on iPhone");
   await expect(app).not.toHaveAttribute("target");
   await expect(video).toContainText("0:00");
-  for (const [tile, ending] of [[text, "txt"], [pdf, "pdf"], [html, "html"], [zip, "zip"]] as const) await expect(tile.locator("[data-frame]")).toHaveText(ending);
+  for (const [tile, ending] of [[text, "txt"], [pdf, "pdf"], [html, "html"], [zip, "zip"], [drawing, "excalidraw"]] as const) await expect(tile.locator("[data-frame]")).toHaveText(ending);
   for (const tile of [video, text, pdf, html]) await expect(tile).toHaveAttribute("target", "_blank");
   await expect(zip).toHaveAttribute("download", "data.zip");
   await picture.click();
@@ -168,4 +168,28 @@ test("in a narrow panel of the dock the rows are as on a phone", async ({ page, 
   post(choreo, "one", noon(0), ["square.png"]);
   await open(page, choreo, 1);
   expect(round((await boxes(page))[0]!.frame.height)).toBe(150);
+});
+
+for (const [where, width] of [["the dock", 1300], ["a narrow window", 700]] as const) test(`a scrollbar that takes up room changes no row in ${where}`, async ({ playwright, choreo }, { project }) => {
+  test.skip(project.name !== "wide-chromium", "Only this one can be told to show them.");
+  for (let index = 0; index < 3; index += 1) post(choreo, `m${index}`, noon(0, index), Array(5).fill("flat.png"));
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await browser.newPage({ viewport: { width, height: 3000 } });
+    await open(page, choreo, 15);
+    const foot = (await boxOf(tiles(page).last())).y + (await boxOf(tiles(page).last())).height;
+    const widths = new Set<number>();
+    // Around where all of it just fits. With rows that follow the scrollbar, it would come and go there without end.
+    for (let height = Math.ceil(foot) + 60; height > foot - 40; height -= 4) {
+      await page.setViewportSize({ width, height });
+      for (const each of await tiles(page).first().evaluate(async (tile) => {
+        const seen: number[] = [];
+        for (let frame = 0; frame < 6; frame += 1) { await new Promise(requestAnimationFrame); seen.push(tile.getBoundingClientRect().width); }
+        return seen;
+      })) widths.add(each);
+    }
+    const hasBar = await wall(page).evaluate((panel) => { for (let each: Element | null = panel; each; each = each.parentElement) if (each.scrollHeight > each.clientHeight + 1 && /auto|scroll|visible/.test(getComputedStyle(each).overflowY)) return true; return false; });
+    expect(hasBar).toBe(true);
+    expect([...widths]).toHaveLength(1);
+  } finally { await browser.close(); }
 });
