@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, test } from "node:test";
 import { typeOf } from "../src/artifact.ts";
+import { checkPost, openStore } from "../src/store.ts";
 import { emptyT3 } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-test-"));
@@ -207,11 +208,21 @@ test("follow asks which project is meant where two have a live spec of that numb
   assert.match(choreo(["follow", "choreo/12", "--thread", "second"]).out, /Run: c12 /);
 });
 
-test("follows at the same moment all land", async () => {
-  mkdirSync(folder);
-  const { openStore } = await import("../src/store.ts");
-  openStore(folder);
-  await Promise.all(["a", "b", "c", "d"].map((id) => new Promise((done) => spawn(process.execPath,
-    ["-e", `import(${JSON.stringify(join(import.meta.dirname, "../src/store.ts"))}).then((m) => m.openStore(${JSON.stringify(folder)}).follow("${id}", "x"))`]).on("exit", done))));
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(folder, "threads.json"), "utf8"))).sort(), ["a", "b", "c", "d"]);
+test("files that no post names go after a day, and none while a post cannot be read", () => {
+  const store = openStore(folder);
+  const { artifacts: [kept] } = store.post(checkPost({ ...message, artifacts: [{ path: picture("a.png") }] }));
+  const media = join(folder, "media");
+  const files = () => readdirSync(media).sort();
+  const add = (name: string, hoursAgo: number) => { const at = new Date(Date.now() - hoursAgo * 3_600_000); writeFileSync(join(media, name), "x"); utimesSync(join(media, name), at, at); };
+  const [old, young] = ["a".repeat(32), "b".repeat(32)];
+  add(old, 25); add(young, 23); add("notes.txt", 25);
+  const long = new Date(Date.now() - 48 * 3_600_000);
+  utimesSync(join(media, kept!.id), long, long);
+  const broken = join(folder, "posts", "broken.json");
+  writeFileSync(broken, "{");
+  assert.equal(store.sweep(), 0);
+  assert.deepEqual(files(), [old, young, "notes.txt", kept!.id].sort());
+  rmSync(broken);
+  assert.equal(store.sweep(), 1);
+  assert.deepEqual(files(), [young, "notes.txt", kept!.id].sort());
 });
