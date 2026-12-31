@@ -4,7 +4,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 import type { Question, RunRow, ThreadRow } from "./model.ts";
-import { groupRuns } from "./model.ts";
+import { groupRuns, keyOf, leadNotifyOf, inheritedNotifyOf } from "./model.ts";
 import { sendNow, type Turns } from "./steer.ts";
 import { checkChoice, heardBy, MAX_REASON, type Answer, type Delivery, type Post, type PostName, type Reply, type Store } from "./store.ts";
 import { workspaceNamed } from "./workspaces.ts";
@@ -70,21 +70,32 @@ export const answer = async (body: string, question: (run: string, wait: string)
 
 // --- What the owner answers and writes to the orchestrator thread ----------------------------------
 
-type About = Pick<Post, "workspace" | "spec" | "run">;
+type About = Pick<Post, "workspace" | "spec" | "run"> & Partial<Pick<Post, "waits">>;
 type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
 
-// The notify thread of the post's run, or of its spec's last run.
-export const hearerOf = (post: About, runs: RunRow[], heard: (thread: string) => string): string | null => {
-  const notifyOf = (run: RunRow | undefined): string | null => {
-    const notify = run && JSON.parse(run.input_json ?? "{}").notify;
-    return typeof notify === "string" ? notify : null;
+// Finds, for any post, the thread that hears from its own run, which comes before the one that the page shows for its spec.
+export const hearersIn = (runs: RunRow[], heard: (thread: string) => string) => {
+  const groups = groupRuns(runs);
+  return (post: About): string | null => {
+    const run = post.run ?? post.waits?.run ?? null; // A question can name only the run that waits for it.
+    const notify = (run === null ? null : inheritedNotifyOf(run, runs)) ?? leadNotifyOf(keyOf(post.workspace, post.spec ?? ""), groups, runs);
+    return notify === null ? null : heard(notify);
   };
-  const byId = new Map(runs.map((run) => [run.run_id, run]));
-  let run = post.run === null ? undefined : byId.get(post.run);
-  while (run && notifyOf(run) === null && run.parent_run_id) run = byId.get(run.parent_run_id);
-  const group = groupRuns(runs).find((each) => each.workspace.id === post.workspace && each.id === post.spec);
-  const notify = notifyOf(run) ?? notifyOf(group?.specRuns.at(-1));
-  return notify === null ? null : heard(notify);
+};
+
+// The thread that a message goes to, or why there is none. It is found once, so that what is sent together has one thread.
+type Hearer = { thread: string; problem?: undefined } | { thread: null; problem: string };
+const findHearers = (store: Store, abouts: About[], t3: () => T3): Hearer[] => {
+  try {
+    const hearerOf = hearersIn(t3().runs, heardBy(store));
+    return abouts.map((about) => {
+      const thread = hearerOf(about);
+      return thread === null ? { thread, problem: "no thread hears from this run" } : { thread };
+    });
+  } catch (error) {
+    const problem = saidBy(error);
+    return abouts.map(() => ({ thread: null, problem }));
+  }
 };
 
 const whereOf = (at: { workspace: string; spec: string | null; ticket?: string | null }) =>
@@ -124,17 +135,14 @@ export const replyMessage = (reply: Reply, post: Post | null) => [
   })}. Answer what they say, not with news that would make sense without it. An install link they are waiting for goes in its "links". Answer now, before you go on with other work, also when all you can say yet is that you are on it.`,
 ].join("\n");
 
-// Tells the orchestrator thread, and says how that went.
-const tell = async (store: Store, about: About, message: string, t3: () => T3): Promise<Pick<Delivery, "delivery" | "thread" | "problem">> => {
-  let thread: string | null = null;
-  let problem = "";
+// Tells the thread, and says how that went.
+const tell = async ({ thread, problem = "" }: Hearer, message: string, t3: () => T3): Promise<Pick<Delivery, "delivery" | "thread" | "problem">> => {
+  if (thread === null) return { thread, problem, delivery: "failed" };
   let delivery: Delivery["delivery"] = "failed";
   try {
-    const { runs, thread: read, turns } = t3();
-    thread = hearerOf(about, runs, heardBy(store));
-    if (thread === null) problem = "no thread hears from this run";
+    const { thread: read, turns } = t3();
     // T3 would take the message as the answer to that thread's own question.
-    else if (read(thread)?.asking) problem = "its thread is waiting for an answer to a question of its own; answer that first";
+    if (read(thread)?.asking) problem = "its thread is waiting for an answer to a question of its own; answer that first";
     else {
       const sent = await runT3(["thread", "send", "--json", thread, "-"], message);
       // It is delivered by now. What fails from here on only makes the agent read it later.
@@ -156,17 +164,17 @@ export const postNow = (post: Post): Post => (post.answer?.by === "page" ? { ...
 export const replyNow = (reply: Reply): Reply => deliveryNow(replyName(reply.id), reply);
 
 // One message after the other, each stamped when it is its turn. An answer that was changed while it waited is left out.
-const deliverAnswers = async (store: Store, messages: Post[][], t3: () => T3) => {
+const deliverAnswers = async (store: Store, messages: { hearer: Hearer; posts: Post[] }[], t3: () => T3) => {
   const change = ({ answer, ...post }: Post, to: Partial<Delivery>) => store.answer(post, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...to } : null));
-  for (const post of messages.flat()) underway.add(answerName(post));
-  for (const posts of messages) {
+  for (const post of messages.flatMap(({ posts }) => posts)) underway.add(answerName(post));
+  for (const { hearer, posts } of messages) {
     try {
       const now = new Map(posts.map((post) => [post.key, post]));
       let told: Partial<Delivery>;
       try {
         for (const post of posts) { const stamped = change(post, stamp()); if (stamped) now.set(post.key, stamped); else now.delete(post.key); }
         const started = [...now.values()];
-        told = started.length === 0 ? {} : await tell(store, started[0]!, answerMessage(started), t3);
+        told = started.length === 0 ? {} : await tell(hearer, answerMessage(started), t3);
       } catch (error) { told = { delivery: "failed", problem: saidBy(error) }; } // Nothing was sent: `tell` does not throw.
       for (const post of now.values()) change(post, told);
     } catch (error) { console.error(error); } finally { for (const post of posts) underway.delete(answerName(post)); }
@@ -176,7 +184,8 @@ const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
   underway.add(replyName(reply.id));
   try {
     const post = reply.to === null ? null : store.find({ workspace: reply.workspace, key: reply.to });
-    const told = await tell(store, post ?? { ...reply, run: null }, replyMessage(reply, post), t3);
+    const [hearer] = findHearers(store, [post ?? { ...reply, run: null }], t3);
+    const told = await tell(hearer!, replyMessage(reply, post), t3);
     store.changeReply(reply.id, (now) => (now.at === reply.at ? { ...now, ...told } : null));
   } finally { underway.delete(replyName(reply.id)); }
 };
@@ -249,7 +258,9 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
     return { choice, reason: reason.trim(), by: "page", ...stamp() };
   })) ?? []);
   if (taken.length === 0) return refused;
-  // Those of one run on one spec have the same reader.
-  const together = Map.groupBy(taken, ({ workspace, spec, run }) => JSON.stringify([workspace, spec, run]));
-  return { status: 200, delivery: deliverAnswers(store, [...together.values()].flatMap(inMessages), t3) };
+  const hearers = findHearers(store, taken, t3);
+  // Those on one spec with the same hearer are one message.
+  const together = Map.groupBy(taken.map((post, at) => ({ post, hearer: hearers[at]! })), ({ post, hearer }) => JSON.stringify([post.workspace, post.spec, hearer.thread]));
+  const messages = [...together.values()].flatMap((each) => inMessages(each.map(({ post }) => post)).map((posts) => ({ hearer: each[0]!.hearer, posts })));
+  return { status: 200, delivery: deliverAnswers(store, messages, t3) };
 };

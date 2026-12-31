@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activity } from "../src/activity.ts";
+import { hearersIn } from "../src/answer.ts";
+import { withQuestionsLeft } from "../src/feed.ts";
 import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
 import type { Workspace } from "../src/workspaces.ts";
 
@@ -110,6 +112,81 @@ test("the coordinator is the thread that follows the spec", () => {
 test("a chain lists the specs it has yet to start", () => {
   const chain = run("c", "implement-specs", { specs: [{ spec: 9, branch: "spec-x" }, { spec: 10, branch: "spec-y" }] });
   assert.deepEqual(build(sources([chain, { ...spec, parent_run_id: "c" }]), NOW).specs.map((each) => [each.label, each.status]), [["#9", "running"], ["#10", "next"]]);
+});
+
+const ASKED = { run: "c", wait: "question/start/1", text: "Which first?", choices: [], recommendation: "", why: "", askedAt: at(1) };
+const askingChain = (specs: object[], more: Partial<Sources> = {}, runs: RunRow[] = []) => sources([run("c", "implement-specs", { specs, notify: "thread-1" }), ...runs],
+  { c: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] }, { question: () => ASKED, ...more });
+const NINE_TEN = [{ spec: 9, branch: "spec-x" }, { spec: 10, branch: "spec-y" }];
+// Spec 9's own run, and a chain that has yet to start it, with the thread that each tells.
+const own = (status: string, notify?: string) => ({ ...spec, status, ended_at: status === "running" ? null : at(3), input_json: JSON.stringify({ spec: 9, branch: "spec-x", notify }) });
+const chain = (notify?: string, status = "waiting") => run("c", "implement-specs", { specs: NINE_TEN, notify }, { status });
+const ASKS = { c: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] };
+
+test("a chain's question before its first spec is on the spec that comes next, and heard by the chain's thread", () => {
+  const from = askingChain(NINE_TEN);
+  assert.deepEqual(build(from, NOW).specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
+  assert.deepEqual(build(from, NOW, "notebook-9").specs.map((each) => [each.label, each.questions.length]), [["#9", 1]]);
+});
+
+test("a chain's question before its first spec shows also where that spec had a run before", () => {
+  const before = { ...spec, status: "completed", ended_at: at(3), input_json: JSON.stringify({ spec: 9, branch: "spec-x" }) };
+  const { specs, past } = build(askingChain(NINE_TEN, {}, [before]), NOW);
+  assert.deepEqual(specs.map((each) => [each.label, each.status, each.questions.length, each.coordinator?.threadId]), [["#9", "stopped", 1, "thread-1"], ["#10", "next", 0, undefined]]);
+  assert.equal(past.length, 0);
+});
+
+test("the thread that a spec shows is the one that hears what is written on it", () => {
+  const cases: [string, RunRow[], string | null][] = [
+    ["a chain before its first spec", [chain("chain")], "chain"],
+    ["the spec's earlier run has ended", [own("completed", "own"), chain("chain")], "chain"],
+    ["the spec has a live run of its own", [own("running", "own"), chain("chain")], "own"],
+    ["the chain tells no thread", [own("completed", "own"), chain()], "own"],
+    ["the live run tells no thread", [own("running"), chain("chain")], "chain"],
+    ["only the second of two chains tells a thread", [chain(), { ...chain("chain"), run_id: "d" }], "chain"],
+    ["nothing tells a thread", [own("running"), chain()], null],
+    ["the chain has ended", [own("completed", "own"), chain("chain", "completed")], "own"],
+    ["the chain runs it", [chain("chain"), { ...own("running", "own"), parent_run_id: "c" }], "own"],
+  ];
+  for (const [name, runs, expected] of cases) for (const asks of [false, true]) {
+    const from = sources(runs, asks ? ASKS : {}, { question: () => ASKED });
+    const shown = build(from, NOW, "notebook-9").specs.concat(build(from, NOW, "notebook-9").past)[0];
+    const hears = hearersIn(runs, (thread) => thread)({ workspace: "notebook", spec: "9", run: null });
+    assert.deepEqual([shown?.coordinator?.threadId ?? null, hears], [expected, expected], `${name}, ${asks ? "asking" : "quiet"}`);
+  }
+  assert.equal(hearersIn([chain("chain")], (thread) => thread)({ workspace: "notebook", spec: "10", run: null }), null);
+});
+
+test("an answer goes to the thread of the run that asks, before that of its spec", () => {
+  const hears = (post: { run?: string; waits?: string }, runs: RunRow[]) =>
+    hearersIn(runs, (thread) => thread)({ workspace: "notebook", spec: "9", run: post.run ?? null, waits: post.waits ? { run: post.waits, wait: ASKED.wait } : null });
+  assert.equal(hears({ waits: "c" }, [own("running", "own"), chain("chain")]), "chain");
+  assert.equal(hears({ waits: "c" }, [own("running"), chain("chain")]), "chain");
+  assert.equal(hears({ waits: "t" }, [own("running", "own"), chain("chain"), ticketRun()]), "own");
+  assert.equal(hears({ run: "s" }, [own("completed", "own"), chain("chain")]), "own");
+});
+
+test("a chain's question is left to the owner at once where the chain tells no thread, whoever hears from the spec", () => {
+  const shown = (status: string, notify?: string) =>
+    withQuestionsLeft(build(sources([own(status, "own"), chain(notify)], ASKS, { question: () => ASKED }), NOW, "notebook-9").specs[0]!, [], Date.parse(ASKED.askedAt) + 60_000).questions.map((each) => each.run);
+  assert.deepEqual([shown("completed"), shown("running"), shown("completed", "chain"), shown("running", "chain")], [["c"], ["c"], [], []]);
+});
+
+test("a ticket's question is heard by the thread of the run that started it", () => {
+  const from = sources([spec, ticketRun()], { t: [step(ASKED.wait, 1, { kind: "ask", status: "running" })] }, { question: () => ASKED, heardBy: (thread) => `${thread} now` });
+  assert.equal(first(from).questions[0]!.hearer, "thread-1 now");
+});
+
+test("two chains that ask before the same first spec both show their question on it", () => {
+  const chains = ["c", "d"].map((id) => run(id, "implement-specs", { specs: NINE_TEN.slice(0, 1) }));
+  const asks = [step(ASKED.wait, 1, { kind: "ask", status: "running" })];
+  const { specs } = build(sources(chains, { c: asks, d: asks }, { question: (id) => ({ ...ASKED, run: id }) }), NOW);
+  assert.deepEqual(specs.map((each) => [each.label, each.questions.map((question) => question.run)]), [["#9", ["c", "d"]]]);
+});
+
+test("a chain's question between specs stays on the spec it ran last", () => {
+  const ran = { ...spec, parent_run_id: "c", status: "completed", ended_at: at(3) };
+  assert.deepEqual(build(askingChain(NINE_TEN, {}, [ran]), NOW).specs.map((each) => [each.label, each.questions.length]), [["#9", 1], ["#10", 0]]);
 });
 
 test("Ecos's own gate is the checks stage", () => {

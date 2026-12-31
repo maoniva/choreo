@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { groupRuns, isLive, type RunRow } from "./model.ts";
+import { chainAt, groupRuns, isLive, type RunRow } from "./model.ts";
 import { checkAttachment, checkChoice, checkPost, InputError, openStore, type Post, type PostInput } from "./store.ts";
 import { examplesListed, fullExamplesListed, kindOf, workspaceNamed, workspaceOf, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 
@@ -26,9 +26,11 @@ The JSON of post, for a message. Fields marked ? can be left out; an unknown fie
               HTML must hold all it needs, since it cannot load anything.
   spec?, ticket?, run?, from?
               Strings: spec and ticket numbers, a workflow run's id, and who writes. A run or a ticket
-              alone finds its spec. One of the three is needed.
+              alone finds its spec; a question that a chain of specs waits for before its first finds
+              that first spec. One of the three is needed.
 
-The JSON of post, for a question. Put anything else in a message beside it, with the same run and from.
+The JSON of post, for a question. Put anything else in a message beside it, with the same run and from,
+and with the spec if that is a chain's first, which has not started.
   key, workspace, spec?, ticket?, run?, from?    As above
   kind            "question"
   title           The whole question, at most 1000 characters
@@ -76,12 +78,16 @@ const place = async (input: PostInput) => {
     input.spec = built.at(-1)?.id ?? null;
     return;
   }
-  let run = runs.find((each) => each.run_id === id);
-  if (!run) throw new InputError(`T3 Code has no workflow run ${id}`);
-  // A chain asks about the spec it ran last.
-  if (kindOf(run) === "implement-specs") run = runs.filter((each) => each.parent_run_id === id).at(-1) ?? run;
+  const named = runs.find((each) => each.run_id === id);
+  if (!named) throw new InputError(`T3 Code has no workflow run ${id}`);
+  // A chain asks about the spec it ran last or, before its first, the one that comes next.
+  const chain = kindOf(named) === "implement-specs" ? chainAt(named, runs) : null;
+  const run = chain?.last ?? named;
   const group = groups.find((each) => [...each.specRuns, ...each.ticketRuns, ...each.others].includes(run));
-  if (group && group.workspace.id !== input.workspace) throw new InputError(`run ${id} belongs to ${group.workspace.id}, not ${input.workspace}`);
+  const workspace = chain ? workspaceOf(named) : group?.workspace;
+  if (workspace && workspace.id !== input.workspace) throw new InputError(`run ${id} belongs to ${workspace.id}, not ${input.workspace}`);
+  // Until it starts, the board opens that spec only for a question. Anything else has to name it.
+  if (chain?.next !== undefined && input.waits) input.spec ??= chain.next;
   if (group) input.spec ??= group.id;
   if (group?.ticketRuns.includes(run)) input.ticket ??= String(inputOf(run).ticket);
 };

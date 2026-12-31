@@ -275,6 +275,24 @@ In their words: Beside it
 `);
 });
 
+// A run that tells another thread than the spec's own.
+const startChain = () => db.prepare("insert into workflow_runs values ('chain', 'implement-specs', 'Specs', 'waiting', null, ?, null, null, null, ?, null)")
+  .run(JSON.stringify({ specs: [{ spec: 940, branch: "spec-native" }], notify: "agent-1" }), new Date().toISOString());
+const endChain = () => db.exec("delete from workflow_runs where run_id = 'chain'");
+test("answers at once to questions of two runs go to the thread of the run that waits, as one message where that is the same", async () => {
+  startChain();
+  try {
+    posted("w1", { title: "Of the chain?", ticket: undefined, run: undefined, waits: { run: "chain", wait: "question/start/1" } });
+    posted("w2", { title: "Of the spec?", ticket: undefined, run: undefined, waits: { run: "spec", wait: "question/spec/1" } });
+    assert.equal((await reply([{ post: "w1", choice: "Above" }, { post: "w2", choice: "Above" }])).status, 200);
+    assert.deepEqual([pageAnswer("w1").thread, pageAnswer("w2").thread], ["agent-1", "first"]);
+    rmSync(calls);
+    for (const run of ["spec", "ticket"]) posted(`w-${run}`, { title: `Of the ${run}?`, ticket: undefined, run: undefined, waits: { run, wait: "question/x/1" } });
+    assert.equal((await reply([{ post: "w-spec", choice: "Above" }, { post: "w-ticket", choice: "Above" }])).status, 200);
+    assert.match(readFileSync(calls, "utf8"), /^thread\nsend\n--json\nfirst\n-\nThe owner answered 2 questions/);
+  } finally { endChain(); }
+});
+
 // --- What the owner writes back
 
 const write = (value: object, headers: Record<string, string> = own) => delivered(ask("POST", "/api/reply", headers, JSON.stringify(value)));
@@ -370,7 +388,7 @@ test("a hundred answers with the longest texts arrive", async () => {
 });
 
 test("each reader's delivery is stamped when its own sending starts, and none goes again while it is on its way", async () => {
-  posted("way-1"); posted("way-2", { run: undefined });
+  startChain(); posted("way-1"); posted("way-2", { run: "chain" });
   flag("hold", true);
   try {
     assert.equal((await ask("POST", "/api/answer-posts", own, JSON.stringify({ answers: ["way-1", "way-2"].map((post) => ({ post, choice: "Below" })) }))).status, 200);
@@ -392,7 +410,7 @@ test("each reader's delivery is stamped when its own sending starts, and none go
     await until(() => sentOn("way-1") === "sent" && sentOn("way-2") === "sent");
     assert.ok(asked < released && pageAnswer("way-2").at >= released);
     assert.equal(readFileSync(calls, "utf8").match(/key way-/g)!.length, 2);
-  } finally { flag("hold", false); }
+  } finally { flag("hold", false); endChain(); }
 });
 
 test("the same key in another workspace is another answer, also while the first is on its way", async () => {
