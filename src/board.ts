@@ -119,7 +119,8 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     const saidAt: State["saidAt"] = Object.fromEntries(past.map((spec) => [spec.key, []]));
     for (const { workspace, spec, postedAt } of posts) if (spec !== null) saidAt[keyOf(workspace, spec)]?.push(postedAt);
     const goingOn = new Set(specs.map((spec) => spec.key));
-    const named = new Map(projects.flatMap((each) => (each.spec !== null && each.titleFrom === "owner" ? [[keyOf(each.workspace, each.spec), each.title]] : [])));
+    // The owner's title, or else what the issue last said, which the runs do not know while GitHub cannot be read.
+    const named = new Map(projects.flatMap((each) => (each.spec === null ? [] : [[keyOf(each.workspace, each.spec), each.titleFrom === "owner" ? each.title : each.specTitle]])));
     const left = (each: Spec): ShownSpec => ({ ...withQuestionsLeft(each, posts, Date.now()), title: named.get(each.key) ?? each.title });
     return {
       page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,

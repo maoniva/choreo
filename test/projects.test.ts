@@ -110,6 +110,34 @@ test("when T3 Code is away from the start, every project shows from its own row"
   assert.deepEqual((await again.state("notebook-940")).specs.map((each: any) => each.leadThread?.threadId), ["second"]);
 });
 
+test("the owner's title of a spec shows also while T3 Code is away, and clearing it then brings back the issue's", async () => {
+  const { at, t3, store, state, close } = await started();
+  const titles = async ({ state }: { state: (only?: string) => Promise<any> }) => {
+    const { specs, past } = await state();
+    return ["notebook-940", "notebook-939"].map((key) => [...specs, ...past].find((each: any) => each.key === key).title);
+  };
+  await state();
+  for (const id of ["notebook-940", "notebook-939"]) assert.equal(store.projects.rename(id, `Mine ${id}`), "done");
+  close();
+  away(t3);
+  const again = await serve(at);
+  assert.deepEqual(await titles(again), ["Mine notebook-940", "Mine notebook-939"]);
+  await fetch(`${again.url}/api/project/rename`, { method: "POST", headers: { origin: again.url, "content-type": "application/json" }, body: JSON.stringify({ id: "notebook-939", title: "" }) });
+  assert.deepEqual(await titles(again), ["Mine notebook-940", "The menus"]);
+});
+
+test("while GitHub says nothing, a spec keeps the title that its issue had, also once the owner's is cleared", async () => {
+  const { store, state } = await started();
+  await state();
+  // As GitHub said it once, before a restart.
+  store.projects.learn([seen({ title: "The margins" })]);
+  store.projects.rename("notebook-940", "Mine");
+  const title = async () => (await state("notebook-940")).specs[0].title;
+  assert.equal(await title(), "Mine");
+  store.projects.rename("notebook-940", "");
+  assert.equal(await title(), "The margins");
+});
+
 test("a spec that has left the runs does not come back as one whose state is not known", async () => {
   const { at, t3, state, close } = await started();
   const run = (id: string, workflow: string, input: string, hour: number) => change(t3, `insert into workflow_runs values ('${id}', '${workflow}', 'x', 'waiting', null, '${input}', null, null, null, '2026-12-29T1${hour}:00:00.000Z', null)`);

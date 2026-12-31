@@ -60,9 +60,6 @@ test("a half-written title is kept as the run begins, and can then be saved and 
   await field.fill("The best title");
   await tab(page, "Notes").click();
   await expect(heading(page)).toHaveText("The best title");
-  await page.goto(`${choreo.url}/#/notebook-940`); // Choreo made this one for its spec.
-  await expect(tab(page, "Tickets")).toBeVisible();
-  await expect(change).toHaveCount(0);
 });
 
 for (const starts of ["a chain", "a run while another's begins too"]) test(`the project that shows without an address stays there as its thread starts ${starts}`, async ({ page, choreo }) => {

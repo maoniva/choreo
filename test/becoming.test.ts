@@ -67,13 +67,50 @@ test("a title of the owner's stays, also where the page shows the spec, and any 
   assert.equal(title(), "The beds");
 });
 
-test("a project of the owner's can be given a title also with a spec, and one that Choreo made for a spec cannot", () => {
+test("every project with a spec can be given a title, which stays whatever its issue and its runs do", () => {
   const projects = openProjects(folder());
   const { id } = projects.add(idea);
-  projects.learn([seen(), seen({ spec: "961", startedAt: "2026-12-29T11:00:00.000Z" })], true);
-  assert.deepEqual([projects.rename(id, "Mine"), projects.rename("notebook-961", "Mine"), projects.rename("nobody", "Mine")], ["done", "refused", "missing"]);
+  const both = (more: object = {}) => [seen(more), seen({ spec: "961", startedAt: "2026-12-29T11:00:00.000Z", ...more })];
+  const titles = () => [id, "notebook-961"].map((each) => { const { title, titleFrom, specTitle } = projects.byId(each)!; return [title, titleFrom, specTitle]; });
+  projects.learn(both(), true);
+  assert.deepEqual([projects.rename(id, "Mine"), projects.rename("notebook-961", "Mine"), projects.rename("nobody", "Mine")], ["done", "done", "missing"]);
+  assert.deepEqual(titles(), Array(2).fill(["Mine", "owner", "Margins"]));
+  projects.learn(both({ title: "Theirs" }), true); // The issue's changes.
+  projects.learn(both({ title: "a-branch", isTitleSure: false }), true); // GitHub cannot be read.
+  projects.learn([], true); // T3 Code has lost its runs.
+  assert.equal(projects.byId("notebook-961")!.title, "Mine");
+  projects.learn(both({ title: "a-branch", isTitleSure: false }), true); // They are back.
+  projects.learn(both({ title: "Theirs", leadThread: "another", startedAt: "2026-12-30T11:00:00.000Z" }), true); // Another run begins.
+  assert.deepEqual(titles(), Array(2).fill(["Mine", "owner", "Theirs"]));
+});
+
+test("clearing a title brings back the issue's as it is by then, and one without a spec cannot be cleared", () => {
+  const projects = openProjects(folder());
+  const { id } = projects.add({ ...idea, title: "Mine" });
+  assert.equal(projects.rename(id, ""), "refused");
+  projects.learn([seen({ title: "a-branch", isTitleSure: false })], true);
+  const row = () => { const { title, titleFrom, specTitle } = projects.byId(id)!; return [title, titleFrom, specTitle]; };
+  assert.deepEqual(row(), ["Mine", "owner", "a-branch"]);
   projects.learn([seen({ title: "Theirs" })], true);
-  assert.equal(projects.byId(id)!.title, "Mine");
+  projects.learn([seen({ title: "a-branch", isTitleSure: false })], true);
+  for (let time = 0; time < 2; time += 1) { assert.equal(projects.rename(id, ""), "done"); assert.deepEqual(row(), ["Theirs", null, "Theirs"]); }
+  projects.learn([seen({ title: "Theirs again" })], true);
+  assert.deepEqual(row(), ["Theirs again", null, "Theirs again"]);
+});
+
+test("a file from before the issue's title was kept beside the owner's has it for all that the owner gave none", () => {
+  const at = folder();
+  const before = openProjects(at);
+  before.learn([seen({ title: "Theirs" }), seen({ spec: "961" })], true);
+  before.rename("notebook-961", "Mine");
+  const db = new DatabaseSync(join(at, "choreo.sqlite"));
+  db.exec("alter table projects drop column spec_title; pragma user_version = 4");
+  db.close();
+  const projects = openProjects(at);
+  assert.deepEqual(["notebook-960", "notebook-961"].map((id) => { const { title, specTitle } = projects.byId(id)!; return [title, specTitle]; }), [["Theirs", "Theirs"], ["Mine", null]]);
+  assert.equal(projects.rename("notebook-961", ""), "done"); // Before anything was read. The next read gives it one, also while GitHub says nothing.
+  projects.learn([seen(), seen({ spec: "961", title: "a-branch", isTitleSure: false })], true);
+  assert.equal(projects.byId("notebook-961")!.title, "a-branch");
 });
 
 test("a second spec from the same thread gets a project of its own, also where both began before anyone looked", async () => {
