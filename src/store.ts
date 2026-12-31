@@ -178,33 +178,39 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
     mkdirSync(own, { mode: 0o700 });
     writeFileSync(join(own, "held"), "");
     const { ino } = statSync(own);
-    const isLocked = () => statSync(lock, { throwIfNoEntry: false });
+    const lockNow = () => statSync(lock, { throwIfNoEntry: false });
     const moved = (from: string, to: string) => {
       try { renameSync(from, to); return true; } catch (error) {
         if (["EEXIST", "ENOTEMPTY", "ENOENT"].includes((error as NodeJS.ErrnoException).code!)) return false;
         throw error;
       }
     };
+    // Moves away the lock with this inode and no other. One that took its place at the last moment is put back.
+    const moveAway = (seen: number, to: string) => {
+      if (lockNow()?.ino === seen && moved(lock, to) && statSync(to, { throwIfNoEntry: false })?.ino !== seen) moved(to, lock);
+    };
     // Moves it to a name made from the lock that was seen. Whoever saw the same one but comes later finds that name taken, and so
     // cannot move away the lock of the one who was first.
-    const takeOver = (left: number) => {
+    const takeOver = (seen: number) => {
       // Choreo's earlier versions left it empty.
       try { if (readdirSync(lock).length === 0) writeFileSync(join(lock, "held"), ""); } catch { return; }
-      moved(lock, join(folder, `lock-left-${left}`));
+      moveAway(seen, join(folder, `lock-left-${seen}`));
     };
     try {
-      for (const since = Date.now(); ;) {
-        const held = isLocked();
+      // How long it has waited for the lock that is there: while others only go first, it does not give up.
+      let waited = { for: 0, since: Date.now() };
+      for (;;) {
+        const held = lockNow();
         if (!held) {
           utimesSync(own, new Date(), new Date()); // It counts as left by its age.
           if (moved(own, lock)) break;
-        }
+        } else if (held.ino !== waited.for) waited = { for: held.ino, since: Date.now() };
         const isLeft = held !== undefined && Date.now() - held.mtimeMs > LEFT_MS;
         if (isLeft) takeOver(held.ino);
-        if (Date.now() - since > 2 * LEFT_MS) throw new Error(`${lock} is held by another command`);
+        if (Date.now() - waited.since > 2 * LEFT_MS) throw new Error(`${lock} is held by another command`);
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, held && !isLeft ? 50 : 1);
       }
-      try { return work(); } finally { if (isLocked()?.ino === ino) moved(lock, own); }
+      try { return work(); } finally { moveAway(ino, own); }
     } finally { rmSync(own, { recursive: true, force: true }); }
   };
   const sameQuestion = (a: PostInput, b: Post) =>
@@ -291,8 +297,9 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
       if (next) write(path, next);
       return next;
     }),
-    // Removes the files that no post names, once they are a day old: a post copies its files before it is written. A post that
-    // cannot be read may name any of them, so then all stay. Gives back how many went.
+    // Removes the media that no post names, once they are a day old: a post copies its files before it is written. A post that
+    // cannot be read may name any of them, so then all stay. Gives back how many went. What is left of old locks goes too, by the
+    // time they were moved, since their own is that of the lock.
     sweep: (now = Date.now()): number => inTurn(() => {
       const isOld = (at: number | undefined) => at !== undefined && now - at > UNNAMED_MS;
       for (const name of readdirSync(folder)) {
@@ -300,7 +307,8 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
         if (/^lock-/.test(name) && isOld(statSync(path, { throwIfNoEntry: false })?.ctimeMs)) rmSync(path, { recursive: true, force: true });
       }
       const all = readdirSync(posts).filter((name) => name.endsWith(".json")).map((name) => readPost(join(posts, name)));
-      if (!all.every((post) => Array.isArray(post?.artifacts))) return 0;
+      const unread = all.filter((post) => !Array.isArray(post?.artifacts)).length;
+      if (unread > 0) { console.error(`No file was removed from ${media}, since ${unread} of the posts cannot be read`); return 0; }
       const named = new Set(all.flatMap((post) => post!.artifacts.map(({ id }) => id)));
       const gone = readdirSync(media).filter((name) => /^[0-9a-f]{32}$/.test(name) && !named.has(name) && isOld(statSync(join(media, name), { throwIfNoEntry: false })?.mtimeMs));
       for (const name of gone) rmSync(join(media, name), { force: true });

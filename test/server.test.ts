@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
+import { answerPosts } from "../src/answer.ts";
 import { checkPost, openStore } from "../src/store.ts";
 import { addItem, askingT3, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
 
@@ -386,9 +387,18 @@ test("what a restart left as being sent may have arrived, and can be sent again"
 test("a message that T3's command was stopped with may have arrived too", async () => {
   flag("die", true);
   try { await write({ project: "notebook", spec: "940", text: "Cut off" }); } finally { flag("die", false); }
-  assert.equal(written("Cut off").delivery, "unsure");
+  assert.deepEqual([written("Cut off").delivery, written("Cut off").problem], ["unsure", "T3 Code's command was stopped (SIGKILL)"]);
   assert.equal((await write({ again: written("Cut off").id })).status, 200);
   assert.equal(written("Cut off").delivery, "sent");
+});
+
+test("an answer that could not be stamped was not sent, and says why", async () => {
+  posted("unstamped");
+  let changes = 0;
+  const failing = { ...store, answer: ((key, change) => { if ((changes += 1) === 2) throw new Error("the disk is full"); return store.answer(key, change); }) as typeof store.answer };
+  const { status, delivery } = await answerPosts(JSON.stringify({ answers: [{ post: "unstamped", choice: "Below" }] }), failing, () => { throw new Error("nothing may be sent"); });
+  await delivery;
+  assert.deepEqual([status, pageAnswer("unstamped").delivery, pageAnswer("unstamped").problem], [200, "failed", "the disk is full"]);
 });
 
 test("a message goes from the page's request into the turn that runs", async () => {

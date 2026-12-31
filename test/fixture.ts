@@ -1,4 +1,4 @@
-// A stand-in for T3 Code's database, with one spec whose ticket waits on a question.
+// Stand-ins for T3 Code: its database, with one spec whose ticket waits on a question, its command and its socket.
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";

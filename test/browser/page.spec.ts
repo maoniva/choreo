@@ -53,6 +53,23 @@ test("what a restart left on its way may have arrived, and is sent again when as
   await expect(page.getByText("This may have arrived")).toBeHidden();
 });
 
+test("in a set, an answer that may have arrived is told apart from one that did not, and each goes again by itself", async ({ page, choreo }) => {
+  const answered = { failed: "its thread is busy", unsure: "T3 Code did not answer in time" } as const;
+  for (const key of ["failed", "unsure", "sent"] as const) {
+    choreo.store.post(checkPost({ ...ask, key, from: "Grilling", title: `Which, ${key}?` }));
+    choreo.store.answer(key, () => ({ choice: "Below", reason: "", by: "page", delivery: key, at: new Date().toISOString(), thread: null, problem: key === "sent" ? "" : answered[key] }));
+  }
+  await page.goto(`${choreo.url}/${SPEC}`);
+  const line = (text: string) => page.getByText(text).locator("..");
+  await expect(line("This may have arrived: T3 Code did not answer in time.")).toBeVisible();
+  await line("Not delivered: its thread is busy.").getByRole("button", { name: "Send again" }).click();
+  await expect.poll(choreo.sent).toContain("Which, failed?");
+  await expect(page.getByText("Not delivered")).toBeHidden();
+  expect(choreo.sent()).not.toContain("Which, unsure?");
+  await line("This may have arrived").getByRole("button", { name: "Send again" }).click();
+  await expect.poll(choreo.sent).toContain("Which, unsure?");
+});
+
 test("a question is answered with one of its options", async ({ page, choreo }) => {
   choreo.store.post(checkPost(ask));
   await page.goto(`${choreo.url}/${SPEC}`);

@@ -13,11 +13,12 @@ const T3_FOLDER = process.env.T3_FOLDER ?? `${homedir()}/.t3/userdata`;
 const run = promisify(execFile);
 // Always ends within its time, since nothing can be sent again before.
 const runT3 = async (args: string[], input = "") => {
-  const going = run(T3_CLI, args, { timeout: 60_000, killSignal: "SIGKILL" });
-  going.child.stdin?.on("error", () => {}).end(input); // One that ends without reading it says why by itself.
-  return (await going).stdout;
+  const command = run(T3_CLI, args, { timeout: 60_000, killSignal: "SIGKILL" });
+  command.child.stdin?.on("error", () => {}).end(input); // One that ends without reading it says why by itself.
+  return (await command).stdout;
 };
-const sending = new Set<string>();
+// What this process is sending or is about to send. What is stored as being sent and is not here was left by a restart.
+const underway = new Set<string>();
 
 // Another website can make a browser send a request here, but not with this page's origin and a JSON body.
 export const sameOrigin = (headers: IncomingHttpHeaders): boolean => {
@@ -29,14 +30,16 @@ export const sameOrigin = (headers: IncomingHttpHeaders): boolean => {
 
 // Not the error's own message, which for a command is all of its arguments, and so what was to be sent.
 export const saidBy = (error: unknown): string => {
-  const { stderr, killed, code, cmd, message } = error as { stderr?: string; killed?: boolean; code?: unknown; cmd?: string; message?: string };
+  const { stderr, killed, code, signal, cmd, message } = error as { stderr?: string; killed?: boolean; code?: unknown; signal?: string | null; cmd?: string; message?: string };
   if (stderr?.trim()) return stderr.trim().split("\n").at(-1)!.slice(0, 300);
   if (killed) return "T3 Code did not answer in time";
+  if (signal) return `T3 Code's command was stopped (${signal})`;
   return cmd === undefined ? String(message).split("\n")[0]!.slice(0, 300) : `T3 Code's command failed (${code})`;
 };
 
 // `delivery` ends once T3 Code has the message or has refused it, which can take a minute. The page is answered before that.
 type Outcome = { status: number; error?: string; delivery?: Promise<void> };
+const STILL_UNDERWAY: Outcome = { status: 409, error: "This is still being sent." };
 export const answer = async (body: string, question: (run: string, wait: string) => Question | null): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The answer is not JSON." }; }
@@ -48,16 +51,16 @@ export const answer = async (body: string, question: (run: string, wait: string)
   const chosen = asked.choices.find((each) => each.value === choice);
   if (!chosen) return { status: 400, error: "That is not one of the question's options." };
   if (chosen.requireReason && reason.trim() === "") return { status: 400, error: "Write your answer in the text field." };
-  const key = `${id} ${wait}`;
-  if (sending.has(key)) return { status: 409, error: "This answer is already being sent." };
-  sending.add(key);
+  const key = `signal ${id} ${wait}`;
+  if (underway.has(key)) return STILL_UNDERWAY;
+  underway.add(key);
   try {
     const value = JSON.stringify({ choice, ...(reason.trim() ? { reason: reason.trim() } : {}) });
     await run(T3_CLI, ["workflow", "signal", "--run", id, "--wait", wait, value], { timeout: 30_000 });
     return { status: 200 };
   } catch (error) {
     return { status: 502, error: `T3 Code did not take the answer: ${saidBy(error)}` };
-  } finally { sending.delete(key); }
+  } finally { underway.delete(key); }
 };
 
 // --- What the owner answers and writes to the orchestrator thread ----------------------------------
@@ -96,7 +99,8 @@ export const answerMessage = (posts: Post[]) => [
   ...posts.flatMap((post) => [...(posts.length === 1 ? [] : [""]), ...answerLines(post, post.answer!)]),
 ].join("\n");
 
-const MAX_MESSAGE = 100_000; // T3 Code refuses one of more than 120,000 characters.
+// T3 Code refuses a message of more than 120,000 UTF-16 units, counted after it has written out what is quoted in it.
+const MAX_MESSAGE = 100_000;
 const inMessages = (posts: Post[]) => posts.reduce<Post[][]>((messages, post) => {
   const last = messages.at(-1);
   if (last && answerMessage([...last, post]).length <= MAX_MESSAGE) last.push(post); else messages.push([post]);
@@ -139,48 +143,48 @@ const tell = async (store: Store, about: About, message: string, t3: () => T3): 
   return { thread, problem, delivery };
 };
 
-// What this process is sending or is about to send. What is stored as being sent and is not here was left by a restart.
-const going = new Set<string>();
 const answerName = (key: string) => `answer ${key}`;
 const replyName = (id: string) => `reply ${id}`;
-const startAgain = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
-const canGoAgain = (name: string, { delivery }: Delivery) => delivery !== "sent" && !going.has(name);
+const stamp = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
+const canGoAgain = ({ delivery }: Delivery) => delivery !== "sent"; // Unless it is underway.
 const deliveryNow = <A extends Delivery>(name: string, of: A): A =>
-  (of.delivery === "sending" && !going.has(name) ? { ...of, delivery: "unsure", problem: "Choreo stopped before T3 Code had answered" } : of);
+  (of.delivery === "sending" && !underway.has(name) ? { ...of, delivery: "unsure", problem: "Choreo stopped before T3 Code had answered" } : of);
 export const postNow = (post: Post): Post => (post.answer?.by === "page" ? { ...post, answer: deliveryNow(answerName(post.key), post.answer) } : post);
 export const replyNow = (reply: Reply): Reply => deliveryNow(replyName(reply.id), reply);
 
 // One message after the other, each stamped when it is its turn. An answer that was changed while it waited is left out.
 const deliverAnswers = async (store: Store, messages: Post[][], t3: () => T3) => {
-  const change = ({ key, answer }: Post, to: Partial<Delivery>) => store.answer(key, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...to } : null)) ?? [];
-  for (const { key } of messages.flat()) going.add(answerName(key));
+  const change = ({ key, answer }: Post, to: Partial<Delivery>) => store.answer(key, ({ answer: now }) => (now?.by === "page" && now.at === answer!.at ? { ...now, ...to } : null));
+  for (const { key } of messages.flat()) underway.add(answerName(key));
   for (const posts of messages) {
+    const now = new Map(posts.map((post) => [post.key, post]));
+    let told: Partial<Delivery>;
     try {
-      const started = posts.flatMap((post) => change(post, startAgain()));
-      if (started.length === 0) continue;
-      const told = await tell(store, started[0]!, answerMessage(started), t3);
-      for (const post of started) change(post, told);
-    } catch (error) { console.error(error); } finally { for (const { key } of posts) going.delete(answerName(key)); }
+      for (const post of posts) { const stamped = change(post, stamp()); if (stamped) now.set(post.key, stamped); else now.delete(post.key); }
+      const started = [...now.values()];
+      told = started.length === 0 ? {} : await tell(store, started[0]!, answerMessage(started), t3);
+    } catch (error) { told = { delivery: "failed", problem: saidBy(error) }; } // Nothing was sent: `tell` does not throw.
+    try { for (const post of now.values()) change(post, told); } catch (error) { console.error(error); }
+    for (const { key } of posts) underway.delete(answerName(key));
   }
 };
 const deliverReply = async (store: Store, reply: Reply, t3: () => T3) => {
-  going.add(replyName(reply.id));
+  underway.add(replyName(reply.id));
   try {
     const post = reply.to === null ? null : store.find(reply.to);
     const told = await tell(store, post ?? { ...reply, run: null }, replyMessage(reply, post), t3);
     store.changeReply(reply.id, (now) => (now.at === reply.at ? { ...now, ...told } : null));
-  } finally { going.delete(replyName(reply.id)); }
+  } finally { underway.delete(replyName(reply.id)); }
 };
 
-const STILL_GOING: Outcome = { status: 409, error: "This is still being sent." };
 export const replyFromPage = async (body: string, store: Store, t3: () => T3): Promise<Outcome> => {
   let input: any;
   try { input = JSON.parse(body); } catch { return { status: 400, error: "The reply is not JSON." }; }
   const { to = null, project, spec, text, again, id } = input ?? {};
   let reply: Reply | null;
   if (typeof again === "string") {
-    if (going.has(replyName(again))) return STILL_GOING;
-    reply = store.changeReply(again, (now) => (canGoAgain(replyName(again), now) ? { ...now, ...startAgain() } : null));
+    if (underway.has(replyName(again))) return STILL_UNDERWAY;
+    reply = store.changeReply(again, (now) => (canGoAgain(now) ? { ...now, ...stamp() } : null));
     if (!reply) return { status: 409, error: "There is nothing to send again." };
   } else {
     if (typeof text !== "string" || text.trim() === "") return { status: 400, error: "Write something first." };
@@ -215,16 +219,16 @@ export const answerPosts = async (body: string, store: Store, t3: () => T3): Pro
   let refused: Outcome = { status: 409, error: "This question is no longer there." };
   const taken = answers.flatMap(({ post: key, choice, reason = "", again = false }) => store.answer(key, (now) => {
     const { answer } = now;
-    if (going.has(answerName(key))) { refused = STILL_GOING; return null; }
+    if (underway.has(answerName(key))) { refused = STILL_UNDERWAY; return null; }
     if (again) {
-      if (answer?.by === "page" && canGoAgain(answerName(key), answer)) return { ...answer, ...startAgain() };
+      if (answer?.by === "page" && canGoAgain(answer)) return { ...answer, ...stamp() };
       refused = { status: 409, error: "There is nothing to send again." };
       return null;
     }
     if (answer) { refused = { status: 409, error: "This question is already answered." }; return null; }
     const wrong = checkChoice(now, choice, reason);
     if (wrong) { refused = { status: 400, error: wrong }; return null; }
-    return { choice, reason: reason.trim(), by: "page", ...startAgain() };
+    return { choice, reason: reason.trim(), by: "page", ...stamp() };
   }) ?? []);
   if (taken.length === 0) return refused;
   // Those of one run on one spec have the same reader.
