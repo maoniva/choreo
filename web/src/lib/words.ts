@@ -34,13 +34,16 @@ export const age = (since: string, now: number) => {
 export const lasting = ({ from, to }: { from: string; to: string }) => age(from, Date.parse(to)).replace("now", "under 1m")
 export const ago = (since: string, now: number) => (age(since, now) === "now" ? "just now" : `${age(since, now)} ago`)
 export const clock = (time: string) => new Date(time).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+const TODAY = "Today"
 export const dayOf = (time: string, now: number) => {
   const day = (at: number) => new Date(at).toDateString()
   const at = Date.parse(time)
-  if (day(at) === day(now)) return "Today"
+  if (day(at) === day(now)) return TODAY
   if (day(at) === day(now - 86_400_000)) return "Yesterday"
   return new Date(at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
 }
+// Within a sentence.
+export const dayAndClock = (time: string, now: number) => { const day = dayOf(time, now); return `${day === TODAY ? "today" : day}, ${clock(time)}` }
 export const times = (count: number) => (count === 1 ? "once" : `${count} times`)
 export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
 const capital = (word: string) => word.replace(/^[a-z]/, (first) => first.toUpperCase())
