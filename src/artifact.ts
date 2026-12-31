@@ -1,6 +1,6 @@
 // What an artifact is, and so how it is shown. Whether it shows in place is read from its content; the name
 // only tells html from other text, and html opens in a sandbox.
-export type Shown = "image" | "video" | "open" | "download";
+import type { Shown } from "./shared.ts";
 
 // HEIC and AVIF pictures share the MP4 container, so its brand decides.
 const MP4_BRANDS = /^(isom|iso[2-9]|mp4[12]|avc1|M4V |MSNV|dash|f4v )$/;

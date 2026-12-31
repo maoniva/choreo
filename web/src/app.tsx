@@ -13,10 +13,11 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
-import { LiveProvider, useLive, useSpec, type Failure } from "@/lib/live"
-import { useProject } from "@/lib/project"
+import { LiveProvider, OpenSpec, useLive, useSpec, type Failure } from "@/lib/live"
+import { keepDrafts } from "@/lib/posts"
 import { threadHref, useRoute } from "@/lib/route"
 import { progressOf } from "@/lib/words"
+import { nameIn, useWorkspace } from "@/lib/workspace"
 
 export function App() {
   return (
@@ -32,13 +33,16 @@ function Shell() {
   const { state } = useLive()
   useNewestPage(state)
   const route = useRoute()
-  const { project } = useProject()
+  const { workspace } = useWorkspace()
   const sidebar = useSidebarWidth()
   const [small, setSmall] = useState(false)
-  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (project === null || spec.project === project))?.key ?? null
-  const { spec, missing, failure } = useSpec(key)
+  const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (workspace === null || spec.workspace === workspace.id))?.key ?? null
+  const { spec, missing, failure, runnerProblem, own } = useSpec(key)
+  // Those of the open spec by themselves: each list has the oldest question of a key, newest first.
+  useEffect(() => { keepDrafts(state.posts); if (own) keepDrafts(own.state.posts) }, [state.posts, own])
   useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : "Choreo"}` }, [spec, state.preview])
   return (
+    <OpenSpec own={own}>
     <SidebarProvider style={sidebar.style} className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none">
       <AppSidebar current={key} />
       <SidebarInset className="min-w-0 pr-[env(safe-area-inset-right)]">
@@ -48,20 +52,22 @@ function Shell() {
           <Separator orientation="vertical" className="mr-2 max-md:hidden data-vertical:h-4 data-vertical:self-center" />
           {spec ? (
             <>
-              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${spec.project} ${spec.label} · ${progressOf(spec)}`}</p>
-              <Status />
-              {spec.coordinator && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.coordinator.threadId)}><BotIcon className="size-5" /></ButtonLink>}
+              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>
+              <Status runnerProblem={runnerProblem} />
+              {spec.leadThread && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.leadThread.threadId)}><BotIcon className="size-5" /></ButtonLink>}
             </>
-          ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status /></>}
+          ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
         </header>
         <div data-slot="page-scroll" className="flex flex-1 flex-col">
         {spec ? <SpecPage key={spec.key} spec={spec} route={route} small={small} setSmall={setSmall} />
           : key && !missing ? <Loading failure={failure} />
+          : runnerProblem ? <Nothing title="The runs cannot be shown">{runnerProblem}. The projects that Choreo knows are still in the sidebar.</Nothing>
           : <Nothing title={missing ? "There is no such run" : "No workflow is running"}>Pick a past run in the sidebar, or start a workflow in T3 Code.</Nothing>}
         </div>
       </SidebarInset>
       <ThreadPane />
     </SidebarProvider>
+    </OpenSpec>
   )
 }
 

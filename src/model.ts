@@ -1,4 +1,6 @@
 // Turns T3 Code's workflow rows into specs, tickets, stages and agents. Pure: no database, no clock.
+import { kindOf, workspaceOf, type Workspace } from "./workspaces.ts";
+import type { Agent, OpenQuestion, PrInfo, Question, Spec, Stage, Ticket } from "./shared.ts";
 
 export type RunRow = {
   run_id: string; workflow: string; title: string; status: string; detail: string | null;
@@ -11,10 +13,6 @@ export type StepRow = {
 };
 export type ThreadRow = { title: string; updatedAt: string; model: string | null; asking: boolean };
 export type IssueInfo = { title: string; closed: boolean };
-export type PrInfo = { state: string; passed: number; failed: number; pending: number };
-
-export type Choice = { value: string; description: string; requireReason: boolean };
-export type Question = { run: string; wait: string; text: string; choices: Choice[]; recommendation: string; why: string; askedAt: string };
 
 export type Sources = {
   runs: RunRow[];
@@ -22,37 +20,10 @@ export type Sources = {
   thread: (id: string) => ThreadRow | undefined;
   question: (runId: string, step: string) => Question | null;
   heardBy: (thread: string) => string;
-  issue: (key: string) => IssueInfo | undefined;
+  issue: (workspace: Workspace, id: string) => IssueInfo | undefined;
   pr: (url: string) => PrInfo | undefined;
   // What a step returned, or null: a text, or an object that some agents hand back as text.
   result?: (run: string, step: string) => any;
-};
-
-export const STAGES = ["blocked", "queued", "building", "review", "fixing", "checks", "merging", "landed"] as const;
-export type Stage = (typeof STAGES)[number];
-
-export type Agent = {
-  role: string; cloud: boolean; running: boolean; threadId: string | null; url: string | null;
-  model: string | null; startedAt: string; endedAt: string | null; lastActivity: string | null; asking: boolean;
-};
-export type Ticket = {
-  id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
-  stopped: string | null; questions: Question[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
-  blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
-  agents: Agent[]; runs: number;
-  // From the start of its first run to the end of its merge, once it landed.
-  took: { from: string; to: string } | null;
-};
-export type Spec = {
-  key: string; id: string; label: string; title: string; url: string | null; branch: string; project: string;
-  status: "running" | "stopped" | "past" | "next"; ended: string; phase: string; reason: string | null;
-  startedAt: string; endedAt: string | null; questions: Question[]; paused: string | null;
-  coordinator: { threadId: string; title: string } | null;
-  pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
-  // Issues outside the spec that its run waits for, with nothing for anyone to do here.
-  waitsFor: { label: string; title: string; url: string }[];
-  // What the coordinator said the last time it looked, if it found the spec off track.
-  offTrack: { text: string; at: string } | null;
 };
 
 const LIVE = new Set(["running", "waiting", "paused"]);
@@ -63,21 +34,8 @@ export const parse = (text: string | null | undefined): any => {
   try { return JSON.parse(text); } catch { return null; }
 };
 const minute = (time: string) => `${time.slice(0, 16)}:00.000Z`;
-export const kindOf = (run: RunRow) => run.workflow.replace(/^(ecos|choreo)-/, "");
 const byStart = (a: { started_at: string }, b: { started_at: string }) =>
   a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0;
-
-export type Project = { name: string; label: (id: string) => string; url: (id: string) => string; valid: (id: string) => boolean };
-const onGitHub = (name: string, repository: string): Project => ({
-  name, label: (id) => `#${id}`, url: (id) => `https://github.com/${repository}/issues/${id}`, valid: (id) => /^\d+$/.test(id),
-});
-const NOTEBOOK = onGitHub("Notebook", "maoniva/notebook");
-const CHOREO = onGitHub("Choreo", "maoniva/choreo");
-const ECOS: Project = {
-  name: "Ecos", label: (id) => id, url: (id) => `https://linear.app/avhenig-ecos/issue/${id}`,
-  valid: (id) => /^[A-Z]+-\d+$/.test(id),
-};
-export const projectOf = (run: RunRow) => (run.workflow.startsWith("ecos-") ? ECOS : run.workflow.startsWith("choreo-") ? CHOREO : NOTEBOOK);
 
 const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/;
 export const pullRequestIn = (text: string | null | undefined) => {
@@ -134,7 +92,7 @@ export const stageOfRun = (run: RunRow, steps: StepRow[]): At & { since: string 
 
 // The tickets a run split its own into.
 export const slicesOf = (run: RunRow, stepsOf: Sources["stepsOf"], result: (run: string, step: string) => unknown): string[] =>
-  stepsOf(run.run_id).filter((step) => /^split\/slice\/\d+$/.test(step.name)).map((step) => String(result(run.run_id, step.name) ?? "")).filter((id) => /^([A-Z]+-)?\d+$/.test(id));
+  stepsOf(run.run_id).filter((step) => /^split\/slice\/\d+$/.test(step.name)).map((step) => String(result(run.run_id, step.name) ?? "")).filter((id) => workspaceOf(run)?.valid(id));
 
 // --- Agents -------------------------------------------------------------------------------------
 
@@ -202,10 +160,26 @@ export const agentsOf = (runs: RunRow[], from: Sources): Agent[] => {
   return [...agents.values()].sort((a, b) => Number(b.running) - Number(a.running) || (a.startedAt < b.startedAt ? 1 : -1));
 };
 
-const openQuestions = (runs: RunRow[], from: Sources): Question[] =>
+export const notifyOf = (run: RunRow | undefined): string | null => {
+  const notify = parse(run?.input_json)?.notify;
+  return typeof notify === "string" ? notify : null;
+};
+// The thread that a run tells, by itself or through the run that started it.
+export const inheritedNotifyOf = (id: string, runs: RunRow[]): string | null => {
+  let run = runs.find((each) => each.run_id === id);
+  while (run && notifyOf(run) === null && run.parent_run_id) { const parent = run.parent_run_id; run = runs.find((each) => each.run_id === parent); }
+  return notifyOf(run);
+};
+
+const openQuestions = (runs: RunRow[], from: Sources): OpenQuestion[] =>
   runs.filter(isLive).flatMap((run) =>
     from.stepsOf(run.run_id).filter((step) => step.kind === "ask" && step.status === "running")
-      .flatMap((step) => from.question(run.run_id, step.name) ?? []));
+      .flatMap((step) => {
+        const question = from.question(run.run_id, step.name);
+        if (!question) return [];
+        const notify = inheritedNotifyOf(run.run_id, from.runs);
+        return [{ ...question, hearer: notify === null ? null : from.heardBy(notify) }];
+      }));
 
 const pausedReason = (runs: RunRow[]): string | null => {
   const paused = runs.find((run) => run.status === "paused");
@@ -227,10 +201,10 @@ const graphIn = (step: StepRow): Graph | null => {
 };
 
 const ticketOf = (
-  id: string, project: Project, runs: RunRow[], graph: Graph | null, landed: Set<string>, title: string, from: Sources,
+  id: string, workspace: Workspace, runs: RunRow[], graph: Graph | null, landed: Set<string>, title: string, from: Sources,
 ): Ticket => {
   const last = runs.at(-1);
-  const issue = from.issue(`${project.name}/${id}`);
+  const issue = from.issue(workspace, id);
   const open = graph?.tickets.find((each) => each.id === id);
   const blockedBy = (open?.blockedBy ?? []).filter((each) => !landed.has(each));
   const live = runs.some(isLive);
@@ -241,7 +215,7 @@ const ticketOf = (
 
   const rest = () => {
     if (landed.has(id)) { stage = "landed"; note = "Landed"; since = null; }
-    else if (blockedBy.length > 0) { stage = "blocked"; note = `Waits for ${blockedBy.map(project.label).join(", ")}`; since = null; }
+    else if (blockedBy.length > 0) { stage = "blocked"; note = `Waits for ${blockedBy.map(workspace.label).join(", ")}`; since = null; }
     else { stage = "queued"; note = "Ready to start"; since = null; }
   };
 
@@ -276,8 +250,8 @@ const ticketOf = (
       }
   const took = stage === "landed" && note === "Landed" && last?.ended_at ? { from: runs[0]!.started_at, to: last.ended_at } : null;
   return {
-    id, label: project.label(id), title: title || issue?.title || "", url: project.url(id), stage, note, since, stopped,
-    questions: openQuestions(runs, from), paused: pausedReason(runs), cloud, blockedBy: blockedBy.map(project.label), pr,
+    id, label: workspace.label(id), title: title || issue?.title || "", url: workspace.url(id), stage, note, since, stopped,
+    questions: openQuestions(runs, from), paused: pausedReason(runs), cloud, blockedBy: blockedBy.map(workspace.label), pr,
     round: latestBuild ? stageOfRun(latestBuild, buildSteps).round : 0,
     failedChecks: buildSteps.filter((step) => step.kind !== "queue" && /^(checks-fix|gate\/fix)\/\d+(\/cloud\/send)?$/.test(step.name)).length,
     agents: agentsOf(runs, from), runs: runs.filter((run) => kindOf(run) === "implement-ticket").length, took,
@@ -286,24 +260,28 @@ const ticketOf = (
 
 // --- Specs --------------------------------------------------------------------------------------
 
-export type Group = { key: string; id: string; project: Project; branch: string; specRuns: RunRow[]; ticketRuns: RunRow[]; others: RunRow[] };
+export type Group = { key: string; id: string; workspace: Workspace; branch: string; specRuns: RunRow[]; ticketRuns: RunRow[]; others: RunRow[] };
+
+// A spec's name in addresses and in what the browser keeps.
+export const keyOf = (workspace: string, id: string) => `${workspace}-${id}`;
+const lastRunOf = (group: Group) => group.specRuns.at(-1) ?? group.ticketRuns.at(-1);
 
 export const groupRuns = (runs: RunRow[]): Group[] => {
   const sorted = [...runs].sort(byStart);
   const groups = new Map<string, Group>();
   const specOfRun = new Map<string, Group>();
-  const group = (project: Project, id: string, branch: string) => {
-    const key = `${project.name.toLowerCase()}-${id}`;
+  const group = (workspace: Workspace, id: string, branch: string) => {
+    const key = keyOf(workspace.id, id);
     let found = groups.get(key);
-    if (!found) groups.set(key, (found = { key, id, project, branch, specRuns: [], ticketRuns: [], others: [] }));
+    if (!found) groups.set(key, (found = { key, id, workspace, branch, specRuns: [], ticketRuns: [], others: [] }));
     return found;
   };
   for (const run of sorted) {
     if (kindOf(run) !== "implement-spec") continue;
     const input = parse(run.input_json);
-    const project = projectOf(run);
-    if (!project.valid(String(input?.spec))) continue;
-    const found = group(project, String(input.spec), String(input.branch));
+    const workspace = workspaceOf(run)!;
+    if (!workspace.valid(String(input?.spec))) continue;
+    const found = group(workspace, String(input.spec), String(input.branch));
     found.branch = String(input.branch);
     found.specRuns.push(run);
     specOfRun.set(run.run_id, found);
@@ -312,15 +290,16 @@ export const groupRuns = (runs: RunRow[]): Group[] => {
     const kind = kindOf(run);
     if (kind === "implement-spec" || kind === "implement-specs") continue;
     const input = parse(run.input_json);
-    const project = projectOf(run);
+    const workspace = workspaceOf(run);
+    if (!workspace) continue;
     const isTicket = kind === "implement-ticket" || kind === "merge-ticket";
     const parent = run.parent_run_id ? specOfRun.get(run.parent_run_id) : undefined;
-    const named = [...groups.values()].filter((each) => each.project === project);
+    const named = [...groups.values()].filter((each) => each.workspace === workspace);
     const found = parent
       ?? (isTicket ? named.find((each) => each.branch === input?.base) : named.find((each) => each.id === String(input?.spec)));
     if (isTicket) {
-      if (!project.valid(String(input?.ticket))) continue;
-      (found ?? group(project, `on:${input.base}`, String(input.base))).ticketRuns.push(run);
+      if (!workspace.valid(String(input?.ticket))) continue;
+      (found ?? group(workspace, `on:${input.base}`, String(input.base))).ticketRuns.push(run);
     } else found?.others.push(run);
   }
   return [...groups.values()];
@@ -331,7 +310,7 @@ const STOPPED_SHOWN_MS = 14 * 24 * 3600 * 1000;
 const statusOf = (group: Group, from: Sources, now: number): Spec["status"] => {
   if ([...group.specRuns, ...group.ticketRuns, ...group.others].some(isLive)) return "running";
   const last = group.specRuns.at(-1);
-  if (last?.status !== "stopped" || from.issue(`${group.project.name}/${group.id}`)?.closed) return "past";
+  if (last?.status !== "stopped" || from.issue(group.workspace, group.id)?.closed) return "past";
   return now - Date.parse(last.ended_at ?? last.started_at) > STOPPED_SHOWN_MS ? "past" : "stopped";
 };
 
@@ -349,7 +328,7 @@ const phaseOf = (group: Group, from: Sources): string => {
   const now = steps.filter((step) => step.status === "running").at(-1) ?? steps.at(-1);
   const name = now?.name ?? "";
   const waited = waitedFor(name);
-  if (waited.length > 0 && now?.status === "running") return `Waiting for ${waited.map(group.project.label).join(", ")}`;
+  if (waited.length > 0 && now?.status === "running") return `Waiting for ${waited.map(group.workspace.label).join(", ")}`;
   if (/^waits-for\//.test(name)) return name.includes("/end/") ? "Building tickets" : "Starting";
   if (/^(ticket|merge)\//.test(name) || /^(turn|coordinate|graph)\//.test(name))
     return steps.some((step) => step.kind === "agent" && step.status === "running" && /^coordinate/.test(step.name)) ? "Coordinating" : "Building tickets";
@@ -363,7 +342,7 @@ const phaseOf = (group: Group, from: Sources): string => {
 };
 
 const COORDINATED = /^coordinate\/(\d+)$/;
-// What the coordinator warned of at each turn, or null for a turn that found all well.
+// What the coordinator step warned of at each turn, or null for a turn that found all well.
 export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result">) =>
   from.stepsOf(run.run_id).flatMap((step) => {
     const turn = COORDINATED.exec(step.name)?.[1];
@@ -373,21 +352,29 @@ export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result"
     return [text === "" ? null : { text, at: step.ended_at, turn }];
   });
 
-const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec => {
-  const { project, id } = group;
+// A spec by its id alone. One that starts with `on:` stands for the tickets that were started on a branch without a spec.
+export const bareSpec = (workspace: Workspace, id: string, branch: string, issue: Sources["issue"]) => {
   const loose = id.startsWith("on:");
-  const last = group.specRuns.at(-1) ?? [...group.ticketRuns].at(-1)!;
+  return {
+    key: keyOf(workspace.id, id), id, label: loose ? id.slice("on:".length) : workspace.label(id),
+    title: loose ? "Tickets started on their own" : (issue(workspace, id)?.title ?? (branch || workspace.label(id))),
+    url: loose ? null : workspace.url(id), branch, workspace: workspace.id,
+    phase: "", reason: null, questions: [], paused: null, leadThread: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+  } satisfies Partial<Spec>;
+};
+
+// What `specOf` fills in only when it is `full`, so a new field of that kind belongs here too.
+export const detailOf = ({ questions, paused, pr, agents, tickets, waitsFor, offTrack }: Spec) => ({ questions, paused, pr, agents, tickets, waitsFor, offTrack });
+
+const specOf = (group: Group, groups: Group[], from: Sources, now: number, full: boolean): Spec => {
+  const { workspace, id } = group;
+  const last = lastRunOf(group)!;
   const status = statusOf(group, from, now);
-  const notify = parse(last.input_json)?.notify;
-  const hearer = typeof notify === "string" ? from.heardBy(notify) : null;
   const spec: Spec = {
-    key: group.key, id, label: loose ? group.branch : project.label(id),
-    title: loose ? "Tickets started on their own" : (from.issue(`${project.name}/${id}`)?.title ?? group.branch),
-    url: loose ? null : project.url(id), branch: group.branch, project: project.name,
-    status, ended: from.issue(`${project.name}/${id}`)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
-    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, questions: [], paused: null,
-    coordinator: hearer === null ? null : { threadId: hearer, title: from.thread(hearer)?.title ?? "Coordinator" },
-    pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+    ...bareSpec(workspace, id, group.branch, from.issue),
+    status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
+    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at,
+    leadThread: leadThreadOf(group.key, groups, from),
   };
   if (!full) return spec;
 
@@ -397,7 +384,7 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
   spec.agents = agentsOf(own, from);
   spec.offTrack = isLive(last) ? (offTrackIn(last, from).at(-1) ?? null) : null;
   const waited = own.filter(isLive).flatMap((run) => from.stepsOf(run.run_id).filter((step) => step.status === "running").flatMap((step) => waitedFor(step.name)));
-  spec.waitsFor = [...new Set(waited)].map((each) => ({ label: project.label(each), title: from.issue(`${project.name}/${each}`)?.title ?? "", url: project.url(each) }));
+  spec.waitsFor = [...new Set(waited)].map((each) => ({ label: workspace.label(each), title: from.issue(workspace, each)?.title ?? "", url: workspace.url(each) }));
   let graph: Graph | null = null;
   const titles = new Map<string, string>();
   for (const run of group.specRuns)
@@ -421,52 +408,102 @@ const specOf = (group: Group, from: Sources, now: number, full: boolean): Spec =
   }
   // `landed` also names tickets of earlier specs that the branch grew from, so it adds no ticket here.
   const ids = new Set([...titles.keys(), ...runsOf.keys()]);
-  spec.tickets = [...ids].map((each) => ticketOf(each, project, runsOf.get(each) ?? [], graph, landed, titles.get(each) ?? "", from))
+  spec.tickets = [...ids].map((each) => ticketOf(each, workspace, runsOf.get(each) ?? [], graph, landed, titles.get(each) ?? "", from))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
   return spec;
 };
 
-// The specs a chain (implement-specs) has yet to start.
+const chainsIn = (runs: RunRow[]) => runs.filter((run) => kindOf(run) === "implement-specs" && isLive(run));
+
+// Where a chain (implement-specs) stands: the run of the spec it ran last or, before its first, the id of the spec that comes next.
+export const chainAt = (chain: RunRow, runs: RunRow[]): { last: RunRow | undefined; next: string | undefined } => {
+  const last = runs.filter((run) => run.parent_run_id === chain.run_id && kindOf(run) === "implement-spec").sort(byStart).at(-1);
+  const first = parse(chain.input_json)?.specs?.[0]?.spec;
+  return { last, next: last || first === undefined ? undefined : String(first) };
+};
+
+const nextKeyOf = (chain: RunRow, runs: RunRow[]) => {
+  const { next } = chainAt(chain, runs);
+  return next === undefined ? undefined : keyOf(workspaceOf(chain)!.id, next);
+};
+
+// What a lead thread is called where its own title is not known.
+export const LEAD_THREAD = "Lead thread";
+// The lead thread of a spec, as its runs name it, both for what the page shows and for what the owner writes: that of its last
+// run while it is live, or else of a chain that is about to start the spec, or else of that last run. `kept` is what its project
+// has, for one that no run here is of.
+export const leadNotifyOf = (key: string, groups: Group[], runs: RunRow[], kept: string | null = null): string | null => {
+  const group = groups.find((each) => each.key === key);
+  const last = group && lastRunOf(group);
+  const own = notifyOf(last);
+  if (last && isLive(last) && own !== null) return own;
+  return chainsIn(runs).filter((chain) => nextKeyOf(chain, runs) === key).map(notifyOf).find((notify) => notify !== null) ?? (group ? own : kept);
+};
+const leadThreadOf = (key: string, groups: Group[], from: Sources): Spec["leadThread"] => {
+  const notify = leadNotifyOf(key, groups, from.runs);
+  if (notify === null) return null;
+  const threadId = from.heardBy(notify);
+  return { threadId, title: from.thread(threadId)?.title ?? LEAD_THREAD };
+};
+
+// The specs a chain has yet to start.
 const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
-  runs.filter((run) => kindOf(run) === "implement-specs" && isLive(run)).flatMap((run) => {
+  chainsIn(runs).flatMap((run) => {
     const input = parse(run.input_json);
-    const project = projectOf(run);
+    const workspace = workspaceOf(run)!;
     return (input?.specs ?? [])
-      .filter((each: any) => !groups.some((group) => group.project === project && group.id === String(each.spec)))
-      .map((each: any): Spec => ({
-        key: `${project.name.toLowerCase()}-${each.spec}`, id: String(each.spec), label: project.label(String(each.spec)),
-        title: from.issue(`${project.name}/${each.spec}`)?.title ?? each.branch, url: project.url(String(each.spec)),
-        branch: each.branch, project: project.name, status: "next", ended: "", phase: "Up next", reason: null,
-        startedAt: run.started_at, endedAt: null, questions: [], paused: null, coordinator: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
-      }));
+      .filter((each: any) => !groups.some((group) => group.workspace === workspace && group.id === String(each.spec)))
+      .map((each: any): Spec => {
+        const id = String(each.spec);
+        const key = keyOf(workspace.id, id);
+        return {
+          ...bareSpec(workspace, id, each.branch, from.issue), status: "next", ended: "", phase: "Up next",
+          startedAt: run.started_at, endedAt: null, leadThread: leadThreadOf(key, groups, from),
+        };
+      });
   });
 
-// A chain waits for an answer of its own between specs, so its question goes on the last spec it ran.
+// A chain waits for an answer of its own between specs, so its question goes on the last spec it ran, or the first it will.
 const chainQuestions = (runs: RunRow[], from: Sources) =>
-  runs.filter((run) => kindOf(run) === "implement-specs" && isLive(run)).flatMap((run) => {
-    const questions = openQuestions([run], from);
+  chainsIn(runs).flatMap((chain) => {
+    const questions = openQuestions([chain], from);
     if (questions.length === 0) return [];
-    const last = runs.filter((each) => each.parent_run_id === run.run_id).sort(byStart).at(-1);
-    return [{ specRun: last?.run_id, questions }];
+    return [{ specRun: chainAt(chain, runs).last?.run_id, nextKey: nextKeyOf(chain, runs), questions }];
   });
 
-export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[] } => {
+// What goes on comes first, and of that what waits for others last.
+const RANK = { running: 0, stopped: 1, unknown: 2, next: 3, past: 4 };
+const waitsOnOthers = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
+export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || waitsOnOthers(a) - waitsOnOthers(b) || (a.startedAt < b.startedAt ? 1 : -1);
+// The newest first.
+export const byEnd = (a: Spec, b: Spec) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1);
+
+// `leads` has the thread that each one's runs tell, before anyone else was made to hear it.
+export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[]; leads: Map<string, string | null> } => {
   const groups = groupRuns(from.runs);
   const held = chainQuestions(from.runs, from);
   const specs: Spec[] = [];
   const past: Spec[] = [];
+  const hold = (spec: Spec, asked: typeof held) => {
+    if (asked.length === 0) return;
+    spec.questions.push(...asked.flatMap(({ questions }) => questions));
+    if (spec.status === "past" || spec.status === "next") spec.status = "stopped";
+  };
   for (const group of groups) {
     if (only !== undefined && group.key !== only) continue;
-    const asked = held.find((each) => group.specRuns.some((run) => run.run_id === each.specRun))?.questions;
-    const status = asked ? "stopped" : statusOf(group, from, now);
-    const spec = specOf(group, from, now, only !== undefined || status !== "past");
-    if (asked) { spec.questions.push(...asked); if (spec.status === "past") spec.status = "stopped"; }
+    const asked = held.filter((each) => each.nextKey === group.key || group.specRuns.some((run) => run.run_id === each.specRun));
+    const status = asked.length > 0 ? "stopped" : statusOf(group, from, now);
+    const spec = specOf(group, groups, from, now, only !== undefined || status !== "past");
+    hold(spec, asked);
     (spec.status === "past" ? past : specs).push(spec);
   }
-  if (only === undefined) specs.push(...upNext(from.runs, groups, from));
-  const rank = { running: 0, stopped: 1, next: 2, past: 3 };
-  const idle = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
-  specs.sort((a, b) => rank[a.status] - rank[b.status] || idle(a) - idle(b) || (a.startedAt < b.startedAt ? 1 : -1));
-  past.sort((a, b) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1));
-  return { specs, past };
+  for (const spec of upNext(from.runs, groups, from)) {
+    // Two chains can name the same spec.
+    if ((only !== undefined && spec.key !== only) || specs.some((each) => each.key === spec.key)) continue;
+    hold(spec, held.filter((each) => each.nextKey === spec.key));
+    specs.push(spec);
+  }
+  specs.sort(byRank);
+  past.sort(byEnd);
+  return { specs, past, leads: new Map([...specs, ...past].map(({ key }) => [key, leadNotifyOf(key, groups, from.runs)])) };
 };

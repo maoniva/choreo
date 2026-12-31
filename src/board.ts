@@ -1,0 +1,172 @@
+// What the page reads: the state of all or of one spec, its timeline and activity, one thread, and a description.
+import { activity } from "./activity.ts";
+import type { Answering } from "./answer.ts";
+import { newestBuilds } from "./apps.ts";
+import { openDetails } from "./details.ts";
+import { specFromRow, withQuestionsLeft } from "./feed.ts";
+import type { GitHub } from "./github.ts";
+import { keepRuns } from "./last-runs.ts";
+import { build, keyOf, notifyOf } from "./model.ts";
+import type { Page } from "./page.ts";
+import type { Problems } from "./problems.ts";
+import type { Seen } from "./projects.ts";
+import { RunnerProblem, type Runner } from "./runner/runner.ts";
+import type { Post, Reply, Row, ShownPost, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
+import { heardBy, postName, type Store } from "./store.ts";
+import { timeline } from "./timeline.ts";
+import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
+
+const LANES = 4; // How many tickets the timeline draws beside each other, unless asked for another number.
+const ACTIVITY_SHOWN = 60;
+const ACTIVITY_LIMIT = 5000;
+
+type ReadsFrom = {
+  runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">;
+  details: ReturnType<typeof openDetails>; preview: boolean;
+  freshMs: number; // For how long what was read is given again.
+};
+export type Board = ReturnType<typeof openBoard>;
+export const openBoard = ({ runner, store, github, page, problems, answering, details, preview, freshMs }: ReadsFrom) => {
+  const cache = new Map<string, { at: number; body: string }>();
+  const cached = (key: string, make: () => object) => {
+    const known = cache.get(key);
+    if (known && Date.now() - known.at < freshMs) return known.body;
+    const body = JSON.stringify(make());
+    if (cache.size > 50) cache.clear();
+    cache.set(key, { at: Date.now(), body });
+    return body;
+  };
+
+  const lastRuns = keepRuns();
+  const stateKey = (only?: string) => JSON.stringify(["state", only]); // An empty name is a spec that is not there, and not all of them.
+  // Keeps the projects as their runs now are.
+  const learn = ({ specs, past, leads }: ReturnType<typeof build>, isAll: boolean) => {
+    const seen = [...specs, ...past].map((spec): Seen => {
+      const workspace = workspaceNamed(spec.workspace)!;
+      const isRead = workspace.tracker.kind !== "GitHub" || !workspace.valid(spec.id) || github.issue(workspace, spec.id) !== undefined;
+      const isDone = spec.status === "past";
+      return {
+        workspace: spec.workspace, spec: spec.id, title: spec.title, leadThread: leads.get(spec.key) ?? null, startedAt: spec.startedAt,
+        doneAt: isDone ? spec.endedAt ?? spec.startedAt : null, ended: isDone ? spec.ended : null,
+        isTitleSure: isRead, isDoneSure: isRead || spec.status === "running" || spec.status === "next", // A closed issue ends only what has stopped.
+      };
+    });
+    try { store.projects.learn(seen, isAll); } catch { /* The state says why, and so does the log. */ }
+  };
+  const said = () => store.posts().map(answering.postNow);
+  // The runs, beside the posts, which are read once the projects are known. Whatever goes wrong with reading the runs, what was posted still shows.
+  const runsWith = (only?: string) => {
+    const asked = stateKey(only);
+    let runnerProblem: string | null = null;
+    const attempt = <A>(read: () => A): A | null => {
+      try { return read(); } catch (error) {
+        // Another message than the runner's could quote what a thread holds.
+        runnerProblem = error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why";
+        problems.logOnce(asked, error);
+        return null;
+      }
+    };
+    const heard = heardBy(store);
+    const runs = attempt(() => build({ ...runner.snapshot(), issue: github.issue, pr: github.pr, heardBy: heard }, Date.now(), only));
+    if (runs) learn(runs, only === undefined);
+    const posts = said();
+    const fed = runs && attempt(() => lastRuns.keep(runs, posts, (run, wait) => runner.question(run, wait) !== null, only));
+    if (runs && fed) {
+      problems.clear(asked);
+      return { specs: runs.specs, past: runs.past, posts, fed, runnerProblem: null };
+    }
+    const last = lastRuns.last(posts, store.projects.all().flatMap((each) => specFromRow(each, heard, github.issue)), only);
+    return { specs: last.specs, past: last.past, posts, fed: last.posts, runnerProblem };
+  };
+  // Of the posts and replies, those of the specs that `isShown` names. With them come the posts that the page needs to tell what these
+  // are about: the one that a reply names, and each question with the key of one of theirs, since the oldest has what was written under the key alone.
+  const shownOf = (posts: ShownPost[], replies: Reply[], isShown: (spec: string) => boolean) => {
+    const isOf = ({ workspace, spec }: Post | Reply) => spec !== null && isShown(keyOf(workspace, spec));
+    const shown = replies.filter(isOf);
+    const named = new Set(shown.flatMap((each) => (each.to === null ? [] : [postName({ workspace: each.workspace, key: each.to })])));
+    const asked = new Set(posts.filter((post) => post.kind === "question" && isOf(post)).map((post) => post.key));
+    const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(postName(post)));
+    return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
+  };
+  const stateNow = (only?: string): State => {
+    const { specs, past, posts, fed, runnerProblem } = runsWith(only);
+    const replies = store.replies().map(answering.replyNow);
+    const heard = heardBy(store);
+    const projects = store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) }));
+    const projectsProblem = store.projects.problem();
+    if (projectsProblem) problems.logOnce("the projects", projectsProblem); else problems.clear("the projects");
+    // The sidebar still counts what is new on those that are over, by when it was said.
+    const saidAt: State["saidAt"] = Object.fromEntries(past.map((spec) => [spec.key, []]));
+    for (const { workspace, spec, postedAt } of posts) if (spec !== null) saidAt[keyOf(workspace, spec)]?.push(postedAt);
+    const goingOn = new Set(specs.map((spec) => spec.key));
+    const left = (each: Spec): ShownSpec => withQuestionsLeft(each, posts, Date.now());
+    return {
+      page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,
+      workspaces: shownWorkspaces(), ...shownOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), projects,
+    };
+  };
+  const state = (only?: string) => cached(stateKey(only), () => stateNow(only));
+
+  const limitIn = (query: URLSearchParams) => Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
+
+  const derived = new Map<string, { version: string; rows: Row[] }>();
+  const threadIn = (query: URLSearchParams) => {
+    const id = query.get("thread") ?? "";
+    // The lead threads of the projects, and what else a run of theirs told, such as one before the last.
+    const hearers = () => {
+      const heard = heardBy(store);
+      const told = [...store.projects.all().map((each) => each.leadThread), ...runner.runs().map(notifyOf)];
+      return new Set(told.flatMap((thread) => (thread === null ? [] : [thread, heard(thread)])));
+    };
+    return runner.isShown(id, hearers) ? runner.thread(id) : null;
+  };
+  const threadNow = (query: URLSearchParams): Thread | null => {
+    const thread = threadIn(query);
+    if (!thread) return null;
+    const id = query.get("thread")!;
+    const { version, title, model, running, asking } = thread;
+    let known = derived.get(id);
+    if (known?.version !== version) {
+      known = { version, rows: thread.rows() };
+      if (derived.size > 20) derived.clear();
+      derived.set(id, known);
+    }
+    return { title, model, running, asking, rows: known.rows };
+  };
+
+  // Each gives JSON, or null for what is not there.
+  return {
+    state,
+    timeline: (query: URLSearchParams) => {
+      const spec = query.get("spec") ?? "";
+      const limit = limitIn(query);
+      const lanes = Math.max(1, Math.trunc(Number(query.get("lanes"))) || LANES);
+      return cached(JSON.stringify(["timeline", spec, limit, lanes]), () => timeline(runner.snapshot(), spec, limit, lanes));
+    },
+    activity: (query: URLSearchParams) => {
+      const spec = query.get("spec") ?? "";
+      const ticket = query.get("ticket");
+      const limit = limitIn(query);
+      return cached(JSON.stringify(["activity", spec, ticket, limit]), () => activity(runner.snapshot(), spec, ticket, limit));
+    },
+    thread: (query: URLSearchParams): string | null => {
+      const { thread } = JSON.parse(cached(JSON.stringify(["thread", query.get("thread")]), () => ({ thread: threadNow(query) })));
+      return thread && JSON.stringify(thread);
+    },
+    step: (query: URLSearchParams): string | null => {
+      const parts = threadIn(query)?.parts(query.get("item") ?? "");
+      return parts ? JSON.stringify({ parts } satisfies StepParts) : null;
+    },
+    // Only of what the board itself shows: a spec or one of its tickets, or the pull request of either.
+    details: async (query: URLSearchParams): Promise<string | null> => {
+      const { specs, past } = JSON.parse(state(query.get("spec") ?? "")) as State;
+      const spec = [...specs, ...past].find((each) => each.key === query.get("spec"));
+      const ticket = query.get("ticket");
+      const of = ticket === null ? spec : spec?.tickets.find((each) => each.id === ticket);
+      const url = query.get("view") === "pull" ? of?.pr?.url : of?.url;
+      return url ? JSON.stringify(await details(url)) : null;
+    },
+    // What was read is read again the next time.
+    refresh: () => cache.clear(),
+  };
+};

@@ -1,6 +1,7 @@
 // Puts what is posted beside what T3 Code says.
-import type { Question, Spec, Ticket } from "./model.ts";
-import type { Post } from "./store.ts";
+import { bareSpec, LEAD_THREAD, type Sources } from "./model.ts";
+import { workspaceNamed } from "./workspaces.ts";
+import type { OpenQuestion, Post, Project, Question, ShownSpec, Spec } from "./shared.ts";
 
 const UNANSWERED_MS = 15 * 60_000;
 
@@ -17,9 +18,17 @@ export const isLeftToOwner = (question: Question, heard: boolean, posts: Post[],
   return now - Date.parse(post?.answer?.at ?? question.askedAt) > UNANSWERED_MS;
 };
 
-// `asks`: a question of it is open, also one that shows only as its orchestrator put it.
-export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boolean })[] };
 export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): ShownSpec => {
-  const left = (question: Question) => isLeftToOwner(question, spec.coordinator !== null, posts, now);
+  const left = (question: OpenQuestion) => isLeftToOwner(question, question.hearer !== null, posts, now);
   return { ...spec, questions: spec.questions.filter(left), tickets: spec.tickets.map((ticket) => ({ ...ticket, asks: ticket.questions.length > 0, questions: ticket.questions.filter(left) })) };
+};
+
+// A project as its own row has it, for when its runs cannot be read. How one that is not done stands is not known.
+export const specFromRow = ({ workspace: name, spec, title, leadThread, madeAt, doneAt, ended, isGone }: Project, heard: (thread: string) => string, issue: Sources["issue"]): Spec[] => {
+  const workspace = workspaceNamed(name);
+  if (!workspace || spec === null || isGone) return [];
+  return [{
+    ...bareSpec(workspace, spec, "", issue), title, status: doneAt === null ? "unknown" : "past", ended: ended ?? "", startedAt: madeAt, endedAt: doneAt,
+    leadThread: leadThread === null ? null : { threadId: heard(leadThread), title: LEAD_THREAD },
+  }];
 };

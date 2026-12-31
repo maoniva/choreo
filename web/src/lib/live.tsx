@@ -1,15 +1,8 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import type { ActivityPage } from "../../../src/activity.ts"
-import type { State, StepParts, Thread } from "../../../src/server.ts"
-import type { TimelinePage } from "../../../src/timeline.ts"
+import { grouped, withOpen, type Groups } from "./posts"
+import type { ActivityPage, Details, State, StepParts, Thread, TimelinePage } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, SpecActivity as Activity, Stage, Step, TimelineRow, Turn } from "../../../src/shared.ts"
 
-export type { SpecActivity as Activity } from "../../../src/activity.ts"
-export type { Lane, TimelineRow, Turn } from "../../../src/timeline.ts"
-export type { Merge } from "../../../src/merges.ts"
-import type { Details } from "../../../src/details.ts"
-export type { Agent, Question, Stage } from "../../../src/model.ts"
-export type { Artifact, Delivery, Reply } from "../../../src/store.ts"
-export type { Icon, Part, Row, Step } from "../../../src/thread.ts"
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
 export type Post = State["posts"][number]
@@ -90,11 +83,11 @@ function usePolled<A>(path: string | null, every: number | "once" = REFRESH_MS) 
   return { value: read?.value ?? null, fresh: read?.path === path, failure: failed, refresh }
 }
 
-type Live = { state: State; refresh: () => Promise<void> }
+type Live = { state: State; groups: Groups; refresh: () => Promise<void> }
 const LiveContext = createContext<Live | null>(null)
 export function LiveProvider({ children, waiting }: { children: ReactNode; waiting: (failure: Failure | null) => ReactNode }) {
   const { value: state, failure, refresh } = usePolled<State>("/api/state")
-  const live = useMemo(() => state && { state, refresh }, [state, refresh])
+  const live = useMemo(() => state && { state, groups: grouped(state), refresh }, [state, refresh])
   return live ? <LiveContext value={live}>{children}</LiveContext> : waiting(failure)
 }
 export function useLive() {
@@ -103,17 +96,28 @@ export function useLive() {
   return live
 }
 
-// A spec by its key. The state holds past ones without their tickets, so those are read on their own.
-export function useSpec(key: string | null): { spec: Spec | null; missing: boolean; failure: Failure | null } {
+// A spec by its key. The state holds past ones without their tickets, so those are read on their own, which can fail by itself.
+// `own` is what was read so, which also has its posts.
+type Own = { key: string; state: State; refresh: () => Promise<void> }
+export function useSpec(key: string | null): { spec: Spec | null; missing: boolean; failure: Failure | null; runnerProblem: string | null; own: Own | null } {
   const { state } = useLive()
   const known = state.specs.find((spec) => spec.key === key) ?? null
-  const { value, fresh, failure } = usePolled<State>(key === null || known ? null : `/api/state?spec=${encodeURIComponent(key)}`)
-  if (known) return { spec: known, missing: false, failure: null }
+  const { value, fresh, failure, refresh } = usePolled<State>(key === null || known ? null : `/api/state?spec=${encodeURIComponent(key)}`)
+  const own = useMemo(() => (key !== null && !known && fresh && value ? { key, state: value, refresh } : null), [key, known, fresh, value, refresh])
+  if (known) return { spec: known, missing: false, failure: null, runnerProblem: state.runnerProblem, own }
   const past = fresh ? ([...(value?.specs ?? []), ...(value?.past ?? [])][0] ?? null) : null
-  return { spec: past, missing: fresh && value !== null && past === null, failure }
+  return { spec: past, missing: fresh && value !== null && past === null, failure, runnerProblem: (fresh ? value?.runnerProblem : null) ?? state.runnerProblem, own }
+}
+// Adds what the open spec says of itself to what everything inside takes from `useLive`.
+export function OpenSpec({ own, children }: { own: Own | null; children: ReactNode }) {
+  const live = useLive()
+  const value = useMemo(() => own ? {
+    ...live, groups: withOpen(live.groups, own.key, own.state), refresh: async () => { await Promise.all([live.refresh(), own.refresh()]) },
+  } : live, [live, own])
+  return <LiveContext value={value}>{children}</LiveContext>
 }
 
-// Of a spec or one of its tickets, or without a spec of every one, or every one of a project.
+// Of a spec or one of its tickets, or without a spec of every one, or every one of a workspace.
 export const useActivity = ({ spec, ticket }: { spec: string; ticket: string }, limit: number) =>
   usePolled<ActivityPage>(`/api/activity?${new URLSearchParams({ spec, ticket, limit: String(limit) })}`)
 

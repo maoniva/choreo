@@ -1,7 +1,16 @@
-// A stand-in for T3 Code's database, with one spec whose ticket waits on a question.
-import { mkdirSync, writeFileSync } from "node:fs";
+// Stand-ins for T3 Code: its database, with one spec whose ticket waits on a question, its command and its socket.
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+
+// Starts a server on a free port of this machine, and gives the port.
+export const listen = async (server: Server): Promise<number> => {
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return (server.address() as AddressInfo).port;
+};
 
 export const WAIT = "question/1200/implement/1";
 export const emptyT3 = (folder: string) => {
@@ -11,7 +20,8 @@ export const emptyT3 = (folder: string) => {
   db.exec(`create table workflow_runs (run_id, workflow, title, status, detail, input_json, result_json, parent_run_id, parent_wait, started_at, ended_at);
     create table workflow_steps (run_id, name, kind, status, detail, thread_id, started_at, ended_at, result_json);
     create table workflow_waits (run_id, name, request_json, signalled_at, opened_at);
-    create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json);
+    create table orchestration_v2_projection_threads (thread_id, title, updated_at, payload_json, project_id);
+    create table projection_projects (project_id, workspace_root);
     create table orchestration_v2_projection_runs (run_id, thread_id, status, ordinal, requested_at, completed_at, payload_json);
     create table orchestration_v2_projection_turn_items (turn_item_id, thread_id, ordinal, updated_at, payload_json);
     create table orchestration_v2_projection_runtime_requests (thread_id, status);`);
@@ -22,6 +32,8 @@ export const addItem = (db: DatabaseSync, thread: string, ordinal: number, item:
   const whole = { id: `${thread}-${ordinal}`, status: "completed", runId: null, startedAt: "2026-12-30T10:00:00.000Z", completedAt: null, updatedAt: "2026-12-30T10:00:00.000Z", title: null, ...item };
   db.prepare("insert into orchestration_v2_projection_turn_items values (?, ?, ?, ?, ?)").run(whole.id, thread, ordinal, whole.updatedAt, JSON.stringify(whole));
 };
+export const addThread = (db: DatabaseSync, id: string, { title = "x", updatedAt = "", payload = {}, project = "project" } = {}) =>
+  void db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, ?, ?)").run(id, title, updatedAt, JSON.stringify(payload), project);
 export const askingT3 = (folder: string) => {
   const db = emptyT3(folder);
   const time = new Date(Date.now() - 12 * 60_000).toISOString();
@@ -32,9 +44,57 @@ export const askingT3 = (folder: string) => {
   step.run("spec", "graph/start", "step", "completed", null, time, JSON.stringify({ tickets: [{ number: 1200, title: "The iPhone's menus once more", blockedBy: [] }, { number: 1201, title: "Closing checks", blockedBy: [1200] }], landed: [] }));
   step.run("ticket", "implement", "agent", "completed", "agent-1", time, JSON.stringify({ owner: { question: "The menu can open above or below the word. Which should it be?", options: [], recommendation: "Above the word", why: "A finger covers what is below it." } }));
   step.run("ticket", WAIT, "ask", "running", null, time, null);
-  db.prepare("insert into workflow_waits values ('ticket', ?, ?, null, ?)").run(WAIT, JSON.stringify({ title: "For the owner: which?", choices: [
+  // As T3 Code keeps it: the names of the choices, and beside them only those with more to say.
+  db.prepare("insert into workflow_waits values ('ticket', ?, ?, null, ?)").run(WAIT, JSON.stringify({ title: "For the owner: which?", choices: ["Above the word", "Below the word", "Neither", "Something else"], choiceDetails: [
     { value: "Above the word", description: "As the iPhone's own menus do" }, { value: "Below the word", description: "Nearer the next line" },
     { value: "Something else", description: "Put the answer in your own words in the reason", requireReason: true }] }), time);
-  for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) db.prepare("insert into orchestration_v2_projection_threads values (?, ?, ?, '{}')").run(id!, title!, time);
+  for (const [id, title] of [["first", "Interface changes"], ["agent-1", "#1200 implement"]]) addThread(db, id!, { title, updatedAt: time });
   return db;
+};
+
+// A stand-in for T3's command. It adds to `<folder>/calls` each argument on a line of its own, so a split or a shell would show,
+// and what it reads for a `-`. As T3 does, it refuses more than 120,000 characters. Files in the folder change what it does:
+// `hold` makes it wait, `die` makes it end without a word once it has the message, and `queued` lets the message wait for a turn.
+export const t3Command = (folder: string) => {
+  const path = join(folder, "fake-t3");
+  writeFileSync(path, `#!/bin/sh
+cd '${folder}'
+for each in "$@"; do printf '%s\\n' "$each" >> calls; last=$each; done
+[ "$1" = auth ] && { echo a-token; exit; }
+if [ "$last" = - ]; then
+  cat > "message-$$"
+  [ "$(LC_ALL=C.UTF-8 wc -m < "message-$$")" -le 120000 ] || { echo 'Message exceeds 120,000 characters' >&2; exit 1; }
+  { cat "message-$$"; echo; } >> calls
+fi
+while [ -e hold ]; do sleep 0.02; done
+[ -e die ] && kill -9 $$
+if [ -e queued ]; then echo '{"delivery":"queued","runId":"waiting"}'; else echo '{"delivery":"started","runId":"r"}'; fi
+`);
+  chmodSync(path, 0o755);
+  return path;
+};
+
+// Just enough of T3's socket: it reads one short masked frame, and answers it, or says nothing or hangs up. T3's folder then says where it is.
+export type Dispatched = { url: string; token: string; message: any };
+export const SOCKET_DONE = { _tag: "Success", value: { sequence: 1 } };
+export const t3Socket = async (folder: string, exit: (seen: Dispatched) => object | "nothing" | "hangs up"): Promise<Server> => {
+  const server = createServer().on("upgrade", (request, socket) => {
+    const accept = createHash("sha1").update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    socket.on("error", () => {}).once("data", (frame: Buffer) => {
+      const long = (frame[1]! & 127) === 126;
+      const length = long ? frame.readUInt16BE(2) : frame[1]! & 127;
+      const start = long ? 4 : 2;
+      const body = Buffer.from(frame.subarray(start + 4, start + 4 + length).map((byte, index) => byte ^ frame[start + (index % 4)]!));
+      const ends = exit({ url: request.url!, token: request.headers.authorization!, message: JSON.parse(body.toString()) });
+      socket.once("data", () => socket.end(Buffer.from([0x88, 0]))); // It asks to close.
+      if (ends === "nothing") return;
+      if (ends === "hangs up") return void socket.destroy();
+      const answer = Buffer.from(JSON.stringify({ _tag: "Exit", requestId: "1", exit: ends }));
+      const size = answer.length < 126 ? [answer.length] : [126, answer.length >> 8, answer.length & 255];
+      socket.write(Buffer.concat([Buffer.from([0x81, ...size]), answer]));
+    });
+  });
+  writeFileSync(join(folder, "server-runtime.json"), JSON.stringify({ origin: `http://127.0.0.1:${await listen(server)}` }));
+  return server;
 };

@@ -43,7 +43,7 @@ export const dayOf = (time: string, now: number) => {
 export const times = (count: number) => (count === 1 ? "once" : `${count} times`)
 export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
 const capital = (word: string) => word.replace(/^[a-z]/, (first) => first.toUpperCase())
-export const stateOf = (spec: Spec) => (spec.status === "past" ? capital(spec.ended) : spec.status === "stopped" ? "Stopped" : spec.phase || "Running")
+export const stateOf = (spec: Spec) => (spec.status === "past" ? capital(spec.ended) : spec.status === "stopped" ? "Stopped" : spec.status === "unknown" ? "State not known" : spec.phase || "Running")
 export const landedIn = (spec: Spec) => spec.tickets.filter((ticket) => ticket.stage === "landed").length
 // How many tickets landed, and what the run is at unless that is building them.
 export const progressOf = (spec: Spec) => {

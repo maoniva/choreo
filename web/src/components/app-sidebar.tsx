@@ -1,4 +1,4 @@
-import { ArrowDownToLineIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon, SettingsIcon } from "lucide-react"
+import { ArrowDownToLineIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon } from "lucide-react"
 import { useRef } from "react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sidebar"
 import { appLink } from "@/lib/app"
 import { useLive, type Spec } from "@/lib/live"
-import { useProject } from "@/lib/project"
+import { useWorkspace } from "@/lib/workspace"
 import { hrefTo } from "@/lib/route"
 import { useSwipeToList } from "@/lib/swipe"
 import { useUnread } from "@/lib/unread"
@@ -23,11 +23,11 @@ import { landedIn, stateOf } from "@/lib/words"
 
 export function AppSidebar({ current }: { current: string | null }) {
   const { state } = useLive()
-  const { project } = useProject()
+  const { workspace } = useWorkspace()
   const { isMobile, openMobile, setOpenMobile } = useSidebar()
   const page = useRef<HTMLElement>(null)
   useSwipeToList(page, isMobile, () => setOpenMobile(true))
-  const isShown = (spec: Spec) => project === null || spec.project === project
+  const isShown = (spec: Spec) => workspace === null || spec.workspace === workspace.id
   const specs = state.specs.filter(isShown)
   const past = state.past.filter(isShown)
   const unread = useUnread(specs)
@@ -37,7 +37,7 @@ export function AppSidebar({ current }: { current: string | null }) {
   const closeAfterLink = (event: React.MouseEvent) => { if ((event.target as Element).closest("a")) setOpenMobile(false) }
   const inside = (
     <>
-      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><ProjectSwitcher /></SidebarHeader>
+      <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><WorkspaceSwitcher /></SidebarHeader>
       <SidebarContent className="scroll-fade-b" onClick={closeAfterLink}>
         {specs.length > 0 && <SidebarGroup><SidebarMenu>{specs.map((spec, index) => <SpecItem key={spec.key} spec={spec} active={spec.key === current} unread={unread[index]!} />)}</SidebarMenu></SidebarGroup>}
       </SidebarContent>
@@ -52,7 +52,7 @@ export function AppSidebar({ current }: { current: string | null }) {
             </CollapsibleContent>
           </Collapsible>
         )}
-        <div className="flex items-center gap-1"><Button variant="ghost" size="icon" aria-label="Settings"><SettingsIcon /></Button>{toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}</div>
+        {toApp && <ButtonLink variant="ghost" className="self-end" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
       </SidebarFooter>
     </>
   )
@@ -67,19 +67,19 @@ export function ToList() {
   return <Button variant="ghost" size="icon" className="-ml-3" aria-label="All runs" onClick={() => setOpenMobile(true)}><ChevronLeftIcon className="size-6" /></Button>
 }
 
-function ProjectSwitcher() {
-  const { project, projects, setProject } = useProject()
-  const choices = [{ name: "All projects", value: null, Icon: LayersIcon }, ...projects.map((name) => ({ name, value: name, Icon: FolderIcon }))]
-  const now = choices.find((each) => each.value === project)!
+function WorkspaceSwitcher() {
+  const { workspace, workspaces, setWorkspace } = useWorkspace()
+  const choices = [{ name: "All projects", value: null, Icon: LayersIcon }, ...workspaces.map((each) => ({ name: each.name, value: each, Icon: FolderIcon }))]
+  const now = choices.find((each) => each.value === workspace)!
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton aria-label={`Project: ${now.name}`} className="font-medium" />}>
+          <DropdownMenuTrigger render={<SidebarMenuButton aria-label={`Workspace: ${now.name}`} className="font-medium" />}>
             <now.Icon />{now.name}<ChevronsUpDownIcon className="ml-auto text-muted-foreground" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-(--anchor-width)">
-            {choices.map(({ name, value, Icon }) => <DropdownMenuItem key={name} onClick={() => setProject(value)}><Icon />{name}{value === project && <CheckIcon className="ml-auto" />}</DropdownMenuItem>)}
+            {choices.map(({ name, value, Icon }) => <DropdownMenuItem key={name} onClick={() => setWorkspace(value)}><Icon />{name}{value === workspace && <CheckIcon className="ml-auto" />}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

@@ -13,40 +13,75 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `choreo post` posts a message or a question. A question is not waited for, unless its `waits` names a run that is.
 - `choreo attach` puts files or links on a ticket or a spec, apart from the messages.
 - `choreo questions [<spec>]` lists what is open, and `choreo answer <key> --choice <label>` stores an answer the owner
-  gave in chat, which it sends to nobody.
+  gave in chat, which it sends to nobody. Where a number or a key is in more than one workspace, these and `follow` ask which is
+  meant: `choreo/12` for a spec, `--workspace choreo` for a key.
 - `choreo follow <spec> --thread <thread>` makes a thread the one that hears from the spec's live run. The workflows
   look it up in `threads.json`, by the `notify` thread the run began with, so every run with that thread follows.
+- `choreo doctor` tells whether Choreo can read this T3 Code, as after an update of it: it prepares every query, names those that fail, and
+  shows none of what is in the database.
 
 ## Files
 
-- `src/t3.ts` reads T3 Code's database (`~/.t3/userdata/statev2.sqlite`), opened read-only.
+- `src/workspaces.ts` is the one list of workspaces: name, tracker, the exact names of the workflows, how an issue is checked, labelled and linked, and
+  the folder, which nothing reads yet. Everything else asks it, the page too, so a new workspace is one more row. A run of a workflow that is not in it is not shown.
+- `src/server.ts` makes the server from the runner, the store and GitHub, and listens only when it is run. Each request goes through the checks of
+  `src/guard.ts` first, and then to the one list in `src/routes.ts`. `src/board.ts` has what the page reads there, and `src/page.ts` the page's own files.
+  The state has the posts and replies only of the specs that go on, with the few posts of others that these need: the one that a reply names, and a question with the same key. Of one that is over it says when each post was made, for the unread marks, and the page gets the
+  posts from the state of that spec alone, once it is open.
+- `src/cli.ts` is the `choreo` command. It reads and writes the same folder as the server, and works while that is stopped.
+- `src/shared.ts` has the types of what the server tells the page, which imports no other file of the server.
+- `src/problems.ts` logs what goes wrong with a request, and with what the server does by itself: once until it went well or something else is wrong
+  with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time; `src/delivery.ts` does the same for an answer.
+- `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
+  in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
+  (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place. `folder.ts` says where T3's folder is, and `command.ts` runs its command.
+- `src/projects.ts` keeps the projects in `choreo.sqlite`, in Choreo's folder: workspace, title, lead thread, the spec it builds or none, and when it was
+  made and done. A spec gets its project once a run is of it or a chain names it as next, with the spec's name in addresses (`notebook-940`) as its
+  id, and later runs are the same one's. They are kept as their runs are each time the state is read, which the server does each minute also while no
+  page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. While the file cannot be read, posts, replies and answers
+  go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
+  leaves the file to the version before. The state has all of them; the page does not show one without a spec yet.
+- `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
+  projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question
+  that was answered elsewhere counts as open until T3 Code is back.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
+  Posts and replies have the id of their project, if there was one when they were written. One without it gets it when it is read.
+  A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
+  A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
+  A damaged post is read with empty lists where it lacks them and without the entries and the `waits` that cannot be read. No file goes while the list of files of one is missing or damaged.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
-- `src/answer.ts` is all that the page writes to T3 Code: answers and replies with `t3 thread send`, and with
-  `t3 workflow signal` the answer to a run's own question. It takes only same-origin JSON. It holds a message back while
-  the thread waits on a question of its own, since T3 Code would take the message as the answer.
-- `src/guard.ts` decides who is answered: the owner, as Tailscale names them, under this machine's own name, and programs on this machine.
-  A tagged device is nobody's, so it is refused.
-- `src/steer.ts` then moves the message into the turn the agent is in, as "Send now" does, with a token of two minutes over the
-  socket of T3's own page. T3 has the message by then: if this fails, the log says so and the agent reads it in its next turn.
+- `src/answer.ts` takes what the owner answers and writes on the page, checks it and stores it. An answer to a run's own
+  question is taken only for a run of a workspace's workflow.
+- `src/delivery.ts` decides which thread hears a message (the one that the message's own run tells, or else the lead thread of its project), words it,
+  and keeps how far it is. Many long answers go as several messages, since T3 Code refuses one of more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
+  timeout cut off can, and the page says that it may have arrived.
+- `src/runner/write.ts` is the only way in which the page writes to T3 Code: messages with `t3 thread send`, over stdin, and the answer to a run's
+  own question with `workflows.answer` over the socket, since `t3 workflow signal` takes it only as an argument, which other users of the machine
+  can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
+- `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
+  then: if this fails, the log says so and the agent reads it in its next turn.
+- `src/runner/socket.ts` asks over the socket of T3's own page. The token for it lasts two minutes, is made only when needed and is never written down.
+- `src/guard.ts` checks each request. It decides who is answered: the owner, as Tailscale names them, under this machine's own name, and programs on this machine.
+  A tagged device is nobody's, so it is refused. What is posted must come from Choreo's own page.
 - `src/feed.ts` decides what shows. A run's own question shows only when its orchestrator has not posted it within 15
   minutes, or has not passed the answer on within 15 minutes, or when no thread hears from the run.
 - `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
   sandboxed without this page's origin, so they cannot reach the answers.
-- `src/model.ts` turns its rows into specs, tickets, stages and agents. Stages come from step names in
-  `~/.t3/workflows/implement.ts` and `ecos-implement.ts`; a new step name belongs in `stageOfStep`. An unknown one
+- `src/model.ts` turns the runner's rows into specs, tickets, stages and agents. Stages come from step names in
+  `implement.ts`, `ecos-implement.ts` and `choreo-implement.ts` of `~/.t3/workflows`; a new step name belongs in `stageOfStep`. An unknown one
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
 - `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key
-  for each workspace, in `~/.local/share/choreo/linear-keys/<workspace>`, mode 600, where `<workspace>` is as in
-  `linear.app/<workspace>/issue/…`. A new key needs no restart.
+  for each Linear organisation, in `~/.local/share/choreo/linear-keys/<name>`, mode 600, where `<name>` is as in
+  `linear.app/<name>/issue/…`. A new key needs no restart.
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
 - `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab.
-- `src/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/t3-tools.ts` has what
-  T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names. Only threads of the board are read: a workflow's agents,
-  the thread that hears from a run, and those that either started. To write in one, the page links to T3 Code.
+- `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
+  T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
+  folder it works in (its worktree or its workspace's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
+  the thread that hears from a run, the lead thread of a project, and those that any of these started. One found to be the board's stays so until the database is opened again, also when it no longer hears from a run. To write in one, the page links to T3 Code.
 - `src/lanes.ts` says where those lines are drawn, and cuts the quietest ones between their dots where too many go on at once.
 - `web/` is the page: React, TypeScript and shadcn's default theme (`components.json`), built by Vite into `dist/`,
   which the service serves. `web/src/components/ui` is shadcn's own code; add to it with `npx shadcn add <name>`.
@@ -57,9 +92,12 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs.
   Cmd or Ctrl with ` goes to the next group of tabs, and with Shift and [ or ] through the tabs of one.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
+  `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
+  counts what is new, `lib/stored.ts` has what the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
+  stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
-The database is T3 Code's own and undocumented, so an update can change it.
+The database is T3 Code's own and undocumented, so an update can change it: `choreo doctor` says whether Choreo can still read it.
 
 ## Working on it
 
@@ -68,6 +106,7 @@ The database is T3 Code's own and undocumented, so an update can change it.
   Once before: `npx playwright install chromium webkit`.
 - `node tools/check-public.ts` looks for what must not be in a public repository, in the files and in the commits since `origin/main`.
   It never says what it found, only where. Names that only the owner's machine knows are in `~/.config/choreo/private-names`.
+- `tools/packages.sh` installs the packages where a checkout lacks them. `tools/precheck.sh`, `tools/deploy.sh` and GitHub run it themselves.
 - `tools/precheck.sh` runs all but the browsers, at once. Run it before a push.
 - `npm start` serves http://127.0.0.1:4747 (`PORT`, `T3_FOLDER`, `CHOREO_FOLDER`, `T3_CLI` and `GH_CLI` change the defaults).
 - `npm run dev` shows the page as you change it, over the running service.

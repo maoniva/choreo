@@ -1,0 +1,553 @@
+{
+ "all": {
+  "page": [],
+  "preview": false,
+  "apps": {
+   "mac": null,
+   "ios": null
+  },
+  "environmentId": "env",
+  "problem": null,
+  "runnerProblem": null,
+  "workspaces": [
+   {
+    "id": "notebook",
+    "name": "Notebook",
+    "site": "https://github.com",
+    "prefix": "#",
+    "tracker": "GitHub"
+   },
+   {
+    "id": "choreo",
+    "name": "Choreo",
+    "site": "https://github.com",
+    "prefix": "#",
+    "tracker": "GitHub"
+   },
+   {
+    "id": "ecos",
+    "name": "Ecos",
+    "site": "https://linear.app",
+    "prefix": "",
+    "tracker": "Linear"
+   }
+  ],
+  "posts": [
+   {
+    "spec": "7",
+    "ticket": null,
+    "run": null,
+    "kind": "message",
+    "text": "",
+    "from": "",
+    "options": [],
+    "recommendation": "",
+    "why": "",
+    "waits": null,
+    "links": [],
+    "artifacts": [],
+    "answer": null,
+    "key": "nowhere",
+    "workspace": "notebook",
+    "title": "On a spec with no run",
+    "postedAt": "2026-12-29T08:00:00.000Z",
+    "over": false
+   },
+   {
+    "spec": "950",
+    "ticket": null,
+    "run": null,
+    "kind": "attachment",
+    "text": "",
+    "from": "",
+    "options": [],
+    "recommendation": "",
+    "why": "",
+    "waits": null,
+    "links": [
+     {
+      "label": "x",
+      "url": "https://x.test"
+     }
+    ],
+    "artifacts": [],
+    "answer": null,
+    "key": "file",
+    "workspace": "notebook",
+    "title": "Early",
+    "postedAt": "2026-12-29T07:00:00.000Z",
+    "over": false
+   },
+   {
+    "spec": "AVH-26",
+    "ticket": null,
+    "run": null,
+    "kind": "message",
+    "text": "",
+    "from": "",
+    "options": [],
+    "recommendation": "",
+    "why": "",
+    "waits": null,
+    "links": [],
+    "artifacts": [],
+    "answer": null,
+    "key": "said",
+    "workspace": "ecos",
+    "title": "Said in Ecos",
+    "postedAt": "2026-12-29T06:00:00.000Z",
+    "over": false
+   },
+   {
+    "spec": "940",
+    "ticket": null,
+    "run": null,
+    "kind": "message",
+    "text": "",
+    "from": "",
+    "options": [],
+    "recommendation": "",
+    "why": "",
+    "waits": null,
+    "links": [],
+    "artifacts": [],
+    "answer": null,
+    "key": "said",
+    "title": "Said before workspaces",
+    "postedAt": "2026-12-29T05:00:00.000Z",
+    "workspace": "notebook",
+    "over": false
+   },
+   {
+    "spec": "939",
+    "ticket": null,
+    "run": null,
+    "kind": "question",
+    "text": "",
+    "from": "",
+    "options": [
+     {
+      "label": "Above",
+      "description": ""
+     },
+     {
+      "label": "Below",
+      "description": ""
+     }
+    ],
+    "recommendation": "Above",
+    "why": "Fingers",
+    "waits": null,
+    "links": [],
+    "artifacts": [],
+    "answer": {
+     "choice": "Below",
+     "reason": "",
+     "by": "page",
+     "delivery": "sent",
+     "at": "2026-12-29T04:00:00.000Z",
+     "thread": "first",
+     "problem": ""
+    },
+    "key": "which",
+    "workspace": "notebook",
+    "title": "Above or below?",
+    "postedAt": "2026-12-29T03:00:00.000Z",
+    "over": false
+   }
+  ],
+  "replies": [
+   {
+    "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "delivery": "sent",
+    "thread": "first",
+    "problem": "",
+    "to": null,
+    "workspace": "notebook",
+    "spec": "on:loose",
+    "text": "And these?",
+    "at": "2026-12-29T07:00:00.000Z"
+   },
+   {
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "delivery": "sent",
+    "thread": "first",
+    "problem": "",
+    "to": "said",
+    "spec": "940",
+    "text": "Larger",
+    "at": "2026-12-29T06:00:00.000Z",
+    "workspace": "notebook"
+   }
+  ],
+  "specs": [
+   {
+    "key": "notebook-940",
+    "id": "940",
+    "label": "#940",
+    "title": "native",
+    "url": "https://github.com/maoniva/notebook/issues/940",
+    "branch": "native",
+    "workspace": "notebook",
+    "phase": "Starting",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": {
+     "threadId": "second",
+     "title": "Thread second"
+    },
+    "pr": null,
+    "agents": [],
+    "tickets": [
+     {
+      "id": "1200",
+      "label": "#1200",
+      "title": "",
+      "url": "https://github.com/maoniva/notebook/issues/1200",
+      "stage": "building",
+      "note": "Building",
+      "since": "2026-12-29T03:00:00.000Z",
+      "stopped": null,
+      "questions": [],
+      "paused": null,
+      "cloud": false,
+      "blockedBy": [],
+      "pr": null,
+      "round": 0,
+      "failedChecks": 0,
+      "agents": [
+       {
+        "role": "Build",
+        "cloud": false,
+        "running": true,
+        "threadId": "agent-1",
+        "url": null,
+        "model": null,
+        "startedAt": "2026-12-29T03:00:00.000Z",
+        "endedAt": null,
+        "lastActivity": "2026-12-29T09:00:00.000Z",
+        "asking": false
+       }
+      ],
+      "runs": 1,
+      "took": null,
+      "asks": false
+     }
+    ],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "running",
+    "ended": "waiting",
+    "startedAt": "2026-12-29T02:00:00.000Z",
+    "endedAt": null
+   },
+   {
+    "key": "notebook-950",
+    "id": "950",
+    "label": "#950",
+    "title": "next",
+    "url": "https://github.com/maoniva/notebook/issues/950",
+    "branch": "next",
+    "workspace": "notebook",
+    "phase": "Up next",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": null,
+    "pr": null,
+    "agents": [],
+    "tickets": [],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "next",
+    "ended": "",
+    "startedAt": "2026-12-29T01:00:00.000Z",
+    "endedAt": null
+   }
+  ],
+  "past": [
+   {
+    "key": "notebook-on:loose",
+    "id": "on:loose",
+    "label": "loose",
+    "title": "Tickets started on their own",
+    "url": null,
+    "branch": "loose",
+    "workspace": "notebook",
+    "phase": "",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": {
+     "threadId": "second",
+     "title": "Thread second"
+    },
+    "pr": null,
+    "agents": [],
+    "tickets": [],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "past",
+    "ended": "done",
+    "startedAt": "2026-12-29T01:00:00.000Z",
+    "endedAt": "2026-12-29T05:00:00.000Z"
+   },
+   {
+    "key": "ecos-AVH-26",
+    "id": "AVH-26",
+    "label": "AVH-26",
+    "title": "beds",
+    "url": "https://linear.app/avhenig-ecos/issue/AVH-26",
+    "branch": "beds",
+    "workspace": "ecos",
+    "phase": "",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": null,
+    "pr": null,
+    "agents": [],
+    "tickets": [],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "past",
+    "ended": "cancelled",
+    "startedAt": "2026-12-29T01:00:00.000Z",
+    "endedAt": "2026-12-29T04:00:00.000Z"
+   },
+   {
+    "key": "notebook-939",
+    "id": "939",
+    "label": "#939",
+    "title": "The menus",
+    "url": "https://github.com/maoniva/notebook/issues/939",
+    "branch": "menus",
+    "workspace": "notebook",
+    "phase": "",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": {
+     "threadId": "other",
+     "title": "Thread other"
+    },
+    "pr": null,
+    "agents": [],
+    "tickets": [],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "past",
+    "ended": "done",
+    "startedAt": "2026-12-29T01:00:00.000Z",
+    "endedAt": "2026-12-29T03:00:00.000Z"
+   }
+  ]
+ },
+ "notebook-940": {
+  "specs": [
+   {
+    "key": "notebook-940",
+    "id": "940",
+    "label": "#940",
+    "title": "native",
+    "url": "https://github.com/maoniva/notebook/issues/940",
+    "branch": "native",
+    "workspace": "notebook",
+    "phase": "Starting",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": {
+     "threadId": "second",
+     "title": "Thread second"
+    },
+    "pr": null,
+    "agents": [],
+    "tickets": [
+     {
+      "id": "1200",
+      "label": "#1200",
+      "title": "",
+      "url": "https://github.com/maoniva/notebook/issues/1200",
+      "stage": "building",
+      "note": "Building",
+      "since": "2026-12-29T03:00:00.000Z",
+      "stopped": null,
+      "questions": [],
+      "paused": null,
+      "cloud": false,
+      "blockedBy": [],
+      "pr": null,
+      "round": 0,
+      "failedChecks": 0,
+      "agents": [
+       {
+        "role": "Build",
+        "cloud": false,
+        "running": true,
+        "threadId": "agent-1",
+        "url": null,
+        "model": null,
+        "startedAt": "2026-12-29T03:00:00.000Z",
+        "endedAt": null,
+        "lastActivity": "2026-12-29T09:00:00.000Z",
+        "asking": false
+       }
+      ],
+      "runs": 1,
+      "took": null,
+      "asks": false
+     }
+    ],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "running",
+    "ended": "waiting",
+    "startedAt": "2026-12-29T02:00:00.000Z",
+    "endedAt": null
+   }
+  ],
+  "past": []
+ },
+ "notebook-939": {
+  "specs": [],
+  "past": [
+   {
+    "key": "notebook-939",
+    "id": "939",
+    "label": "#939",
+    "title": "The menus",
+    "url": "https://github.com/maoniva/notebook/issues/939",
+    "branch": "menus",
+    "workspace": "notebook",
+    "phase": "",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": {
+     "threadId": "other",
+     "title": "Thread other"
+    },
+    "pr": null,
+    "agents": [],
+    "tickets": [],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "past",
+    "ended": "done",
+    "startedAt": "2026-12-29T01:00:00.000Z",
+    "endedAt": "2026-12-29T03:00:00.000Z"
+   }
+  ]
+ },
+ "notebook-950": {
+  "specs": [
+   {
+    "key": "notebook-950",
+    "id": "950",
+    "label": "#950",
+    "title": "next",
+    "url": "https://github.com/maoniva/notebook/issues/950",
+    "branch": "next",
+    "workspace": "notebook",
+    "phase": "Up next",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": null,
+    "pr": null,
+    "agents": [],
+    "tickets": [],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "next",
+    "ended": "",
+    "startedAt": "2026-12-29T01:00:00.000Z",
+    "endedAt": null
+   }
+  ],
+  "past": []
+ },
+ "ecos-AVH-26": {
+  "specs": [],
+  "past": [
+   {
+    "key": "ecos-AVH-26",
+    "id": "AVH-26",
+    "label": "AVH-26",
+    "title": "beds",
+    "url": "https://linear.app/avhenig-ecos/issue/AVH-26",
+    "branch": "beds",
+    "workspace": "ecos",
+    "phase": "",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": null,
+    "pr": null,
+    "agents": [],
+    "tickets": [],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "past",
+    "ended": "cancelled",
+    "startedAt": "2026-12-29T01:00:00.000Z",
+    "endedAt": "2026-12-29T04:00:00.000Z"
+   }
+  ]
+ },
+ "notebook-on:loose": {
+  "specs": [],
+  "past": [
+   {
+    "key": "notebook-on:loose",
+    "id": "on:loose",
+    "label": "loose",
+    "title": "Tickets started on their own",
+    "url": null,
+    "branch": "loose",
+    "workspace": "notebook",
+    "phase": "",
+    "reason": null,
+    "questions": [],
+    "paused": null,
+    "coordinator": {
+     "threadId": "second",
+     "title": "Thread second"
+    },
+    "pr": null,
+    "agents": [],
+    "tickets": [
+     {
+      "id": "5",
+      "label": "#5",
+      "title": "",
+      "url": "https://github.com/maoniva/notebook/issues/5",
+      "stage": "merging",
+      "note": "Built, waiting to merge",
+      "since": "2026-12-29T05:00:00.000Z",
+      "stopped": null,
+      "questions": [],
+      "paused": null,
+      "cloud": false,
+      "blockedBy": [],
+      "pr": null,
+      "round": 0,
+      "failedChecks": 0,
+      "agents": [],
+      "runs": 1,
+      "took": null,
+      "asks": false
+     }
+    ],
+    "waitsFor": [],
+    "offTrack": null,
+    "status": "past",
+    "ended": "done",
+    "startedAt": "2026-12-29T01:00:00.000Z",
+    "endedAt": "2026-12-29T05:00:00.000Z"
+   }
+  ]
+ }
+}

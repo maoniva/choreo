@@ -65,8 +65,8 @@ function Views({ spec, subject: { ticket, event, view } }: { spec: Spec; subject
 }
 
 function TicketBody({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
-  const { state } = useLive()
-  const said = conversation(state, spec).filter((each) => (each.kind === "post" ? each.post.ticket : each.kind === "reply" ? each.to?.ticket : each.ticket?.id) === ticket.id)
+  const { groups } = useLive()
+  const said = conversation(groups, spec).filter((each) => (each.kind === "post" ? each.post.ticket : each.kind === "reply" ? each.to?.ticket : each.ticket?.id) === ticket.id)
   const checks = checksText(ticket.pr)
   const facts = [ticket.round > 0 && plural(ticket.round, "review round"), ticket.runs > 1 && `attempt ${ticket.runs}`, ticket.failedChecks > 0 && `checks failed ${times(ticket.failedChecks)}`, checks && `checks: ${checks}`].filter(Boolean).join(" · ")
   return (

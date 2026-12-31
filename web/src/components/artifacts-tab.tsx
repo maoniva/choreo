@@ -8,6 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { useLive, type Artifact, type Post, type Spec } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
+import { useLabel } from "@/lib/workspace"
 
 const FILE_ICONS = { video: FilmIcon, download: DownloadIcon } as Record<string, typeof FileTextIcon | undefined>
 
@@ -16,8 +17,8 @@ const isPull = (url: string) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+
 
 // What agents posted that can be opened, whether a link, a photo, a video or another file, newest first.
 export function ArtifactsTab({ spec }: { spec: Spec }) {
-  const { state } = useLive()
-  const rows = postsOf(state, spec).flatMap((post) => [
+  const { groups } = useLive()
+  const rows = postsOf(groups, spec).flatMap((post) => [
     ...post.links.filter(({ url }) => !isPull(url)).map(({ label, url }, index) => <LinkRow key={`${post.kind} ${post.key} ${index}`} href={url} title={label}>{post.title && `${post.title} · `}<From post={post} /></LinkRow>),
     ...post.artifacts.map((file) => <File key={file.id} post={post} file={file} />),
   ])
@@ -27,7 +28,7 @@ export function ArtifactsTab({ spec }: { spec: Spec }) {
   return <div data-pictures><Rows>{rows}</Rows></div>
 }
 
-const From = ({ post }: { post: Post }) => <>{post.ticket && `${/^\d+$/.test(post.ticket) ? "#" : ""}${post.ticket} · `}<Age since={post.postedAt} past /></>
+const From = ({ post }: { post: Post }) => { const labelOf = useLabel(); return <>{post.ticket && `${labelOf(post.workspace, post.ticket)} · `}<Age since={post.postedAt} past /></> }
 
 function LinkRow({ href, title, children }: { href: string; title: string; children: ReactNode }) {
   return (

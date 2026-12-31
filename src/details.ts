@@ -3,22 +3,18 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { issueAt } from "./workspaces.ts";
+import type { Check, CheckState, Details } from "./shared.ts";
 
 const run = promisify(execFile);
 const FRESH_MS = 45_000;
 
-export type Check = { name: string; state: "passed" | "failed" | "pending" };
-export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
-// `body` is null where Choreo cannot read it, as in a Linear workspace without a key.
-export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
-
-const checkOf = (node: any): Check => {
+// How a check stands, from what `gh` gives of it. One that does not say is pending.
+export const checkStateOf = (node: any): CheckState => {
   const result = String(node?.conclusion || node?.state || "PENDING");
-  return {
-    name: String(node?.name ?? node?.context ?? "Check"),
-    state: ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : ["PENDING", "EXPECTED"].includes(result) ? "pending" : "failed",
-  };
+  return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : ["PENDING", "EXPECTED"].includes(result) ? "pending" : "failed";
 };
+const checkOf = (node: any): Check => ({ name: String(node?.name ?? node?.context ?? "Check"), state: checkStateOf(node) });
 const ISSUE_FIELDS = "title,body,state,createdAt";
 const PULL_FIELDS = `${ISSUE_FIELDS},isDraft,additions,deletions,changedFiles,headRefName,baseRefName,statusCheckRollup`;
 
@@ -36,16 +32,17 @@ const readLinear = async (url: string, id: string, keyFile: string): Promise<Det
   return { url, title: String(said.title), state: String(said.state?.name ?? ""), body: String(said.description ?? ""), at: String(said.createdAt), pull: null };
 };
 
-export const openDetails = (folder: string) => {
+export const openDetails = (folder: string, cli = process.env.GH_CLI ?? "gh") => {
   const known = new Map<string, { at: number; details: Promise<Details> }>();
   const read = async (url: string): Promise<Details> => {
-    const [, repository, kind, number] = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)$/.exec(url) ?? [];
-    const ticket = /^https:\/\/linear\.app\/([\w-]+)\/issue\/([A-Z]+-\d+)$/.exec(url);
-    const linear = ticket ? await readLinear(url, ticket[2]!, join(folder, "linear-keys", ticket[1]!)) : null;
+    const issue = issueAt(url);
+    const linear = issue?.tracker.kind === "Linear" ? await readLinear(url, issue.id, join(folder, "linear-keys", issue.tracker.at)) : null;
     if (linear) return linear;
-    if (!repository) return { url, title: "", state: "", body: null, at: "", pull: null };
-    const pull = kind === "pull";
-    const { stdout } = await run(process.env.GH_CLI ?? "gh", [pull ? "pr" : "issue", "view", number!, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], { timeout: 20_000, maxBuffer: 1 << 24 });
+    const pullRequest = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/.exec(url);
+    const pull = pullRequest !== null;
+    const [repository, number] = pullRequest ? [pullRequest[1]!, pullRequest[2]!] : issue?.tracker.kind === "GitHub" ? [issue.tracker.at, issue.id] : [];
+    if (!repository || !number) return { url, title: "", state: "", body: null, at: "", pull: null };
+    const { stdout } = await run(cli, [pull ? "pr" : "issue", "view", number, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], { timeout: 20_000, maxBuffer: 1 << 24 });
     const said = JSON.parse(stdout);
     return {
       url, title: String(said.title), state: String(said.state), body: String(said.body ?? ""), at: String(said.createdAt),

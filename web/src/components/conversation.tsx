@@ -26,11 +26,11 @@ const goTo = (id: string) => {
 
 // What agents and the owner said on a spec, as a chat.
 export function Conversation({ spec }: { spec: Spec }) {
-  const { state } = useLive()
+  const { groups } = useLive()
   const { page, box, atFoot, toFoot } = useStaysAtFoot()
   const [replyTo, setReplyTo] = useState<Post | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const said = useMemo(() => conversation(state, spec), [state, spec])
+  const said = useMemo(() => conversation(groups, spec), [groups, spec])
   const open = said.filter(waitsForAnswer)
   const alerts = useAlerts(spec)
   // On a phone the list of specs can lie over it.
@@ -73,7 +73,7 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
   const [wrapsAt, setWrapsAt] = useState(Infinity)
   const tall = replyTo !== null || text.includes("\n") || text.length >= wrapsAt
   useLayoutEffect(() => { if (text === "") setWrapsAt(Infinity); else if (!tall && input.current && input.current.scrollHeight > 50) setWrapsAt(text.length) }, [text, tall, input])
-  const heard = replyTo !== null || spec.coordinator !== null
+  const heard = replyTo !== null || spec.leadThread !== null
   // What may or may not have arrived goes again under the same name, so it arrives once.
   const unsure = useRef<{ id: string; same: string } | null>(null)
   const latest = useRef(text)
@@ -82,7 +82,7 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
     const said = text.trim()
     if (!said || !heard) return
     const to = replyTo
-    const about = to ? { to: to.key, text: said } : { project: spec.project.toLowerCase(), spec: spec.id, text: said }
+    const about = to ? { workspace: to.workspace, to: to.key, text: said } : { workspace: spec.workspace, spec: spec.id, text: said }
     const same = JSON.stringify(about)
     const id = unsure.current?.same === same ? unsure.current.id : crypto.randomUUID().replaceAll("-", "")
     const going = send("reply", { ...about, id })

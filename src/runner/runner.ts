@@ -1,0 +1,45 @@
+// What Choreo knows of the runner that its threads run on. T3 Code is the only one, and only this folder knows its
+// database, folder, command, socket, tools and attachments. Runs and steps come as T3's own rows.
+import type { RunRow, StepRow, ThreadRow } from "../model.ts";
+import type { Part, Question, Row } from "../shared.ts";
+
+// The runner cannot be read. Its message says why, for the owner, and never quotes what the runner holds.
+export class RunnerProblem extends Error {}
+// What the page and the log say of an error.
+export const lineOf = (error: unknown) => String((error as Error | null)?.message ?? error).split("\n")[0]!.slice(0, 300);
+
+// Runs and steps as they are now. Each step is read once, when it is first asked for.
+export type Snapshot = {
+  runs: RunRow[];
+  stepsOf: (run: string) => StepRow[];
+  thread: (id: string) => ThreadRow | undefined;
+  question: Runner["question"];
+  result: (run: string, step: string) => any; // What a step returned.
+  asked: (run: string, wait: string) => string; // What a question asked, also once it is answered.
+};
+export type ReadThread = {
+  title: string; model: string | null; running: boolean; asking: boolean;
+  version: string; // Another one once the rows may differ.
+  rows: () => Row[];
+  parts: (item: string) => Part[] | null; // What one step put in and out, or null where the thread has no such step.
+};
+// How a message went. `unsure`: nobody heard whether it arrived.
+export type Sent = { delivery: "sent" | "failed" | "unsure"; problem: string };
+export type Check = { name: string; problem: string | null };
+
+// Each read throws a RunnerProblem while the runner cannot be read, and works again as soon as it can. What is written is in no
+// command's arguments, where other users of the machine could see it.
+export type Runner = {
+  environmentId: () => string; // For links to a thread. Empty while it is not known.
+  runs: () => RunRow[];
+  snapshot: () => Snapshot;
+  question: (run: string, wait: string) => Question | null; // As it stands now, or null once it is answered.
+  // Whether a thread is the board's: an agent of a workflow, one of `hearers`, or what either of these started. Once it is found to be, that is
+  // remembered, and `hearers` is not asked for again.
+  isShown: (thread: string, hearers: () => Set<string>) => boolean;
+  thread: (id: string) => ReadThread | null;
+  // Gives a thread a message, which its agent reads as soon as it can, also in the middle of a turn. Never throws.
+  send: (thread: string, message: string) => Promise<Sent>;
+  answer: (run: string, wait: string, answer: { choice: string; reason: string }) => Promise<Sent>; // To a run's own question. Never throws.
+  check: () => Check[]; // Whether each thing that Choreo reads can be read, without reading any of it.
+};
