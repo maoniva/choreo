@@ -22,9 +22,8 @@ export function LeadThread({ project }: { project: Project }) {
   const { state } = useLive()
   const { page, box, toFoot, holds } = useStaysAtFoot()
   const { id, leadThread: thread } = project
-  const { value, failure, refresh } = useThread(thread)
   const [notice, setNotice] = useState<string | null>(null) // Of what did not get to the agent, until the owner writes on.
-  useLeftUnsent({ project: id, thread: value, draft: draftOf(id), say: setNotice })
+  const { value, failure, refresh } = useThread(thread, useLeftUnsent({ project: id, draft: draftOf(id), say: setNotice }))
   const unsent = state.messages.filter((each) => each.project === id)
   const isStarting = thread === null && unsent.some((each) => each.delivery !== "failed")
   const run = value?.run ?? null

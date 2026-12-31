@@ -26,9 +26,9 @@ export const move = (from: string, to: string) => {
   store(from, "")
 }
 // Another tab can answer the same question. What it keeps of that holds here too, over what was typed here before.
-export const ANSWER = "answer project "
+export const ANSWER_KEYS = "answer project " // How their keys start.
 if (typeof window !== "undefined") window.addEventListener("storage", ({ key }) => {
-  if (!key?.startsWith(ANSWER)) return
+  if (!key?.startsWith(ANSWER_KEYS)) return
   memory.delete(key)
   for (const listener of listeners) listener()
 })

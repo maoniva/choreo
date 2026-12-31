@@ -214,6 +214,13 @@ test("a second tab does not take an answer for lost while the first still waits 
 
 test("an answer sent from two tabs at once goes once, and comes back in neither", async ({ page: other, choreo }) => {
   test.slow();
+  // What another tab keeps is heard of only once the test says so.
+  await other.addInitScript(() => {
+    const held: StorageEvent[] = [];
+    let holds = true;
+    addEventListener("storage", (event) => { if (holds) { held.push(event); event.stopImmediatePropagation(); } });
+    (window as any).hearOthers = () => { holds = false; for (const { key } of held) dispatchEvent(new StorageEvent("storage", { key })); };
+  });
   await open(other, choreo);
   addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
   await own(other).fill("Neither");
@@ -227,6 +234,7 @@ test("an answer sent from two tabs at once goes once, and comes back in neither"
   await answer(first).click();
   await expect.poll(() => choreo.asked.length).toBe(1);
   await answer(other).click();
+  await other.evaluate(() => (window as any).hearOthers());
   await other.unroute("**/api/thread?*");
   hear();
   for (const each of [first, other]) {
@@ -234,6 +242,153 @@ test("an answer sent from two tabs at once goes once, and comes back in neither"
     await expect(each.getByText(/no longer open|already answered/)).toHaveCount(0);
   }
   expect(choreo.asked).toHaveLength(1);
+});
+
+// Holds back what the page hears of its thread, from its next read on, until the given function is called. `begun`: that read has its answer.
+// `first`: what happens just before it.
+const holdsReads = async (page: Page, first = () => {}) => {
+  let release = () => {};
+  let begin = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  const begun = new Promise<void>((done) => { begin = done; });
+  await page.route("**/api/thread?*", async (route) => { first(); first = () => {}; const response = await route.fetch(); begin(); await held; await route.fulfill({ response }).catch(() => {}); });
+  return { begun, release };
+};
+const hide = (page: Page) => page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+const closeQuestion = (db: any) => db.exec("update orchestration_v2_projection_runtime_requests set status = 'resolved'");
+const secondTab = async (page: Page) => {
+  const next = await page.context().newPage();
+  await next.goto(page.url());
+  await expect(log(next).getByText("A margin for notes")).toBeVisible();
+  return next;
+};
+const notSent = (page: Page) => page.getByText("The question is no longer open, so your answer was not sent.");
+
+for (const behind of ["is in the background", "still waits for what it read before"]) test(`a question is answered while a second tab ${behind} and does not know of it`, async ({ page, choreo }) => {
+  test.slow();
+  await open(page, choreo);
+  const second = await secondTab(page);
+  let release = () => {};
+  if (behind === "is in the background") await hide(second);
+  else { const reads = await holdsReads(second); await reads.begun; release = reads.release; }
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(page).pressSequentially("Neither");
+  release();
+  await threadRead(page);
+  await threadRead(page);
+  await expect(own(page)).toHaveValue("Neither");
+  await own(page).fill("");
+  await card(page).getByText("By the thumb").click();
+  if (behind === "is in the background") await expect(box(second)).toHaveValue("");
+  await expect(second.getByText("no longer open")).toHaveCount(0);
+  await answer(page).click();
+  await expect(box(page)).toHaveValue("");
+  expect(choreo.asked.map((each) => each.answers)).toEqual([{ side: "Right" }]);
+});
+
+test("a question closed elsewhere gives its words back in the tab they were written in, also when another sees it first", async ({ page, choreo }) => {
+  test.slow();
+  await open(page, choreo);
+  await box(page).fill("Something");
+  await box(page).fill("");
+  const second = await secondTab(page);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(page).fill("Neither");
+  await expect(own(second)).toHaveValue("Neither");
+  const reads = await holdsReads(page);
+  await reads.begun;
+  closeQuestion(choreo.db);
+  await expect(box(second)).toBeVisible();
+  await threadRead(second);
+  await page.unroute("**/api/thread?*");
+  reads.release();
+  await expect(notSent(page)).toBeVisible();
+  await expect(box(page)).toHaveValue("Neither");
+  await threadRead(second);
+  await expect(second.getByText("no longer open")).toHaveCount(0);
+});
+
+for (const gone of ["closed", "in the background", "at another project"]) test(`the words come back in another tab where the one they were written in is ${gone}`, async ({ page, choreo }) => {
+  test.slow();
+  await open(page, choreo);
+  const second = await secondTab(page);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(page).fill("Neither");
+  await expect(own(second)).toHaveValue("Neither");
+  if (gone === "closed") await page.close();
+  else if (gone === "in the background") await hide(page);
+  else {
+    const { id } = choreo.store.projects.add({ workspace: "notebook", title: "Another" });
+    await page.evaluate((to) => { location.hash = `#/${to}`; }, id);
+    await expect(page.getByText("Your first message starts an agent.")).toBeVisible();
+  }
+  closeQuestion(choreo.db);
+  await expect(notSent(second)).toBeVisible();
+  await expect(box(second)).toHaveValue("Neither");
+});
+
+test("words for a question that closed while no tab was open are given back when the project is opened again", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(page).fill("Neither");
+  const context = page.context();
+  const address = page.url();
+  await page.close();
+  closeQuestion(choreo.db);
+  const next = await context.newPage();
+  await next.goto(address);
+  await expect(notSent(next)).toBeVisible();
+  await expect(box(next)).toHaveValue("Neither");
+});
+
+test("what is typed just as the next question comes is given back, and not lost to that one", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await expect(card(page)).toBeVisible();
+  const reads = await holdsReads(page, () => {
+    closeQuestion(choreo.db);
+    addQuestion(choreo.db, "first", "q2", 3, [NAME], { run: "run-1" });
+  });
+  await reads.begun;
+  await own(page).fill("Neither");
+  // No read after this one is heard of.
+  await page.route("**/api/thread?*", () => {});
+  reads.release();
+  await expect(card(page).getByText("What is it called?")).toBeVisible();
+  await expect(notSent(page)).toBeVisible();
+});
+
+test("an answer cannot be changed in one tab while another sends it, and both say why it did not arrive", async ({ page: typed, choreo }) => {
+  test.slow();
+  await open(typed, choreo);
+  addQuestion(choreo.db, "first", "q", 2, [SIDE], { run: "run-1" });
+  await own(typed).fill("Neither");
+  const sends = await typed.context().newPage();
+  await sends.goto(typed.url());
+  await expect(own(sends)).toHaveValue("Neither");
+  let lose = () => {};
+  const lost = new Promise<void>((done) => { lose = done; });
+  await sends.route("**/api/project/answer", async (route) => { await lost; await route.abort(); });
+  await answer(sends).click();
+  await expect(own(typed)).not.toBeEditable();
+  await expect(answer(typed)).toBeDisabled();
+  await expect(card(typed).getByRole("radio", { name: "Left" })).toBeDisabled();
+  lose();
+  for (const each of [typed, sends]) {
+    await expect(each.getByText("Choreo is out of reach, so this may not have been sent.")).toBeVisible();
+    await expect(own(each)).toBeEditable();
+    await expect(own(each)).toHaveValue("Neither");
+  }
+  // Nor does it stay so where the tab that sends it is gone.
+  await sends.evaluate(() => { const real = window.fetch; window.fetch = (...asked) => (String(asked[0]).endsWith("/api/project/answer") ? new Promise(() => {}) : real(...asked)); });
+  await answer(sends).click();
+  await expect(own(typed)).not.toBeEditable();
+  await sends.close();
+  await expect(own(typed)).toBeEditable();
+  await own(typed).fill("Neither of them");
+  await answer(typed).click();
+  await expect(box(typed)).toHaveValue("");
+  expect(choreo.asked.map((each) => each.answers)).toEqual([{ side: "Neither of them" }]);
 });
 
 test("a stop does not reach a run that began since, and can be pressed while the agent asks", async ({ page, choreo }) => {
