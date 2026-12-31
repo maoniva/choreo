@@ -8,7 +8,7 @@ import { Failed } from "@/components/status"
 import { Agents, CloudMark } from "@/components/tickets"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
+import { projectOf, useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
 import { conversation } from "@/lib/posts"
 import { checksText, clock, plural, stageText, stateOf, times } from "@/lib/words"
 
@@ -18,6 +18,7 @@ export type Subject = { ticket: Ticket | null; event: Activity | null; view: Vie
 
 type Waiting = { title: string; failure: Failure | null }
 export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: Spec | null; subject: Subject | null; waiting?: Waiting | null; onClose: () => void }) {
+  const { state } = useLive()
   // What it showed stays while it slides away.
   const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
   if (given && subject) last.current = { spec: given, subject }
@@ -32,7 +33,10 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   const about = ticket
     ? <>{stageText(ticket)}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
     : <>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>
-  const { label, title } = ticket ?? spec
+  const { label } = ticket ?? spec
+  // The spec's own, and never the owner's in its place: where it is not known, only the number shows.
+  const project = projectOf(state, spec.key)
+  const title = ticket ? ticket.title : project ? project.specTitle : spec.title
   return (
     <DetailSheet open={subject !== null} onClose={onClose} title={<><span className="text-muted-foreground">{label}</span> {title}</>} about={about}>
       <Views key={`${ticket?.id} ${event?.id} ${shown.view}`} spec={spec} subject={shown} />

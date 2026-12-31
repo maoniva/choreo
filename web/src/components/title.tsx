@@ -31,6 +31,7 @@ const keep = (id: string, to: Change | null) => {
 }
 
 // The heading of a project, which becomes a field once its button is pressed. Enter and leaving the field keep what is in it, and Escape does not.
+// Left empty, a project with a spec gets the title of its issue again, which the field shows meanwhile, and any other has to have one.
 export function Title({ project, children }: { project: Project; children: ReactNode }) {
   const { refresh } = useLive()
   const { id } = project
@@ -46,7 +47,7 @@ export function Title({ project, children }: { project: Project; children: React
     if (!newest || newest.isSaving) return
     const title = newest.text.trim()
     if (title === newest.before) return keep(id, null)
-    if (title === "") return keep(id, { ...newest, error: "Give it a title." })
+    if (title === "" && project.spec === null) return keep(id, { ...newest, error: "Give it a title." })
     const sent = { ...newest, before: null, isTouched: true, isSaving: true }
     keep(id, sent)
     addUnsettled(id, 1)
@@ -59,7 +60,7 @@ export function Title({ project, children }: { project: Project; children: React
   }
   return (
     <form className="min-w-0 flex-1" onSubmit={(event) => { event.preventDefault(); void save() }}>
-      <Input autoFocus aria-label="Title" aria-invalid={change.error !== null} placeholder={titleOf({ title: "" })} maxLength={MAX_TITLE} enterKeyHint="done" autoComplete="off"
+      <Input autoFocus aria-label="Title" aria-invalid={change.error !== null} placeholder={titleOf({ title: (project.spec !== null && project.specTitle) || "" })} maxLength={MAX_TITLE} enterKeyHint="done" autoComplete="off"
         value={change.text} onChange={(event) => keep(id, { ...change, isTouched: true, text: event.target.value, error: null })}
         onBlur={() => { if (changes.get(id)?.isTouched) void save(); else keep(id, null) }} onKeyDown={(event) => { if (event.key === "Escape") keep(id, null) }} />
       {change.error && <FieldError className="pt-1">{change.error}</FieldError>}

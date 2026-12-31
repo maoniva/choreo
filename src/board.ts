@@ -107,20 +107,30 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(postName(post)));
     return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
   };
+  // A project with the title that shows: the owner's, or else its spec's. That is what GitHub says of the issue now, which the row does not have while the runs cannot be read.
+  // Until GitHub has said it, one from a first message stays, as in the row.
+  const titled = (project: Project): Project => {
+    if (project.spec === null || project.isGone) return project;
+    const workspace = workspaceNamed(project.workspace);
+    const issueTitle = (workspace && github.issue(workspace, project.spec)?.title) ?? null;
+    const specTitle = issueTitle ?? project.specTitle;
+    if (project.titleFrom === "owner" || (project.titleFrom === "message" && issueTitle === null)) return { ...project, specTitle };
+    return { ...project, specTitle, title: specTitle ?? project.title, titleFrom: null };
+  };
   const stateNow = (only?: string): State => {
     messages.settle(); // First, so that a run finds the project of the thread that started it.
     const { specs, past, posts, fed, runnerProblem: runsProblem } = runsWith(only);
     const replies = store.replies().map(answering.replyNow);
     const heard = heardBy(store);
-    const { projects, runnerProblem } = withAgents(store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) })), runsProblem);
+    const { projects, runnerProblem } = withAgents(store.projects.all().map((each) => ({ ...titled(each), leadThread: each.leadThread && heard(each.leadThread) })), runsProblem);
     const projectsProblem = store.projects.problem();
     if (projectsProblem) problems.logOnce("the projects", projectsProblem); else problems.clear("the projects");
     // The sidebar still counts what is new on those that are over, by when it was said.
     const saidAt: State["saidAt"] = Object.fromEntries(past.map((spec) => [spec.key, []]));
     for (const { workspace, spec, postedAt } of posts) if (spec !== null) saidAt[keyOf(workspace, spec)]?.push(postedAt);
     const goingOn = new Set(specs.map((spec) => spec.key));
-    const named = new Map(projects.flatMap((each) => (each.spec !== null && each.titleFrom === "owner" ? [[keyOf(each.workspace, each.spec), each.title]] : [])));
-    const left = (each: Spec): ShownSpec => ({ ...withQuestionsLeft(each, posts, Date.now()), title: named.get(each.key) ?? each.title });
+    const named = new Map(projects.flatMap((each) => (each.spec === null ? [] : [[keyOf(each.workspace, each.spec), each.title]])));
+    const left = (each: Spec): ShownSpec => ({ ...withQuestionsLeft(each, posts, Date.now()), title: named.get(each.key) || each.title });
     return {
       page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,
       workspaces: shownWorkspaces(), ...shownOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), messages: messages.unsent(), projects,

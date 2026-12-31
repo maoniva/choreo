@@ -18,7 +18,6 @@ import { projectOf, useLive, type Project, type Spec } from "@/lib/live"
 import { hrefTo, replaceWith, SPEC, TABS, type Route, type Tab } from "@/lib/route"
 import { useFits } from "@/lib/screen"
 import { cn } from "@/lib/utils"
-import { isOwners } from "../../../src/shared.ts"
 
 const BOARD_WIDTH = 1000 // Five columns of tickets that can still be read.
 // In a container: with less room than this the rows go from edge to edge, as on a phone.
@@ -74,7 +73,7 @@ function Summary({ spec, tab }: { spec: Spec; tab: Tab }) {
   const heading = <h1 className="min-w-0 flex-1 font-heading text-lg leading-snug font-semibold text-balance wrap-anywhere">{spec.url ? <a className="underline-offset-4 hover:underline" href={hrefTo(spec.key, tab, SPEC)}>{spec.title}</a> : spec.title}</h1>
   return (
     <div data-slot="page-head" className="flex flex-col gap-2 px-4 pt-3">
-      {project && isOwners(project) ? <div className="flex items-start gap-1"><Title project={project}>{heading}</Title></div> : heading}
+      {project ? <div className="flex items-start gap-1"><Title project={project}>{heading}</Title></div> : heading}
       {spec.tickets.length > 0 && <StageBar spec={spec} />}
       {/* On a wide screen the header has the time. */}
       <div className={cn("flex gap-3 text-xs text-muted-foreground", spec.tickets.length === 0 && "md:hidden")}>

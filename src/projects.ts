@@ -23,10 +23,12 @@ const CHANGES: Change[] = [
   (db) => db.exec("alter table projects add column seen_at text"),
   // Each save of the notes is their next version. A project without any has no row.
   (db) => db.exec("create table notes (project text primary key, text text not null, version integer not null, saved_at text not null, saved_by text, save_number integer) strict"),
+  // What the spec is called by itself, beside a title of the owner's. Of one that has such a title already, the next read of the runs says it.
+  (db) => db.exec("alter table projects add column spec_title text; update projects set spec_title = title where spec is not null and title_from is null"),
 ];
 const BUSY_MS = { read: 250, write: 1000 }; // How long each waits for another process. The server does nothing else meanwhile.
 const AGAIN_MS = 1000; // After it failed the file is left alone for so long, since each try can take as long as another keeps it busy.
-const COLUMNS = "id, workspace, title, title_from as titleFrom, lead_thread as leadThread, spec, made_at as madeAt, done_at as doneAt, ended, seen_at as seenAt, is_gone as isGone";
+const COLUMNS = "id, workspace, title, title_from as titleFrom, spec_title as specTitle, lead_thread as leadThread, spec, made_at as madeAt, done_at as doneAt, ended, seen_at as seenAt, is_gone as isGone";
 const MESSAGE = "id, project, text, at, delivery, thread, problem, made_at as madeAt, (select min(made_at) from messages of where of.project = messages.project) as triedSince";
 const projectIn = (row: Record<string, unknown>) => ({ ...row, isGone: row.isGone === 1 }) as Project;
 
@@ -79,8 +81,8 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     }
   };
   const rows = (db: DatabaseSync) => db.prepare(`select ${COLUMNS} from projects order by made_at, id`).all().map(projectIn);
-  const insert = (db: DatabaseSync, { id, workspace, title, titleFrom, leadThread, spec, madeAt, doneAt, ended }: Project) =>
-    void db.prepare("insert into projects (id, workspace, title, title_from, lead_thread, spec, made_at, done_at, ended) values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing").run(id, workspace, title, titleFrom, leadThread, spec, madeAt, doneAt, ended);
+  const insert = (db: DatabaseSync, { id, workspace, title, titleFrom, specTitle, leadThread, spec, madeAt, doneAt, ended }: Project) =>
+    void db.prepare("insert into projects (id, workspace, title, title_from, spec_title, lead_thread, spec, made_at, done_at, ended) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing").run(id, workspace, title, titleFrom, specTitle, leadThread, spec, madeAt, doneAt, ended);
   const rowOf = (db: DatabaseSync, id: string) => db.prepare(`select ${COLUMNS} from projects where id = ?`).get(id);
   // How a change of one row went, which only changes it where it may.
   const changed = (db: DatabaseSync, id: string, { changes }: { changes: number | bigint }) => (Number(changes) > 0 ? "done" : rowOf(db, id) ? "refused" : "missing");
@@ -107,11 +109,14 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     // One without a spec. The same `id` again makes no other, and gives the one that is there.
     add: ({ id = randomBytes(16).toString("hex"), workspace, title, leadThread = null }: Pick<Project, "workspace" | "title"> & Partial<Pick<Project, "id" | "leadThread">>, now = new Date()): Project =>
       using("write", (db) => {
-        insert(db, { id, workspace, title, titleFrom: title === "" ? null : "owner", leadThread, spec: null, madeAt: now.toISOString(), doneAt: null, ended: null, seenAt: null, isGone: false });
+        insert(db, { id, workspace, title, titleFrom: title === "" ? null : "owner", specTitle: null, leadThread, spec: null, madeAt: now.toISOString(), doneAt: null, ended: null, seenAt: null, isGone: false });
         return projectIn(rowOf(db, id)!);
       }),
-    // Of one with a spec, only the owner's own has a title that they can change. All others but `see` are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
-    rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ?, title_from = 'owner' where id = ? and (spec is null or ?)").run(title, id, Number(isOwners({ id }))))),
+    // The owner's title, which stays until they clear it with an empty one. That gives one with a spec the spec's own again, and is refused for any other.
+    rename: (id: string, title: string) => using("write", (db) => changed(db, id, title === ""
+      ? db.prepare("update projects set title = coalesce(spec_title, ''), title_from = null where id = ? and spec is not null").run(id)
+      : db.prepare("update projects set title = ?, title_from = 'owner' where id = ?").run(title, id))),
+    // `markDone`, `goOn` and `remove` are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
     markDone: (id: string, now = new Date()) => using("write", (db) => changed(db, id, db.prepare("update projects set done_at = coalesce(done_at, ?), ended = 'done' where id = ? and spec is null").run(now.toISOString(), id))),
     // The owner has a part in it again, other than with a message, which `take` sees to.
     goOn: (id: string) => using("write", (db) => void bringBack(db, id)),
@@ -191,13 +196,14 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       const set = (before: Project, to: Partial<Project>) => {
         if ((Object.keys(to) as (keyof Project)[]).every((name) => to[name] === before[name])) return;
         const next = { ...before, ...to };
-        db.prepare("update projects set workspace = ?, spec = ?, title = ?, title_from = ?, lead_thread = ?, done_at = ?, ended = ?, is_gone = ? where id = ?")
-          .run(next.workspace, next.spec, next.title, next.titleFrom, next.leadThread, next.doneAt, next.ended, Number(next.isGone), before.id);
+        db.prepare("update projects set workspace = ?, spec = ?, title = ?, title_from = ?, spec_title = ?, lead_thread = ?, done_at = ?, ended = ?, is_gone = ? where id = ?")
+          .run(next.workspace, next.spec, next.title, next.titleFrom, next.specTitle, next.leadThread, next.doneAt, next.ended, Number(next.isGone), before.id);
       };
       const seen = new Set(specs.map((each) => keyOf(each.workspace, each.spec)));
+      // One that Choreo made can only get the same spec back, so it keeps what that is called.
       if (isAll) for (const [key, each] of known) {
         if (seen.has(key)) continue;
-        if (isOwners(each) || (notesOf(db, each.id)?.text ?? "") !== "") { set(each, { spec: null, isGone: false }); free.add({ ...each, spec: null, isGone: false }); }
+        if (isOwners(each) || (notesOf(db, each.id)?.text ?? "") !== "") { const without = { spec: null, specTitle: isOwners(each) ? null : each.specTitle, isGone: false }; set(each, without); free.add({ ...each, ...without }); }
         else if (specs.length > 0) set(each, { isGone: true });
       }
       // The first of a thread comes first, since that one is its project's.
@@ -208,11 +214,11 @@ export const openProjects = (folder: string, later: Change[] = []) => {
         if (taken && !isAll) continue; // The thread can have started another one before it.
         if (taken) free.delete(taken);
         const before = known.get(key) ?? taken;
-        if (!before) { insert(db, { id: key, workspace, title, titleFrom: null, leadThread, spec, madeAt: startedAt, doneAt, ended, seenAt: null, isGone: false }); continue; }
+        if (!before) { insert(db, { id: key, workspace, title, titleFrom: null, specTitle: title, leadThread, spec, madeAt: startedAt, doneAt, ended, seenAt: null, isGone: false }); continue; }
         const isNewer = taken !== undefined || isDoneSure || before.doneAt === null || (doneAt !== null && doneAt > before.doneAt);
         const end = isNewer ? { doneAt, ended } : { doneAt: before.doneAt, ended: before.ended };
         const named = before.titleFrom === "owner" || (!isTitleSure && before.title !== "") ? {} : { title, titleFrom: null };
-        set(before, { workspace, spec, ...named, leadThread: leadThread ?? (isOwners(before) ? before.leadThread : null), ...end, isGone: false });
+        set(before, { workspace, spec, ...named, specTitle: isTitleSure ? title : before.specTitle ?? title, leadThread: leadThread ?? (isOwners(before) ? before.leadThread : null), ...end, isGone: false });
       }
     })),
   };

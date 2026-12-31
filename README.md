@@ -40,7 +40,7 @@ write in a project without a run goes to its lead thread, which the first messag
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place. `folder.ts` says where T3's folder is, and `command.ts` runs its command.
 - `src/projects.ts` keeps the projects in `choreo.sqlite`, in Choreo's folder: workspace, title, lead thread, the spec it builds or none, and when it was
   made and done. A spec gets its project once a run is of it or a chain names it as next, and later runs are the same one's. That is the project
-  without a spec that the owner made and whose lead thread the run tells, which keeps its id, notes, thread and a title of the owner's, who can still change that. Where there is none, as for a second spec from the same
+  without a spec that the owner made and whose lead thread the run tells, which keeps its id, notes, thread and a title of the owner's. Where there is none, as for a second spec from the same
   thread or for tickets that were started without a spec, a new one is made, with the spec's name in addresses (`notebook-940`) as its id. They are kept as their runs are each time the state is read, which the server does each minute also while no
   page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. One that the owner made or wrote notes in
   is without a spec again instead, and still shows. The next spec that the thread of one the owner made starts is then its own, as after a chain that was cancelled before its first. No two projects are
@@ -48,7 +48,8 @@ write in a project without a run goes to its lead thread, which the first messag
   go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is
   empty until it gets one, and the page then says "New project". It can be deleted as long as it has no thread and none is
-  being started. The file also says whether the owner gave a title or it came from the first message, and has what the owner writes in a project until T3 Code has it.
+  being started. The file also says whether the owner gave a title or it came from the first message.
+  The owner can give any project one, and for one with a spec it wins over the issue's, which is kept beside it, shows in the spec's details, and comes back once the owner's is cleared. The issue is never changed. The file also has what the owner writes in a project until T3 Code has it.
   The notes of each project, also of a spec, are there too, as Markdown. Each save of another text is a new version and says which one it was made from: if another was saved since, nothing
   changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
   Of one without a spec it also keeps when the owner marked it done, which a message in it or an answer to its agent takes back, and until when they saw what its agent finished or

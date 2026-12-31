@@ -43,10 +43,10 @@ export const makeOld = (root: string) => {
   return { folder, t3: join(root, "t3") };
 };
 
-// Serves it, with a GitHub that knows one of the issues.
-export const serveOld = async (root: string, keepUpMs?: number, lateMs = 0) => {
+// Serves it, with a GitHub that knows one of the issues, by the title `menus`.
+export const serveOld = async (root: string, keepUpMs?: number, lateMs = 0, menus = "The menus") => {
   const gh = join(root, "gh");
-  writeFileSync(gh, `#!/bin/sh\nn=0; out=\nfor each in $(printf '%s' "$*" | grep -o 'issue(number: [0-9]*' | grep -o '[0-9]*$'); do\n  [ "$each" = 939 ] && out="$out,\\"q$n\\":{\\"issue\\":{\\"title\\":\\"The menus\\",\\"state\\":\\"CLOSED\\"}}"; n=$((n + 1))\ndone\necho "{\\"data\\":{\\"x\\":1$out}}"\n`);
+  writeFileSync(gh, `#!/bin/sh\nn=0; out=\nfor each in $(printf '%s' "$*" | grep -o 'issue(number: [0-9]*' | grep -o '[0-9]*$'); do\n  [ "$each" = 939 ] && out="$out,\\"q$n\\":{\\"issue\\":{\\"title\\":\\"${menus}\\",\\"state\\":\\"CLOSED\\"}}"; n=$((n + 1))\ndone\necho "{\\"data\\":{\\"x\\":1$out}}"\n`);
   chmodSync(gh, 0o755);
   const store = openStore(join(root, "store"));
   const server = makeServer({ runner: openT3(join(root, "t3"), t3Command(root)), store, github: openGitHub(gh), allowed: openGuard(join(root, "no-tailscale")), pageFolder: join(root, "no-page"), freshMs: 0, keepUpMs, lateMs });
