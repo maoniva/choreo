@@ -40,7 +40,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
   const lastRuns = keepRuns();
   const stateKey = (only?: string) => JSON.stringify(["state", only]); // An empty name is a spec that is not there, and not all of them.
   // Keeps the projects as their runs now are.
-  const learn = ({ specs, past, leads }: ReturnType<typeof build>) => {
+  const learn = ({ specs, past, leads }: ReturnType<typeof build>, isAll: boolean) => {
     const seen = [...specs, ...past].map((spec): Seen => {
       const workspace = workspaceNamed(spec.workspace)!;
       const isRead = workspace.tracker.kind !== "GitHub" || !workspace.valid(spec.id) || github.issue(workspace, spec.id) !== undefined;
@@ -51,37 +51,43 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
         isTitleSure: isRead, isDoneSure: isRead || spec.status === "running" || spec.status === "next", // A closed issue ends only what has stopped.
       };
     });
-    try { store.projects.learn(seen); problems.clear("the projects"); } catch (error) { problems.log("the projects", error); }
+    try { store.projects.learn(seen, isAll); } catch { /* The state says why, and so does the log. */ }
   };
   const said = () => store.posts().map(answering.postNow);
   // The runs, beside the posts, which are read once the projects are known. Whatever goes wrong with reading the runs, what was posted still shows.
   const runsWith = (only?: string) => {
     const asked = stateKey(only);
-    try {
-      const runs = build({ ...runner.snapshot(), issue: github.issue, pr: github.pr, heardBy: heardBy(store) }, Date.now(), only);
-      learn(runs);
-      const posts = said();
-      const fed = lastRuns.keep(runs, posts, (run, wait) => runner.question(run, wait) !== null, only);
+    let runnerProblem: string | null = null;
+    const attempt = <A>(read: () => A): A | null => {
+      try { return read(); } catch (error) {
+        // Another message than the runner's could quote what a thread holds.
+        runnerProblem = error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why";
+        problems.log(asked, error);
+        return null;
+      }
+    };
+    const heard = heardBy(store);
+    const runs = attempt(() => build({ ...runner.snapshot(), issue: github.issue, pr: github.pr, heardBy: heard }, Date.now(), only));
+    if (runs) learn(runs, only === undefined);
+    const posts = said();
+    const fed = runs && attempt(() => lastRuns.keep(runs, posts, (run, wait) => runner.question(run, wait) !== null, only));
+    if (runs && fed) {
       problems.clear(asked);
-      return { specs: runs.specs, past: runs.past, posts, fed, runnerProblem: null };
-    } catch (error) {
-      // Another message than the runner's could quote what a thread holds.
-      const runnerProblem = error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why";
-      problems.log(asked, error);
-      const posts = said();
-      const heard = heardBy(store);
-      const { posts: fed, ...runs } = lastRuns.last(posts, store.projects.all().flatMap((each) => specFromRow(each, heard, github.issue)), only);
-      return { ...runs, posts, fed, runnerProblem };
+      return { specs: runs.specs, past: runs.past, posts, fed, runnerProblem };
     }
+    const last = lastRuns.last(posts, store.projects.all().flatMap((each) => specFromRow(each, heard, github.issue)), only);
+    return { specs: last.specs, past: last.past, posts, fed: last.posts, runnerProblem };
   };
   const stateNow = (only?: string): State => {
     const { specs, past, posts, fed, runnerProblem } = runsWith(only);
     const replies = store.replies().map(answering.replyNow);
     const heard = heardBy(store);
     const projects = store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) }));
+    const projectsProblem = store.projects.problem();
+    if (projectsProblem) problems.log("the projects", projectsProblem); else problems.clear("the projects");
     const left = (each: Spec): ShownSpec => withQuestionsLeft(each, posts, Date.now());
     return {
-      page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem,
+      page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,
       workspaces: shownWorkspaces(), posts: fed, replies, specs: specs.map(left), past: past.map(left), projects,
     };
   };

@@ -1,5 +1,5 @@
 // Puts what is posted beside what T3 Code says.
-import { bareSpec, type Sources } from "./model.ts";
+import { bareSpec, LEAD_THREAD, type Sources } from "./model.ts";
 import { workspaceNamed } from "./workspaces.ts";
 import type { OpenQuestion, Post, Project, Question, ShownSpec, Spec } from "./shared.ts";
 
@@ -24,11 +24,11 @@ export const withQuestionsLeft = (spec: Spec, posts: Post[], now: number): Shown
 };
 
 // A project as its own row has it, for when its runs cannot be read. How one that is not done stands is not known.
-export const specFromRow = ({ workspace: name, spec, title, leadThread, madeAt, doneAt, ended }: Project, heard: (thread: string) => string, issue: Sources["issue"]): Spec[] => {
+export const specFromRow = ({ workspace: name, spec, title, leadThread, madeAt, doneAt, ended, isGone }: Project, heard: (thread: string) => string, issue: Sources["issue"]): Spec[] => {
   const workspace = workspaceNamed(name);
-  if (!workspace || spec === null) return [];
+  if (!workspace || spec === null || isGone) return [];
   return [{
     ...bareSpec(workspace, spec, "", issue), title, status: doneAt === null ? "unknown" : "past", ended: ended ?? "", startedAt: madeAt, endedAt: doneAt,
-    coordinator: leadThread === null ? null : { threadId: heard(leadThread), title: "Coordinator" },
+    coordinator: leadThread === null ? null : { threadId: heard(leadThread), title: LEAD_THREAD },
   }];
 };

@@ -427,6 +427,8 @@ const nextKeyOf = (chain: RunRow, runs: RunRow[]) => {
   return next === undefined ? undefined : keyOf(workspaceOf(chain)!.id, next);
 };
 
+// What a lead thread is called where its own title is not known.
+export const LEAD_THREAD = "Coordinator";
 // The lead thread of a spec, as its runs name it, both for what the page shows and for what the owner writes: that of its last
 // run while it is live, or else of a chain that is about to start the spec, or else of that last run. `kept` is what its project
 // has, for one that no run here is of.
@@ -441,7 +443,7 @@ const leadThreadOf = (key: string, groups: Group[], from: Sources): Spec["coordi
   const notify = leadNotifyOf(key, groups, from.runs);
   if (notify === null) return null;
   const threadId = from.heardBy(notify);
-  return { threadId, title: from.thread(threadId)?.title ?? "Coordinator" };
+  return { threadId, title: from.thread(threadId)?.title ?? LEAD_THREAD };
 };
 
 // The specs a chain has yet to start.

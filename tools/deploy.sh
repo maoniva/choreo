@@ -42,7 +42,7 @@ if [ "$place" = preview ]; then
     done
     # Not a plain copy, which could catch the database in the middle of a write.
     rm -f "$data-preview"/choreo.sqlite*
-    [ ! -e "$data/choreo.sqlite" ] || node -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1], { readOnly: true, timeout: 5000 }).prepare("vacuum into ?").run(process.argv[2])' "$data/choreo.sqlite" "$data-preview/choreo.sqlite"
+    [ ! -e "$data/choreo.sqlite" ] || (umask 077; node -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1], { readOnly: true, timeout: 5000 }).prepare("vacuum into ?").run(process.argv[2])' "$data/choreo.sqlite" "$data-preview/choreo.sqlite")
 fi
 
 point() { ln -sfn "$1" "$link.next"; mv -T "$link.next" "$link"; }

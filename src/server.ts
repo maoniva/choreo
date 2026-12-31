@@ -16,15 +16,17 @@ import { openStore, type Store } from "./store.ts";
 const FRESH_MS = 2000;
 const SWEEP_MS = 3_600_000;
 const FIRST_READ_MS = 10_000;
+const KEEP_UP_MS = 60_000;
 
 type Given = {
   runner: Runner; store: Store; github: GitHub;
   // What can be left out is as it is on the owner's machine.
   allowed?: Guard; details?: ReturnType<typeof openDetails>; pageFolder?: string; problems?: Problems; preview?: boolean; freshMs?: number;
+  keepUpMs?: number; // How often the runs are read also while no page asks, so that the projects follow them.
 };
 export const makeServer = ({
   runner, store, github, allowed = openGuard(), details = openDetails(store.folder), pageFolder = new URL("../dist", import.meta.url).pathname,
-  problems = openProblems(), preview = false, freshMs = FRESH_MS,
+  problems = openProblems(), preview = false, freshMs = FRESH_MS, keepUpMs = KEEP_UP_MS,
 }: Given): Server => {
   const page = openPage(pageFolder);
   const answering = openAnswering(store, runner);
@@ -44,6 +46,9 @@ export const makeServer = ({
   sweep();
   const sweeping = setInterval(sweep, SWEEP_MS).unref();
   const ready = readFirst().catch((error) => problems.log("the first read", error));
+
+  const keepUp = () => { try { board.state(); problems.clear("keeping up"); } catch (error) { problems.log("keeping up", error); } };
+  const keepingUp = setInterval(keepUp, keepUpMs).unref();
 
   const serve = async (request: IncomingMessage, response: ServerResponse) => {
     const send = sender(request, response);
@@ -69,7 +74,7 @@ export const makeServer = ({
       sendError(send, 500, "Something went wrong in Choreo. Its log says what.");
     }
   };
-  return createServer((request, response) => void serve(request, response)).on("close", () => clearInterval(sweeping));
+  return createServer((request, response) => void serve(request, response)).on("close", () => { clearInterval(sweeping); clearInterval(keepingUp); });
 };
 
 if (import.meta.main) {

@@ -18,6 +18,8 @@ export type Project = {
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
   doneAt: string | null; ended: string | null;
+  // No run has its spec any more, such as where a chain was cancelled before it. It then shows nowhere, also while the runs cannot be read.
+  isGone: boolean;
 };
 
 // --- Specs
@@ -140,8 +142,8 @@ export type State = {
   page: string[]; // The names of the page's files, which tell a page or an app that it is no longer the newest, as `apps` does.
   apps: { mac: number | null; ios: number | null };
   preview: boolean; environmentId: string;
-  problem: string | null; runnerProblem: string | null; // Why GitHub or the runner cannot be read.
+  problem: string | null; runnerProblem: string | null; projectsProblem: string | null; // Why GitHub, the runner or the projects cannot be read.
   workspaces: ShownWorkspace[];
   posts: ShownPost[]; replies: Reply[]; specs: ShownSpec[]; past: ShownSpec[];
-  projects: Project[]; // All of them, also those without a run, which `specs` and `past` do not have.
+  projects: Project[]; // All of them, also those without a spec and those that are gone, which `specs` and `past` do not have.
 };

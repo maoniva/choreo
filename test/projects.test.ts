@@ -1,7 +1,7 @@
 // Projects as rows of Choreo's own: made from runs once, beside a folder and a state that stay as they were.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,15 +15,17 @@ const closing: (() => void)[] = [];
 after(() => { for (const close of closing) close(); rmSync(root, { recursive: true, force: true }); });
 let made = 0;
 const fresh = () => join(root, String(made += 1));
-const serve = async (at: string) => { const served = await serveOld(at); closing.push(served.close); return served; };
+const serve = async (at: string, keepUpMs?: number) => { const served = await serveOld(at, keepUpMs); closing.push(served.close); return served; };
 const started = async () => { const at = fresh(); const old = makeOld(at); return { at, ...old, ...await serve(at) }; };
+const gone = (t3: string) => renameSync(t3, `${t3}-gone`);
 const change = (t3: string, sql: string) => { const db = new DatabaseSync(join(t3, "statev2.sqlite")); db.exec(sql); db.close(); };
 const seen = (more: object = {}) => ({ workspace: "notebook", spec: "940", title: "native", isTitleSure: true, leadThread: "first", startedAt: "2026-12-29T01:00:00.000Z", doneAt: null, ended: null, isDoneSure: true, ...more });
 
 test("a folder of before gives the same state as before, and every spec that shows has one project", async () => {
   const { state } = await started();
   const before = JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8"));
-  const { projects, ...all } = await state();
+  const { projects, projectsProblem, ...all } = await state();
+  assert.equal(projectsProblem, null);
   const without = (each: any[]) => each.map(({ project, ...rest }) => rest);
   assert.deepEqual({ ...all, posts: without(all.posts), replies: without(all.replies) }, before.all);
   for (const key of OLD_KEYS) { const { specs, past } = await state(key); assert.deepEqual({ specs, past }, before[key], key); }
@@ -75,7 +77,7 @@ test("a project without a run is stored and in the state, and its lead thread ca
   const project = store.projects.add({ workspace: "choreo", title: "An idea", leadThread: "stranger" });
   assert.notEqual(store.projects.add({ workspace: "choreo", title: "An idea" }).id, project.id);
   const { projects, specs, past } = await state();
-  assert.deepEqual(projects.filter((each: any) => each.id === project.id), [{ ...project, spec: null, doneAt: null, ended: null }]);
+  assert.deepEqual(projects.filter((each: any) => each.id === project.id), [{ ...project, spec: null, doneAt: null, ended: null, isGone: false }]);
   assert.ok(![...specs, ...past].some((each: any) => each.workspace === "choreo"));
   for (const id of ["stranger", "agent-1", "second", "older"]) assert.equal(await thread(id), 200, id);
 });
@@ -84,7 +86,7 @@ test("when T3 Code is away from the start, every project shows from its own row"
   const { at, t3, state, close } = await started();
   await state();
   close();
-  renameSync(t3, `${t3}-gone`);
+  gone(t3);
   const again = await serve(at);
   const { runnerProblem, specs, past } = await again.state();
   assert.match(runnerProblem, /its database is not there/);
@@ -97,6 +99,80 @@ test("when T3 Code is away from the start, every project shows from its own row"
   assert.deepEqual((await again.state("notebook-940")).specs.map((each: any) => each.coordinator?.threadId), ["second"]);
 });
 
+test("a spec that has left the runs does not come back as one whose state is not known", async () => {
+  const { at, t3, state, close } = await started();
+  const run = (id: string, workflow: string, input: string, hour: number) => change(t3, `insert into workflow_runs values ('${id}', '${workflow}', 'x', 'waiting', null, '${input}', null, null, null, '2026-12-29T1${hour}:00:00.000Z', null)`);
+  run("early", "implement-ticket", '{"ticket":6,"base":"later"}', 0);
+  await state();
+  change(t3, "update workflow_runs set status = 'cancelled', ended_at = '2026-12-29T09:00:00.000Z' where run_id = 'chain'");
+  run("over", "implement-spec", '{"spec":960,"branch":"later"}', 1);
+  await state("notebook-940"); // Of one spec only, which says nothing of the others.
+  const gone950 = async () => (await state("notebook-940")).projects.filter((each: any) => each.isGone).map((each: any) => each.id).sort();
+  assert.deepEqual(await gone950(), []);
+  const keys = ({ specs, past }: any) => [...specs, ...past].map((each: any) => each.key).sort();
+  const before = keys(await state());
+  assert.deepEqual([before.includes("notebook-950"), before.includes("notebook-on:later"), before.includes("notebook-960")], [false, false, true]);
+  assert.deepEqual(await gone950(), ["notebook-950", "notebook-on:later"]);
+  gone(t3);
+  assert.deepEqual(keys(await state()), before);
+  close();
+  const again = await serve(at);
+  assert.deepEqual(keys(await again.state()), before);
+  renameSync(`${t3}-gone`, t3);
+  run("at-last", "implement-spec", '{"spec":950,"branch":"next"}', 2);
+  assert.deepEqual((await again.state()).projects.filter((each: any) => each.spec === "950").map((each: any) => each.isGone), [false]);
+});
+
+test("the projects follow the runs also while no page is open", async () => {
+  const at = fresh();
+  const { t3, folder } = makeOld(at);
+  const { close } = await serve(at, 50);
+  const rows = openProjects(folder);
+  const until = async (is: () => boolean) => { for (let tries = 0; tries < 200 && !is(); tries += 1) await new Promise((next) => setTimeout(next, 20)); assert.ok(is()); };
+  await until(() => rows.ofSpec("notebook", "940") !== null);
+  change(t3, `insert into workflow_runs values ('new', 'implement-spec', 'x', 'completed', null, '{"spec":970,"branch":"b"}', null, null, null, '2026-12-29T10:00:00.000Z', '2026-12-29T11:00:00.000Z')`);
+  change(t3, "update workflow_runs set status = 'completed', ended_at = '2026-12-29T12:00:00.000Z' where run_id in ('chain', 'live', 'ticket')");
+  await until(() => rows.ofSpec("notebook", "970")?.ended === "done" && rows.ofSpec("notebook", "940")?.ended === "done");
+  close();
+  gone(t3);
+  const { specs, past } = await (await serve(at)).state();
+  assert.deepEqual([specs, past.slice(0, 2).map((each: any) => [each.key, each.ended])], [[], [["notebook-940", "done"], ["notebook-970", "done"]]]);
+});
+
+test("while the projects' file cannot be read, all that needs only its own file goes on, and the state says what is wrong", async () => {
+  const at = fresh();
+  const { folder, t3 } = makeOld(at);
+  writeFileSync(join(folder, "choreo.sqlite"), "no database at all, but text that is long enough to be looked at as one".repeat(20));
+  const { store, url, state } = await serve(at);
+  const before = JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8")).all;
+  const now = await state();
+  assert.match(now.projectsProblem, /^The projects could not be read: .*not a database/);
+  assert.deepEqual([now.runnerProblem, now.projects, now.specs, now.past], [null, [], before.specs, before.past]);
+  assert.deepEqual([now.posts.map((each: any) => [each.key, each.project]), now.replies.length], [before.posts.map((each: any) => [each.key, null]), 2]);
+  store.post(checkPost({ key: "new", workspace: "notebook", spec: "940", kind: "message", title: "New" }));
+  assert.equal(store.find({ workspace: "notebook", key: "new" })!.project, null);
+  assert.ok(store.answer({ workspace: "notebook", key: "which" }, () => ({ choice: "Above", reason: "", by: "chat", at: "2026-12-29T10:00:00.000Z" })));
+  assert.equal(store.reply({ to: null, workspace: "notebook", spec: "940", text: "x" }).project, null);
+  assert.equal((await fetch(`${url}/api/thread?thread=second`)).status, 200);
+  gone(t3);
+  const away = await state();
+  assert.match(away.runnerProblem, /its database is not there/);
+  assert.deepEqual([away.posts.length, away.specs.map((each: any) => each.key)], [6, before.specs.map((each: any) => each.key)]);
+});
+
+test("once the projects' file can be read again it is, without a restart", async () => {
+  const folder = fresh();
+  const { projects } = openStore(folder);
+  const file = join(folder, "choreo.sqlite");
+  writeFileSync(file, "no database at all".repeat(100));
+  assert.deepEqual([projects.all(), projects.ofSpec("notebook", "940")], [[], null]);
+  assert.match(projects.problem()!, /not a database/);
+  rmSync(file);
+  for (let tries = 0; tries < 200 && projects.problem() !== null; tries += 1) { await new Promise((next) => setTimeout(next, 50)); projects.all(); }
+  projects.learn([seen()]);
+  assert.deepEqual([projects.problem(), projects.all().length], [null, 1]);
+});
+
 // --- The rows themselves
 
 test("what GitHub has not said yet takes back neither a title nor that a project is done", () => {
@@ -106,7 +182,10 @@ test("what GitHub has not said yet takes back neither a title nor that a project
   assert.deepEqual(row(), ["native", null, null]);
   projects.learn([seen({ title: "The menus", doneAt: "2026-12-29T03:00:00.000Z", ended: "done" })]);
   projects.learn([seen({ title: "native", isTitleSure: false, isDoneSure: false })]);
+  projects.learn([seen({ isTitleSure: false, isDoneSure: false, doneAt: "2026-12-29T03:00:00.000Z", ended: "stopped" })]);
   assert.deepEqual(row(), ["The menus", "2026-12-29T03:00:00.000Z", "done"]);
+  projects.learn([seen({ isTitleSure: false, isDoneSure: false, doneAt: "2026-12-29T04:00:00.000Z", ended: "cancelled" })]);
+  assert.deepEqual(row(), ["The menus", "2026-12-29T04:00:00.000Z", "cancelled"]); // A later run has ended since.
   projects.learn([seen({ title: "The menus again" })]);
   assert.deepEqual(row(), ["The menus again", null, null]);
 });
@@ -130,7 +209,7 @@ test("a newer Choreo adds to the tables and keeps the rows, and this one still r
   old.add({ workspace: "choreo", title: "After" });
   assert.deepEqual(old.all().map((each) => each.title).sort(), ["After", "Kept"]);
   const failing = (db: DatabaseSync) => { db.exec("drop table projects"); throw new Error("half done"); };
-  assert.throws(() => openProjects(folder, [next, failing]).all(), /half done/);
+  assert.throws(() => openProjects(folder, [next, failing]).add({ workspace: "choreo", title: "x" }), /half done/);
   assert.equal(openProjects(folder).all().length, 2);
 });
 

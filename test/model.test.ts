@@ -167,7 +167,7 @@ test("an answer goes to the thread of the run that asks, before that of its spec
 });
 
 test("a project hears by its lead thread where no run is of it, and a spec that has a run by what that says", () => {
-  const project = (spec: string | null) => ({ id: "p", workspace: "notebook", title: "x", spec, leadThread: "lead", madeAt: at(0), doneAt: null, ended: null });
+  const project = (spec: string | null) => ({ id: "p", workspace: "notebook", title: "x", spec, leadThread: "lead", madeAt: at(0), doneAt: null, ended: null, isGone: false });
   const hears = (runs: RunRow[], spec: string | null) => hearersIn(runs, (thread) => `${thread} now`, () => project(spec))({ workspace: "notebook", spec, run: null, project: "p" });
   assert.deepEqual([hears([], null), hears([], "9"), hears([own("running", "own")], "9"), hears([own("running")], "9")], ["lead now", "lead now", "own now", null]);
 });

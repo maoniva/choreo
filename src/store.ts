@@ -8,6 +8,7 @@ import {
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { typeOf } from "./artifact.ts";
+import { keyOf } from "./model.ts";
 import { openProjects } from "./projects.ts";
 import { workspaceNamed, WORKSPACES, workspacesListed, type Workspace } from "./workspaces.ts";
 import type { Answer, Artifact, Post, Reply, Waits } from "./shared.ts";
@@ -144,11 +145,12 @@ export const openStore = (folder = process.env.CHOREO_FOLDER ?? join(homedir(), 
   const projects = openProjects(folder);
   // With the id of its project, also where the file is from before that was made.
   type Placed = Pick<Post, "workspace" | "spec" | "project">;
-  const withProject = <A extends Placed>(value: A): A =>
-    (value.project !== null || value.spec === null ? value : { ...value, project: projects.ofSpec(value.workspace, value.spec)?.id ?? null });
+  const placed = <A extends Placed>(value: A, idOf: (workspace: string, spec: string) => string | undefined): A =>
+    (value.project !== null || value.spec === null ? value : { ...value, project: idOf(value.workspace, value.spec) ?? null });
+  const withProject = <A extends Placed>(value: A): A => placed(value, (workspace, spec) => projects.ofSpec(workspace, spec)?.id);
   const allWithProject = <A extends Placed>(values: A[]): A[] => {
-    const ids = new Map(projects.all().map((each) => [JSON.stringify([each.workspace, each.spec]), each.id]));
-    return values.map((value) => (value.project !== null || value.spec === null ? value : { ...value, project: ids.get(JSON.stringify([value.workspace, value.spec])) ?? null }));
+    const ids = new Map(projects.all().flatMap((each) => (each.spec === null ? [] : [[keyOf(each.workspace, each.spec), each.id]])));
+    return values.map((value) => placed(value, (workspace, spec) => ids.get(keyOf(workspace, spec))));
   };
   const hashed = (name: string) => join(posts, `${createHash("sha256").update(name).digest("hex")}.json`);
   // Where a post is, or would be. Attachments have keys of their own, so one never takes a message's place. A file from when its
