@@ -91,12 +91,13 @@ const webp = (read: Read): Size => {
   return damaged();
 };
 
-const UNITS: Record<string, number> = { "": 1, px: 1, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6, pt: 96 / 72, pc: 16 };
-// In pixels, or null where it leaves that open, as a percentage does. What cannot be told from it alone, as with `em`, is no shape.
-const lengthOf = (value = "auto"): number | null => {
-  if (/^\s*(?:auto|\+?(?:\d+(?:\.\d*)?|\.\d+)%)\s*$/i.test(value)) return null;
+const UNITS: Record<string, number> = { "": 1, px: 1, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6, pt: 96 / 72, pc: 16, em: 16, rem: 16 };
+// In pixels, or null where it leaves that open, as a percentage does. What cannot be read, or depends on a font that is not known, is no shape.
+const lengthOf = (value = "", hasFont = false): number | null => {
+  if (/^\s*(?:|auto|\+?(?:\d+(?:\.\d*)?|\.\d+)%)\s*$/i.test(value)) return null;
   const [, number, unit = ""] = /^\s*\+?(\d+(?:\.\d*)?(?:e[+-]?\d+)?|\.\d+)([a-z]*)\s*$/i.exec(value) ?? [];
   const pixels = UNITS[unit.toLowerCase()];
+  if (hasFont && /em$/i.test(unit)) return damaged();
   return number === undefined || pixels === undefined ? damaged() : Number(number) * pixels;
 };
 const svg = (head: string): Size => {
@@ -107,7 +108,10 @@ const svg = (head: string): Size => {
   let end = attribute.lastIndex;
   for (let found; (found = attribute.exec(text)); end = attribute.lastIndex) about.set(found[1]!, found[2] ?? found[3]!);
   if (!/^\s*\/?>/.test(text.slice(end))) return damaged();
-  const [width, height] = [lengthOf(about.get("width")), lengthOf(about.get("height"))];
+  // Without anything that sets a font's size, `em` is 16 pixels.
+  const hasFont = ["font-size", "style", "class"].some((each) => about.has(each)) || /<(?:[\w.-]+:)?style|<\?xml-stylesheet/i.test(head);
+  const [width, height] = [lengthOf(about.get("width"), hasFont), lengthOf(about.get("height"), hasFont)];
+  if (width !== null && height !== null) return [width, height];
   const box = about.get("viewBox")?.trim().split(/[\s,]+/).map(Number);
   if (box && !(box.length === 4 && box.every(Number.isFinite) && box[2]! > 0 && box[3]! > 0)) return damaged();
   const ratio = box ? box[2]! / box[3]! : null;

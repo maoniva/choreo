@@ -7,7 +7,7 @@ import { checkPost, expect, test, type Choreo } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const start = Date.now() - 10 * 60_000;
-const FILES: Record<string, Buffer | string> = { "wide.png": png(900, 300), "flat.png": png(300, 200), "tall.png": png(200, 900), "thin.png": png(20, 400), "drawn.svg": svg('viewBox="0 0 40 60"'), "turned.mp4": PLAYS, "wide.mp4": PLAYS_WIDE, "unsaid.mp4": PLAYS_UNSAID };
+const FILES: Record<string, Buffer | string> = { "wide.png": png(900, 300), "flat.png": png(300, 200), "tall.png": png(200, 900), "thin.png": png(20, 400), "drawn.svg": svg('viewBox="0 0 40 60"'), "part.svg": svg('width="16.6" height="24"'), "icon.svg": svg('width="1em" height="1em" viewBox="0 0 24 24"'), "said.svg": svg('width="300" height="200" viewBox=""'), "turned.mp4": PLAYS, "wide.mp4": PLAYS_WIDE, "unsaid.mp4": PLAYS_UNSAID };
 const post = ({ root, store }: Choreo, key: string, minute: number, names: string[], caption = "") => {
   for (const name of names) writeFileSync(join(root, name), FILES[name]!);
   store.post(checkPost({ key, workspace: "notebook", spec: "940", ticket: "1200", kind: "message", title: `Title of ${key}`, artifacts: names.map((name) => ({ path: join(root, name), caption })) }), new Date(start + minute * 60_000));
@@ -25,18 +25,18 @@ const boxes = (page: Page) => page.evaluate(() => [...document.querySelectorAll(
 }));
 
 test("nothing in the chat moves as its pictures and videos load, and each has its own shape before", async ({ page, choreo }) => {
-  post(choreo, "row", 0, ["wide.png", "flat.png", "tall.png", "thin.png", "drawn.svg"]);
+  post(choreo, "row", 0, ["wide.png", "flat.png", "tall.png", "thin.png", "drawn.svg", "part.svg", "icon.svg", "said.svg"]);
   post(choreo, "said", 1, ["thin.png"], "What the menu looks like now");
   post(choreo, "video", 2, ["turned.mp4", "wide.mp4", "unsaid.mp4"], "How it opens");
   post(choreo, "last", 3, []);
   const go = await hold(page);
   await page.goto(`${choreo.url}/${SPEC}`);
-  await expect(page.locator("[role=log] a[data-picture]")).toHaveCount(6);
+  await expect(page.locator("[role=log] a[data-picture]")).toHaveCount(9);
   let before = await boxes(page);
   await expect.poll(async () => { const was = JSON.stringify(before); before = await boxes(page); return JSON.stringify(before) === was; }).toBe(true);
   const sizes = before.filter(([name]) => name === "A").map(([, , , width, height]) => [width, height]);
   // 208 pixels high, and never wider than 288.
-  expect(sizes).toEqual([[288, 208], [288, 208], [46.2, 208], [10.4, 208], [138.7, 208], [10.4, 208]]);
+  expect(sizes).toEqual([[288, 208], [288, 208], [46.2, 208], [10.4, 208], [138.7, 208], [147.3, 208], [208, 208], [288, 208], [10.4, 208]]);
   const videos = before.filter(([name]) => name === "VIDEO").map(([, , , width, height]) => [width as number, height as number]);
   expect(videos[0]![1]).toBe(384);
   for (const [width, height] of videos.slice(1)) expect(height! / width!).toBeCloseTo(36 / 64, 2);

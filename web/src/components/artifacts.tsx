@@ -22,7 +22,8 @@ export function Picture({ src, alt, onSize }: { src: string; alt: string; onSize
 // As wide as the picture in it will be, before it is loaded: 13rem high, and at most 18rem wide. One whose shape is not known gets its width as it loads.
 const roomFor = ({ width, height }: Shape) => (width === null ? undefined : { width: `min(18rem, ${(13 * width) / height}rem)` })
 
-const isAlike = (a: Shape, b: Shape) => a.width !== null && b.width !== null && Math.abs((a.width * b.height) / (a.height * b.width) - 1) < 0.02
+// Each side can be rounded another way.
+const isAlike = (a: Shape, b: Shape) => a.width !== null && b.width !== null && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1
 
 function Photo({ of }: { of: Artifact }) {
   // Once it is loaded it is its own shape that counts, should the server have read another. What is only rounded otherwise moves nothing.

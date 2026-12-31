@@ -96,7 +96,8 @@ write in a project without a run goes to its lead thread, which the first messag
   sandboxed without this page's origin, so they cannot reach the answers.
 - `src/shape.ts` reads the width and height of a picture or a video, as it is seen, from a few small parts of its content, so that the page keeps its
   room free while it loads. They are kept with the post. One that was posted before gets them each time its post is read, and its file is not
-  changed for it. What cannot be read, or says something impossible, has none and shows all the same.
+  changed for it. What cannot be read, says something
+  impossible or is not shown alike by every browser can have none, and shows all the same.
 - `src/model.ts` turns the runner's rows into specs, tickets, stages and agents. Stages come from step names in
   `implement.ts`, `ecos-implement.ts` and `choreo-implement.ts` of `~/.t3/workflows`; a new step name belongs in `stageOfStep`,
   and one of a spec's own run in `phaseOfStep`, which also decides what the bar shows once every ticket has landed. An unknown one

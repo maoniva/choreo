@@ -50,9 +50,15 @@ test("an SVG has the shape that a browser gives it", () => {
     ['stroke-width="5" data-a="width=7" viewBox="0 0 40 60"', [100, 150]],
     ['width="50%" height="40" viewBox="0 0 60 40"', [60, 40]], ['width="auto" height="40" viewBox="0 0 60 40"', [60, 40]],
     // What depends on the font, or cannot be read, is not taken as if it were not there.
-    ['width="20ex" height="60ex"', null], ['width="6em" height="4em"', null], ['width="&#54;0" height="400"', null], ['width="60" viewBox="0 0 &#54;0 40"', null], ['viewBox="0 0 60"', null],
+    ['width="20ex" height="60ex"', null], ['width="&#54;0" height="400"', null], ['width="60" viewBox="0 0 &#54;0 40"', null], ['viewBox="0 0 60"', null],
+    ['width="" height="" viewBox="0 0 60 40"', [225, 150]], ['width="300" height="200" viewBox=""', [300, 200]], ['width="300" viewBox=""', null],
+    // Where nothing sets the size of its font, that is 16 pixels.
+    ['width="1em" height="1em" viewBox="0 0 24 24"', [16, 16]], ['width="6rem" height="4em"', [96, 64]],
+    ...['font-size="10"', 'style="font-size:10px"', 'class="a"'].map((more) => [`${more} width="6em" height="4em"`, null] as const),
+    ['class="a" width="60" height="40"', [60, 40]],
     ['width="0" height="40"', null], ['width="1e9" height="40"', null], ['width="60" height="40', null],
   ] as const) assert.deepEqual(of("image/svg+xml", svg(attributes)), seen, attributes);
+  for (const sheet of ["<style>svg{font-size:9px}</style>", "<s:style/>"]) assert.equal(of("image/svg+xml", svg('width="1em" height="1em"').replace("<rect", `${sheet}<rect`)), null);
   assert.deepEqual(of("image/svg+xml", `\uFEFF<?xml version="1.0"?>\n<!-- <svg width="1" height="1"> -->\n${svg('width="60" height="40"')}`), [60, 40]);
 });
 
