@@ -1,6 +1,6 @@
 // Turns T3 Code's workflow rows into specs, tickets, stages and agents. Pure: no database, no clock.
 import { kindOf, workspaceOf, type Workspace } from "./workspaces.ts";
-import type { Agent, OpenQuestion, PrInfo, Question, Spec, Stage, Ticket } from "./shared.ts";
+import type { Agent, End, OpenQuestion, PrInfo, Question, Spec, Stage, Ticket } from "./shared.ts";
 
 export type RunRow = {
   run_id: string; workflow: string; title: string; status: string; detail: string | null;
@@ -321,25 +321,37 @@ export const waitedFor = (name: string): string[] => {
   return ids?.match(/(?:[A-Z]+-)?\d+/g) ?? [];
 };
 
+type Phase = { phase: string; end: End | null };
+// What a step of a spec's run is part of, or null for one this app has not met.
+const phaseOfStep = (name: string): Phase | null => {
+  const step = name.replace(/^question\/[^/]+\//, "");
+  if (/^(blockers|integration-branch)(\/|$)/.test(step)) return { phase: "Starting", end: "next" };
+  if (/^waits-for\//.test(step)) return { phase: step.includes("/end/") ? "Building tickets" : "Starting", end: "next" };
+  if (/^(ticket|build|merge|turn|coordinate|graph)\//.test(step)) return { phase: "Building tickets", end: "next" };
+  if (/^final-review/.test(step)) return { phase: "Final review", end: "review" };
+  if (/^final-fix/.test(step)) return { phase: "Final fixes", end: "fixes" };
+  if (/^merge-into-main/.test(step)) return { phase: "Ready to merge into main", end: "checks" };
+  if (/^ship/.test(step)) return { phase: "Opening the pull request", end: "checks" };
+  if (/^final|^fetch-main|^ready/.test(step)) return { phase: "Final checks", end: "checks" };
+  if (/^ios/.test(step)) return { phase: "iOS check", end: "checks" };
+  return null;
+};
 // Where the spec's run is or, if the spec is stopped, where it stopped.
-const phaseOf = (group: Group, status: Spec["status"], from: Sources): string => {
+const phaseOf = (group: Group, status: Spec["status"], from: Sources): Phase => {
   const run = group.specRuns.at(-1);
-  if (!run || (!isLive(run) && status !== "stopped")) return "";
-  const steps = from.stepsOf(run.run_id).filter((step) => !step.name.startsWith("notify/"));
+  if (!run || (!isLive(run) && status !== "stopped")) return { phase: "", end: null };
+  const steps = from.stepsOf(run.run_id).filter((step) => !/^(notify\/|@pool)/.test(step.name));
   const now = steps.filter((step) => step.status === "running").at(-1) ?? steps.at(-1);
-  const name = now?.name ?? "";
-  const waited = waitedFor(name);
-  if (waited.length > 0 && now?.status === "running" && isLive(run)) return `Waiting for ${waited.map(group.workspace.label).join(", ")}`;
-  if (/^waits-for\//.test(name)) return name.includes("/end/") ? "Building tickets" : "Starting";
-  if (/^(ticket|merge)\//.test(name) || /^(turn|coordinate|graph)\//.test(name))
-    return steps.some((step) => step.kind === "agent" && step.status === "running" && /^coordinate/.test(step.name)) ? "Coordinating" : "Building tickets";
-  if (/^(question\/[^/]+\/)?final-review/.test(name)) return "Final review";
-  if (/^(question\/[^/]+\/)?final-fix/.test(name)) return "Final fixes";
-  if (/^merge-into-main/.test(name)) return "Ready to merge into main";
-  if (/^ship/.test(name)) return "Opening the pull request";
-  if (/^final|^fetch-main|^ready/.test(name)) return "Final checks";
-  if (/^ios/.test(name)) return "iOS check";
-  return name || "Starting";
+  if (!now) return { phase: "Starting", end: "next" };
+  const known = phaseOfStep(now.name);
+  // One it has not met is part of what came before it, and shows its own name.
+  if (!known) return { phase: now.name, end: steps.slice(0, steps.indexOf(now)).flatMap(({ name }) => phaseOfStep(name) ?? []).at(-1)?.end ?? "next" };
+  const waited = waitedFor(now.name);
+  if (waited.length > 0 && now.status === "running" && isLive(run)) return { ...known, phase: `Waiting for ${waited.map(group.workspace.label).join(", ")}` };
+  if (/^(ticket|build|merge|turn|coordinate|graph)\//.test(now.name) && steps.some((step) => step.kind === "agent" && step.status === "running" && /^coordinate/.test(step.name))) return { ...known, phase: "Coordinating" };
+  // The owner chose to leave the pull request open, so the run ended well.
+  if (!isLive(run) && /^merge-into-main/.test(now.name)) return { ...known, end: null };
+  return known;
 };
 
 const COORDINATED = /^coordinate\/(\d+)$/;
@@ -362,7 +374,7 @@ export const bareSpec = (workspace: Workspace, id: string, branch: string, issue
     key: keyOf(workspace.id, id), id, label: loose ? id.slice("on:".length) : workspace.label(id),
     title: loose ? "Tickets started on their own" : (issue(workspace, id)?.title ?? (branch || workspace.label(id))),
     url: loose ? null : workspace.url(id), branch, workspace: workspace.id,
-    phase: "", reason: null, questions: [], paused: null, leadThread: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
+    phase: "", end: null, reason: null, questions: [], paused: null, leadThread: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null,
   } satisfies Partial<Spec>;
 };
 
@@ -375,7 +387,7 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   const status = statusOf(group, from, now);
   const spec: Spec = {
     ...bareSpec(workspace, id, group.branch, from.issue),
-    status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, status, from), reason: status === "stopped" ? last.detail : null,
+    status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, ...phaseOf(group, status, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at,
     leadThread: leadThreadOf(group.key, groups, from),
   };

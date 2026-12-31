@@ -5,7 +5,7 @@ import { checkPost } from "../src/store.ts";
 import type { Spec } from "../src/shared.ts";
 
 const spec = (id: string, more: Partial<Spec> = {}): Spec => ({
-  key: `notebook-${id}`, id, label: `#${id}`, title: "Old title", url: null, branch: "b", workspace: "notebook", status: "past", ended: "failed", phase: "", reason: null,
+  key: `notebook-${id}`, id, label: `#${id}`, title: "Old title", url: null, branch: "b", workspace: "notebook", status: "past", ended: "failed", phase: "", end: null, reason: null,
   startedAt: "2026-12-30T10:00:00Z", endedAt: "2026-12-30T11:00:00Z", questions: [], paused: null, leadThread: null, pr: null, agents: [], tickets: [], waitsFor: [], offTrack: null, ...more,
 });
 const ticket = { id: "1200" } as Spec["tickets"][number];

@@ -121,7 +121,7 @@ test("every stage is in one group, blocked tickets come last, and a cell names t
   assert.deepEqual([stageText({ stage: "blocked", note: "Waits for #1" }), stageText({ stage: "review", note: "Review 2" }), stageText({ stage: "fixing", note: "Fixes 2" }), stageText({ stage: "checks", note: "Running checks" })], ["Blocked · Waits for #1", "Review 2", "Fixes 2", "Running checks"]);
 });
 
-const barred = (stages: string[], more = {}) => barOf({ status: "running", phase: "Building tickets", paused: null, agents: [], tickets: stages.map((stage, id) => ({ id: String(id), stage, agents: [] })), ...more } as any);
+const barred = (stages: string[], more = {}) => barOf({ status: "running", end: "next", paused: null, agents: [], tickets: stages.map((stage, id) => ({ id: String(id), stage, agents: [] })), ...more } as any);
 const said = (parts: ReturnType<typeof barOf>) => parts.map(({ text }) => text).join(", ");
 
 test("the bar goes from landed to waiting, and the list keeps its order", () => {
@@ -132,22 +132,15 @@ test("the bar goes from landed to waiting, and the list keeps its order", () => 
 
 test("once every ticket has landed, the bar has the end of the run in its last quarter", () => {
   const all = ["landed", "landed", "landed"];
-  const end = (phase: string, more = {}) => said(barred(all, { phase, ...more }));
-  assert.equal(end("Final review"), "3 landed, final review");
-  assert.equal(end("Final fixes"), "3 landed, final fixes");
-  for (const phase of ["Final checks", "Opening the pull request", "Ready to merge into main"]) assert.equal(end(phase), "3 landed, final checks");
-  // Between the last landing and the review, which comes next.
-  assert.equal(end("Building tickets"), "3 landed, final review");
-  const [landed, last] = barred(all, { phase: "Final review" });
+  const end = (at: string | null) => said(barred(all, { end: at }));
+  assert.deepEqual(["next", "review", "fixes", "checks", null].map(end), ["3 landed, final review", "3 landed, final review", "3 landed, final fixes", "3 landed, final checks", "3 landed"]);
+  const [landed, last] = barred(all, { end: "review" });
   assert.equal(last!.size / (landed!.size + last!.size), 0.25);
-  assert.equal(said(barred(["landed", "building"], { phase: "Final review" })), "1 landed, 1 building");
-  // One that is over, and tickets that no run of a spec builds.
-  assert.equal(end("", { status: "past" }), "3 landed");
-  assert.equal(end(""), "3 landed");
+  assert.equal(said(barred(["landed", "building"], { end: "review" })), "1 landed, 1 building");
 });
 
 test("the end of the run moves while an agent works, and is an error where the run stopped", () => {
-  const last = (more: object) => { const { moves, failed } = barred(["landed"], { phase: "Final review", ...more }).at(-1)!; return { moves, failed }; };
+  const last = (more: object) => { const { moves, failed } = barred(["landed"], { end: "review", ...more }).at(-1)!; return { moves, failed }; };
   const agent = { running: true, asking: false };
   assert.deepEqual(last({ agents: [agent] }), { moves: true, failed: false });
   assert.deepEqual(last({ agents: [{ ...agent, asking: true }, { ...agent, running: false }] }), { moves: false, failed: false });
