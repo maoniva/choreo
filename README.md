@@ -155,12 +155,13 @@ restarts the service and asks for the page, and goes back to the one before if i
 
 `tools/deploy.sh preview <commit>` does the same for a second one on port 4748, marked "Preview", from `main` or a spec's branch. It
 shows the real runs and has a copy of Choreo's folder (`~/.local/share/choreo-preview`). What is sent from it does reach the agents.
+The projects made in it stay while it goes on with the same spec. They are not in the running Choreo: carry them over when the spec goes live.
 
 The logs: `journalctl --user -u choreo`, and `-u choreo-preview`.
 
 ## Its own workflow
 
-`choreo-implement-spec` builds a spec of this repository: its tickets in Claude cloud sessions, two reviewers on each, a merge into the
+`choreo-implement-spec` builds a spec of this repository: its tickets in Claude cloud sessions, an Opus reviewer on each, a merge into the
 spec's branch once the checks pass, and the preview after each. The finished spec goes into `main` as one pull request, after the owner agrees,
 and is then put live. `tools/cloud-setup.sh` gets a cloud machine ready. A ticket with the label `build-locally` is built on this machine.
 What starts a cloud session is in `~/.config/choreo-cloud/fire.json`: `{"url", "token"}` of the scheduled task's API trigger, mode 600.
