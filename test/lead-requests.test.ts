@@ -72,6 +72,20 @@ test("an option, an option with a note and own words each answer a question", as
   assert.doesNotMatch(existsSync(join(root, "calls")) ? readFileSync(join(root, "calls"), "utf8") : "", /touch/);
 });
 
+test("an answer brings a project back from Done once it was sent, and one that was refused does not", async () => {
+  const { id, thread } = begun();
+  addQuestion(db, thread, "q-done", 1, [SIDE]);
+  served.store.projects.markDone(id);
+  const end = () => { const { doneAt, ended } = served.store.projects.byId(id)!; return [doneAt !== null, ended]; };
+  const answer = () => ask("answer", { project: id, question: "q-done", answers: { side: say("Neither") } });
+  acts = () => ({ _tag: "Failure", cause: [{ _tag: "Fail", error: { message: "The provider is disabled." } }] });
+  assert.equal((await answer())[0], 502);
+  assert.deepEqual(end(), [true, "done"]);
+  acts = (each) => t3Acts(db, each);
+  assert.deepEqual(await answer(), OK);
+  assert.deepEqual(end(), [false, null]);
+});
+
 test("a question with several parts is answered whole, or not at all", async () => {
   const { id, thread } = begun();
   addQuestion(db, thread, "q-parts", 1, [SIDE, SHOWN, { ...NAME, required: false }]);

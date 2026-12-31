@@ -51,7 +51,7 @@ write in a project without a run goes to its lead thread, which the first messag
   being started. The file also says whether the owner gave a title or it came from the first message, and has what the owner writes in a project until T3 Code has it.
   The notes of each project, also of a spec, are there too, as Markdown. Each save of another text is a new version and says which one it was made from: if another was saved since, nothing
   changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
-  Of one without a spec it also keeps when the owner marked it done, which a message in it takes back, and until when they saw what its agent finished or
+  Of one without a spec it also keeps when the owner marked it done, which a message in it or an answer to its agent takes back, and until when they saw what its agent finished or
   asked, so that the dot goes away on every device. What the agent does is asked of the runner each time (`doing`).
 - `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to mark it seen or done, to delete it and to save its notes.
 - `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and

@@ -113,6 +113,8 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     // Of one with a spec, only the owner's own has a title that they can change. All others but `see` are for one without a spec, and `remove` only for one that has no thread either and is not about to get one.
     rename: (id: string, title: string) => using("write", (db) => changed(db, id, db.prepare("update projects set title = ?, title_from = 'owner' where id = ? and (spec is null or ?)").run(title, id, Number(isOwners({ id }))))),
     markDone: (id: string, now = new Date()) => using("write", (db) => changed(db, id, db.prepare("update projects set done_at = coalesce(done_at, ?), ended = 'done' where id = ? and spec is null").run(now.toISOString(), id))),
+    // The owner has a part in it again, other than with a message, which `take` sees to.
+    goOn: (id: string) => using("write", (db) => void bringBack(db, id)),
     // A page that knew less takes nothing back.
     see: (id: string, at: string) => using("write", (db) => changed(db, id, db.prepare("update projects set seen_at = max(coalesce(seen_at, ''), ?) where id = ?").run(at, id))),
     remove: (id: string) => using("write", (db) => atOnce(db, () => {
