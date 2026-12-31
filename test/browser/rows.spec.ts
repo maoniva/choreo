@@ -190,14 +190,22 @@ test("what an agent without a ticket reported folds out in its row", async ({ pa
   await expect(concern).toBeHidden();
 });
 
+// How high and wide the part of the page is that presses it.
+const room = (of: Locator) => of.evaluate((element) => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  const reach = (dx: number, dy: number) => { let far = 0; while (far < 100 && element.contains(document.elementFromPoint(x + width / 2 + dx * far, y + height / 2 + dy * far))) far += 1; return far; };
+  return Math.min(reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1));
+});
+test("what shows older rows has room for a finger", async ({ page, choreo }) => {
+  const step = choreo.db.prepare("insert into workflow_steps values ('spec', ?, 'agent', 'completed', null, ?, ?, ?, null)");
+  for (let turn = 1; turn <= 70; turn += 1) step.run(`coordinate/${turn}`, `looks-on-${turn}`, ago(11), ago(10));
+  await open(page, choreo, 1000, "timeline");
+  const older = page.getByRole("button", { name: /^Show older/ });
+  await older.scrollIntoViewIfNeeded();
+  expect(await room(older)).toBeGreaterThanOrEqual(FINGER);
+});
 test("what can be pressed in a row has room for a finger", async ({ page, choreo }) => {
   fill(choreo);
-  // How high and wide the part of the page is that presses it.
-  const room = (of: Locator) => of.evaluate((element) => {
-    const { x, y, width, height } = element.getBoundingClientRect();
-    const reach = (dx: number, dy: number) => { let far = 0; while (far < 100 && element.contains(document.elementFromPoint(x + width / 2 + dx * far, y + height / 2 + dy * far))) far += 1; return far; };
-    return Math.min(reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1));
-  });
   await open(page, choreo, 1000);
   const pull = page.getByRole("button", { name: /#77/ });
   await expect(pull).toBeVisible();

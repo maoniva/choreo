@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react"
 import { EventPane, EventRow, Findings, hasFindings, Notes, useOpened, type Opened } from "@/components/activity-feed"
 import { DetailSheet } from "@/components/detail-sheet"
 import { ButtonLink, agentUrl } from "@/components/links"
-import { FINGER, SOFT, Whole } from "@/components/section"
+import { FINGER, FINGER_BELOW, SOFT, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { CloudMark } from "@/components/tickets"
 import { StageIcon } from "@/components/stage-icon"
@@ -69,7 +69,7 @@ export function Timeline({ spec }: { spec: Spec }) {
           )
         })}
       </div>
-      {between(comingUp(rows.at(-1)!), total > rows.length && <Button variant="outline" className={cn("relative mx-2 mt-2 mb-10", FINGER, "after:-top-[7px]")} disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({total - rows.length})</Button>, "min-h-10 flex-1")}
+      {between(comingUp(rows.at(-1)!), total > rows.length && <Button variant="outline" className={cn("mx-2 mt-2 mb-10", FINGER_BELOW)} disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({total - rows.length})</Button>, "min-h-10 flex-1")}
     </div>
   )
 }
@@ -142,7 +142,7 @@ function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () 
         <ItemTitle className="line-clamp-none font-normal"><Title running={agent.running}>{name}</Title></ItemTitle>
         <ItemDescription className="text-xs">{agent.cloud && <CloudMark className="mr-1.5 inline size-3.5 align-[-0.1875em]" />}{[!agent.cloud && modelOf(turn), lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</ItemDescription>
         {!turn.ticket && notes.length > 0 && (
-          <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("relative -ml-2.5 w-fit text-xs text-muted-foreground", FINGER, "after:-top-[7px]")} onClick={() => setUnfolded(!unfolded)}>
+          <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("-ml-2.5 w-fit text-xs text-muted-foreground", FINGER_BELOW)} onClick={() => setUnfolded(!unfolded)}>
             What it reported<ChevronRightIcon className={cn("transition-transform", unfolded && "rotate-90")} />
           </Button>
         )}
@@ -183,7 +183,7 @@ function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
     <DetailSheet open={turn !== null} onClose={() => history.back()} title={<><span className="text-muted-foreground">{ticket.label} </span>{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
       <div className="flex flex-col gap-5 p-4 pt-2 text-sm">
         <div className="flex flex-wrap gap-2">
-          <ButtonLink className={cn("relative", FINGER)} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
+          <ButtonLink className={FINGER} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&_dt]:text-muted-foreground">
           <dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}>{ticket.label}{title && ` ${title}`}</a></dd>

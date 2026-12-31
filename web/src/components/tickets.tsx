@@ -96,7 +96,7 @@ function TicketRow({ spec, ticket, short = false }: { spec: Spec; ticket: Ticket
         {!isLanded && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Standing ticket={ticket} />
-            {!short && ticket.pr && <ButtonLink size="xs" className={cn("relative", FINGER)} href={hrefTo(spec.key, "tickets", ticket.id, true)}><GitPullRequestIcon />{ticket.pr.label}</ButtonLink>}
+            {!short && ticket.pr && <ButtonLink size="xs" className={FINGER} href={hrefTo(spec.key, "tickets", ticket.id, true)}><GitPullRequestIcon />{ticket.pr.label}</ButtonLink>}
           </div>
         )}
       </ItemContent>

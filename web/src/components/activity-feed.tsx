@@ -2,7 +2,7 @@ import { BanIcon, CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon 
 import { useEffect, useRef, useState } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Pane, type View } from "@/components/pane"
-import { FINGER, SOFT, Whole } from "@/components/section"
+import { FINGER, FINGER_BELOW, SOFT, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
@@ -41,7 +41,7 @@ export function ActivityFeed({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
           )
         })}
       </ItemGroup>
-      {value.total > value.events.length && <Button variant="outline" className="self-center" disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({value.total - value.events.length})</Button>}
+      {value.total > value.events.length && <Button variant="outline" className={cn("self-center", FINGER_BELOW)} disabled={!fresh && !failure} onClick={() => setLimit(limit + PAGE)}>{!fresh && !failure && <Spinner />}Show older ({value.total - value.events.length})</Button>}
     </div>
   )
 }
@@ -74,7 +74,7 @@ export function EventRow({ event, inTicket = false, onOpen, beside = false }: { 
         {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{hasFindings(event.notes) ? <Findings of={event.notes} /> : inShort(event.notes)}</ItemDescription>}
       </ItemContent>
       <ItemActions className="self-start">
-        {event.link && !inTicket && onOpen && <Button variant="outline" size="xs" className={cn("relative", FINGER)} onClick={() => onOpen("pull")}>{event.link.label}</Button>}
+        {event.link && !inTicket && onOpen && <Button variant="outline" size="xs" className={FINGER} onClick={() => onOpen("pull")}>{event.link.label}</Button>}
         {!beside && <time className="text-xs text-muted-foreground tabular-nums" dateTime={event.at}>{clock(event.at)}</time>}
       </ItemActions>
     </Item>
