@@ -49,6 +49,8 @@ export const Whole = ({ name, href, onPress }: { name: string } & ({ href: strin
 // second, from the size `sm` on, takes less above, where something else is near.
 export const FINGER = "relative after:absolute after:-inset-[11px]"
 export const FINGER_BELOW = cn(FINGER, "after:-top-[7px]")
+// For the size `icon`: its 30 pixels inside the border and 7 on each side. Only by touch, so that a mouse points at what it sees.
+export const FINGER_ICON = "relative after:absolute pointer-coarse:after:-inset-[7px]"
 // Rows over the full width with a line between them.
 export const Rows = ({ children }: { children: ReactNode }) => <ItemGroup className="gap-0! divide-y">{children}</ItemGroup>
 export const Row = ({ className, ...props }: ComponentProps<typeof Item>) => <div role="listitem"><Item className={cn(SOFT, "px-3", className)} {...props} /></div>
