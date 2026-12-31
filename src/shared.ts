@@ -37,7 +37,7 @@ export type Doing = { state: AgentState; newsAt: string | null };
 // Both are only for one without a spec. `agent` is null where there is no thread or its state is not known, and `news` where the owner has seen the last.
 export type ShownProject = Project & { agent: AgentState | null; news: string | null };
 
-// The notes of a project, in Markdown. Each save makes the next version, and 0 is that of a project without any.
+// The notes of a project, in Markdown. Each save of another text makes the next version, and 0 is that of a project without any.
 export const MAX_NOTES = 400_000;
 export type Notes = { text: string; version: number };
 // A save is named by its draft and its number there, so that the last one stays, in whatever order they arrive and whether or not the page hears of it.

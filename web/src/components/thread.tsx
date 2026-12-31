@@ -27,9 +27,10 @@ const ICONS: Record<Icon, LucideIcon> = {
 const IconOf = ({ icon }: { icon: Icon }) => { const Shown = ICONS[icon]; return <TraceIcon><Shown /></TraceIcon> }
 
 // A T3 Code thread, read here: beside the page, and on a phone as a page of its own over it. What it shows and folds follows T3 Code
-// (src/runner/thread.ts). To write in it, there is the link to T3 Code.
-export function ThreadPane() {
-  const open = useThreadRoute()
+// (src/runner/thread.ts). To write in it, there is the link to T3 Code. The open project's own lead thread has a tab instead.
+export function ThreadPane({ lead }: { lead: string | null }) {
+  const named = useThreadRoute()
+  const open = named === lead ? null : named
   const mobile = useIsMobile()
   // What it showed stays while it slides away.
   const last = useRef<string | null>(null)

@@ -1,51 +1,62 @@
 import { CircleCheckIcon, PencilIcon, Trash2Icon } from "lucide-react"
-import { useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { Confirm } from "@/components/confirm"
+import { Dock } from "@/components/dock"
 import { LeadThread } from "@/components/lead-thread"
 import { Age } from "@/components/links"
 import { Notes } from "@/components/notes"
+import { TabRow } from "@/components/tab-row"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useSidebar } from "@/components/ui/sidebar"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { app } from "@/lib/app"
 import { send, useLive, type Project } from "@/lib/live"
-import { projectHref, replaceWith, useProjectTab, type ProjectTab } from "@/lib/route"
+import { PROJECT_TABS, projectHref, replaceWith, useProjectTab, type ProjectTab, type Tab } from "@/lib/route"
 import { useNewsSeen } from "@/lib/unread"
 import { titleOf } from "@/lib/words"
 import { nameIn } from "@/lib/workspace"
 import { MAX_TITLE } from "../../../src/shared.ts"
 
-const tab = "h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]"
-
 // A project that no workflow builds.
 export function ProjectPage({ project }: { project: Project }) {
-  const { state } = useLive()
   // On a phone the list can lie over it.
   const { isMobile, openMobile } = useSidebar()
   useNewsSeen(project, !(isMobile && openMobile))
+  const tab = useProjectTab()
+  const hrefOf = (to: Tab) => projectHref(project.id, to as ProjectTab)
+  const show = useCallback((tab: Tab) => (tab === "notes" ? <Notes key={project.id} project={project.id} /> : <LeadThread project={project} />), [project])
+  // As a spec's page has it.
+  if (!isMobile && !app?.keyboard) return (
+    <div className="flex h-[calc(100svh-var(--header))] flex-none flex-col">
+      <div className="shrink-0"><Head project={project} /></div>
+      <Dock tabs={PROJECT_TABS} tab={tab} hrefOf={hrefOf} kept="layout project" show={show} />
+    </div>
+  )
+  return (
+    <Tabs value={tab} onValueChange={(to) => replaceWith(hrefOf(to as Tab))} className="flex-1 gap-0">
+      <Head project={project} />
+      <div className="sticky top-(--top) z-10 shrink-0 border-b bg-background"><TabRow tabs={PROJECT_TABS} open={tab} /></div>
+      {PROJECT_TABS.map((each) => <TabsContent key={each} data-panel={each} value={each} className="flex flex-col">{show(each)}</TabsContent>)}
+    </Tabs>
+  )
+}
+
+function Head({ project }: { project: Project }) {
+  const { state } = useLive()
   const done = useDone(project)
   const canDelete = project.leadThread === null && !state.messages.some((each) => each.project === project.id && each.delivery !== "failed")
   return (
-    <Tabs value={useProjectTab()} onValueChange={(to) => replaceWith(projectHref(project.id, to as ProjectTab))} className="flex-1 gap-0">
-      <div className="flex flex-col gap-2 px-4 pt-3">
-        <div className="flex items-start gap-1">
-          <Title project={project} />
-          {project.doneAt === null && <Button variant="ghost" size="icon" aria-label="Mark as done" title="Mark as done" disabled={done.busy} onClick={done.mark}><CircleCheckIcon /></Button>}
-          <Delete project={project} can={canDelete} />
-        </div>
-        {done.error && <FieldError>{done.error}</FieldError>}
-        <div className="flex justify-between gap-3 text-xs text-muted-foreground"><p>{nameIn(state.workspaces, project.workspace)}{project.doneAt !== null && " · Done"}</p><Age since={project.madeAt} /></div>
+    <div className="flex flex-col gap-2 px-4 pt-3">
+      <div className="flex items-start gap-1">
+        <Title project={project} />
+        {project.doneAt === null && <Button variant="ghost" size="icon" aria-label="Mark as done" title="Mark as done" disabled={done.busy} onClick={done.mark}><CircleCheckIcon /></Button>}
+        <Delete project={project} can={canDelete} />
       </div>
-      <div className="sticky top-(--top) z-10 shrink-0 border-b bg-background px-4">
-        <TabsList variant="line" className="w-full justify-start gap-7 p-0 group-data-horizontal/tabs:h-10">
-          <TabsTrigger className={tab} value="thread">Thread</TabsTrigger>
-          <TabsTrigger className={tab} value="notes">Notes</TabsTrigger>
-        </TabsList>
-      </div>
-      <TabsContent data-panel="thread" value="thread" className="flex flex-col"><LeadThread project={project} /></TabsContent>
-      <TabsContent value="notes" className="flex flex-col"><Notes key={project.id} project={project.id} /></TabsContent>
-    </Tabs>
+      {done.error && <FieldError>{done.error}</FieldError>}
+      <div className="flex justify-between gap-3 text-xs text-muted-foreground"><p>{nameIn(state.workspaces, project.workspace)}{project.doneAt !== null && " · Done"}</p><Age since={project.madeAt} /></div>
+    </div>
   )
 }
 

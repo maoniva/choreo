@@ -14,6 +14,12 @@ import { MAX_MESSAGE } from "../../../src/shared.ts"
 
 // The lead thread of a project, live, with what the owner writes in it below. The first message starts it.
 export function LeadThread({ project }: { project: Project }) {
+  // Only a project without a spec starts one. The run of a spec tells the one that it has.
+  if (project.leadThread === null && project.spec !== null) return <Empty><EmptyHeader><EmptyTitle>No lead thread</EmptyTitle><EmptyDescription>No thread hears from this run.</EmptyDescription></EmptyHeader></Empty>
+  return <Talk project={project} />
+}
+
+function Talk({ project }: { project: Project }) {
   const { state } = useLive()
   const { page, box, toFoot, holds } = useStaysAtFoot()
   const { id, leadThread: thread } = project

@@ -1,5 +1,5 @@
-import { BotIcon, SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
 import { ButtonLink, useThreadUrl } from "@/components/links"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
@@ -16,7 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
 import { LiveProvider, OpenSpec, projectsIn, useLive, useSpec, type Failure } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
-import { threadHref, useRoute } from "@/lib/route"
+import { hrefTo, projectHref, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
 import { progressOf, titleOf } from "@/lib/words"
 import { nameIn, useWorkspace } from "@/lib/workspace"
 
@@ -36,7 +36,6 @@ function Shell() {
   const route = useRoute()
   const { workspace } = useWorkspace()
   const sidebar = useSidebarWidth()
-  const threadUrl = useThreadUrl()
   const [small, setSmall] = useState(false)
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
@@ -44,6 +43,10 @@ function Shell() {
   const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && isKept(spec))?.key ?? projects.find((each) => each.doneAt === null && isKept(each))?.id ?? null
   const project = projects.find((each) => each.id === key) ?? null
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
+  // The lead thread is read in its tab, also where a link or an address from before names it as any other thread.
+  const lead = (project ?? state.projects.find((each) => each.spec !== null && each.workspace === spec?.workspace && each.spec === spec.id))?.leadThread ?? null
+  const isLeadNamed = useThreadRoute() === lead && lead !== null
+  useLayoutEffect(() => { if (isLeadNamed) replaceWith(project ? projectHref(project.id) : hrefTo(key!, "thread")) }, [isLeadNamed, project, key])
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.
   useEffect(() => { keepDrafts(state.posts); if (own) keepDrafts(own.state.posts) }, [state.posts, own])
   useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : project ? titleOf(project) : "Choreo"}` }, [spec, project, state.preview])
@@ -60,10 +63,10 @@ function Shell() {
             <>
               <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{small ? <span className="font-medium text-foreground">{spec.title}</span> : `${nameIn(state.workspaces, spec.workspace)} ${spec.label} · ${progressOf(spec)}`}</p>
               <Status runnerProblem={runnerProblem} />
-              {spec.leadThread && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.leadThread.threadId)}><BotIcon className="size-5" /></ButtonLink>}
+              {lead && <InT3 thread={lead} />}
             </>
           ) : project ? <><p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{nameIn(state.workspaces, project.workspace)}</p><Status runnerProblem={runnerProblem} />
-              {project.leadThread && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(project.leadThread)}><SquareArrowOutUpRightIcon /></ButtonLink>}</>
+              {lead && <InT3 thread={lead} />}</>
           : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
         </header>
         <div data-slot="page-scroll" className="flex flex-1 flex-col">
@@ -75,10 +78,15 @@ function Shell() {
           : <Nothing title={missing ? "There is no such project" : "Nothing goes on"}>Pick a project in the sidebar, or start a new one.</Nothing>}
         </div>
       </SidebarInset>
-      <ThreadPane />
+      <ThreadPane lead={lead} />
     </SidebarProvider>
     </OpenSpec>
   )
+}
+
+function InT3({ thread }: { thread: string }) {
+  const threadUrl = useThreadUrl()
+  return <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(thread)}><SquareArrowOutUpRightIcon /></ButtonLink>
 }
 
 function Loading({ failure }: { failure: Failure | null }) {
