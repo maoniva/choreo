@@ -58,15 +58,11 @@ export function AppSidebar({ current }: { current: string | null }) {
   const inside = (
     <>
       <SidebarHeader data-tauri-drag-region="deep" className="p-0 pt-[env(safe-area-inset-top)]" />
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* Room below the last one, so that the button never lies over it. */}
-        <SidebarContent className="pb-20" onClick={closeAfterLink}><List entries={entries} /></SidebarContent>
-        <NewProject />
-      </div>
-      <SidebarFooter className="gap-1 border-t pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
+      <SidebarContent onClick={closeAfterLink}><List entries={entries} /></SidebarContent>
+      <SidebarFooter className="gap-1 border-t px-2 pt-1 pb-[calc(env(safe-area-inset-bottom)+0.25rem)]" onClick={closeAfterLink}>
         {(list === "a" || list === "d") && <DoneFold entries={entries} />}
         {toApp && <ButtonLink variant="ghost" className="self-end" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
-        <MeterRoom />
+        <div className="relative flex items-center justify-between"><MeterRoom /><NewProject /></div>
       </SidebarFooter>
     </>
   )

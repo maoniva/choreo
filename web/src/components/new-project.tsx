@@ -48,18 +48,18 @@ export function NewProject() {
     setMaking(false)
   }
   return (
-    <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-col items-end gap-2 *:pointer-events-auto">
+    <>
       {/* The menu closes on the first tap, so a second would open what lies under it. */}
       {isTapped && createPortal(<div aria-hidden className="fixed inset-0 z-50" />, document.body)}
-      {error && <FieldError className="rounded-md border bg-popover px-3 py-2 shadow-md">{error.text}</FieldError>}
+      {error && <FieldError className="absolute inset-x-0 bottom-full z-20 mb-2 rounded-md border bg-popover px-3 py-2 shadow-md">{error.text}</FieldError>}
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size="icon" disabled={making} aria-label="New project" title="New project" className="size-11 rounded-full shadow-lg max-md:size-14 [&_svg]:size-5! max-md:[&_svg]:size-6!" />}>{making ? <Spinner /> : <PlusIcon />}</DropdownMenuTrigger>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" disabled={making} aria-label="New project" title="New project" className="shrink-0 max-md:size-11 [&_svg]:size-5!" />}>{making ? <Spinner /> : <PlusIcon />}</DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-56">
           <DropdownMenuGroup><DropdownMenuLabel>New project in</DropdownMenuLabel>
             {state.workspaces.toSorted(byName).map((each) => <DropdownMenuItem key={each.id} onClick={() => void make(each)}><FolderIcon />{each.name}</DropdownMenuItem>)}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </>
   )
 }

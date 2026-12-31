@@ -41,6 +41,8 @@ await Promise.all(["light", "dark"].flatMap((theme) => (["wide", "phone"] as con
   const add = page.getByRole("button", { name: "New project" });
   const last = (await list.locator("[data-slot=collapsible]").last().boundingBox())!, button = (await add.boundingBox())!;
   say(last.y + last.height <= button.y + 1, "the button lies over the last project");
+  const meter = (await page.getByText("Room for the usage meter").boundingBox())!;
+  say(Math.abs(meter.y + meter.height / 2 - button.y - button.height / 2) <= 1, "the button is not in line with the meter");
   await add.click(); await take("new");
   if (theme === "light") {
     const before = page.url();
