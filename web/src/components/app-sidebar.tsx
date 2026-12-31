@@ -144,7 +144,7 @@ function SpecItem({ spec, active, unread, needs }: { spec: Spec; active: boolean
           <span className="truncate text-xs text-muted-foreground">
             {spec.label} · {stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length} landed`}
           </span>
-          {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-1.5" />}
+          {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-1" />}
           {needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
         </span>
         <Unread count={unread} />

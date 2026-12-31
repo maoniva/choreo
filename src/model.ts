@@ -321,14 +321,15 @@ export const waitedFor = (name: string): string[] => {
   return ids?.match(/(?:[A-Z]+-)?\d+/g) ?? [];
 };
 
-const phaseOf = (group: Group, from: Sources): string => {
+// Where the spec's run is or, if the spec is stopped, where it stopped.
+const phaseOf = (group: Group, status: Spec["status"], from: Sources): string => {
   const run = group.specRuns.at(-1);
-  if (!run || !isLive(run)) return "";
+  if (!run || (!isLive(run) && status !== "stopped")) return "";
   const steps = from.stepsOf(run.run_id).filter((step) => !step.name.startsWith("notify/"));
   const now = steps.filter((step) => step.status === "running").at(-1) ?? steps.at(-1);
   const name = now?.name ?? "";
   const waited = waitedFor(name);
-  if (waited.length > 0 && now?.status === "running") return `Waiting for ${waited.map(group.workspace.label).join(", ")}`;
+  if (waited.length > 0 && now?.status === "running" && isLive(run)) return `Waiting for ${waited.map(group.workspace.label).join(", ")}`;
   if (/^waits-for\//.test(name)) return name.includes("/end/") ? "Building tickets" : "Starting";
   if (/^(ticket|merge)\//.test(name) || /^(turn|coordinate|graph)\//.test(name))
     return steps.some((step) => step.kind === "agent" && step.status === "running" && /^coordinate/.test(step.name)) ? "Coordinating" : "Building tickets";
@@ -374,7 +375,7 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   const status = statusOf(group, from, now);
   const spec: Spec = {
     ...bareSpec(workspace, id, group.branch, from.issue),
-    status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, from), reason: status === "stopped" ? last.detail : null,
+    status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, phase: phaseOf(group, status, from), reason: status === "stopped" ? last.detail : null,
     startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at,
     leadThread: leadThreadOf(group.key, groups, from),
   };

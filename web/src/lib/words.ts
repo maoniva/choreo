@@ -84,9 +84,28 @@ export const inShort = (notes: { label: string; text: string }[], onlyCounts = f
   return notes[0] ? `${notes[0].label && `${notes[0].label}: `}${notes[0].text}` : ""
 }
 
-// The groups that hold tickets, in the order of the board.
-export const stageCounts = (spec: Pick<Spec, "tickets">) =>
-  STAGE_GROUPS.map((group) => ({ stage: group.as, name: group.name, count: ticketsIn(spec, group).length })).filter(({ count }) => count > 0)
+// The end of a run whose tickets have all landed, or null: a run that is over, or that stopped before it came there, has none.
+const endOf = (spec: Pick<Spec, "status" | "phase">): { name: string; stage: Stage } | null => {
+  if (!spec.phase || (spec.status !== "running" && spec.status !== "stopped")) return null
+  const isBefore = /^(Starting|Building tickets|Coordinating|Waiting for )/.test(spec.phase)
+  if (isBefore && spec.status === "stopped") return null
+  if (isBefore || spec.phase === "Final review") return { name: "final review", stage: "review" } // Which comes next.
+  return spec.phase === "Final fixes" ? { name: "final fixes", stage: "fixing" } : { name: "final checks", stage: "checks" }
+}
+// The parts of the progress bar, from done to waiting: how many tickets each group holds, and the end of the run once all have
+// landed, which takes a quarter. `size` is how wide a part is beside the others.
+export type BarPart = { stage: Stage; name: string; count: number | null; text: string; size: number; moves: boolean; failed: boolean }
+const BAR_ORDER: Stage[] = ["landed", "building", "review", "merging", "queued"]
+export const barOf = (spec: Pick<Spec, "tickets" | "status" | "phase" | "paused" | "agents">): BarPart[] => {
+  const parts = STAGE_GROUPS.toSorted((a, b) => BAR_ORDER.indexOf(a.as) - BAR_ORDER.indexOf(b.as)).flatMap((group): BarPart[] => {
+    const count = ticketsIn(spec, group).length, name = group.name.toLowerCase()
+    return count > 0 ? [{ stage: group.as, name, count, text: `${count} ${name}`, size: count, moves: false, failed: false }] : []
+  })
+  const end = parts.length === 1 && parts[0]!.stage === "landed" ? endOf(spec) : null
+  if (!end) return parts
+  const failed = spec.status === "stopped" || spec.paused !== null
+  return [...parts, { ...end, count: null, text: end.name, size: parts[0]!.size / 3, moves: !failed && spec.agents.some(({ running, asking }) => running && !asking), failed }]
+}
 
 const QUIET_MS = 20 * 60_000
 const CLOUD_QUIET_MS = 2 * 3_600_000

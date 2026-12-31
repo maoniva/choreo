@@ -282,3 +282,10 @@ test("a spec that only waits comes after those at work", () => {
   const waiting = run("w", "implement-spec", { spec: 10, branch: "spec-y" }, { started_at: at(20) });
   assert.deepEqual(build(sources([spec, waiting], { w: [step("waits-for/9/1", 21, { status: "running" })] }), NOW).specs.map((each) => each.label), ["#9", "#10"]);
 });
+
+test("a stopped run keeps the phase it stopped in, and one that is over has none", () => {
+  const phase = (more: Partial<RunRow>, steps = [step("final-review/spec", 3, { status: "failed" }), step("notify/final", 4)]) => build(sources([{ ...spec, ended_at: at(5), ...more }], { s: steps }), NOW);
+  assert.equal(phase({ status: "stopped" }).specs[0]!.phase, "Final review");
+  assert.equal(phase({ status: "completed" }).past[0]!.phase, "");
+  assert.equal(phase({ status: "stopped" }, [step("waits-for/940/1", 3, { status: "running" })]).specs[0]!.phase, "Starting");
+});
