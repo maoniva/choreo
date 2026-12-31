@@ -102,7 +102,7 @@ test("the details open on hover and on focus, and close once either is elsewhere
   await expect(details(page)).toBeVisible();
   await page.mouse.move(900, 300);
   await expect(details(page)).toBeHidden();
-  await page.getByRole("button", { name: /^Workspace/ }).focus();
+  await page.getByRole("button", { name: "New project" }).focus();
   // WebKit goes with Tab only through what is typed in, unless Option is held, as Safari does.
   for (let presses = 0; presses < 20 && !(await ring(page).evaluate((each) => each === document.activeElement)); presses += 1) await page.keyboard.press(test.info().project.name.includes("webkit") ? "Alt+Tab" : "Tab");
   await expect(ring(page)).toBeFocused();

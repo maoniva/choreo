@@ -49,9 +49,9 @@ test("one tap on a workspace makes a project and opens it, with an empty thread 
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveText("");
   expect(await overflow(page)).toBeLessThanOrEqual(0);
-  await expect(inList(other, /New project.*Ecos/)).toBeVisible();
+  await expect(inList(other, /^New project/)).toBeVisible();
   await toList(page);
-  await inList(page, /New project.*Ecos/).click();
+  await inList(page, /^New project/).click();
   await expect(page.getByRole("tab", { name: "Thread" })).toHaveAttribute("aria-selected", "true");
 });
 
@@ -101,7 +101,7 @@ test("once a project whose answer was lost shows in the list, the next one is an
   await instead(page, "add", "lost");
   await newProject(page).click();
   await page.getByRole("menuitem", { name: "Choreo" }).click();
-  await expect(inList(page, /New project.*Choreo/)).toBeVisible();
+  await expect(inList(page, /^New project/)).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0); // It did go through.
   choreo.store.projects.rename(made(choreo.store)[0]!.id, "First idea");
   await newProject(page).click();
@@ -110,16 +110,18 @@ test("once a project whose answer was lost shows in the list, the next one is an
   expect(made(choreo.store).map((each) => each.title).sort()).toEqual(["", "First idea"]);
 });
 
-test("a project made in another workspace than the list keeps to still shows in it", async ({ page, choreo }) => {
-  await page.addInitScript(() => { if (!sessionStorage.getItem("begun")) { sessionStorage.setItem("begun", "1"); localStorage.setItem("project", "Notebook"); } });
+test("a project made in a workspace that is folded unfolds it, so that it shows", async ({ page, choreo }) => {
+  choreo.store.projects.add({ workspace: "choreo", title: "An idea" });
   await page.goto(`${choreo.url}/`);
   await toList(page);
+  await page.getByRole("button", { name: /^Choreo/ }).click();
+  await expect(inList(page, /^An idea/)).toHaveCount(0);
   await newProject(page).click();
   await page.getByRole("menuitem", { name: "Choreo" }).click();
   await expect(heading(page)).toHaveText("New project");
   await toList(page);
-  await expect(page.getByRole("button", { name: "Workspace: Choreo" })).toBeVisible();
-  await expect(inList(page, /New project/)).toBeVisible();
+  await expect(inList(page, /^New project/)).toBeVisible();
+  await expect(inList(page, /^An idea/)).toBeVisible();
 });
 
 test("a title is changed in place, and an empty one is refused", async ({ page, choreo }) => {
@@ -149,7 +151,7 @@ test("a title is changed in place, and an empty one is refused", async ({ page, 
   await expect(heading(page)).toHaveText("Beside the text");
   expect(title()).toBe("Beside the text");
   await toList(page);
-  await expect(inList(page, /Beside the text.*Notebook/)).toBeVisible();
+  await expect(inList(page, /^Beside the text$/)).toBeVisible();
 });
 
 test("leaving a title as it was keeps what it was changed to elsewhere", async ({ page, choreo }) => {
@@ -348,7 +350,7 @@ const postQuestion = ({ store }: { store: { post: (post: ReturnType<typeof check
 const entry = (page: Page, title: string) => page.getByRole("link", { name: new RegExp(title) });
 const titles = async (page: Page) => (await page.locator("[data-slot=sidebar-content]").getByRole("link").allInnerTexts()).map((each) => each.split("\n")[0]);
 
-test("the list says what each agent does, and has what waits for the owner first", async ({ page, choreo }) => {
+test("the list says what each agent does, and has what waits for the owner first, then what finished, what goes on and the rest", async ({ page, choreo }) => {
   for (const title of ["Asks", "Works", "Ended"]) withThread(choreo, title);
   choreo.store.projects.add({ workspace: "notebook", title: "Only an idea" });
   addOpenQuestion(choreo.db, "Asks", 1);
@@ -357,13 +359,11 @@ test("the list says what each agent does, and has what waits for the owner first
   postQuestion(choreo);
   await page.goto(`${choreo.url}/#/notebook-940`);
   await toList(page);
-  await expect(entry(page, "Asks")).toHaveAccessibleName(/Waits for you.*Notebook.*new/);
-  await expect(entry(page, "Works")).toHaveAccessibleName("Works Working · Notebook");
-  await expect(entry(page, "Ended")).toHaveAccessibleName(/Finished.*Notebook.*new/);
-  await expect(entry(page, "Only an idea")).toHaveAccessibleName("Only an idea Notebook");
-  const [first, second, ...rest] = await titles(page);
-  expect([first, second]).toEqual(["Asks", "spec-native"]); // Whose run waits for an answer.
-  expect(rest).toEqual(["Only an idea", "Ended", "Works"]);
+  await expect(entry(page, "Asks")).toHaveAccessibleName(/Waits for you.*new/);
+  await expect(entry(page, "Works")).toHaveAccessibleName("Works Working");
+  await expect(entry(page, "Ended")).toHaveAccessibleName(/Finished.*new/);
+  await expect(entry(page, "Only an idea")).toHaveAccessibleName("Only an idea");
+  expect(await titles(page)).toEqual(["spec-native", "Asks", "Ended", "Works", "Only an idea"]); // The run waits for an answer too, and was asked last.
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
@@ -407,7 +407,7 @@ test("the dot comes when the agent asks while its project is not on the screen, 
   await expect(entry(page, "Margins").locator("[data-news]")).toHaveCount(1);
   await entry(page, "Margins").click();
   await toList(page);
-  await expect(entry(page, "Margins")).toHaveAccessibleName("Margins Waits for you · Notebook");
+  await expect(entry(page, "Margins")).toHaveAccessibleName("Margins Waits for you");
 });
 
 test("a project that is marked done goes to Done, and a message brings it back", async ({ page, choreo }) => {

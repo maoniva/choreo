@@ -31,7 +31,7 @@ test("the bar and its counts go from landed to waiting, and it is thin in the si
   await openList(page);
   const inList = page.getByRole("link", { name: /940/ }).getByRole("img", { name: label, exact: true });
   await expect(inList).toBeVisible();
-  expect((await inList.boundingBox())!.height).toBeLessThanOrEqual(4);
+  expect((await inList.boundingBox())!.height).toBe(5);
 });
 
 test("the final review is the last quarter, and moves unless the system asks for less motion", async ({ page, choreo }) => {

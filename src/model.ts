@@ -1,6 +1,6 @@
 // Turns T3 Code's workflow rows into specs, tickets, stages and agents. Pure: no database, no clock.
 import { kindOf, workspaceOf, type Workspace } from "./workspaces.ts";
-import type { Agent, FinalStep, OpenQuestion, PrInfo, Question, Spec, Stage, Ticket } from "./shared.ts";
+import { waitsOnOthers, type Agent, type FinalStep, type OpenQuestion, type PrInfo, type Question, type Spec, type Stage, type Ticket } from "./shared.ts";
 
 export type RunRow = {
   run_id: string; workflow: string; title: string; status: string; detail: string | null;
@@ -34,6 +34,10 @@ export const parse = (text: string | null | undefined): any => {
   try { return JSON.parse(text); } catch { return null; }
 };
 const minute = (time: string) => `${time.slice(0, 16)}:00.000Z`;
+// The last of some times, or empty where there is none.
+export const newestOf = (times: Iterable<string | null | undefined>): string => { let newest = ""; for (const at of times) if (at && at > newest) newest = at; return newest; };
+// When something last happened in a thread. To the minute, or two that work at the same time would change places in the list at every read.
+export const activeIn = (thread: Pick<ThreadRow, "updatedAt"> | undefined) => (thread?.updatedAt ? minute(thread.updatedAt) : "");
 const byStart = (a: { started_at: string }, b: { started_at: string }) =>
   a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0;
 
@@ -369,6 +373,32 @@ export const offTrackIn = (run: RunRow, from: Pick<Sources, "stepsOf" | "result"
     return [text === "" ? null : { text, at: step.ended_at, turn }];
   });
 
+// When the last of a run's steps began that took it into another phase.
+const phaseSince = (run: RunRow, from: Sources) => {
+  let phase = "", since = run.started_at;
+  for (const step of from.stepsOf(run.run_id)) {
+    const next = phaseOfStep(askedIn(step.name))?.phase ?? phase;
+    if (next !== phase) since = step.started_at;
+    phase = next;
+  }
+  return since;
+};
+// When something last happened in the runs. Of the steps only what agents and questions do counts, and a change of stage: others look again and again
+// whether anything did. Those of one that is over are not read, since nothing in it comes after its end.
+const lastActivityOf = (group: Group, spec: Spec, from: Sources, full: boolean): string => {
+  const runs = [...group.specRuns, ...group.ticketRuns, ...group.others];
+  const ends = runs.flatMap((run) => [run.started_at, run.ended_at]);
+  // Only of one that goes on, since the same thread can lead others, before and after it.
+  const lead = spec.status !== "running" || !spec.leadThread ? "" : activeIn(from.thread(spec.leadThread.threadId));
+  if (!full) return newestOf([...ends, lead]);
+  const steps = runs.flatMap((run) => from.stepsOf(run.run_id)).filter((step) => step.kind === "agent" || step.kind === "ask" || step.name === "cloud-session" || step.name.includes("/cloud/wait/"));
+  const agents = [...spec.agents, ...spec.tickets.flatMap((ticket) => ticket.agents)];
+  return newestOf([
+    ...ends, lead, ...steps.flatMap((step) => [step.started_at, step.ended_at]), ...agents.map((agent) => agent.lastActivity),
+    ...group.specRuns.map((run) => phaseSince(run, from)), ...group.ticketRuns.map((run) => stageOfRun(run, from.stepsOf(run.run_id)).since),
+  ]);
+};
+
 // Whether an id stands for the tickets that were started on a branch without a spec.
 export const isLoose = (id: string) => id.startsWith("on:");
 // A spec by its id alone.
@@ -392,10 +422,10 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   const spec: Spec = {
     ...bareSpec(workspace, id, group.branch, from.issue),
     status, ended: from.issue(workspace, id)?.closed || last.status === "completed" ? "done" : last.status, ...phaseOf(group, status, from), reason: status === "stopped" ? last.detail : null,
-    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at,
+    startedAt: group.specRuns[0]?.started_at ?? last.started_at, endedAt: last.ended_at, activeAt: "",
     leadThread: leadThreadOf(group.key, groups, from),
   };
-  if (!full) return spec;
+  if (!full) return { ...spec, activeAt: lastActivityOf(group, spec, from, full) };
 
   const own = [...group.specRuns, ...group.others].sort(byStart);
   spec.questions = openQuestions(own, from);
@@ -429,6 +459,7 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   const ids = new Set([...titles.keys(), ...runsOf.keys()]);
   spec.tickets = [...ids].map((each) => ticketOf(each, workspace, runsOf.get(each) ?? [], graph, landed, titles.get(each) ?? "", from))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+  spec.activeAt = lastActivityOf(group, spec, from, full);
   return spec;
 };
 
@@ -477,7 +508,7 @@ const upNext = (runs: RunRow[], groups: Group[], from: Sources): Spec[] =>
         const key = keyOf(workspace.id, id);
         return {
           ...bareSpec(workspace, id, each.branch, from.issue), status: "next", ended: "", phase: "Up next",
-          startedAt: run.started_at, endedAt: null, leadThread: leadThreadOf(key, groups, from),
+          startedAt: run.started_at, endedAt: null, activeAt: run.started_at, leadThread: leadThreadOf(key, groups, from),
         };
       });
   });
@@ -490,10 +521,25 @@ const chainQuestions = (runs: RunRow[], from: Sources) =>
     return [{ specRun: chainAt(chain, runs).last?.run_id, nextKey: nextKeyOf(chain, runs), questions }];
   });
 
+// When a chain last asked something between specs or got the answer, by the key of the spec that it ran last by then, or else of its first.
+const chainsAskedAt = (runs: RunRow[], from: Sources): Map<string, string> => {
+  const last = new Map<string, string>();
+  for (const chain of runs.filter((run) => kindOf(run) === "implement-specs")) {
+    for (const step of from.stepsOf(chain.run_id).filter((each) => each.kind === "ask")) {
+      const ran = chainAt(chain, runs.filter((run) => run.started_at <= step.started_at)).last;
+      const spec = ran ? parse(ran.input_json)?.spec : parse(chain.input_json)?.specs?.[0]?.spec;
+      const workspace = workspaceOf(chain);
+      if (!workspace || spec === undefined) continue;
+      const key = keyOf(workspace.id, String(spec));
+      last.set(key, newestOf([last.get(key), step.started_at, step.ended_at]));
+    }
+  }
+  return last;
+};
+
 // What goes on comes first, and of that what waits for others last.
 const RANK = { running: 0, stopped: 1, unknown: 2, next: 3, past: 4 };
-const waitsOnOthers = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
-export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || waitsOnOthers(a) - waitsOnOthers(b) || (a.startedAt < b.startedAt ? 1 : -1);
+export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || Number(waitsOnOthers(a)) - Number(waitsOnOthers(b)) || (a.startedAt < b.startedAt ? 1 : -1);
 // The newest first.
 export const byEnd = (a: Spec, b: Spec) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1);
 
@@ -522,6 +568,8 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
     hold(spec, held.filter((each) => each.nextKey === spec.key));
     specs.push(spec);
   }
+  const askedAt = chainsAskedAt(from.runs, from);
+  for (const spec of [...specs, ...past]) spec.activeAt = newestOf([spec.activeAt, askedAt.get(spec.key)]);
   specs.sort(byRank);
   past.sort(byEnd);
   return { specs, past, leads: new Map([...specs, ...past].map(({ key }) => [key, leadNotifyOf(key, groups, from.runs)])) };

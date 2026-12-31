@@ -21,10 +21,14 @@ const away = (t3: string) => renameSync(t3, `${t3}-gone`);
 const change = (t3: string, sql: string) => { const db = new DatabaseSync(join(t3, "statev2.sqlite")); db.exec(sql); db.close(); };
 const seen = (more: object = {}) => ({ workspace: "notebook", spec: "940", title: "native", isTitleSure: true, leadThread: "first", startedAt: "2026-12-29T01:00:00.000Z", doneAt: null, ended: null, isDoneSure: true, ...more });
 
+// Which the state did not have before.
+const withoutActivity = (specs: any[]) => specs.map(({ activeAt, ...rest }) => { assert.match(activeAt, /^2026-12-29T/); return rest; });
+
 test("a folder of before gives the same state as before, and every spec that shows has one project", async () => {
   const { state } = await started();
   const before = oldState();
   const { projects, messages, projectsProblem, saidAt, ...all } = await state();
+  for (const each of ["specs", "past"]) all[each] = withoutActivity(all[each]);
   assert.deepEqual([projectsProblem, messages], [null, []]);
   const without = (each: any[]) => each.map(({ project, ...rest }) => rest);
   const isIn = (specs: any[]) => ({ workspace, spec }: any) => specs.some((each) => each.key === `${workspace}-${spec}`);
@@ -35,7 +39,7 @@ test("a folder of before gives the same state as before, and every spec that sho
   const opened: { posts: any[]; replies: any[] } = { posts: [], replies: [] };
   for (const key of [...OLD_KEYS, "notebook-7"]) {
     const { specs, past, posts, replies } = await state(key);
-    if (before[key]) assert.deepEqual({ specs, past }, before[key], key);
+    if (before[key]) assert.deepEqual({ specs: withoutActivity(specs), past: withoutActivity(past) }, before[key], key);
     const isOf = isIn([{ key }]);
     assert.deepEqual([without(posts), without(replies)], [before.all.posts.filter(isOf), before.all.replies.filter(isOf)], key);
     opened.posts.push(...posts); opened.replies.push(...replies);
@@ -88,7 +92,7 @@ test("a project without a spec is stored and in the state, and its lead thread c
   const project = store.projects.add({ workspace: "choreo", title: "An idea", leadThread: "stranger" });
   assert.notEqual(store.projects.add({ workspace: "choreo", title: "An idea" }).id, project.id);
   const { projects, specs, past } = await state();
-  assert.deepEqual(projects.filter((each: any) => each.id === project.id), [{ ...project, spec: null, doneAt: null, ended: null, seenAt: null, isGone: false, agent: "works", news: null }]);
+  assert.deepEqual(projects.filter((each: any) => each.id === project.id), [{ ...project, spec: null, doneAt: null, ended: null, seenAt: null, isGone: false, agent: "works", news: null, activeAt: project.madeAt }]);
   assert.ok(![...specs, ...past].some((each: any) => each.workspace === "choreo"));
   for (const id of ["stranger", "agent-1", "second", "older"]) assert.equal(await thread(id), 200, id);
 });
@@ -205,7 +209,7 @@ test("while the projects' file cannot be read, all that needs only its own file 
   const before = oldState().all;
   const now = await state();
   assert.match(now.projectsProblem, /^The projects could not be read: .*not a database/);
-  assert.deepEqual([now.runnerProblem, now.projects, now.specs, now.past], [null, [], before.specs, before.past]);
+  assert.deepEqual([now.runnerProblem, now.projects, withoutActivity(now.specs), withoutActivity(now.past)], [null, [], before.specs, before.past]);
   assert.deepEqual([now.posts, now.replies].map((all) => all.map((each: any) => [each.key ?? each.text, each.project])), [[["file", null], ["said", null]], [["Larger", null]]]);
   store.post(checkPost({ key: "new", workspace: "notebook", spec: "940", kind: "message", title: "New" }));
   assert.equal(store.find({ workspace: "notebook", key: "new" })!.project, null);

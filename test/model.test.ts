@@ -324,3 +324,46 @@ test("the bar names the end of a run by the step it is at", () => {
   // The owner left the pull request open, so nothing went wrong.
   assert.equal(shown([...shipped, "merge-into-main/1"], { status: "stopped" })[1], "1 landed");
 });
+
+test("the last activity of a run is its last change of stage, or what an agent of it last began, did or ended", () => {
+  const activeAt = (from: Sources) => build(from, NOW).specs[0]!.activeAt;
+  const steps = (...own: StepRow[]) => ({ s: [graph(0, [one])], t: own });
+  const agent = (name: string, from: number, more: Partial<StepRow> = {}) => step(name, from, { kind: "agent", thread_id: "a", ...more });
+  assert.equal(activeAt(sources([spec, ticketRun()], steps())), at(1)); // The ticket's run began.
+  const built = agent("implement", 2, { ended_at: at(6) });
+  assert.equal(activeAt(sources([spec, ticketRun()], steps(built))), at(6));
+  assert.equal(activeAt(sources([spec, ticketRun()], steps(built, step("pr-checks/1", 7, { status: "running", ended_at: null })))), at(7));
+  // The same checks looked at once more are no change.
+  assert.equal(activeAt(sources([spec, ticketRun()], steps(built, step("pr-checks/1", 7), step("pr-checks/2", 9)))), at(7));
+  const works = agent("implement", 2, { status: "running", ended_at: null });
+  const thread = (id: string) => (id === "a" ? { title: "", updatedAt: "2026-12-30T11:20:31.000Z", model: null, asking: false } : undefined);
+  assert.equal(activeAt(sources([spec, ticketRun()], steps(works), { thread })), at(20));
+  assert.equal(activeAt(sources([spec, ticketRun()], steps(built, step("question/1/implement/1", 8, { kind: "ask", status: "running", ended_at: null })))), at(8));
+  // A run that only waits for another spec looks again and again, and nothing happens.
+  assert.equal(activeAt(sources([spec], { s: [step("blockers", 1), step("waits-for/8/1", 2), step("waits-for/8/2", 30, { status: "running", ended_at: null })] })), at(1));
+  assert.equal(activeAt(sources([spec], { s: [graph(1, [one], [1]), agent("final-review/spec", 40, { status: "running", ended_at: null })] })), at(40));
+  // What the lead thread does counts while the run is not over.
+  const lead = (id: string) => (id === "thread-1" ? { title: "", updatedAt: "2026-12-30T11:50:59.000Z", model: null, asking: false } : undefined);
+  assert.equal(activeAt(sources([spec], {}, { thread: lead })), at(50));
+  const over = build(sources([{ ...spec, status: "completed", ended_at: at(30) }], {}, { thread: lead }), NOW).past[0]!;
+  assert.equal(over.activeAt, at(30));
+});
+
+test("a lead thread is activity only of the spec whose run goes on, and not of others that it leads", () => {
+  const other = (id: string, number: number, more: Partial<RunRow>) => run(id, "implement-spec", { spec: number, branch: `spec-${number}`, notify: "thread-1" }, more);
+  const thread = () => ({ title: "", updatedAt: "2026-12-30T11:50:00.000Z", model: null, asking: false });
+  const chain = run("c", "implement-specs", { specs: [{ spec: 9, branch: "spec-x" }, { spec: 12, branch: "y" }], notify: "thread-1" });
+  const { specs } = build(sources([chain, spec, other("o", 8, { status: "stopped", ended_at: at(10) })], {}, { thread }), NOW);
+  assert.deepEqual(specs.map((each) => [each.id, each.status, each.activeAt]), [["9", "running", at(50)], ["8", "stopped", at(10)], ["12", "next", at(0)]]);
+});
+
+test("a question that a chain asks between specs is activity of the last one it ran, also once it is answered", () => {
+  const chain = run("c", "implement-specs", { specs: [{ spec: 9, branch: "spec-x" }, { spec: 12, branch: "y" }] });
+  const ran = { ...spec, parent_run_id: "c", status: "stopped", ended_at: at(5) };
+  const activeAt = (ask: StepRow) => build(sources([chain, ran], { c: [ask] }), NOW).specs.map((each) => [each.id, each.activeAt]);
+  assert.deepEqual(activeAt(step("question/9/next/1", 20, { kind: "ask", status: "running", ended_at: null })), [["9", at(20)], ["12", at(0)]]);
+  assert.deepEqual(activeAt(step("question/9/next/1", 20, { kind: "ask", ended_at: at(30) })), [["9", at(30)], ["12", at(0)]]);
+  // Before the first has begun it is of that one.
+  const { specs } = build(sources([chain], { c: [step("question/9/start/1", 20, { kind: "ask", ended_at: at(30) })] }), NOW);
+  assert.deepEqual(Object.fromEntries(specs.map((each) => [each.id, each.activeAt])), { 9: at(30), 12: at(0) });
+});

@@ -7,15 +7,27 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/c
 import { Spinner } from "@/components/ui/spinner"
 import { send, useLive } from "@/lib/live"
 import { projectHref } from "@/lib/route"
-import { byName, useWorkspace } from "@/lib/workspace"
+import { store } from "@/lib/stored"
+import { byName, foldKey } from "@/lib/workspace"
 import type { ShownWorkspace } from "../../../src/shared.ts"
 
 const DOUBLE_TAP_MS = 500
 
+// The project made here last, until the list shows it.
+let made: string | null = null
+// Brings its row into view in the list, once it is there: its workspace can be far down.
+export const showMade = (id: string, row: HTMLElement) => {
+  const scroller = row.closest("[data-slot=sidebar-content]")
+  if (id !== made || !scroller) return
+  made = null
+  const [list, own] = [scroller.getBoundingClientRect(), row.getBoundingClientRect()]
+  // Only the list: `scrollIntoView` could move the page too, over which the list slides on a phone.
+  scroller.scrollTop += own.top - list.top - (list.height - own.height) / 2
+}
+
 // Makes a project in the workspace that is tapped, and opens it.
 export function NewProject() {
   const { state, refresh } = useLive()
-  const { workspace: kept, setWorkspace } = useWorkspace()
   const { setOpenMobile } = useSidebar()
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<{ of: string; text: string } | null>(null)
@@ -36,12 +48,13 @@ export function NewProject() {
     setMaking(true); setError(null)
     const id = unsure.current.get(workspace.id) ?? crypto.randomUUID().replaceAll("-", "")
     unsure.current.set(workspace.id, id)
+    made = id
     const wrong = await send("project/add", { id, workspace: workspace.id })
     if (wrong) setError({ of: id, text: wrong })
     else {
       unsure.current.delete(workspace.id)
       await refresh()
-      if (kept && kept.id !== workspace.id) setWorkspace(workspace) // Else the list would not have it.
+      store(foldKey(workspace.id), "") // Else the list would not show it.
       location.hash = projectHref(id)
       setOpenMobile(false)
     }
