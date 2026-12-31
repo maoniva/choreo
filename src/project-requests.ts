@@ -1,4 +1,5 @@
-// Takes what the page asks of a project that no workflow builds: to make one, to give it a title, to mark it seen or done, and to delete it. Notes are of every project.
+// Takes what the page asks of a project that no workflow builds: to make one, to give it a title, to mark it seen or done, and to delete it. A title is also for one
+// with a spec that the owner made, and notes are of every project.
 import { DONE, type Outcome } from "./answer.ts";
 import type { Projects } from "./projects.ts";
 import { isId, MAX_NOTES, MAX_TITLE, type SavedNotes, type SaveName } from "./shared.ts";

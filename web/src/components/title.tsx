@@ -1,5 +1,5 @@
 import { PencilIcon } from "lucide-react"
-import { useRef, useSyncExternalStore, type ReactNode } from "react"
+import { useSyncExternalStore, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -8,7 +8,8 @@ import { titleOf } from "@/lib/words"
 import { MAX_TITLE } from "../../../src/shared.ts"
 
 // A title that is being changed. `before`: what the field was opened on, since the title can be changed elsewhere meanwhile. Null once a new one was sent, which may have arrived.
-type Change = { text: string; before: string | null; error: string | null }
+// `isSaving`: it is on its way, so it is not sent again, as when Enter is followed by leaving the field.
+type Change = { text: string; before: string | null; error: string | null; isSaving: boolean }
 // By project, and not in the field itself: the page of a project becomes another one when its run begins, and what is typed goes on there.
 const changes = new Map<string, Change>()
 const listeners = new Set<() => void>()
@@ -23,27 +24,25 @@ export function Title({ project, children }: { project: Project; children: React
   const { refresh } = useLive()
   const { id } = project
   const change = useSyncExternalStore(subscribe, () => changes.get(id) ?? null)
-  const isSaving = useRef(false) // Enter can be followed by leaving the field.
   if (change === null) return (
     <>
       {children}
-      <Button variant="ghost" size="icon" aria-label="Change the title" title="Change the title" onClick={() => keep(id, { text: project.title, before: project.title, error: null })}><PencilIcon /></Button>
+      <Button variant="ghost" size="icon" aria-label="Change the title" title="Change the title" onClick={() => keep(id, { text: project.title, before: project.title, error: null, isSaving: false })}><PencilIcon /></Button>
     </>
   )
   const save = async () => {
-    if (isSaving.current) return
+    const change = changes.get(id) // The newest, since a press can come before the page shows the last one.
+    if (!change || change.isSaving) return
     const title = change.text.trim()
     if (title === change.before) return keep(id, null)
     if (title === "") return keep(id, { ...change, error: "Give it a title." })
-    isSaving.current = true
-    const sent = { ...change, before: null }
+    const sent = { ...change, before: null, isSaving: true }
     keep(id, sent)
     const error = await send("project/rename", { id, title })
+    if (!error) await refresh()
     const now = changes.get(id)
-    // One that failed may have arrived. It can be sent again before the page knows.
-    if (error) { if (now) keep(id, { ...now, error }); void refresh() }
-    else { await refresh(); if (changes.get(id) === sent) keep(id, null) } // Or more was typed meanwhile.
-    isSaving.current = false
+    if (now) keep(id, now === sent && !error ? null : { ...now, error, isSaving: false }) // More can have been typed meanwhile.
+    if (error) void refresh() // It may have arrived. It can be sent again before the page knows.
   }
   return (
     <form className="min-w-0 flex-1" onSubmit={(event) => { event.preventDefault(); void save() }}>

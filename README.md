@@ -43,7 +43,7 @@ write in a project without a run goes to its lead thread, which the first messag
   without a spec that the owner made and whose lead thread the run tells, which keeps its id, notes, thread and a title of the owner's, who can still change that. Where there is none, as for a second spec from the same
   thread or for tickets that were started without a spec, a new one is made, with the spec's name in addresses (`notebook-940`) as its id. They are kept as their runs are each time the state is read, which the server does each minute also while no
   page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. One that the owner made or wrote notes in
-  is without a spec again instead, and still shows. The next spec that its thread starts is then its own, as after a chain that was cancelled before its first. No two projects are
+  is without a spec again instead, and still shows. The next spec that the thread of one the owner made starts is then its own, as after a chain that was cancelled before its first. No two projects are
   ever made one: where a chain begins with a spec that has a project already, each of its specs has its own, and the one of the chain's thread stays without. While the file cannot be read, posts, replies and answers
   go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
   leaves the file to the version before. The state has all of them. One without a spec is made on the page, which gives it its id, so that asking twice makes one. Its title is

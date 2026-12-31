@@ -86,6 +86,45 @@ for (const starts of ["a chain", "a run while another's begins too"]) test(`the 
   await expect(heading(page)).toHaveText("My margins");
 });
 
+test("a page without an address that went on to a run stays there when the project before it goes on again", async ({ page, choreo }) => {
+  choreo.db.exec("delete from workflow_runs");
+  const id = planned(choreo, "My margins");
+  const reads = async (count: number) => { for (let read = 0; read < count; read += 1) await page.waitForResponse("**/api/state"); };
+  await page.goto(`${choreo.url}/#/`);
+  await expect(heading(page)).toHaveText("My margins");
+  choreo.db.prepare("insert into workflow_runs values ('other', 'implement-spec', 'x', 'waiting', null, ?, null, null, null, ?, null)").run('{"spec":950,"branch":"other","notify":"first"}', new Date().toISOString());
+  choreo.store.projects.markDone(id);
+  await expect(heading(page)).toHaveText("other");
+  const chat = page.getByRole("textbox", { name: "Message to the orchestrator" });
+  await chat.fill("Half a thou");
+  choreo.db.exec("delete from orchestration_v2_projection_runs where thread_id = 'planner'");
+  await fetch(`${choreo.url}/api/project/message`, { method: "POST", headers: { origin: choreo.url, "content-type": "application/json" }, body: JSON.stringify({ id: "a".repeat(32), project: id, text: "Go on" }) });
+  await expect.poll(() => choreo.store.projects.byId(id)?.doneAt).toBe(null);
+  await reads(2);
+  await expect(heading(page)).toHaveText("other");
+  await expect(chat).toHaveValue("Half a thou");
+});
+
+test("a title that is on its way as the run begins is sent once, also when Enter is pressed again", async ({ page, choreo }) => {
+  const id = planned(choreo, "Old title");
+  let go = () => {};
+  const held = new Promise<void>((done) => { go = done; });
+  let sent = 0;
+  await page.route("**/api/project/rename", async (route) => { sent += 1; await held; await route.continue(); });
+  await page.goto(`${choreo.url}/#/${id}`);
+  await page.getByRole("button", { name: "Change the title" }).click();
+  const field = page.getByRole("textbox", { name: "Title" });
+  await field.fill("My better title");
+  await field.press("Enter");
+  begin(choreo);
+  await expect(page).toHaveURL(/#\/notebook-960$/);
+  await expect(tab(page, "Tickets")).toBeVisible();
+  await field.press("Enter");
+  go();
+  await expect(heading(page)).toHaveText("My better title");
+  expect(sent).toBe(1);
+});
+
 test("notes that are not saved yet as the run begins are kept, and their tab stays open", async ({ page, choreo }) => {
   const id = planned(choreo);
   await page.goto(`${choreo.url}/#/${id}/notes`);

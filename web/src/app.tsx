@@ -41,14 +41,22 @@ function Shell() {
   const projects = projectsIn(state)
   const since = keySince(state, route.spec)
   // Without an address, a project stays on the page while it goes on, also once its run or another one begins.
-  const before = useRef<string | null>(null)
+  const lastShown = useRef<string | null>(null)
   const goesOn = (each: Project) => each.doneAt === null && !each.isGone && isKept(each)
-  const stays = state.projects.find((each) => each.id === before.current && goesOn(each))
-  const first = () => (stays ? keySince(state, stays.id) ?? stays.id : state.specs.find((spec) => hasPage(state, spec) && isKept(spec))?.key ?? projects.find(goesOn)?.id ?? null)
+  const stays = state.projects.find((each) => each.id === lastShown.current && goesOn(each))
+  const first = () => {
+    if (stays) return keySince(state, stays.id) ?? stays.id
+    const spec = state.specs.find((each) => hasPage(state, each) && isKept(each))
+    return spec?.key ?? projects.find(goesOn)?.id ?? null
+  }
   // The key of a spec or the id of a project without one.
   const key = since ?? route.spec ?? first()
   const project = projects.find((each) => each.id === key) ?? null
-  useEffect(() => { if (route.spec !== null) before.current = null; else if (project) before.current = project.id }, [route.spec, project])
+  // Once something else shows it is forgotten, or it would come back over that. While the projects cannot be read there are none, which says nothing.
+  useEffect(() => {
+    if (route.spec !== null) lastShown.current = null
+    else if (!stays && state.projects.length > 0) lastShown.current = project?.id ?? null
+  }, [route.spec, stays, project, state.projects])
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
   const isOld = since !== null && since !== route.spec
   useLayoutEffect(() => { if (isOld) renameTo(hrefTo(since!, route.tab, route.ticket, route.pull)) }, [isOld, since, route.tab, route.ticket, route.pull])
