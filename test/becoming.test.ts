@@ -58,6 +58,13 @@ test("a title of the owner's stays, also where the page shows the spec, and any 
   const titles = async (only?: string) => { const all = await state(only); return [all.projects.find((each: any) => each.id === id).title, all.specs.find((each: any) => each.key === "notebook-960").title]; };
   assert.deepEqual([await titles(), await titles("notebook-960")], [["My margins", "My margins"], ["My margins", "My margins"]]);
   const { projects } = store;
+  // Of a first message's, which GitHub has not given another for.
+  const first = projects.add({ ...idea, leadThread: null });
+  projects.begin(first.id, "first-message", "What about paper?");
+  run("paper", { spec: 962, branch: "paper", notify: "first-message" }, 12);
+  const { projects: rows, specs } = await state();
+  const { title: shown, titleFrom, specTitle } = rows.find((each: any) => each.id === first.id);
+  assert.deepEqual([shown, titleFrom, specTitle, specs.find((each: any) => each.key === "notebook-962").title], ["What about paper?", "message", "paper", "What about paper?"]);
   const other = projects.add({ ...idea, leadThread: null });
   projects.begin(other.id, "stranger", "What about beds?");
   const title = () => projects.byId(other.id)!.title;

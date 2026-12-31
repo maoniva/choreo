@@ -27,6 +27,7 @@ export type Project = {
   titleFrom: "owner" | "message" | null; // Whether the owner gave it, or it came from the first message. Null for a title of neither, such as a spec's.
   spec: string | null; // The spec that it builds, or null for none.
   specTitle: string | null; // What the spec is called by itself, also while the owner's title shows: as its issue was last read, or by its branch or number where it never was, as always in Linear. Null while neither is known.
+  // Without a spec it is null too, unless Choreo made the project: that can only get the same spec back, and keeps what it is called.
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
   // One without a spec is "done" when the owner says so, until they write in it again.

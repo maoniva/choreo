@@ -15,7 +15,7 @@ const closing: (() => void)[] = [];
 after(() => { for (const close of closing) close(); rmSync(root, { recursive: true, force: true }); });
 let made = 0;
 const fresh = () => join(root, String(made += 1));
-const serve = async (at: string, keepUpMs?: number) => { const served = await serveOld(at, keepUpMs); closing.push(served.close); return served; };
+const serve = async (at: string, keepUpMs?: number, menus?: string) => { const served = await serveOld(at, keepUpMs, undefined, menus); closing.push(served.close); return served; };
 const started = async () => { const at = fresh(); const old = makeOld(at); return { at, ...old, ...await serve(at) }; };
 const away = (t3: string) => renameSync(t3, `${t3}-gone`);
 const change = (t3: string, sql: string) => { const db = new DatabaseSync(join(t3, "statev2.sqlite")); db.exec(sql); db.close(); };
@@ -133,9 +133,7 @@ test("while T3 Code is away and GitHub is not, clearing a title brings back the 
   store.projects.learn([seen({ title: "Known before" })]);
   close();
   away(t3);
-  const again = await serve(at);
-  const gh = join(at, "gh");
-  writeFileSync(gh, readFileSync(gh, "utf8").replace("The menus", "Renamed issue"));
+  const again = await serve(at, undefined, "Renamed issue"); // From the start, since the title of a closed issue is read once an hour.
   const titles = async (id: string) => {
     const { projects, specs, past } = await again.state();
     const row = projects.find((each: any) => each.id === id);
