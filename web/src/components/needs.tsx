@@ -13,10 +13,10 @@ type Need = { id: string; show: ReactNode }
 
 // How much stands still, or may do so, until the owner looks at it.
 export function useNeeds(spec: Spec): number {
-  const { state } = useLive()
+  const { groups } = useLive()
   const alerts = useAlerts(spec)
   if (spec.status === "past" || spec.status === "next") return 0
-  return alerts.length + blockingIn(postsOf(state, spec)).length + spec.questions.length + spec.tickets.reduce((sum, { questions }) => sum + questions.length, 0)
+  return alerts.length + blockingIn(postsOf(groups, spec)).length + spec.questions.length + spec.tickets.reduce((sum, { questions }) => sum + questions.length, 0)
 }
 
 // Of that, what is not a question, which the chat has where it was asked.
@@ -49,10 +49,10 @@ export function useAlerts(spec: Spec): Need[] {
 
 // On the chat's tab: what is open in it, or else what is new.
 export function ChatCount({ spec }: { spec: Spec }) {
-  const { state } = useLive()
+  const { groups } = useLive()
   const unread = useUnread([spec])[0]!
   const alerts = useAlerts(spec).length
-  const open = conversation(state, spec).filter(waitsForAnswer).length
+  const open = conversation(groups, spec).filter(waitsForAnswer).length
   if (open + alerts + unread === 0) return null
   return <Badge variant={alerts > 0 ? "destructive" : open > 0 ? "default" : "secondary"} className="px-1.5" aria-label={open + alerts > 0 ? `${open + alerts} open` : `${unread} new`}>{open + alerts || unread}</Badge>
 }

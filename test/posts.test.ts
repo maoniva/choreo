@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Post, Spec, State } from "../web/src/lib/live.tsx";
-import { conversation, draftOf, inSets, keepDrafts, placed, type Said } from "../web/src/lib/posts.ts";
+import { conversation, draftOf, grouped, inSets, keepDrafts, placed, postsOf, withOpen, type Said } from "../web/src/lib/posts.ts";
 import { store } from "../web/src/lib/stored.ts";
 
 const at = (minute: number) => new Date(2026, 5, 1, 9, minute).toISOString();
@@ -36,7 +36,7 @@ test("three or more questions in a row by one writer are a set, and a message or
 test("a reply shows what it is on, also where another workspace or an attachment has the same key", () => {
   const of = (workspace: string, kind: string, title: string) => ({ key: "k", workspace, spec: "9", kind, title, postedAt: at(0) });
   const state = { posts: [of("notebook", "message", "Mine"), of("notebook", "attachment", "File"), of("choreo", "message", "Theirs"), { ...of("notebook", "message", "Moved"), key: "moved", spec: "10" }], replies: [{ id: "m", to: "moved", workspace: "notebook", spec: "9", at: at(1) }, { id: "r", to: "k", workspace: "notebook", spec: "9", at: at(1) }, { id: "s", to: "k", workspace: "choreo", spec: "9", at: at(1) }] } as unknown as State;
-  const said = conversation(state, { key: "notebook-9", workspace: "notebook", questions: [], tickets: [] } as unknown as Spec);
+  const said = conversation(grouped(state), { key: "notebook-9", workspace: "notebook", questions: [], tickets: [] } as unknown as Spec);
   assert.deepEqual(said.flatMap((each) => (each.kind === "reply" ? [[each.id, each.to?.title]] : [])), [["m", "Moved"], ["r", "Mine"]]);
 });
 
@@ -54,4 +54,17 @@ test("what was written for a question before keys had a workspace is kept", () =
   store("draft post both", "Mine");
   keepDrafts([newer!, older!]);
   assert.deepEqual([newer!, older!].map((each) => kept.get(`draft ${draftOf(each)}`)), [undefined, "Mine"]);
+});
+
+test("posts are grouped by workspace and spec, also those without the id of a project, and a spec that is opened brings its own", () => {
+  const of = (key: string, spec: string | null, title = key) => ({ key, workspace: "notebook", project: null, spec, kind: "message", title, postedAt: at(0) }) as Post;
+  const spec = (id: string) => ({ key: `notebook-${id}`, workspace: "notebook", questions: [], tickets: [] }) as unknown as Spec;
+  const state = (posts: Post[], replies: object[] = []) => ({ posts, replies }) as State;
+  const all = grouped(state([of("a", "9"), of("b", null), of("c", "9"), of("part", "10")]));
+  const titles = (groups: typeof all, id: string) => postsOf(groups, spec(id)).map(({ title }) => title);
+  assert.deepEqual([titles(all, "9"), titles(all, "10"), titles(all, "11")], [["a", "c"], ["part"], []]);
+  const opened = withOpen(all, "notebook-10", state([of("part", "10"), of("whole", "10"), of("a", "9", "only named")], [{ id: "r", to: "whole", workspace: "notebook", spec: "10", at: at(1) }]));
+  assert.deepEqual([titles(opened, "9"), titles(opened, "10")], [["a", "c"], ["part", "whole"]]);
+  assert.deepEqual(conversation(opened, spec("10")).flatMap((said) => (said.kind === "reply" ? [said.to?.title] : [])), ["whole"]);
+  assert.deepEqual(titles(all, "10"), ["part"]);
 });

@@ -1,4 +1,4 @@
-import { ArrowDownToLineIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon, SettingsIcon } from "lucide-react"
+import { ArrowDownToLineIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon, CircleHelpIcon, FolderIcon, LayersIcon } from "lucide-react"
 import { useRef } from "react"
 import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
@@ -52,7 +52,7 @@ export function AppSidebar({ current }: { current: string | null }) {
             </CollapsibleContent>
           </Collapsible>
         )}
-        <div className="flex items-center gap-1"><Button variant="ghost" size="icon" aria-label="Settings"><SettingsIcon /></Button>{toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}</div>
+        {toApp && <ButtonLink variant="ghost" className="self-end" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
       </SidebarFooter>
     </>
   )

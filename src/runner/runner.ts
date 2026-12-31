@@ -34,8 +34,9 @@ export type Runner = {
   runs: () => RunRow[];
   snapshot: () => Snapshot;
   question: (run: string, wait: string) => Question | null; // As it stands now, or null once it is answered.
-  // Whether a thread is the board's: an agent of a workflow, one that hears from a run, or what either of these started.
-  isShown: (thread: string, hearers: Set<string>) => boolean;
+  // Whether a thread is the board's: an agent of a workflow, one of `hearers`, or what either of these started. Once it is found to be, that is
+  // remembered, and `hearers` is not asked for again.
+  isShown: (thread: string, hearers: () => Set<string>) => boolean;
   thread: (id: string) => ReadThread | null;
   // Gives a thread a message, which its agent reads as soon as it can, also in the middle of a turn. Never throws.
   send: (thread: string, message: string) => Promise<Sent>;

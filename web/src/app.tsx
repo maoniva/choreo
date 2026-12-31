@@ -13,7 +13,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useNewestPage } from "@/lib/app"
-import { LiveProvider, useLive, useSpec, type Failure } from "@/lib/live"
+import { LiveProvider, OpenSpec, useLive, useSpec, type Failure } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
 import { threadHref, useRoute } from "@/lib/route"
 import { progressOf } from "@/lib/words"
@@ -37,10 +37,12 @@ function Shell() {
   const sidebar = useSidebarWidth()
   const [small, setSmall] = useState(false)
   const key = route.spec ?? state.specs.find((spec) => spec.status !== "next" && (workspace === null || spec.workspace === workspace.id))?.key ?? null
-  const { spec, missing, failure, runnerProblem } = useSpec(key)
-  useEffect(() => keepDrafts(state.posts), [state.posts])
+  const { spec, missing, failure, runnerProblem, own } = useSpec(key)
+  // Those of the open spec by themselves: each list has the oldest question of a key, newest first.
+  useEffect(() => { keepDrafts(state.posts); if (own) keepDrafts(own.state.posts) }, [state.posts, own])
   useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : "Choreo"}` }, [spec, state.preview])
   return (
+    <OpenSpec own={own}>
     <SidebarProvider style={sidebar.style} className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none">
       <AppSidebar current={key} />
       <SidebarInset className="min-w-0 pr-[env(safe-area-inset-right)]">
@@ -65,6 +67,7 @@ function Shell() {
       </SidebarInset>
       <ThreadPane />
     </SidebarProvider>
+    </OpenSpec>
   )
 }
 

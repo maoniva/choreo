@@ -10,7 +10,32 @@ export type Said =
 export type Asked = Said | { kind: "set"; id: string; at: string; posts: Post[] }
 
 const keyOf = (of: { workspace: string; spec: string | null }) => (of.spec === null ? null : `${of.workspace}-${of.spec}`)
-export const postsOf = (state: State, spec: Spec) => state.posts.filter((post) => keyOf(post) === spec.key)
+// What the state says was posted and written, by the spec's key, made once for each state. `named` has the posts that a reply can be on.
+export type Groups = { posts: Map<string, Post[]>; replies: Map<string, Reply[]>; named: Map<string, Post> }
+const nameOf = (workspace: string, key: string) => JSON.stringify([workspace, key])
+const bySpec = <A extends { workspace: string; spec: string | null }>(all: A[]) => {
+  const groups = new Map<string, A[]>()
+  for (const each of all) {
+    const key = keyOf(each)
+    if (key === null) continue
+    const group = groups.get(key)
+    if (group) group.push(each); else groups.set(key, [each])
+  }
+  return groups
+}
+export const grouped = ({ posts, replies }: Pick<State, "posts" | "replies">): Groups => ({
+  posts: bySpec(posts), replies: bySpec(replies),
+  named: new Map(posts.filter((post) => post.kind !== "attachment").map((post) => [nameOf(post.workspace, post.key), post])),
+})
+// With what one spec that is over says of itself, since the state leaves that out.
+export const withOpen = (all: Groups, key: string, state: Pick<State, "posts" | "replies">): Groups => {
+  const own = grouped(state)
+  return {
+    posts: new Map(all.posts).set(key, own.posts.get(key) ?? []), replies: new Map(all.replies).set(key, own.replies.get(key) ?? []),
+    named: new Map([...all.named, ...own.named]),
+  }
+}
+export const postsOf = (groups: Groups, spec: Spec): Post[] => groups.posts.get(spec.key) ?? []
 export const specKeyOf = keyOf
 
 // Under which this browser keeps what is picked and written for a question, until it is sent.
@@ -25,20 +50,17 @@ const undelivered = (post: Post) => post.answer?.by === "page" && post.answer.de
 export const isOpen = (post: Post) => post.kind === "question" && !post.over && (!post.answer || undelivered(post))
 export const blockingIn = (posts: Post[]) => posts.filter((post) => isOpen(post) && post.waits !== null)
 
+// The runs' own questions, which are the owner's to answer.
+export const questionsIn = (spec: Spec): { question: OpenQuestion; ticket: Ticket | null }[] => [
+  ...spec.questions.map((question) => ({ question, ticket: null })),
+  ...spec.tickets.flatMap((ticket) => ticket.questions.map((question) => ({ question, ticket }))),
+]
 // Everything said on a spec, oldest first as in any chat.
-export const conversation = (state: State, spec: Spec): Said[] => {
-  const isOf = (each: { workspace: string; spec: string | null }) => keyOf(each) === spec.key
-  const posts = state.posts.filter(isOf)
-  const byKey = new Map(state.posts.filter((post) => post.workspace === spec.workspace && post.kind !== "attachment").map((post) => [post.key, post]))
-  const replies = state.replies.filter(isOf)
-  const asked = [
-    ...spec.questions.map((question) => ({ question, ticket: null })),
-    ...spec.tickets.flatMap((ticket) => ticket.questions.map((question) => ({ question, ticket }))),
-  ]
+export const conversation = (groups: Groups, spec: Spec): Said[] => {
   return [
-    ...posts.map((post): Said => ({ kind: "post", id: `${post.kind} ${post.key}`, at: post.postedAt, post })),
-    ...replies.map((reply): Said => ({ kind: "reply", id: reply.id, at: reply.at, reply, to: reply.to === null ? null : (byKey.get(reply.to) ?? null) })),
-    ...asked.map(({ question, ticket }): Said => ({ kind: "question", id: `${question.run} ${question.wait}`, at: question.askedAt, question, ticket })),
+    ...postsOf(groups, spec).map((post): Said => ({ kind: "post", id: `${post.kind} ${post.key}`, at: post.postedAt, post })),
+    ...(groups.replies.get(spec.key) ?? []).map((reply): Said => ({ kind: "reply", id: reply.id, at: reply.at, reply, to: reply.to === null ? null : (groups.named.get(nameOf(spec.workspace, reply.to)) ?? null) })),
+    ...questionsIn(spec).map(({ question, ticket }): Said => ({ kind: "question", id: `${question.run} ${question.wait}`, at: question.askedAt, question, ticket })),
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
 }
 

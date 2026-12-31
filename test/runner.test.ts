@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import { RunnerProblem } from "../src/runner/runner.ts";
 import { openT3 } from "../src/runner/t3.ts";
 import { pictureById } from "../src/pictures.ts";
-import { addItem, askingT3, emptyT3 } from "./fixture.ts";
+import { addItem, addThread, askingT3, emptyT3 } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-runner-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -88,6 +89,79 @@ test("a thread comes folded, with the pictures attached to it, and a step of it 
   assert.deepEqual([thread.parts("other"), runner.thread("other")], [null, null]);
 });
 
+// T3 Code gives an item a new time with each change, so a change without one shows what was not read again.
+const quietly = (db: DatabaseSync, item: string, text: string) =>
+  db.prepare("update orchestration_v2_projection_turn_items set payload_json = json_set(payload_json, '$.text', ?) where turn_item_id = ?").run(text, item);
+const itemAt = (second: number) => `2026-12-30T10:00:0${second}.000Z`;
+const talking = (name: string) => {
+  const { folder, file } = at(name);
+  const db = askingT3(folder);
+  db.prepare("insert into orchestration_v2_projection_runs values ('turn', 'agent-1', 'running', 1, ?, null, '{}')").run(itemAt(0));
+  const say = (ordinal: number, text: string, second: number, id = `agent-1-${ordinal}`) => addItem(db, "agent-1", ordinal, { id, type: "user_message", text, inputIntent: "turn_start", updatedAt: itemAt(second) });
+  const runner = openT3(folder);
+  const said = () => runner.thread("agent-1")!.rows().flatMap((row) => (row.kind === "message" ? [row.text] : []));
+  return { folder, file, db, say, said };
+};
+
+test("of a running thread that was read, only the items that changed are read again", () => {
+  const { db, say, said } = talking("polled");
+  say(1, "one", 1); say(2, "two", 2); say(4, "four", 3);
+  assert.deepEqual(said(), ["one", "two", "four"]);
+  quietly(db, "agent-1-1", "not read");
+  db.prepare("delete from orchestration_v2_projection_turn_items where turn_item_id = 'agent-1-2'").run();
+  say(3, "three", 4);
+  assert.deepEqual(said(), ["one", "three", "four"]);
+  quietly(db, "agent-1-1", "one again");
+  db.prepare("update orchestration_v2_projection_turn_items set updated_at = ? where turn_item_id = 'agent-1-1'").run(itemAt(5));
+  assert.deepEqual(said(), ["one again", "three", "four"]);
+});
+
+test("an item that changes twice at the same time is read again, since the first change may be all that was seen", () => {
+  const { db, say, said } = talking("same-time");
+  say(1, "one", 1); say(2, "tw", 2);
+  assert.deepEqual(said(), ["one", "tw"]);
+  quietly(db, "agent-1-2", "two");
+  assert.deepEqual(said(), ["one", "two"]);
+});
+
+test("the items of a thread are read anew once it no longer runs, after a failure, and from another file", () => {
+  const { folder, file, db, say, said } = talking("forgotten");
+  say(1, "one", 1); say(2, "two", 2);
+  said();
+  quietly(db, "agent-1-1", "after a failure");
+  db.exec("alter table orchestration_v2_projection_threads rename column title to name");
+  assert.throws(said, RunnerProblem);
+  db.exec("alter table orchestration_v2_projection_threads rename column name to title");
+  assert.deepEqual(said(), ["after a failure", "two"]);
+  const other = talking("forgotten-other");
+  other.say(1, "from another file", 1); other.say(2, "two", 2);
+  other.db.close();
+  renameSync(other.file, file);
+  assert.deepEqual(said(), ["from another file", "two"]);
+  const now = new DatabaseSync(join(folder, "statev2.sqlite"));
+  now.exec("update orchestration_v2_projection_runs set status = 'completed'");
+  said();
+  quietly(now, "agent-1-1", "once it was over");
+  assert.deepEqual(said(), ["once it was over", "two"]);
+});
+
+test("that a thread is the board's is remembered, and that it is not is asked again, until another file is in its place", () => {
+  const { folder, file } = at("shown");
+  const db = askingT3(folder);
+  addThread(db, "child", { payload: { lineage: { parentThreadId: "lead" } } });
+  addThread(db, "lead");
+  const runner = openT3(folder);
+  let asked = 0;
+  const isShown = (thread: string, ...hearers: string[]) => runner.isShown(thread, () => { asked += 1; return new Set(hearers); });
+  assert.deepEqual([isShown("child"), isShown("child", "lead"), asked], [false, true, 2]);
+  assert.deepEqual([isShown("child"), isShown("lead"), asked], [true, true, 2]);
+  assert.deepEqual([isShown("agent-1"), isShown("agent-1")], [true, true]);
+  const other = askingT3(at("shown-other").folder);
+  other.close();
+  renameSync(at("shown-other").file, file);
+  assert.deepEqual([isShown("child"), isShown("lead"), isShown("agent-1")], [false, false, true]);
+});
+
 test("a thread that is not as expected is told without what is in it", () => {
   const { folder } = at("unexpected");
   const db = askingT3(folder);
@@ -105,7 +179,7 @@ test("a check prepares every query, and names those that fail", () => {
   assert.ok(all.length > 10 && all.every((each) => each.problem === null));
   db.exec("alter table workflow_waits rename column signalled_at to answered; drop table orchestration_v2_projection_turn_items");
   const failed = runner.check().filter((each) => each.problem);
-  assert.deepEqual(failed.map((each) => each.problem), ["no such column: w.signalled_at", ...Array(3).fill("no such table: orchestration_v2_projection_turn_items")]);
+  assert.deepEqual(failed.map((each) => each.problem), ["no such column: w.signalled_at", ...Array(4).fill("no such table: orchestration_v2_projection_turn_items")]);
 });
 
 test("only the runner's folder names T3 Code's database, tables, folder, command, socket, tools or attachments", () => {

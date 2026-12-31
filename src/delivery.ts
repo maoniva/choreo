@@ -1,7 +1,7 @@
 // The messages to the agents: which thread hears one, what it says, and how far it is.
 import { groupRuns, inheritedNotifyOf, keyOf, leadNotifyOf, type RunRow } from "./model.ts";
 import { lineOf, type Runner } from "./runner/runner.ts";
-import { heardBy, type PostName, type Store } from "./store.ts";
+import { heardBy, postName, type PostName, type Store } from "./store.ts";
 import type { Answer, Delivery, Post, Project, Reply } from "./shared.ts";
 
 // --- Who hears
@@ -64,7 +64,7 @@ export const replyMessage = (reply: Reply, post: Post | null) => [
 // --- How far it is
 
 export const stamp = (): Delivery => ({ at: new Date().toISOString(), delivery: "sending", thread: null, problem: "" });
-export const answerName = ({ workspace, key }: PostName) => `answer ${JSON.stringify([workspace, key])}`;
+export const answerName = (post: PostName) => `answer ${postName(post)}`;
 const replyName = (id: string) => `reply ${id}`;
 
 export type Deliveries = ReturnType<typeof openDeliveries>;

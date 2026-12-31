@@ -26,11 +26,11 @@ const goTo = (id: string) => {
 
 // What agents and the owner said on a spec, as a chat.
 export function Conversation({ spec }: { spec: Spec }) {
-  const { state } = useLive()
+  const { groups } = useLive()
   const { page, box, atFoot, toFoot } = useStaysAtFoot()
   const [replyTo, setReplyTo] = useState<Post | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const said = useMemo(() => conversation(state, spec), [state, spec])
+  const said = useMemo(() => conversation(groups, spec), [groups, spec])
   const open = said.filter(waitsForAnswer)
   const alerts = useAlerts(spec)
   // On a phone the list of specs can lie over it.

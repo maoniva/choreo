@@ -191,3 +191,42 @@ test("a past run whose steps cannot be read says so, though the list of runs can
   await page.getByRole("button", { name: "Not up to date" }).click();
   await expect(page.getByText("T3 Code could not be read: no such column: kind. Runs may be old, missing or without their tickets.")).toBeVisible();
 });
+
+test("a project that is over counts what is new in the sidebar, and has its posts once it is open", async ({ page, choreo }) => {
+  choreo.db.exec("update workflow_runs set status = 'completed', ended_at = '2026-12-30T11:00:00.000Z'");
+  choreo.store.post(checkPost({ key: "m", workspace: "notebook", spec: "940", kind: "message", title: "It is done", links: [{ label: "The result", url: "https://result.test/" }] }));
+  await page.addInitScript(() => localStorage.setItem("unread since", "2026-12-30T00:00:00.000Z"));
+  await page.waitForTimeout(2100); // The server keeps what it read for two seconds.
+  await page.goto(`${choreo.url}/`);
+  if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Done \(1\)/ }).getByLabel("1 unread")).toBeVisible();
+  await page.getByRole("button", { name: /^Done/ }).click();
+  await page.getByRole("link", { name: /#940/ }).click();
+  await expect(page.getByRole("log").getByText("It is done")).toBeVisible();
+  // What is written there shows at once, and not only when the page next asks by itself.
+  await page.getByRole("textbox", { name: "Message to the orchestrator" }).fill("Thanks");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("log").getByText("Thanks")).toBeVisible();
+  await tab(page, "Artifacts").click();
+  await expect(page.getByRole("link", { name: /The result/ })).toBeVisible();
+  if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
+  await expect(page.getByLabel("1 unread")).toHaveCount(0);
+});
+
+test("when what an open project that is over says can no longer be read, its posts stay and the mark in the header says so", async ({ page, choreo }) => {
+  choreo.db.exec("update workflow_runs set status = 'completed', ended_at = '2026-12-30T11:00:00.000Z'");
+  choreo.store.post(checkPost({ key: "m", workspace: "notebook", spec: "940", kind: "message", title: "It is done" }));
+  await page.waitForTimeout(2100); // The server keeps what it read for two seconds.
+  await page.clock.install();
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByText("It is done")).toBeVisible();
+  // The state of all is still read. An answer that is no JSON fails without an error in the page's console, as an error's status would give.
+  await page.route("**/api/state?spec=*", (route) => route.fulfill({ body: "not JSON" }));
+  // A failure shows once it has lasted ten seconds, and the page reads every four. Its clock goes on faster, one read at a time.
+  await expect(async () => {
+    await page.clock.runFor(4000);
+    await expect(page.getByRole("button", { name: "Not up to date" })).toBeVisible({ timeout: 200 });
+  }).toPass();
+  await expect(page.getByText("It is done")).toBeVisible();
+});

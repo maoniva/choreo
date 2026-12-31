@@ -144,6 +144,9 @@ export type State = {
   preview: boolean; environmentId: string;
   problem: string | null; runnerProblem: string | null; projectsProblem: string | null; // Why GitHub, the runner or the projects cannot be read.
   workspaces: ShownWorkspace[];
-  posts: ShownPost[]; replies: Reply[]; specs: ShownSpec[]; past: ShownSpec[];
+  // Of the specs that go on, or of the one that was asked for, with the few posts of others that these name.
+  posts: ShownPost[]; replies: Reply[];
+  saidAt: Record<string, string[]>; // When each post of a spec that is over was made, by the spec's key.
+  specs: ShownSpec[]; past: ShownSpec[];
   projects: Project[]; // All of them, also those without a spec and those that are gone, which `specs` and `past` do not have.
 };

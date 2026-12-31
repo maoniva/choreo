@@ -58,7 +58,7 @@ test("an iOS check or fix that an Ecos spec starts is one of its agents, and its
   const t3 = openT3(join(root, "ios"));
   const { specs } = build({ ...t3.snapshot(), heardBy: (thread) => thread, issue: () => undefined, pr: () => undefined }, Date.parse("2026-12-30T11:00:00Z"));
   assert.deepEqual(specs.map((each) => [each.key, each.agents.map((agent) => agent.threadId).sort()]), [["ecos-AVH-26", ["thread-ios-check", "thread-ios-fix"]]]);
-  assert.ok(t3.isShown("thread-ios-check", new Set()));
+  assert.ok(t3.isShown("thread-ios-check", () => new Set()));
 });
 
 test("nothing but the table names a workspace, its place at a tracker, or how an issue is labelled", () => {
