@@ -2,17 +2,19 @@
 import { groupRuns, inheritedNotifyOf, keyOf, leadNotifyOf, type RunRow } from "./model.ts";
 import { lineOf, type Runner } from "./runner/runner.ts";
 import { heardBy, type PostName, type Store } from "./store.ts";
-import type { Answer, Delivery, Post, Reply } from "./shared.ts";
+import type { Answer, Delivery, Post, Project, Reply } from "./shared.ts";
 
 // --- Who hears
 
-type About = Pick<Post, "workspace" | "spec" | "run"> & Partial<Pick<Post, "waits">>;
-// Finds, for any post, the thread that hears from its own run, which comes before the one that the page shows for its spec.
-export const hearersIn = (runs: RunRow[], heard: (thread: string) => string) => {
+type About = Pick<Post, "workspace" | "spec" | "run"> & Partial<Pick<Post, "waits" | "project">>;
+// Finds, for any post, the thread that hears from its own run, which comes before the lead thread of its project.
+export const hearersIn = (runs: RunRow[], heard: (thread: string) => string, projectOf: (id: string) => Project | null = () => null) => {
   const groups = groupRuns(runs);
   return (post: About): string | null => {
     const run = post.run ?? post.waits?.run ?? null; // A question can name only the run that waits for it.
-    const notify = (run === null ? null : inheritedNotifyOf(run, runs)) ?? leadNotifyOf(keyOf(post.workspace, post.spec ?? ""), groups, runs);
+    const project = post.project ? projectOf(post.project) : null;
+    const { workspace, spec } = project ?? post;
+    const notify = (run === null ? null : inheritedNotifyOf(run, runs)) ?? leadNotifyOf(keyOf(workspace, spec ?? ""), groups, runs, project?.leadThread);
     return notify === null ? null : heard(notify);
   };
 };
@@ -75,7 +77,7 @@ export const openDeliveries = (store: Store, runner: Pick<Runner, "runs" | "send
   // Each is found once, so that what is sent together has one thread.
   const findHearers = (abouts: About[]): Hearer[] => {
     try {
-      const hearerOf = hearersIn(runner.runs(), heardBy(store));
+      const hearerOf = hearersIn(runner.runs(), heardBy(store), store.projects.byId);
       return abouts.map((about) => {
         const thread = hearerOf(about);
         return thread === null ? { thread, problem: "no thread hears from this run" } : { thread };

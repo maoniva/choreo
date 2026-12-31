@@ -32,17 +32,22 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
   in `runner.ts`, which gives runs and steps as T3's own rows. `t3.ts` reads the database
   (`~/.t3/userdata/statev2.sqlite`), read-only. It opens it when it is first needed, and again after a failure or when another file is in its place.
-- `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, with the other specs that something was
-  posted or written on. It is only in memory. So after a restart only those specs show, as past ones, and a question that was answered elsewhere
-  counts as open until T3 Code is back.
+- `src/projects.ts` keeps the projects in `choreo.sqlite`, in Choreo's folder: workspace, title, lead thread, the spec it builds or none, and when it was
+  made and done. A spec's first run makes its project, with the spec's name in addresses (`notebook-940`) as its id, and later runs are the same one's.
+  They are kept as their runs are each time the page asks for the state. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy
+  that goes back leaves the file to the version before. The state has all of them; the page does not show one without a run yet.
+- `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
+  projects from their own rows. So after a restart each spec shows with its title and whether it was done, and as "State not known" where it was not. A question
+  that was answered elsewhere counts as open until T3 Code is back.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
+  Posts and replies have the id of their project, if there was one when they were written. One without it gets it when it is read.
   A post is named by its workspace and its key. Files from before that, named by the key alone, are read as they are.
   A file in its media folder that no post names goes after a day, unless a post cannot be read, which the log then says.
   Install links are secret: they belong in a post, which only the owner can open, and never in logs, git or on GitHub.
 - `src/answer.ts` takes what the owner answers and writes on the page, checks it and stores it. An answer to a run's own
   question is taken only for a run of a workspace's workflow.
-- `src/delivery.ts` decides which thread hears a message, words it, and keeps how far it is. Many long answers go as several messages, since T3 Code
-  refuses one of more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
+- `src/delivery.ts` decides which thread hears a message (the one that the message's own run tells, or else the lead thread of its project), words it,
+  and keeps how far it is. Many long answers go as several messages, since T3 Code refuses one of more than 120,000 characters. What is on its way cannot be sent again; what a restart or a
   timeout cut off can, and the page says that it may have arrived.
 - `src/runner/write.ts` is the only way in which the page writes to T3 Code: messages with `t3 thread send`, over stdin, and the answer to a run's
   own question with `workflows.answer` over the socket, since `t3 workflow signal` takes it only as an argument, which other users of the machine

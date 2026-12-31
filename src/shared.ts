@@ -11,6 +11,15 @@ export type Pull = { draft: boolean; added: number; removed: number; files: numb
 // `body` is null where Choreo cannot read it, as in a Linear workspace without a key.
 export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
 
+// --- Projects
+
+export type Project = {
+  id: string; workspace: string; title: string; spec: string | null; // The spec that it builds, or null for none.
+  leadThread: string | null; madeAt: string;
+  // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
+  doneAt: string | null; ended: string | null;
+};
+
 // --- Specs
 
 export type Choice = { value: string; description: string; requireReason: boolean };
@@ -31,9 +40,10 @@ export type Ticket = {
   // From the start of its first run to the end of its merge, once it landed.
   took: { from: string; to: string } | null;
 };
+// Its status is `unknown` where the runs cannot be read and its project is not done.
 export type Spec = {
   key: string; id: string; label: string; title: string; url: string | null; branch: string; workspace: string;
-  status: "running" | "stopped" | "past" | "next"; ended: string; phase: string; reason: string | null;
+  status: "running" | "stopped" | "past" | "next" | "unknown"; ended: string; phase: string; reason: string | null;
   startedAt: string; endedAt: string | null; questions: OpenQuestion[]; paused: string | null;
   coordinator: { threadId: string; title: string } | null;
   pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
@@ -57,10 +67,11 @@ export type Delivery = { delivery: "sending" | "sent" | "failed" | "unsure"; at:
 // An answer given in chat was heard by the orchestrator itself, so it has no delivery.
 export type Answer = { choice: string; reason: string } & (({ by: "page" } & Delivery) | { by: "chat"; at: string });
 // What the owner wrote back: on a message, which `to` names by its key, or on the spec as a whole.
-export type Reply = { id: string; to: string | null; workspace: string; spec: string | null; text: string } & Delivery;
+export type Reply = { id: string; to: string | null; workspace: string; project: string | null; spec: string | null; text: string } & Delivery;
 export type Waits = { run: string; wait: string };
+// `project` is the id of its project, or null for a spec that has none yet.
 export type Post = {
-  key: string; workspace: string; spec: string | null; ticket: string | null; run: string | null;
+  key: string; workspace: string; project: string | null; spec: string | null; ticket: string | null; run: string | null;
   kind: "message" | "question" | "attachment"; title: string; text: string; from: string;
   options: Option[]; recommendation: string; why: string;
   // The blocking question of a run that this one puts to the owner.
@@ -132,4 +143,5 @@ export type State = {
   problem: string | null; runnerProblem: string | null; // Why GitHub or the runner cannot be read.
   workspaces: ShownWorkspace[];
   posts: ShownPost[]; replies: Reply[]; specs: ShownSpec[]; past: ShownSpec[];
+  projects: Project[]; // All of them, also those without a run, which `specs` and `past` do not have.
 };

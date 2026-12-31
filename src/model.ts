@@ -428,13 +428,14 @@ const nextKeyOf = (chain: RunRow, runs: RunRow[]) => {
 };
 
 // The lead thread of a spec, as its runs name it, both for what the page shows and for what the owner writes: that of its last
-// run while it is live, or else of a chain that is about to start the spec, or else of that last run.
-export const leadNotifyOf = (key: string, groups: Group[], runs: RunRow[]): string | null => {
+// run while it is live, or else of a chain that is about to start the spec, or else of that last run. `kept` is what its project
+// has, for one that no run here is of.
+export const leadNotifyOf = (key: string, groups: Group[], runs: RunRow[], kept: string | null = null): string | null => {
   const group = groups.find((each) => each.key === key);
   const last = group && lastRunOf(group);
   const own = notifyOf(last);
   if (last && isLive(last) && own !== null) return own;
-  return chainsIn(runs).filter((chain) => nextKeyOf(chain, runs) === key).map(notifyOf).find((notify) => notify !== null) ?? own;
+  return chainsIn(runs).filter((chain) => nextKeyOf(chain, runs) === key).map(notifyOf).find((notify) => notify !== null) ?? (group ? own : kept);
 };
 const leadThreadOf = (key: string, groups: Group[], from: Sources): Spec["coordinator"] => {
   const notify = leadNotifyOf(key, groups, from.runs);
@@ -469,13 +470,14 @@ const chainQuestions = (runs: RunRow[], from: Sources) =>
   });
 
 // What goes on comes first, and of that what waits for others last.
-const RANK = { running: 0, stopped: 1, next: 2, past: 3 };
+const RANK = { running: 0, stopped: 1, unknown: 2, next: 3, past: 4 };
 const waitsOnOthers = (spec: Spec) => Number(spec.phase.startsWith("Waiting for"));
 export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || waitsOnOthers(a) - waitsOnOthers(b) || (a.startedAt < b.startedAt ? 1 : -1);
 // The newest first.
 export const byEnd = (a: Spec, b: Spec) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1);
 
-export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[] } => {
+// `leads` has the thread that each one's runs tell, before anyone else was made to hear it.
+export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[]; leads: Map<string, string | null> } => {
   const groups = groupRuns(from.runs);
   const held = chainQuestions(from.runs, from);
   const specs: Spec[] = [];
@@ -501,5 +503,5 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
   }
   specs.sort(byRank);
   past.sort(byEnd);
-  return { specs, past };
+  return { specs, past, leads: new Map([...specs, ...past].map(({ key }) => [key, leadNotifyOf(key, groups, from.runs)])) };
 };

@@ -42,6 +42,12 @@ test("every issue that a workspace links is found again by its address, and no w
   assert.equal(new Set(names).size, names.length);
 });
 
+test("Notebook's folder is the one its repository is in, and Ecos has no workflow that runs several specs", () => {
+  const of = (id: string) => WORKSPACES.find((each) => each.id === id)!;
+  assert.equal(of("notebook").folder, "code/notebook-rust");
+  assert.ok(!Object.hasOwn(of("ecos").workflows, "ecos-implement-specs"));
+});
+
 test("an iOS check or fix that an Ecos spec starts is one of its agents, and its thread can be read", () => {
   const db = emptyT3(join(root, "ios"));
   const run = db.prepare("insert into workflow_runs values (?, ?, ?, 'waiting', null, ?, null, ?, null, '2026-12-30T10:00:00Z', null)");

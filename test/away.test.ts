@@ -60,8 +60,7 @@ test("without T3 Code's database the server starts, and shows what was posted an
   const { runnerProblem, posts, specs, past } = await state();
   assert.equal(runnerProblem, "T3 Code could not be read: its database is not there");
   assert.deepEqual(posts.map((each: any) => [each.key, each.over]).sort(), [["m", false], ["q", false]]);
-  assert.deepEqual([keys(specs), keys(past).sort()], [[], ["ecos-AVH-26", "notebook-940"]]);
-  assert.deepEqual(keys((await state("notebook-940")).past), ["notebook-940"]);
+  assert.deepEqual([specs, past], [[], []]); // No run was ever read, so there is no project yet.
   assert.deepEqual(keys((await state("notebook-1")).past), []);
   for (const path of ["/api/timeline?spec=notebook-940", "/api/activity?spec=notebook-940", "/api/thread?thread=agent-1", "/api/step?thread=agent-1&item=x"])
     assert.deepEqual(await get(path), { status: 503, body: { error: "T3 Code could not be read: its database is not there." } }, path);
@@ -105,8 +104,7 @@ test("after a good read, a failure keeps what was over, adds what is posted sinc
   store.post(checkPost({ key: "new", ...question, spec: "941" }));
   const away = await state();
   assert.match(away.runnerProblem, /no such column: detail/);
-  assert.deepEqual([await over(), keys(away.specs), keys(away.past)], [["over"], [], ["notebook-941", "ecos-AVH-26", "notebook-940"]]);
-  assert.deepEqual(keys((await state("notebook-941")).past), ["notebook-941"]);
+  assert.deepEqual([await over(), keys(away.specs), keys(away.past)], [["over"], [], ["notebook-940"]]);
   const own = await state("notebook-940");
   assert.deepEqual([own.specs, own.past.map((each: any) => each.status)], [[], ["past"]]);
 });

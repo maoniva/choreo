@@ -25,6 +25,20 @@ test("the sidebar leads to a run, and each of its tabs shows something", async (
   await expect(tab(page, "Artifacts")).toHaveAttribute("aria-selected", "true");
 });
 
+test("while T3 Code is away, the sidebar has the projects from their own rows", async ({ page, choreo }) => {
+  const row = { workspace: "notebook", leadThread: "first", startedAt: "2026-12-29T01:00:00.000Z", isTitleSure: true, isDoneSure: true };
+  choreo.store.projects.learn([{ ...row, spec: "938", title: "Went on before", doneAt: null, ended: null }, { ...row, spec: "937", title: "Was over before", doneAt: "2026-12-29T03:00:00.000Z", ended: "done" }]);
+  rmSync(join(choreo.root, "t3/statev2.sqlite"));
+  await page.goto(`${choreo.url}/`);
+  if (isPhone(page)) await page.getByRole("button", { name: "All runs" }).click();
+  await expect(page.getByRole("link", { name: /Went on before.*#938 · State not known/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Done/ }).click();
+  await expect(page.getByRole("link", { name: /Was over before.*#937 · Done/ })).toBeVisible();
+  await page.getByRole("link", { name: /Went on before/ }).click();
+  await expect(page).toHaveURL(/#\/notebook-938/);
+  await expect(page.getByText(/^Notebook #938 · State not known/)).toBeVisible();
+});
+
 test("nothing is wider than the screen", async ({ page, choreo }) => {
   choreo.store.post(checkPost({ key: "long", workspace: "notebook", spec: "940", kind: "message", title: "A".repeat(300), text: `\`${"b".repeat(400)}\`` }));
   for (const each of ["", "/tickets", "/timeline", "/artifacts"]) {

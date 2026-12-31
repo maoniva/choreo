@@ -3,17 +3,18 @@ import { activity } from "./activity.ts";
 import type { Answering } from "./answer.ts";
 import { newestBuilds } from "./apps.ts";
 import { openDetails } from "./details.ts";
-import { withQuestionsLeft } from "./feed.ts";
+import { specFromRow, withQuestionsLeft } from "./feed.ts";
 import type { GitHub } from "./github.ts";
 import { keepRuns } from "./last-runs.ts";
-import { build } from "./model.ts";
+import { build, notifyOf } from "./model.ts";
 import type { Page } from "./page.ts";
 import type { Problems } from "./problems.ts";
+import type { Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
-import type { Post, Reply, Row, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
+import type { Row, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, type Store } from "./store.ts";
 import { timeline } from "./timeline.ts";
-import { shownWorkspaces } from "./workspaces.ts";
+import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
 
 const LANES = 4; // How many tickets the timeline draws beside each other, unless asked for another number.
 const ACTIVITY_SHOWN = 60;
@@ -38,29 +39,50 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
 
   const lastRuns = keepRuns();
   const stateKey = (only?: string) => JSON.stringify(["state", only]); // An empty name is a spec that is not there, and not all of them.
-  // The runs, beside the posts. Whatever goes wrong with reading the runs, what was posted still shows.
-  const runsWith = (posts: Post[], replies: Reply[], only?: string) => {
+  // Keeps the projects as their runs now are.
+  const learn = ({ specs, past, leads }: ReturnType<typeof build>) => {
+    const seen = [...specs, ...past].map((spec): Seen => {
+      const workspace = workspaceNamed(spec.workspace)!;
+      const isRead = workspace.tracker.kind !== "GitHub" || !workspace.valid(spec.id) || github.issue(workspace, spec.id) !== undefined;
+      const isDone = spec.status === "past";
+      return {
+        workspace: spec.workspace, spec: spec.id, title: spec.title, leadThread: leads.get(spec.key) ?? null, startedAt: spec.startedAt,
+        doneAt: isDone ? spec.endedAt ?? spec.startedAt : null, ended: isDone ? spec.ended : null,
+        isTitleSure: isRead, isDoneSure: isRead || spec.status === "running" || spec.status === "next", // A closed issue ends only what has stopped.
+      };
+    });
+    try { store.projects.learn(seen); problems.clear("the projects"); } catch (error) { problems.log("the projects", error); }
+  };
+  const said = () => store.posts().map(answering.postNow);
+  // The runs, beside the posts, which are read once the projects are known. Whatever goes wrong with reading the runs, what was posted still shows.
+  const runsWith = (only?: string) => {
     const asked = stateKey(only);
     try {
       const runs = build({ ...runner.snapshot(), issue: github.issue, pr: github.pr, heardBy: heardBy(store) }, Date.now(), only);
+      learn(runs);
+      const posts = said();
       const fed = lastRuns.keep(runs, posts, (run, wait) => runner.question(run, wait) !== null, only);
       problems.clear(asked);
-      return { ...runs, posts: fed, runnerProblem: null };
+      return { specs: runs.specs, past: runs.past, posts, fed, runnerProblem: null };
     } catch (error) {
       // Another message than the runner's could quote what a thread holds.
       const runnerProblem = error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why";
       problems.log(asked, error);
-      return { ...lastRuns.last(posts, replies, github.issue, only), runnerProblem };
+      const posts = said();
+      const heard = heardBy(store);
+      const { posts: fed, ...runs } = lastRuns.last(posts, store.projects.all().flatMap((each) => specFromRow(each, heard, github.issue)), only);
+      return { ...runs, posts, fed, runnerProblem };
     }
   };
   const stateNow = (only?: string): State => {
-    const posts = store.posts().map(answering.postNow);
+    const { specs, past, posts, fed, runnerProblem } = runsWith(only);
     const replies = store.replies().map(answering.replyNow);
-    const { specs, past, posts: fed, runnerProblem } = runsWith(posts, replies, only);
+    const heard = heardBy(store);
+    const projects = store.projects.all().map((each) => ({ ...each, leadThread: each.leadThread && heard(each.leadThread) }));
     const left = (each: Spec): ShownSpec => withQuestionsLeft(each, posts, Date.now());
     return {
       page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem,
-      workspaces: shownWorkspaces(), posts: fed, replies, specs: specs.map(left), past: past.map(left),
+      workspaces: shownWorkspaces(), posts: fed, replies, specs: specs.map(left), past: past.map(left), projects,
     };
   };
   const state = (only?: string) => cached(stateKey(only), () => stateNow(only));
@@ -71,7 +93,9 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
   const threadIn = (query: URLSearchParams) => {
     const id = query.get("thread") ?? "";
     const heard = heardBy(store);
-    const hearers = new Set(runner.runs().flatMap((run) => { try { const { notify } = JSON.parse(run.input_json ?? "{}"); return typeof notify === "string" ? [notify, heard(notify)] : []; } catch { return []; } }));
+    // The lead threads of the projects, and what else a run of theirs told, such as one before the last.
+    const told = [...store.projects.all().map((each) => each.leadThread), ...runner.runs().map(notifyOf)];
+    const hearers = new Set(told.flatMap((thread) => (thread === null ? [] : [thread, heard(thread)])));
     return runner.isShown(id, hearers) ? runner.thread(id) : null;
   };
   const threadNow = (query: URLSearchParams): Thread | null => {
