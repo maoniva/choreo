@@ -73,7 +73,7 @@ export const answer = async (body: string, question: (run: string, wait: string)
 type About = Pick<Post, "workspace" | "spec" | "run"> & Partial<Pick<Post, "waits">>;
 type T3 = { runs: RunRow[]; thread: (id: string) => ThreadRow | undefined; turns: Turns };
 
-// The thread that hears from a post's own run, which comes before the one that the page shows for its spec.
+// Finds, for any post, the thread that hears from its own run, which comes before the one that the page shows for its spec.
 export const hearersIn = (runs: RunRow[], heard: (thread: string) => string) => {
   const groups = groupRuns(runs);
   return (post: About): string | null => {

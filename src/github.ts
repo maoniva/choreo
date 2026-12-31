@@ -2,6 +2,7 @@
 // The board shows without them, so a failure only leaves them out.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { checkStateOf, type CheckState } from "./details.ts";
 import type { IssueInfo, PrInfo } from "./model.ts";
 import type { Workspace } from "./workspaces.ts";
 
@@ -10,21 +11,16 @@ const BATCH = 40;
 const FRESH_MS = 45_000;
 const CLOSED_MS = 60 * 60_000; // What is closed is seldom reopened. What is merged never is.
 
-type CheckResult = "passed" | "failed" | "pending";
 // Null is a check that was not read. One that is done without saying how is pending, or not read where gh gave an error.
-const resultOf = (node: any, hadError: boolean): CheckResult | null => {
-  if (node === null || (hadError && node.status === "COMPLETED" && !node.conclusion)) return null;
-  const result = node.conclusion || node.state || null;
-  if (result === null || result === "PENDING" || result === "EXPECTED") return "pending";
-  return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : "failed";
-};
+const resultOf = (node: any, hadError: boolean): CheckState | null =>
+  (node === null || (hadError && node.status === "COMPLETED" && !node.conclusion) ? null : checkStateOf(node));
 
 // The checks of a pull request's last commit, by name and suite. More than one can have the same of both.
-type Checks = { commit: string | undefined; results: Map<string, CheckResult[]> };
-const WORST_FIRST: CheckResult[] = ["failed", "pending", "passed"];
+type Checks = { commit: string | undefined; results: Map<string, CheckState[]> };
+const WORST_FIRST: CheckState[] = ["failed", "pending", "passed"];
 // Of checks that are called the same, those that were known and are not among the ones read now. Which those are is not said,
 // so they are taken to be the ones with another result, the worst first.
-const notRead = (known: CheckResult[], read: CheckResult[]): CheckResult[] => {
+const notRead = (known: CheckState[], read: CheckState[]): CheckState[] => {
   const others = [...known];
   for (const result of read) if (others.includes(result)) others.splice(others.indexOf(result), 1);
   return others.sort((a, b) => WORST_FIRST.indexOf(a) - WORST_FIRST.indexOf(b)).slice(0, Math.max(0, known.length - read.length));
@@ -37,7 +33,7 @@ const checksOf = (before: Checks | undefined, pullRequest: any, hadError: boolea
   if (!commit) return before && commits?.length !== 0 ? before : { commit: undefined, results: new Map() };
   const rollup = commit.statusCheckRollup;
   const nodes: any[] | null = rollup ? (rollup.contexts?.nodes ?? null) : []; // A commit without checks has no rollup.
-  const results = new Map<string, CheckResult[]>();
+  const results = new Map<string, CheckState[]>();
   let whole = !hadError && nodes !== null;
   nodes?.forEach((node, index) => {
     const result = resultOf(node, hadError);
