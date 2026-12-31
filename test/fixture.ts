@@ -55,7 +55,8 @@ export const askingT3 = (folder: string) => {
 // A stand-in for T3's command. It adds to `<folder>/calls` each argument on a line of its own, so a split or a shell would show,
 // and what it reads for a `-`. As T3 does, it refuses more than 120,000 characters. Files in the folder change what it does:
 // `hold` makes it wait, `die` makes it end without a word once it has the message, and `queued` lets the message wait for a turn.
-// `thread start` makes a thread in `<folder>/t3`. With `refuse` it makes none and says why, and with `lost` it makes one and then ends without a word.
+// `thread start` makes a thread in `<folder>/t3`. With `refuse` it makes none and says why, with `lost` it makes one and then ends without a word, and
+// with `closed` it makes one and then says that it failed. With `late` it ends without a word and makes one a moment later.
 export const t3Command = (folder: string) => {
   const path = join(folder, "fake-t3");
   writeFileSync(join(folder, "fake-start.mjs"), `import { readFileSync } from "node:fs";
@@ -81,8 +82,10 @@ while [ -e hold ]; do sleep 0.02; done
 [ -e die ] && kill -9 $$
 if [ "$1 $2" = "thread start" ]; then
   [ -e refuse ] && { echo 'T3 Code takes no work now' >&2; exit 1; }
+  [ -e late ] && { (sleep 0.4; '${process.execPath}' --disable-warning=ExperimentalWarning fake-start.mjs t3/statev2.sqlite "started-$$" "message-$$") > /dev/null 2>&1 & kill -9 $$; }
   '${process.execPath}' --disable-warning=ExperimentalWarning fake-start.mjs t3/statev2.sqlite "started-$$" "message-$$" || exit 1
   [ -e lost ] && kill -9 $$
+  [ -e closed ] && { echo 'The connection was closed' >&2; exit 1; }
   echo "{\\"threadId\\":\\"started-$$\\"}"; exit
 fi
 if [ -e queued ]; then echo '{"delivery":"queued","runId":"waiting"}'; else echo '{"delivery":"started","runId":"r"}'; fi

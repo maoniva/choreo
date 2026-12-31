@@ -96,6 +96,40 @@ test("what is typed and not sent is still there after the page is left and loade
   expect(existsSync(join(choreo.root, "calls"))).toBe(false);
 });
 
+test("what is typed while an earlier message is still on its way to Choreo stays", async ({ page, choreo }) => {
+  const { id, now } = await open(page, choreo);
+  let answer = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/project/message", async (route) => { const response = await route.fetch(); await held; await route.fulfill({ response }); });
+  await box(page).fill("First");
+  await sendButton(page).click();
+  await expect.poll(() => now().leadThread).not.toBeNull();
+  await page.goto(`${choreo.url}/#/notebook-940`);
+  await expect(page.getByRole("textbox", { name: "Message to the orchestrator" })).toBeVisible();
+  await page.goto(`${choreo.url}/#/${id}`);
+  await box(page).fill("My next long thought");
+  const heard = page.waitForResponse("**/api/project/message");
+  answer();
+  await (await heard).finished();
+  await page.waitForTimeout(300); // Nothing shows that the page has dealt with it.
+  await expect(box(page)).toHaveValue("My next long thought");
+  await page.reload();
+  await expect(box(page)).toHaveValue("My next long thought");
+});
+
+test("why a message did not reach Choreo still shows after the page is loaded again, until the text changes", async ({ page, choreo }) => {
+  await open(page, choreo);
+  await page.evaluate(() => { const real = window.fetch; window.fetch = async (...asked) => { if (String(asked[0]).endsWith("/api/project/message")) throw new TypeError("lost"); return real(...asked); }; });
+  await box(page).fill("Do it");
+  await sendButton(page).click();
+  const why = page.getByRole("alert").filter({ hasText: "Choreo is out of reach, so this may not have been sent." });
+  await expect(why).toBeVisible();
+  await page.reload();
+  await expect(why).toBeVisible();
+  await box(page).fill("Do it now");
+  await expect(why).toHaveCount(0);
+});
+
 test("a thread that is not a project's own stays without a place to write, and links to T3 Code", async ({ page, choreo }) => {
   addItem(choreo.db, "agent-1", 1, { type: "assistant_message", text: "Only to be read" });
   await page.goto(`${choreo.url}/#/notebook-940?thread=agent-1`);

@@ -19,7 +19,7 @@ export const taking = (fields: string[], work: (input: Record<string, unknown>) 
 };
 
 export type ProjectRequests = ReturnType<typeof openProjectRequests>;
-export const openProjectRequests = (projects: Projects) => ({
+export const openProjectRequests = (projects: Projects, unsureOf: (project: string) => string | null) => ({
   // The page gives the id, and asks again with the same one when it did not hear whether the project was made.
   add: taking(["id", "workspace"], ({ id, workspace }) => {
     if (!isId(id)) return wrong(400, "The project's id is not one.");
@@ -36,6 +36,8 @@ export const openProjectRequests = (projects: Projects) => ({
   }),
   // One that is not there was deleted before, by a request whose answer was not heard or on another page.
   delete: taking(["id"], ({ id }) => {
+    const unsure = unsureOf(String(id));
+    if (unsure) return wrong(409, `It is not sure that no thread was started: ${unsure}.`);
     if (projects.remove(String(id)) !== "refused") return DONE;
     const project = projects.byId(String(id));
     return wrong(409, project && project.leadThread === null && project.spec === null ? "The first message is on its way, so this project cannot be deleted." : "This project has a thread or a spec, so it cannot be deleted.");

@@ -1,4 +1,4 @@
-// The types of what the server tells the page, and a limit that both keep to. The page imports no other file of the server, and this one imports nothing.
+// The types of what the server tells the page, and the limits that both keep to. The page imports no other file of the server, and this one imports nothing.
 
 // --- Workspaces, and what GitHub and Linear say
 

@@ -81,6 +81,8 @@ export const openProjects = (folder: string, later: Change[] = []) => {
   const rowOf = (db: DatabaseSync, id: string) => db.prepare(`select ${COLUMNS} from projects where id = ?`).get(id);
   // How a change of one row went, which only changes it where it may.
   const changed = (db: DatabaseSync, id: string, { changes }: { changes: number | bigint }) => (Number(changes) > 0 ? "done" : rowOf(db, id) ? "refused" : "missing");
+  // From a first message, unless the owner gave it one.
+  const giveTitle = (db: DatabaseSync, project: string, text: string) => db.prepare("update projects set title = ?, title_from = 'message' where id = ? and title_from is not 'owner'").run(titleIn(text), project);
   const isStarting = (db: DatabaseSync, project: string, but: string) => db.prepare("select 1 from messages where project = ? and id <> ? and delivery <> 'failed'").get(project, but) !== undefined;
   // What is read is empty while the file cannot be, since posts, replies and answers have to go on without it. `problem` says why.
   const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using("read", work); } catch { return otherwise; } };
@@ -115,7 +117,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       if (project.leadThread === null) {
         if (project.spec !== null) return "deaf";
         if (isStarting(db, of, id)) return "starting";
-        db.prepare("update projects set title = ?, title_from = 'message' where id = ? and title_from is not 'owner'").run(titleIn(text), of);
+        giveTitle(db, of, text);
       }
       const { since } = db.prepare("select min(made_at) as since from messages where project = ?").get(of)!;
       db.prepare("insert into messages (id, project, text, made_at, at, delivery, thread, problem) values (?, ?, ?, ?, ?, ?, ?, ?)").run(id, of, text, at, at, delivery, thread, problem);
@@ -123,15 +125,20 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     })),
     // The same for one that did not get through. False where another one is starting the thread.
     takeAgain: (id: string, { at, delivery, thread, problem }: Delivery) => using("write", (db) => atOnce(db, () => {
-      const row = db.prepare("select m.project, p.lead_thread from messages m join projects p on p.id = m.project where m.id = ? and m.delivery <> 'sent'").get(id);
+      const row = db.prepare("select m.project, m.text, p.lead_thread from messages m join projects p on p.id = m.project where m.id = ? and m.delivery <> 'sent'").get(id);
       if (!row || (row.lead_thread === null && isStarting(db, String(row.project), id))) return false;
+      if (row.lead_thread === null) giveTitle(db, String(row.project), String(row.text));
       db.prepare("update messages set at = ?, delivery = ?, thread = ?, problem = ? where id = ?").run(at, delivery, thread, problem, id);
       return true;
     })),
     // How it went. The runner has the text of one that was sent, so only its id is kept.
     told: (id: string, { delivery, thread, problem }: Pick<Delivery, "delivery" | "thread" | "problem">) => using("write", (db) =>
       void db.prepare("update messages set delivery = ?1, thread = ?2, problem = ?3, text = case when ?1 = 'sent' then '' else text end where id = ?4").run(delivery, thread, problem, id)),
-    begin: (id: string, thread: string) => using("write", (db) => void db.prepare("update projects set lead_thread = ? where id = ? and lead_thread is null").run(thread, id)),
+    // With what the thread begins with, since another message can have given the title meanwhile.
+    begin: (id: string, thread: string, said: string) => using("write", (db) => atOnce(db, () => {
+      const { changes } = db.prepare("update projects set lead_thread = ? where id = ? and lead_thread is null").run(thread, id);
+      if (Number(changes) > 0) giveTitle(db, id, said);
+    })),
     unsent: (): Kept[] => read((db) => db.prepare(`select ${MESSAGE} from messages where delivery <> 'sent' order by made_at, rowid`).all() as unknown as Kept[], []),
     // Makes the project of each spec that has none, and keeps the others as their runs now are. One made here is called what the
     // spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec is in the runs. Where

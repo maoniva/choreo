@@ -5,12 +5,13 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, test } from "node:test";
+import { firstMessage } from "../src/messages.ts";
 import { openProjects } from "../src/projects.ts";
 import { makeOld, serveOld } from "./old-choreo.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-messages-"));
 makeOld(root);
-const FLAGS = ["hold", "die", "refuse", "lost"] as const;
+const FLAGS = ["hold", "die", "refuse", "lost", "closed", "late"] as const;
 const callsFile = join(root, "calls");
 const calls = () => (existsSync(callsFile) ? readFileSync(callsFile, "utf8") : "");
 const starts = () => calls().split("thread\nstart\n").length - 1;
@@ -169,6 +170,83 @@ test("a thread that shows only later is found without being asked for, also afte
     assert.equal(now(id).leadThread, "late");
     assert.equal(starts(), 1);
   } finally { other.close(); }
+});
+
+test("a thread that was started by a command that then failed is found, and its project cannot be deleted", async () => {
+  const id = project();
+  flag("closed");
+  await ask("message", { id: newId(), project: id, text: "Do it" });
+  await begun(id);
+  assert.deepEqual(await unsent(id), []);
+  assert.deepEqual(await ask("delete", { id }), [409, "This project has a thread or a spec, so it cannot be deleted."]);
+});
+
+// A message that failed, whose thread shows in T3 Code only now.
+const failedYetBegun = async (id: string, text: string, thread: string) => {
+  flag("refuse");
+  await ask("message", { id: newId(), project: id, text });
+  await ended(id, "failed");
+  unflag("refuse");
+  sql((db) => db.prepare("update messages set at = '2026-12-30T10:00:00.000Z' where project = ?").run(id)); // So long ago that only what needs to know looks.
+  const db = new DatabaseSync(join(root, "t3/statev2.sqlite"), { timeout: 2000 });
+  db.prepare("insert into orchestration_v2_projection_threads values (?, 'x', ?, '{}', 'project')").run(thread, new Date().toISOString());
+  db.prepare("insert into orchestration_v2_projection_turn_items values (?, ?, 1, '', ?)").run(`${thread}-1`, thread, JSON.stringify({ type: "user_message", text: firstMessage(id, text) }));
+  db.close();
+};
+
+test("before a project whose first message failed is deleted, its thread is looked for, and without T3 Code nothing is deleted", async () => {
+  const id = project();
+  await failedYetBegun(id, "Do it", "found-by-delete");
+  const t3 = join(root, "t3/statev2.sqlite");
+  renameSync(t3, `${t3}-away`);
+  try {
+    const [status, error] = await ask("delete", { id });
+    assert.equal(status, 409);
+    assert.match(String(error), /^It is not sure that no thread was started: T3 Code could not be read/);
+  } finally { renameSync(`${t3}-away`, t3); }
+  assert.equal(now(id).leadThread, null);
+  assert.deepEqual(await ask("delete", { id }), [409, "This project has a thread or a spec, so it cannot be deleted."]);
+  assert.equal(now(id).leadThread, "found-by-delete");
+});
+
+test("a message that is only the beginning of the one that started the thread still goes into it", async () => {
+  const id = project();
+  await failedYetBegun(id, "Do it later, only plan", "begun-by-another");
+  rmSync(callsFile);
+  await ask("message", { id: newId(), project: id, text: "Do it" });
+  await until(async () => now(id).leadThread && (await unsent(id)).length === 0);
+  assert.equal(calls(), "thread\nsend\n--json\nbegun-by-another\n-\nDo it\n");
+  assert.equal(now(id).title, "Do it later, only plan"); // As the thread begins.
+});
+
+test("the title is that of the message that starts the thread, also when an earlier one is sent again", async () => {
+  const id = project();
+  flag("refuse");
+  const first = newId();
+  await ask("message", { id: first, project: id, text: "Alpha" });
+  await ended(id, "failed");
+  await ask("message", { id: newId(), project: id, text: "Beta" });
+  await until(async () => (await unsent(id)).filter((each) => each.delivery === "failed").length === 2);
+  assert.equal(now(id).title, "Beta");
+  unflag("refuse");
+  await ask("message-again", { id: first });
+  await begun(id);
+  assert.equal(now(id).title, "Alpha");
+});
+
+test("a start that was cut off is waited for before it can go again, since T3 Code may only be slow", async () => {
+  const patient = await serveOld(root, undefined, 5000);
+  try {
+    const id = project();
+    flag("late");
+    const message = { id: newId(), project: id, text: "Do it" };
+    await ask("message", message, patient);
+    await new Promise((next) => setTimeout(next, 100));
+    assert.deepEqual(await ask("message-again", { id: message.id }, patient), [409, "This is still being sent."]);
+    await begun(id);
+    await until(async () => (await unsent(id, patient)).length === 0);
+    assert.equal(starts(), 1);
+  } finally { patient.close(); }
 });
 
 test("a message after the first goes into the thread as it was written, once, and one that is refused is kept", async () => {

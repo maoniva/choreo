@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { DeliveryLine } from "@/components/delivery"
 import { Lines } from "@/components/description"
 import { MessageBox } from "@/components/message-box"
@@ -9,7 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { viewPressed } from "@/components/viewer"
 import { send, useLive, useThread, type Project } from "@/lib/live"
 import { useStaysAtFoot } from "@/lib/screen"
-import { useStored } from "@/lib/stored"
+import { drop, swap, useStored } from "@/lib/stored"
 import { MAX_MESSAGE } from "../../../src/shared.ts"
 
 // The lead thread of a project, live, with what the owner writes in it below. The first message starts it.
@@ -45,37 +45,39 @@ export function LeadThread({ project }: { project: Project }) {
   )
 }
 
+// How the text last went: under which id, as it was sent and as it was typed, and why that failed. What may have arrived goes again under the same id, so it arrives once.
+type Tried = { id: string; said: string; text: string; problem: string }
 // `arrived`: the messages that Choreo has and T3 Code does not yet.
 function Composer({ project, arrived, canSend, onSent }: { project: string; arrived: string[]; canSend: boolean; onSent: () => void }) {
   const { refresh } = useLive()
   // The text stays until Choreo has it, also when the page is loaded again meanwhile.
-  const [text, setText] = useStored(`draft project ${project}`)
-  // The id under which it last went, and what it said then: what may have arrived goes again under the same one, so it arrives once.
-  const [tried, setTried] = useStored(`sending project ${project}`)
-  const [error, setError] = useState<string | null>(null)
+  const draft = `draft project ${project}`
+  const [text, setText] = useStored(draft)
+  const sent = `sending project ${project}`
+  const [kept, setKept] = useStored(sent)
+  const tried = useMemo(() => (kept === "" ? null : (JSON.parse(kept) as Tried)), [kept])
   const [sending, setSending] = useState(false)
   const isSending = useRef(false) // A second tap can come before the page shows the first.
   // It did arrive, though its answer was lost, and now shows above.
-  const isThere = !sending && tried !== "" && arrived.includes((JSON.parse(tried) as [string, string])[0])
-  useEffect(() => {
-    if (!isThere) return
-    if (text.trim() === (JSON.parse(tried) as [string, string])[1]) setText("")
-    setTried(""); setError(null)
-  }, [isThere]) // Only as it comes to be there.
+  const isThere = !sending && tried !== null && arrived.includes(tried.id)
+  useEffect(() => { if (isThere) { drop(draft, tried!.text); setKept("") } }, [isThere]) // Only as it comes to be there.
   const submit = async () => {
     const said = text.trim()
     if (!said || !canSend || isSending.current) return
     isSending.current = true
-    setSending(true); setError(null)
-    const [before, same] = tried === "" ? [] : (JSON.parse(tried) as [string, string])
-    const id = before !== undefined && same === said ? before : crypto.randomUUID().replaceAll("-", "")
-    setTried(JSON.stringify([id, said]))
+    setSending(true)
+    const id = tried?.said === said ? tried.id : crypto.randomUUID().replaceAll("-", "")
+    const keep = (problem: string) => JSON.stringify({ id, said, text, problem } satisfies Tried)
+    const going = keep("")
+    setKept(going)
     const wrong = await send("project/message", { id, project, text: said })
-    if (wrong) setError(wrong); else { setText(""); setTried("") }
+    // The page can have been left and opened again meanwhile, with something else written or sent since.
+    if (wrong) swap(sent, going, keep(wrong)); else { drop(draft, text); drop(sent, going) }
     isSending.current = false
     setSending(false)
     await refresh()
     if (!wrong) onSent()
   }
-  return <MessageBox label="Message to the agent" placeholder="Message the agent" text={text} onText={(to) => { setText(to); setError(null) }} maxLength={MAX_MESSAGE} error={error} sending={sending} canSend={canSend} onSubmit={() => void submit()} />
+  const error = !sending && tried?.said === text.trim() && tried.problem ? tried.problem : null
+  return <MessageBox label="Message to the agent" placeholder="Message the agent" text={text} onText={setText} maxLength={MAX_MESSAGE} error={error} sending={sending} canSend={canSend} onSubmit={() => void submit()} />
 }

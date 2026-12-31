@@ -2,7 +2,8 @@
 
 A web page for starting projects and for following the T3 Code workflows that build specs: each spec, its tickets by stage, links to the tickets, pull
 requests, T3 Code threads and Claude cloud sessions, the questions for the owner, and the messages and
-files that agents post. What the owner answers or writes goes to the orchestrator: the thread that hears from the run.
+files that agents post. What the owner answers or writes on a spec goes to the orchestrator: the thread that hears from the run. What they
+write in a project without a run goes to its lead thread, which the first message starts.
 
 ## Commands
 
@@ -29,7 +30,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
   The state has the posts and replies only of the specs that go on, with the few posts of others that these need: the one that a reply names, and a question with the same key. Of one that is over it says when each post was made, for the unread marks, and the page gets the
   posts from the state of that spec alone, once it is open.
 - `src/cli.ts` is the `choreo` command. It reads and writes the same folder as the server, and works while that is stopped.
-- `src/shared.ts` has the types of what the server tells the page, and the longest title that both take. The page imports no other file of the server.
+- `src/shared.ts` has the types of what the server tells the page, and the longest title and message that both take. The page imports no other file of the server.
 - `src/problems.ts` logs what goes wrong with a request, and with what the server does by itself: once until it went well or something else is wrong
   with it. Only a reply whose delivery goes wrong in Choreo itself is logged each time; `src/delivery.ts` does the same for an answer.
 - `src/runner/` has all that knows T3 Code's database, folder, command, socket, tools and attachments. Choreo reads and writes through the interface
@@ -47,6 +48,7 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and
   then what the agent has to know of the project; the others go into that thread as they are. T3 Code takes no id of ours, so a start that nobody heard
   the end of is looked for in its database, by the project's id in that first message, and nothing is started again before that.
+  A project whose first message failed is deleted only once no such thread is found.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
   projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question
   that was answered elsewhere counts as open until T3 Code is back.
