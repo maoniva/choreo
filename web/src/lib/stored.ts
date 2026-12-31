@@ -14,6 +14,9 @@ export const store = (key: string, value: string) => {
   try { if (value === "") localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { /* Kept until the page closes. */ }
   for (const listener of listeners) listener()
 }
+// Both do nothing where it holds something else by now. Space around it is nothing else to `drop`.
+export const swap = (key: string, from: string, to: string) => { if (read(key) === from) store(key, to) }
+export const drop = (key: string, value: string) => { if (read(key).trim() === value.trim()) store(key, "") }
 export const move = (from: string, to: string) => {
   const value = read(from)
   if (value === "") return

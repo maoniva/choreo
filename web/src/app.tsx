@@ -1,7 +1,7 @@
-import { BotIcon, TriangleAlertIcon } from "lucide-react"
+import { BotIcon, SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
-import { ButtonLink } from "@/components/links"
+import { ButtonLink, useThreadUrl } from "@/components/links"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
 import { ProjectPage } from "@/components/project-page"
 import { SpecPage } from "@/components/spec-page"
@@ -36,6 +36,7 @@ function Shell() {
   const route = useRoute()
   const { workspace } = useWorkspace()
   const sidebar = useSidebarWidth()
+  const threadUrl = useThreadUrl()
   const [small, setSmall] = useState(false)
   const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
@@ -61,7 +62,8 @@ function Shell() {
               <Status runnerProblem={runnerProblem} />
               {spec.leadThread && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Orchestrator's thread" title="Orchestrator's thread" href={threadHref(spec.leadThread.threadId)}><BotIcon className="size-5" /></ButtonLink>}
             </>
-          ) : project ? <><p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{nameIn(state.workspaces, project.workspace)}</p><Status runnerProblem={runnerProblem} /></>
+          ) : project ? <><p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{nameIn(state.workspaces, project.workspace)}</p><Status runnerProblem={runnerProblem} />
+              {project.leadThread && <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(project.leadThread)}><SquareArrowOutUpRightIcon /></ButtonLink>}</>
           : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
         </header>
         <div data-slot="page-scroll" className="flex flex-1 flex-col">

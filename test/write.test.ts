@@ -28,6 +28,14 @@ test("a message that T3 Code begins a turn with is sent, over stdin and with no 
   assert.deepEqual(seen, []);
 });
 
+test("a thread that T3 Code started without naming it may be there", async () => {
+  const cli = join(root, "says-nothing");
+  for (const said of ["", "started", "{}"]) {
+    writeFileSync(cli, `#!/bin/sh\ncat > /dev/null\necho '${said}'\n`, { mode: 0o755 });
+    assert.deepEqual(await openT3(folder, cli).start("/folder", "Hello"), { delivery: "unsure", problem: "T3 Code did not say which thread it started", thread: null }, said);
+  }
+});
+
 test("a message that waits is moved into the turn that runs, without the caller's doing", async () => {
   const turn = db.prepare("insert into orchestration_v2_projection_runs values (?, 'first', ?, ?, '2026-12-30T10:00:00Z', null, '{}')");
   turn.run("current", "running", 1); turn.run("waiting", "queued", 2);

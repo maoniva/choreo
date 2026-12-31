@@ -1,4 +1,4 @@
-// The types of what the server tells the page, and a limit that both keep to. The page imports no other file of the server, and this one imports nothing.
+// The types of what the server tells the page, and the limits that both keep to. The page imports no other file of the server, and this one imports nothing.
 
 // --- Workspaces, and what GitHub and Linear say
 
@@ -14,10 +14,12 @@ export type Details = { url: string; title: string; state: string; body: string 
 // --- Projects
 
 export const MAX_TITLE = 200;
+export const MAX_MESSAGE = 20_000;
 
 export type Project = {
   id: string; workspace: string;
   title: string; // Empty while nobody gave it one.
+  titleFrom: "owner" | "message" | null; // Whether the owner gave it, or it came from the first message. Null for a title of neither, such as a spec's.
   spec: string | null; // The spec that it builds, or null for none.
   leadThread: string | null; madeAt: string;
   // When its last run ended and how, such as "done" or "cancelled", or null for both while it is not done.
@@ -62,6 +64,9 @@ export type Spec = {
 export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boolean })[] };
 
 // --- What is posted, and what the owner wrote
+
+// What the owner wrote in a project, for its lead thread. The first one starts that thread.
+export type Message = { id: string; project: string; text: string } & Delivery;
 
 // How an artifact is shown.
 export type Shown = "image" | "video" | "open" | "download";
@@ -152,5 +157,6 @@ export type State = {
   posts: ShownPost[]; replies: Reply[];
   saidAt: Record<string, string[]>; // When each post of a spec that is over was made, by the spec's key.
   specs: ShownSpec[]; past: ShownSpec[];
+  messages: Message[]; // Those that the runner does not have yet, the oldest first.
   projects: Project[]; // All of them, also those without a spec and those that are gone, which `specs` and `past` do not have.
 };
