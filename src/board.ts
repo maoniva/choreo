@@ -73,7 +73,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, de
     const fed = runs && attempt(() => lastRuns.keep(runs, posts, (run, wait) => runner.question(run, wait) !== null, only));
     if (runs && fed) {
       problems.clear(asked);
-      return { specs: runs.specs, past: runs.past, posts, fed, runnerProblem };
+      return { specs: runs.specs, past: runs.past, posts, fed, runnerProblem: null };
     }
     const last = lastRuns.last(posts, store.projects.all().flatMap((each) => specFromRow(each, heard, github.issue)), only);
     return { specs: last.specs, past: last.past, posts, fed: last.posts, runnerProblem };

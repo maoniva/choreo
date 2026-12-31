@@ -1,4 +1,4 @@
-// The projects: rows in Choreo's own SQLite file, which is opened when it is first needed. The server and the commands, and a second
+// The projects: rows in Choreo's own SQLite file, which is opened when it is first needed, and again after a failure. The server and the commands, and a second
 // server too, can use it at once.
 import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, openSync } from "node:fs";
@@ -15,7 +15,7 @@ const CHANGES: Change[] = [
   (db) => db.exec(`create table projects (id text primary key, workspace text not null, title text not null, lead_thread text, spec text,
     made_at text not null, done_at text, ended text, is_gone integer not null default 0, unique (workspace, spec)) strict`),
 ];
-const BUSY_MS = 2000;
+const BUSY_MS = { read: 250, write: 1000 }; // How long each waits for another process. The server does nothing else meanwhile.
 const AGAIN_MS = 1000; // After it failed the file is left alone for so long, since each try can take as long as another keeps it busy.
 const COLUMNS = "id, workspace, title, lead_thread as leadThread, spec, made_at as madeAt, done_at as doneAt, ended, is_gone as isGone";
 const projectIn = (row: Record<string, unknown>) => ({ ...row, isGone: row.isGone === 1 }) as Project;
@@ -23,11 +23,11 @@ const projectIn = (row: Record<string, unknown>) => ({ ...row, isGone: row.isGon
 // A spec as the runs give it, with the start of the first and the end of the last. A title or an end is not sure while the tracker has not said what it knows of the issue.
 export type Seen = Pick<Project, "workspace" | "title" | "leadThread" | "doneAt" | "ended"> & { spec: string; startedAt: string; isTitleSure: boolean; isDoneSure: boolean };
 
-const open = (folder: string, changes: Change[]) => {
+const open = (folder: string, changes: Change[], timeout: number) => {
   const path = join(folder, "choreo.sqlite");
   closeSync(openSync(path, "a", 0o600));
   chmodSync(path, 0o600);
-  const db = new DatabaseSync(path, { timeout: BUSY_MS });
+  const db = new DatabaseSync(path, { timeout });
   const version = () => Number(db.prepare("pragma user_version").get()!.user_version);
   try {
     if (version() < changes.length) {
@@ -43,17 +43,21 @@ export type Projects = ReturnType<typeof openProjects>;
 // `later`: what a newer version changes, for the tests.
 export const openProjects = (folder: string, later: Change[] = []) => {
   let opened: DatabaseSync | null = null;
-  let failed: { at: number; error: unknown } | null = null;
-  const using = <A>(work: (db: DatabaseSync) => A): A => {
-    if (failed && Date.now() - failed.at < AGAIN_MS) throw failed.error;
+  // Apart, since what cannot be written now can often still be read.
+  const failed: Record<keyof typeof BUSY_MS, { at: number; error: unknown } | null> = { read: null, write: null };
+  const using = <A>(to: keyof typeof BUSY_MS, work: (db: DatabaseSync) => A): A => {
+    const before = failed[to];
+    if (before && Date.now() - before.at < AGAIN_MS) throw before.error;
     try {
-      const done = work(opened ??= open(folder, [...CHANGES, ...later]));
-      failed = null;
+      opened ??= open(folder, [...CHANGES, ...later], BUSY_MS[to]);
+      opened.exec(`pragma busy_timeout = ${BUSY_MS[to]}`);
+      const done = work(opened);
+      failed[to] = null;
       return done;
     } catch (error) {
       opened?.close();
       opened = null;
-      failed = { at: Date.now(), error };
+      failed[to] = { at: Date.now(), error };
       throw error;
     }
   };
@@ -61,7 +65,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
   const insert = (db: DatabaseSync, { id, workspace, title, leadThread, spec, madeAt, doneAt, ended }: Project) =>
     void db.prepare("insert into projects (id, workspace, title, lead_thread, spec, made_at, done_at, ended) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing").run(id, workspace, title, leadThread, spec, madeAt, doneAt, ended);
   // What is read is empty while the file cannot be, since posts, replies and answers have to go on without it. `problem` says why.
-  const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using(work); } catch { return otherwise; } };
+  const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using("read", work); } catch { return otherwise; } };
   const one = (where: string, ...values: string[]) =>
     read((db) => { const row = db.prepare(`select ${COLUMNS} from projects where ${where}`).get(...values); return row ? projectIn(row) : null; }, null);
 
@@ -69,19 +73,21 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     all: () => read(rows, []),
     byId: (id: string) => one("id = ?", id),
     ofSpec: (workspace: string, spec: string) => one("workspace = ? and spec = ?", workspace, spec),
-    problem: () => failed && `The projects could not be read: ${lineOf(failed.error)}`,
-    // One without a run.
+    problem: () => (failed.read ? `The projects could not be read: ${lineOf(failed.read.error)}` : failed.write && `The projects could not be kept up to date: ${lineOf(failed.write.error)}`),
+    // One without a spec.
     add: ({ workspace, title, leadThread = null }: Pick<Project, "workspace" | "title"> & { leadThread?: string | null }, now = new Date()): Project => {
       const project = { id: randomBytes(16).toString("hex"), workspace, title, leadThread, spec: null, madeAt: now.toISOString(), doneAt: null, ended: null, isGone: false };
-      using((db) => insert(db, project));
+      using("write", (db) => insert(db, project));
       return project;
     },
     // Makes the project of each spec that has none, and keeps the others as their runs now are. One made here is called what the
-    // spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec is in the runs.
-    learn: (specs: Seen[], isAll = false) => using((db) => {
+    // spec was called in addresses, so two servers that see it at once make the same one. With `isAll`, no other spec is in the runs. Where
+    // they have none at all, T3 Code has more likely lost them than that every project is gone.
+    learn: (specs: Seen[], isAll = false) => using("write", (db) => {
       const known = new Map(rows(db).filter((each) => each.spec !== null).map((each) => [keyOf(each.workspace, each.spec!), each]));
-      const set = (before: Project, next: Pick<Project, "title" | "leadThread" | "doneAt" | "ended" | "isGone">) => {
-        if ((Object.keys(next) as (keyof typeof next)[]).every((name) => next[name] === before[name])) return;
+      const set = (before: Project, to: Partial<Project>) => {
+        if ((Object.keys(to) as (keyof Project)[]).every((name) => to[name] === before[name])) return;
+        const next = { ...before, ...to };
         db.prepare("update projects set title = ?, lead_thread = ?, done_at = ?, ended = ?, is_gone = ? where id = ?").run(next.title, next.leadThread, next.doneAt, next.ended, Number(next.isGone), before.id);
       };
       for (const { workspace, spec, title, leadThread, doneAt, ended, startedAt, isTitleSure, isDoneSure } of specs) {
@@ -93,7 +99,7 @@ export const openProjects = (folder: string, later: Change[] = []) => {
         const end = isNewer ? { doneAt, ended } : { doneAt: before.doneAt, ended: before.ended };
         set(before, { title: isTitleSure ? title : before.title, leadThread, ...end, isGone: false });
       }
-      if (isAll) for (const each of known.values()) { const { title, leadThread, doneAt, ended } = each; set(each, { title, leadThread, doneAt, ended, isGone: true }); }
+      if (isAll && specs.length > 0) for (const each of known.values()) set(each, { isGone: true });
     }),
   };
 };

@@ -35,11 +35,11 @@ files that agents post. What the owner answers or writes goes to the orchestrato
 - `src/projects.ts` keeps the projects in `choreo.sqlite`, in Choreo's folder: workspace, title, lead thread, the spec it builds or none, and when it was
   made and done. A spec gets its project once a run is of it or a chain names it as next, with the spec's name in addresses (`notebook-940`) as its
   id, and later runs are the same one's. They are kept as their runs are each time the state is read, which the server does each minute also while no
-  page is open. One whose spec is in no run any more is marked as gone and shows nowhere. While the file cannot be read, posts, replies and answers
+  page is open. One whose spec is in no run any more is marked as gone and shows nowhere, unless T3 Code has no runs at all. While the file cannot be read, posts, replies and answers
   go on without it, and the page says what is wrong. A change of the tables goes at the end of `CHANGES` and only adds, since a deploy that goes back
   leaves the file to the version before. The state has all of them; the page does not show one without a spec yet.
 - `src/last-runs.ts` has what shows while T3 Code cannot be read, beside why: the runs as they last were, which are only in memory, with the other
-  projects from their own rows. So after a restart each spec shows with its title and whether it was done, and as "State not known" where it was not. A question
+  projects from their own rows. So after a restart each spec that still had a run shows with its title and whether it was done, and as "State not known" where it was not. A question
   that was answered elsewhere counts as open until T3 Code is back.
 - `src/store.ts` keeps posts, artifacts, replies and `threads.json` in `~/.local/share/choreo`, which only the owner can read.
   Posts and replies have the id of their project, if there was one when they were written. One without it gets it when it is read.

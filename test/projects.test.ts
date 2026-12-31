@@ -17,7 +17,7 @@ let made = 0;
 const fresh = () => join(root, String(made += 1));
 const serve = async (at: string, keepUpMs?: number) => { const served = await serveOld(at, keepUpMs); closing.push(served.close); return served; };
 const started = async () => { const at = fresh(); const old = makeOld(at); return { at, ...old, ...await serve(at) }; };
-const gone = (t3: string) => renameSync(t3, `${t3}-gone`);
+const away = (t3: string) => renameSync(t3, `${t3}-gone`);
 const change = (t3: string, sql: string) => { const db = new DatabaseSync(join(t3, "statev2.sqlite")); db.exec(sql); db.close(); };
 const seen = (more: object = {}) => ({ workspace: "notebook", spec: "940", title: "native", isTitleSure: true, leadThread: "first", startedAt: "2026-12-29T01:00:00.000Z", doneAt: null, ended: null, isDoneSure: true, ...more });
 
@@ -70,7 +70,7 @@ test("what is posted, answered and replied keeps the project's id in its file, a
   assert.equal(store.find({ workspace: "notebook", key: "said" })!.workspace, "notebook");
 });
 
-test("a project without a run is stored and in the state, and its lead thread can be read", async () => {
+test("a project without a spec is stored and in the state, and its lead thread can be read", async () => {
   const { store, url, state } = await started();
   const thread = async (id: string) => (await fetch(`${url}/api/thread?thread=${id}`)).status;
   assert.equal(await thread("stranger"), 404);
@@ -86,7 +86,7 @@ test("when T3 Code is away from the start, every project shows from its own row"
   const { at, t3, state, close } = await started();
   await state();
   close();
-  gone(t3);
+  away(t3);
   const again = await serve(at);
   const { runnerProblem, specs, past } = await again.state();
   assert.match(runnerProblem, /its database is not there/);
@@ -107,13 +107,13 @@ test("a spec that has left the runs does not come back as one whose state is not
   change(t3, "update workflow_runs set status = 'cancelled', ended_at = '2026-12-29T09:00:00.000Z' where run_id = 'chain'");
   run("over", "implement-spec", '{"spec":960,"branch":"later"}', 1);
   await state("notebook-940"); // Of one spec only, which says nothing of the others.
-  const gone950 = async () => (await state("notebook-940")).projects.filter((each: any) => each.isGone).map((each: any) => each.id).sort();
-  assert.deepEqual(await gone950(), []);
+  const goneIds = async () => (await state("notebook-940")).projects.filter((each: any) => each.isGone).map((each: any) => each.id).sort();
+  assert.deepEqual(await goneIds(), []);
   const keys = ({ specs, past }: any) => [...specs, ...past].map((each: any) => each.key).sort();
   const before = keys(await state());
   assert.deepEqual([before.includes("notebook-950"), before.includes("notebook-on:later"), before.includes("notebook-960")], [false, false, true]);
-  assert.deepEqual(await gone950(), ["notebook-950", "notebook-on:later"]);
-  gone(t3);
+  assert.deepEqual(await goneIds(), ["notebook-950", "notebook-on:later"]);
+  away(t3);
   assert.deepEqual(keys(await state()), before);
   close();
   const again = await serve(at);
@@ -134,7 +134,7 @@ test("the projects follow the runs also while no page is open", async () => {
   change(t3, "update workflow_runs set status = 'completed', ended_at = '2026-12-29T12:00:00.000Z' where run_id in ('chain', 'live', 'ticket')");
   await until(() => rows.ofSpec("notebook", "970")?.ended === "done" && rows.ofSpec("notebook", "940")?.ended === "done");
   close();
-  gone(t3);
+  away(t3);
   const { specs, past } = await (await serve(at)).state();
   assert.deepEqual([specs, past.slice(0, 2).map((each: any) => [each.key, each.ended])], [[], [["notebook-940", "done"], ["notebook-970", "done"]]]);
 });
@@ -154,10 +154,10 @@ test("while the projects' file cannot be read, all that needs only its own file 
   assert.ok(store.answer({ workspace: "notebook", key: "which" }, () => ({ choice: "Above", reason: "", by: "chat", at: "2026-12-29T10:00:00.000Z" })));
   assert.equal(store.reply({ to: null, workspace: "notebook", spec: "940", text: "x" }).project, null);
   assert.equal((await fetch(`${url}/api/thread?thread=second`)).status, 200);
-  gone(t3);
-  const away = await state();
-  assert.match(away.runnerProblem, /its database is not there/);
-  assert.deepEqual([away.posts.length, away.specs.map((each: any) => each.key)], [6, before.specs.map((each: any) => each.key)]);
+  away(t3);
+  const last = await state();
+  assert.match(last.runnerProblem, /its database is not there/);
+  assert.deepEqual([last.posts.length, last.specs.map((each: any) => each.key)], [6, before.specs.map((each: any) => each.key)]);
 });
 
 test("once the projects' file can be read again it is, without a restart", async () => {
@@ -171,6 +171,34 @@ test("once the projects' file can be read again it is, without a restart", async
   for (let tries = 0; tries < 200 && projects.problem() !== null; tries += 1) { await new Promise((next) => setTimeout(next, 50)); projects.all(); }
   projects.learn([seen()]);
   assert.deepEqual([projects.problem(), projects.all().length], [null, 1]);
+});
+
+test("a T3 Code without any run marks no project as gone, and they show once it is away", async () => {
+  const { at, t3, state, close } = await started();
+  await state();
+  change(t3, "delete from workflow_runs");
+  assert.ok((await state()).projects.every((each: any) => !each.isGone));
+  close();
+  away(t3);
+  const { specs, past } = await (await serve(at)).state();
+  assert.deepEqual([...specs, ...past].map((each: any) => each.key).sort(), [...OLD_KEYS].sort());
+});
+
+test("while another process keeps the file from being written, what is in it is still read", () => {
+  const folder = fresh();
+  const { projects } = openStore(folder);
+  projects.learn([seen()]);
+  const other = new DatabaseSync(join(folder, "choreo.sqlite"));
+  other.exec("begin immediate");
+  assert.throws(() => projects.learn([seen({ title: "New" })]), /locked/);
+  assert.deepEqual([projects.all().map((each) => each.title), projects.ofSpec("notebook", "940")?.id], [["native"], "notebook-940"]);
+  assert.match(projects.problem()!, /^The projects could not be kept up to date: .*locked/);
+  other.exec("rollback"); // Now it keeps it from being read too, which is not waited for as long.
+  other.exec("begin exclusive");
+  const from = Date.now();
+  assert.deepEqual(projects.all(), []);
+  assert.ok(Date.now() - from < 900);
+  other.close();
 });
 
 // --- The rows themselves
