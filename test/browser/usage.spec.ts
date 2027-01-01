@@ -35,7 +35,7 @@ test("a ring says what is left of the week, and opens to a bar for the week and 
     await expect.poll(() => endOf(bar, "usage-left")).toBeCloseTo(left, 0);
     expect(Math.abs(await endOf(bar, "usage-time") - 300 / 7)).toBeLessThan(1);
   }
-  await expect(details(page)).not.toContainText("Read");
+  await expect(details(page)).toContainText("Last checked just now");
   await expect(page.locator("body")).not.toContainText(EMAIL);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   const box = (await details(page).boundingBox())!;
@@ -133,12 +133,12 @@ test("ahead, behind and nearly empty differ in colour and in words", async ({ pa
   expect(colours.size).toBe(3);
 });
 
-test("numbers older than 30 minutes say how old they are, and a window that is missing is left out", async ({ page, choreo }) => {
+test("the details say when it was last checked, and a window that is missing is left out", async ({ page, choreo }) => {
   setLimits(choreo.root, madeUpLimits([week(38)], new Date(Date.now() - 45 * 60_000).toISOString()));
   await open(page, choreo.url);
-  await expect(ring(page)).toHaveAccessibleName(/, read 45m ago$/);
+  await expect(ring(page)).toHaveText("62%");
   await press(page, ring(page));
-  await expect(details(page)).toContainText("Read 45m ago");
+  await expect(details(page)).toContainText("Last checked 45m ago");
   await expect(details(page).getByRole("group")).toHaveCount(1);
 });
 

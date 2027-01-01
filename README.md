@@ -82,7 +82,8 @@ write in a project without a run goes to its lead thread, which the first messag
   own question with `workflows.answer` there too, since `t3 workflow signal` takes it only as an argument, which other users of the machine
   can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
   After a stop T3 Code holds the messages that waited. The page shows them as held back, and they are let go (`queue.resume`) before the next one is sent.
-- `src/runner/usage.ts` reads how much of Claude's limits is used with `t3 usage limits`, which gives what T3 Code has cached and uses up nothing. It does so at most every five minutes
+- `src/runner/usage.ts` reads how much of Claude's limits is used with `t3 usage limits`, which gives what T3 Code has cached and uses up nothing. T3 Code asks Claude again by itself only while
+  an app of its own is open, so once that is five minutes old it is first told to, over the socket (`server.refreshProviders`). Where it cannot, the old numbers stay. The meter's details say how old they are. All this happens at most every five minutes, or at once where the list is pulled down (`?now`),
   and only while a page asks (`/api/usage`, apart from the state, which never waits for it). Only the week, Fable's week and when they were checked leave it, never the account's email, plan or id.
   Where they cannot be read, as with a T3 Code that has no such command, the page has no meter and the log says why once.
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
@@ -133,6 +134,7 @@ write in a project without a run goes to its lead thread, which the first messag
   The brackets go by their place on the keyboard as well as by their sign. On a German one these are ü and +, so there Cmd or Ctrl with + changes the tab in the dock and does not zoom the browser.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   It has all projects under the headings of their workspaces (`components/workspace-fold.tsx`), what needs the owner first in each. The browser keeps which are folded.
+  The list of projects is pulled down from its top to read everything again (`components/pull-to-refresh.tsx`, `lib/pull-down.ts`), with a finger or by scrolling on, as on a trackpad.
   At its foot is one slim bar, with the usage meter at the left and a plus for a new project at the right (`components/new-project.tsx`).
   The meter's ring (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
   The Artifacts tab (`components/artifacts-tab.tsx`) is a wall of what agents posted, by post and day. `lib/wall.ts` lays its rows out from the width and height that the server read

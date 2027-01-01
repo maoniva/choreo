@@ -160,7 +160,18 @@ export function useStep(thread: string, item: string, running: boolean) {
 }
 
 // How much of Claude's limits is used, or null where that is not known. The rest of the page does not notice when it cannot be read.
-export const useUsage = () => usePolled<Usage | null>("/api/usage", USAGE_MS, { unmarked: true }).value
+export function useUsage() {
+  const { value, refresh } = usePolled<Usage | null>("/api/usage", USAGE_MS, { unmarked: true })
+  useEffect(() => { usageReads.add(refresh); return () => { usageReads.delete(refresh) } }, [refresh])
+  return value
+}
+const usageReads = new Set<() => Promise<void>>()
+const USAGE_WAIT_MS = 10_000
+// Has it read again now, and not only once the server finds it old. Where that takes too long, the page gets it with a later read.
+export async function refreshUsage() {
+  await fetch("/api/usage?now", { signal: AbortSignal.timeout(USAGE_WAIT_MS) }).catch(() => {})
+  await Promise.all([...usageReads].map((read) => read()))
+}
 
 export function useNotesRead(project: string) {
   const { value, fresh, failure } = usePolled<Notes>(`/api/notes?${new URLSearchParams({ project })}`)

@@ -113,13 +113,28 @@ test("without a meter the link to a newer app stays at the right, beside the plu
   expect(gap).toBeLessThanOrEqual(12);
 });
 
-test("a long old reading of the meter makes room for the plus where the sidebar is narrow", async ({ page, choreo }) => {
-  test.skip(isPhone(page), "a phone's list is as wide as the phone");
-  setLimits(choreo.root, madeUpLimits([limitsWindow("seven_day", 0, 3)], new Date(Date.now() - (9 * 60 + 59) * 60_000).toISOString()));
-  await page.addInitScript(() => localStorage.setItem("sidebar width", "200"));
+test("on the narrowest phone the spinner has room between the meter and the plus, also with the link to a newer app", async ({ page, choreo }) => {
+  test.skip(!isPhone(page), "a wide page has the spinner in its header");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await inApp(page, "ios");
+  newerApp(choreo);
   await open(page, choreo);
-  await expect(meter(page)).toContainText("100% · 9h 59m ago");
-  expect((await boxOf(meter(page))).right).toBeLessThanOrEqual((await boxOf(plus(page))).left);
+  const link = foot(page).locator("a");
+  await expect(link).toBeInViewport({ ratio: 1 });
+  const before = [await boxOf(meter(page)), await boxOf(plus(page))];
+  await page.route("**/api/state", () => {}); // It never answers.
+  const spinner = foot(page).getByRole("status", { name: "Loading" });
+  await expect(spinner).toBeInViewport();
+  const [ring, add, to] = [await boxOf(meter(page)), await boxOf(plus(page)), await boxOf(link)];
+  expect([ring, add]).toEqual(before);
+  // It turns, so its box does too: only its middle stays.
+  const middle = await spinner.evaluate((each) => { const { x, y, width, height } = each.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; });
+  expect(middle.y).toBeCloseTo(ring.middle, 0);
+  expect(middle.x - 8).toBeGreaterThanOrEqual(ring.right);
+  expect(middle.x + 8).toBeLessThanOrEqual(add.left);
+  expect(to.left >= middle.x + 8 || to.bottom <= ring.top).toBe(true);
+  expect(to.right <= add.left || to.bottom <= add.top).toBe(true);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test("nothing is left at the top of the sidebar in a browser", async ({ page, choreo }) => {
