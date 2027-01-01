@@ -28,3 +28,7 @@ _Avoid_: Provider, environment, host
 **Notes**:
 The one document of a **Project** in which the owner writes down ideas and decisions.
 _Avoid_: Description, scratchpad
+
+**Artifact**:
+A file or a link that an agent made for the owner to look at, such as a picture, a video, a web page or a report.
+_Avoid_: Attachment, media, asset

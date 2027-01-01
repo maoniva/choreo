@@ -177,7 +177,7 @@ test("a web page in a frame also passes on Escape, and what is for a frame opens
 });
 
 test("`npm run dev` passes on all that the page asks the server for", () => {
-  const places = new Set(ROUTES.map(({ path }) => `/${path.split("/")[1]}`).filter((place) => !["/*", "/app"].includes(place))); // The page itself, and what only the apps ask for.
+  const places = new Set(ROUTES.map(({ path }) => `/${path.split("/")[1]}`).filter((place) => !["/*", "/app"].includes(place))); // The page itself, and what the page does not fetch itself.
   assert.deepEqual(Object.keys(vite.server!.proxy!).toSorted(), [...places].toSorted());
 });
 
