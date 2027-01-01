@@ -12,6 +12,7 @@ import { ROUTES } from "../src/routes.ts";
 import { openT3 } from "../src/runner/t3.ts";
 import { makeServer } from "../src/server.ts";
 import { checkPost, openStore } from "../src/store.ts";
+import vite from "../vite.config.ts";
 import { addItem, addThread, askingT3, listen, SOCKET_DONE, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-server-"));
@@ -173,6 +174,11 @@ test("a web page in a frame also passes on Escape, and what is for a frame opens
   assert.equal((await ask("GET", path)).body, "<html><p>A page");
   assert.equal((await ask("GET", inFrame(await serveFile("e.txt", "x")))).body, "x");
   assert.equal((await ask("GET", inFrame(path), { "sec-fetch-dest": "document" })).status, 404);
+});
+
+test("`npm run dev` passes on all that the page asks the server for", () => {
+  const places = new Set(ROUTES.map(({ path }) => `/${path.split("/")[1]}`).filter((place) => !["/*", "/app"].includes(place))); // The page itself, and what only the apps ask for.
+  assert.deepEqual(Object.keys(vite.server!.proxy!).toSorted(), [...places].toSorted());
 });
 
 test("the built page is served, its assets for good, and nothing else beside it", async () => {

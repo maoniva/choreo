@@ -242,16 +242,18 @@ const attempt = async (name, act) => { try { went[name] = String(await act()); }
 test.describe("a web page that tries to get out", () => {
   test.use({ tolerates: /./ }); // The browser logs each of its tries.
   // The apps are asked of each address that a frame goes to, and open a file by itself in a browser.
-  test("cannot go to a file by itself, which the apps would open in a browser", async ({ page, choreo }) => {
-    FILES["leaves.html"] = `<!doctype html><script>if (top !== self) location.href = "/media/" + location.pathname.split("/").at(-1)</script><p>A page`;
+  for (const [where, to] of [["a file by itself", "/media/ID"], ["what is no frame's", "/framed/x"], ["it in another spelling", "/%66ramed/ID0"]] as const) test(`can go to no address that the apps would open in a browser, as ${where}`, async ({ page, choreo }) => {
+    FILES["leaves.html"] = `<!doctype html><script>if (top !== self) location.href = ${JSON.stringify(to)}.replace("ID", location.pathname.split("/").at(-1))</script><p>A page`;
     const [leaves] = post(choreo, "leaves", 1, ["leaves.html"]).artifacts;
     const asked: string[] = [];
     page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() !== page.mainFrame()) asked.push(new URL(request.url()).pathname); });
     await open(page, choreo, "leaves.html");
     await page.waitForTimeout(800);
     expect(asked).toContain(`/framed/${leaves!.id}`);
-    expect(asked).not.toContain(`/media/${leaves!.id}`);
+    // The policy lets a frame go to what is below its place, for which the apps do nothing (`links.rs`).
+    expect(asked.filter((path) => !decodeURIComponent(path).startsWith("/framed/"))).toEqual([]);
     await expect(page).toHaveURL(`${choreo.url}/${WALL}`);
+    await expect(viewer(page)).toBeVisible();
   });
 
   test("reaches neither the page, its answers nor its state, and takes it nowhere", async ({ page, choreo }) => {
