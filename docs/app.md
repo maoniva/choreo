@@ -26,8 +26,8 @@ page is the web app itself, so most changes need no new app. Develop and test in
 ## What the page may do
 
 `src-tauri/src/links.rs` decides where every link goes, and has the tests. Of Choreo's own addresses only three open: the page in the window,
-`/framed/<id>` in a frame of it, and `/media/<id>`, a file that an agent posted, in the browser, or on the iPhone in Safari's own view over
-the app, which runs apart from it. The rest go nowhere. The
+`/framed/<id>` in a frame of it, and `/media/<id>`, a file that Choreo serves, such as one an agent posted, in the browser, or on the
+iPhone in Safari's own view over the app, which runs apart from it. The rest go nowhere. The
 page may ask Tauri for nothing but moving the Mac's window, and by a link for an update or to save a picture that Choreo
 serves. The server's checks of `Host` and `Origin` are the same for the
 app, because the page comes from the server.
