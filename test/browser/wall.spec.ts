@@ -5,6 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 import { PLAYS, PLAYS_WIDE, png, pngChunk, svg, tiff } from "../media.ts";
 import { checkPost, expect, group, overflow, test, type Choreo } from "./stand-in.ts";
 
+test.use({ tolerates: /^Blocked script execution/ }); // As the browser logs of each page in the wall, where no script runs.
 const WALL = "#/notebook-940/artifacts";
 const GAP = 14;
 const FILES: Record<string, Buffer | string> = {
@@ -126,7 +127,7 @@ test("pictures and videos far out of view are not loaded", async ({ page, choreo
   await expect.poll(() => asked.has(video!) && asked.has(picture!)).toBe(true);
 });
 
-test("each kind shows what it is, and a press does what it did", async ({ page, choreo }) => {
+test("each kind looks like itself, and a press opens the viewer but for a link", async ({ page, choreo }) => {
   await page.context().route("https://www.plan.test/**", (route) => route.fulfill({ body: "The plan" }));
   post(choreo, "kinds", noon(0), ["flat.png", "wide.mp4", "notes.txt", "report.pdf", "page.html", "data.zip", "plan.excalidraw"], { links: [{ label: "Its plan", url: "https://www.plan.test/a" }, { label: "The app", url: "itms-services://?action=download-manifest&url=https://app.test/a.plist" }] });
   await open(page, choreo, 9);
@@ -135,10 +136,10 @@ test("each kind shows what it is, and a press does what it did", async ({ page, 
   await expect(app).toContainText("Install on iPhone");
   await expect(app).not.toHaveAttribute("target");
   await expect(video).toContainText("0:00");
-  for (const [tile, ending] of [[text, "txt"], [pdf, "pdf"], [html, "html"], [zip, "zip"], [drawing, "excalidraw"]] as const) await expect(tile.locator("[data-frame]")).toHaveText(ending);
-  expect(await drawing.locator("[data-frame] .truncate").evaluate((of) => of.scrollWidth - of.clientWidth)).toBeLessThanOrEqual(0); // Nothing of it is cut.
-  for (const tile of [video, text, pdf, html]) await expect(tile).toHaveAttribute("target", "_blank");
-  await expect(zip).toHaveAttribute("download", "data.zip");
+  for (const [tile, ending] of [[pdf, "pdf"], [zip, "zip"]] as const) await expect(tile.locator("[data-frame]")).toHaveText(ending);
+  await expect(text.locator("[data-frame]")).toHaveText("First line");
+  await expect(drawing.locator("[data-frame]")).toHaveText("{}");
+  await expect(html.locator("iframe").contentFrame().getByText("A page")).toBeVisible();
   await picture.click();
   await expect(page.locator(".pswp")).toBeVisible();
   // It takes no key until it has opened.

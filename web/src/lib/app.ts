@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react"
 import type { State } from "@/lib/live"
 
 // The Mac or iPhone app this page shows in (src-tauri), which says so before the page loads. In a browser there is none.
-// With `photos`, it saves pictures to Photos. With `keyboard`, it tells the page of the keyboard and does nothing about it itself, and has no back gesture. Older builds differ.
-declare global { interface Window { choreoApp?: { platform: "macos" | "ios"; build: number; keyboard?: true; photos?: true } } }
+// With `frames`, the page can frame artifacts, which others open in a browser. With `photos`, it saves pictures to Photos. With `keyboard`, it tells the page of the keyboard and does nothing about it itself, and has no back gesture. Older builds differ.
+declare global { interface Window { choreoApp?: { platform: "macos" | "ios"; build: number; frames?: true; keyboard?: true; photos?: true } } }
 export const app = window.choreoApp ?? null
 
 const JUST_NOW_MS = 5000

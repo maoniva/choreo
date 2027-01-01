@@ -93,7 +93,8 @@ write in a project without a run goes to its lead thread, which the first messag
 - `src/feed.ts` decides what shows. A run's own question shows only when its orchestrator has not posted it within 15
   minutes, or has not passed the answer on within 15 minutes, or when no thread hears from the run.
 - `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
-  sandboxed without this page's origin, so they cannot reach the answers.
+  sandboxed without this page's origin, so they cannot reach the answers. Only Choreo's page may frame them, and it may frame nothing else. It does so
+  at `/framed/<id>`, the one place its policy lets a frame go to, where a web page also tells the viewer when Escape is pressed in it, since the browser does not.
 - `src/shape.ts` reads the width and height of a picture or a video, as it is seen, from a few small parts of its content, so that the page keeps its
   room free while it loads. They are kept with the post. One that was posted before gets them each time its post is read, and its file is not changed
   for it. What cannot be read, says something impossible or is not shown alike by every browser can have none, and shows all the same.
@@ -136,6 +137,9 @@ write in a project without a run goes to its lead thread, which the first messag
   The meter's ring (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
   The Artifacts tab (`components/artifacts-tab.tsx`) is a wall of what agents posted, by post and day. `lib/wall.ts` lays its rows out from the width and height that the server read
   (`src/shape.ts`), and nothing that loads later changes them: what turns out to have another shape is shown whole in the room it was given.
+  A web page is itself there, made small in a sandbox where no script runs, and a text its first lines (`components/small.tsx`).
+  The viewer (`components/viewer.tsx`, on PhotoSwipe) goes through all of the panel but links, and through the pictures of a chat or a thread. `components/slide.tsx` has what is not a picture. A web page
+  runs only while it is the one that shows, and a finger on it goes on to the next one, so there a button opens it by itself. On a touch screen a PDF has only such a button.
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   Once a workflow builds it, its address leads to that of the spec, where Chat opens, or Notes where those were open. A title that is being
   changed meanwhile goes on there (`components/title.tsx`).
