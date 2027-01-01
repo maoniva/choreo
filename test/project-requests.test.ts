@@ -169,7 +169,6 @@ test("a project is marked done, once, and its thread is not touched", async () =
 // --- When something last happened in it
 
 const activeAt = async (id: string) => (await served.state()).projects.find((each: any) => each.id === id).activeAt;
-const isAbout = (time: string, since: number) => Date.parse(time) >= since && Date.parse(time) <= Date.now();
 
 test("the last activity of a project without a run is the last of what its agent did, what was posted and what the owner wrote", async () => {
   inT3((db) => addThread(db, "active", { updatedAt: "2026-12-30T10:07:42.000Z" }));
@@ -181,10 +180,8 @@ test("the last activity of a project without a run is the last of what its agent
   assert.equal(await activeAt(id), clock(8));
   turn("active", 1, "completed", clock(9));
   assert.equal(await activeAt(id), clock(9));
-  const begun = Date.now();
-  store.projects.saveNotes(id, "A thought", 0);
-  const noted = await activeAt(id);
-  assert.ok(isAbout(noted, begun), noted);
+  store.projects.saveNotes(id, "A thought", 0, null, new Date("2027-01-01T09:00:00.000Z"));
+  assert.equal(await activeAt(id), "2027-01-01T09:00:00.000Z");
   store.projects.take({ id: "f".repeat(32), project: id, text: "Go on", delivery: "sending", at: "2027-01-01T10:00:00.000Z", thread: null, problem: "" });
   assert.equal(await activeAt(id), "2027-01-01T10:00:00.000Z");
   store.projects.told("f".repeat(32), { delivery: "sent", thread: "active", problem: "" });

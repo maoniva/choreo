@@ -43,13 +43,13 @@ const originIn = (folder: string): string => {
 };
 
 export type Ask = (tag: string, payload: object) => Promise<void>;
-// `label` is what T3 Code calls whoever asks, and `within` how many milliseconds it has to answer. The token can do much in T3, so it is made with the first request and not before,
+// `label` is what T3 Code calls whoever asks, and `within` how many milliseconds it has to answer. With the usual `scope` the token can do much in T3, so it is made with the first request and not before,
 // lasts two minutes and stays in memory.
-export const openSocket = (folder: string, runT3: RunT3, label: string, within: number): Ask => {
+export const openSocket = (folder: string, runT3: RunT3, label: string, within: number, scope: "orchestration:operate" | "orchestration:read" = "orchestration:operate"): Ask => {
   let token = "";
   return async (tag, payload) => {
     const origin = originIn(folder);
-    token ||= (await runT3(["auth", "session", "issue", "--scope", "orchestration:operate", "--ttl", "2m", "--label", label, "--token-only"])).trim();
+    token ||= (await runT3(["auth", "session", "issue", "--scope", scope, "--ttl", "2m", "--label", label, "--token-only"])).trim();
     await request(origin, token, tag, payload, within);
   };
 };

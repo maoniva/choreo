@@ -53,7 +53,7 @@ export type Runner = {
   // Answers such a question, with what each of its parts gets, by the part's id. Never throws.
   respond: (thread: string, question: string, answers: Record<string, PartAnswer>) => Promise<Sent>;
   interrupt: (thread: string, run: string) => Promise<Sent>; // Stops a run and what it started, and holds the messages that wait until the next one is sent. Never throws.
-  // How much of Claude's limits is used, or null where none are known. It is read at most every five minutes, and only when this is asked.
-  usage: () => Promise<Usage | null>;
+  // How much of Claude's limits is used, or null where none are known. It is read only when this is asked, and at most every five minutes, or at once with `now`.
+  usage: (now?: boolean) => Promise<Usage | null>;
   check: () => Check[]; // Whether each thing that Choreo reads can be read, without reading any of it.
 };

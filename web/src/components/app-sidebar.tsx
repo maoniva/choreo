@@ -4,7 +4,9 @@ import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
 import { NewProjectBar, showMade } from "@/components/new-project"
 import { Path } from "@/components/path"
+import { PullToRefresh } from "@/components/pull-to-refresh"
 import { SidebarResizer } from "@/components/sidebar-resizer"
+import { Loading } from "@/components/status"
 import { StageBar } from "@/components/stage-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -57,6 +59,7 @@ export function AppSidebar({ current }: { current: string | null }) {
       <SidebarHeader data-tauri-drag-region="deep" className="p-0 pt-[env(safe-area-inset-top)]" />
       {/* What gets the focus scrolls clear of the heading at the top. */}
       <SidebarContent className="scroll-fade-b scroll-pt-10 max-md:scroll-pt-12" onClick={closeAfterLink}>
+        <PullToRefresh />
         {state.workspaces.toSorted(byName).map((workspace) => {
           const own = entries.filter((each) => each.workspace === workspace.id)
           return own.length > 0 && <WorkspaceFold key={workspace.id} workspace={workspace} entries={own} />
@@ -67,6 +70,7 @@ export function AppSidebar({ current }: { current: string | null }) {
           {/* Where the sidebar is too narrow for both, the link is above the meter. */}
           <div className="flex min-w-0 flex-1 flex-wrap-reverse gap-1 *:h-8">
             <UsageMeter />
+            {isMobile && <Loading />}
             {toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
           </div>
         </NewProjectBar>

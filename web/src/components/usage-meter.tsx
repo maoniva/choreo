@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { useNow, useUsage, type UsageWindow } from "@/lib/live"
-import { leftIn, OLD_MS, PACES } from "@/lib/usage"
+import { leftIn, PACES } from "@/lib/usage"
 import { ago, dayAndClock } from "@/lib/words"
 
 // How much of the week's Claude usage is left. There is none where nothing is known of it.
@@ -17,7 +17,6 @@ export function UsageMeter() {
   const details = useId()
   const week = leftIn(usage?.week ?? null, now)
   if (!usage || (!week && !leftIn(usage.fable, now))) return null
-  const old = now - Date.parse(usage.checkedAt) > OLD_MS ? ago(usage.checkedAt, now) : null
   const said = week ? `${week.percent}% of the week left, ${PACES[week.pace].toLowerCase()}` : "the week is not known"
   return (
     <Popover
@@ -29,7 +28,7 @@ export function UsageMeter() {
       })}
     >
       <PopoverTrigger
-        ref={ring} openOnHover delay={100} aria-label={`Claude usage: ${said}${old ? `, read ${old}` : ""}`} aria-describedby={by ? details : undefined}
+        ref={ring} openOnHover delay={100} aria-label={`Claude usage: ${said}`} aria-describedby={by ? details : undefined}
         onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setBy("focus") }}
         onBlur={closeOnLeave}
         render={<Button variant="ghost" size="sm" className="max-w-full font-normal text-muted-foreground tabular-nums" />}
@@ -38,14 +37,16 @@ export function UsageMeter() {
           <circle cx="9" cy="9" r="7" className="stroke-foreground/15" />
           {week && <circle cx="9" cy="9" r="7" pathLength="100" strokeDasharray={`${week.left} 100`} className="stroke-(--usage)" />}
         </svg>
-        <span className="truncate">{week ? `${week.percent}%` : "–"}{old && ` · ${old}`}</span>
+        <span className="truncate">{week ? `${week.percent}%` : "–"}</span>
       </PopoverTrigger>
       {/* The focus stays on the ring as it opens. */}
       <PopoverContent ref={popup} id={details} onBlur={closeOnLeave} side="top" align="start" initialFocus={false} finalFocus={false} className="w-80 gap-3 p-3">
-        <PopoverTitle>What is left of Claude's week</PopoverTitle>
+        <div className="flex items-baseline justify-between gap-2">
+          <PopoverTitle>What is left of Claude's week</PopoverTitle>
+          <span className="text-xs whitespace-nowrap text-muted-foreground"><span className="sr-only">Last checked </span>{ago(usage.checkedAt, now)}</span>
+        </div>
         <Left name="All models" window={usage.week} now={now} />
         <Left name="Fable" window={usage.fable} now={now} />
-        {old && <p className="text-xs text-muted-foreground">Read {old}</p>}
       </PopoverContent>
     </Popover>
   )

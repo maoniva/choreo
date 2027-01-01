@@ -186,9 +186,9 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
   return {
     state,
     // Null also while it cannot be read, which only the log says.
-    usage: async (): Promise<string> => {
+    usage: async (now: boolean): Promise<string> => {
       try {
-        const usage = await runner.usage();
+        const usage = await runner.usage(now);
         problems.clear("the usage");
         return JSON.stringify(usage);
       } catch (error) {

@@ -20,6 +20,9 @@ export const Failed = ({ of }: { of: Failure }) => (
   </div>
 )
 
+// On a phone the list of projects hides the header with its mark, so it has the spinner too.
+export const Loading = () => useBehind().length > 0 && <Spinner className="mx-1 text-muted-foreground" />
+
 // Whether what is on the page is up to date. It has room in the header only while it shows.
 export function Status({ runnerProblem }: { runnerProblem: string | null }) {
   const { state } = useLive()
