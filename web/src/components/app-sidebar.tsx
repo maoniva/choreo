@@ -4,7 +4,9 @@ import { ButtonLink, OutLink } from "@/components/links"
 import { useNeeds } from "@/components/needs"
 import { NewProject } from "@/components/new-project"
 import { Path } from "@/components/path"
+import { PullToRefresh } from "@/components/pull-to-refresh"
 import { SidebarResizer } from "@/components/sidebar-resizer"
+import { Loading } from "@/components/status"
 import { StageBar } from "@/components/stage-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -58,6 +60,7 @@ export function AppSidebar({ current }: { current: string | null }) {
     <>
       <SidebarHeader data-tauri-drag-region="deep" className="pt-[calc(env(safe-area-inset-top)+0.5rem)]"><WorkspaceSwitcher /><NewProject /></SidebarHeader>
       <SidebarContent className="scroll-fade-b" onClick={closeAfterLink}>
+        <PullToRefresh />
         {entries.length > 0 && <SidebarGroup><SidebarMenu>{entries.map(({ item }) => item)}</SidebarMenu></SidebarGroup>}
       </SidebarContent>
       <SidebarFooter className="gap-1 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" onClick={closeAfterLink}>
@@ -73,6 +76,7 @@ export function AppSidebar({ current }: { current: string | null }) {
         )}
         <div className="flex flex-wrap items-center justify-between gap-1 empty:hidden">
           <UsageMeter />
+          {isMobile && <Loading />}
           {toApp && <ButtonLink variant="ghost" className="ml-auto" href={toApp.href}><ArrowDownToLineIcon />{toApp.label}</ButtonLink>}
         </div>
       </SidebarFooter>

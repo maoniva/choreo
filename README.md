@@ -83,7 +83,7 @@ write in a project without a run goes to its lead thread, which the first messag
   can see. It holds a message back while the thread waits on a question of its own, since T3 Code would take the message as the answer.
   After a stop T3 Code holds the messages that waited. The page shows them as held back, and they are let go (`queue.resume`) before the next one is sent.
 - `src/runner/usage.ts` reads how much of Claude's limits is used with `t3 usage limits`, which gives what T3 Code has cached and uses up nothing. T3 Code asks Claude again by itself only while
-  an app of its own is open, so once that is five minutes old it is first told to, over the socket (`server.refreshProviders`). Where it cannot, the old numbers stay and the meter's details say how old they are. All this happens at most every five minutes
+  an app of its own is open, so once that is five minutes old it is first told to, over the socket (`server.refreshProviders`). Where it cannot, the old numbers stay. The meter's details say how old they are. All this happens at most every five minutes, or at once where the list is pulled down (`?now`),
   and only while a page asks (`/api/usage`, apart from the state, which never waits for it). Only the week, Fable's week and when they were checked leave it, never the account's email, plan or id.
   Where they cannot be read, as with a T3 Code that has no such command, the page has no meter and the log says why once.
 - `src/runner/steer.ts` moves a message that was sent into the turn the agent is in, as "Send now" does, over the socket. T3 has the message by
@@ -130,6 +130,7 @@ write in a project without a run goes to its lead thread, which the first messag
   The brackets go by their place on the keyboard as well as by their sign. On a German one these are ü and +, so there Cmd or Ctrl with + changes the tab in the dock and does not zoom the browser.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
   The ring at the foot of the sidebar (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
+  The list of projects is pulled down from its top to read everything again (`components/pull-to-refresh.tsx`, `lib/pull-down.ts`), with a finger or by scrolling on, as on a trackpad.
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   Once a workflow builds it, its address leads to that of the spec, where Chat opens, or Notes where those were open. A title that is being
   changed meanwhile goes on there (`components/title.tsx`).

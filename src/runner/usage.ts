@@ -32,6 +32,7 @@ const usageIn = (said: string): { usage: Usage; instance: string } | null => {
 };
 
 // Gives what was read last, and only the first time waits for it. What is five minutes old is read again meanwhile, for whoever asks next.
+// With `now` it is read again at once and waited for.
 // T3 Code itself asks Claude again only while an app of its own is open, so it is told to once its numbers are that old too.
 export const openUsage = (folder: string, runT3: RunT3) => {
   const cached = async () => usageIn(await runT3(["usage", "limits"]));
@@ -47,14 +48,16 @@ export const openUsage = (folder: string, runT3: RunT3) => {
   };
   let last: Promise<Usage | null> | null = null;
   let begunAt = 0;
-  let isReading = false;
-  return (): Promise<Usage | null> => {
-    if (last && (isReading || Date.now() - begunAt < EVERY_MS)) return last;
-    begunAt = Date.now();
-    isReading = true;
-    const next = read();
-    const done = () => { last = next; isReading = false; };
-    next.then(done, done);
-    return (last ??= next);
+  let reading: Promise<Usage | null> | null = null;
+  return (now = false): Promise<Usage | null> => {
+    if (!reading && (now || !last || Date.now() - begunAt >= EVERY_MS)) {
+      begunAt = Date.now();
+      const next = read();
+      const done = () => { last = next; reading = null; };
+      reading = next;
+      next.then(done, done);
+      last ??= next;
+    }
+    return (now ? reading : null) ?? last!;
   };
 };
