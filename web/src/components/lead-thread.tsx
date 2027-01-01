@@ -1,9 +1,10 @@
-import { SquareIcon } from "lucide-react"
+import { SquareArrowOutUpRightIcon, SquareIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Asked, useLeftUnsent } from "@/components/asked"
 import { DeliveryLine } from "@/components/delivery"
 import { Lines } from "@/components/description"
 import { Foot } from "@/components/foot"
+import { ButtonLink, useThreadUrl } from "@/components/links"
 import { MessageBox } from "@/components/message-box"
 import { Failed } from "@/components/status"
 import { AsksInT3, Rows } from "@/components/thread"
@@ -27,6 +28,7 @@ export function LeadThread({ project }: { project: Project }) {
 
 function Talk({ project }: { project: Project }) {
   const { state } = useLive()
+  const threadUrl = useThreadUrl()
   const { page, box, toFoot, holds } = useStaysAtFoot()
   const { id, leadThread: thread } = project
   const [notice, setNotice] = useState<string | null>(null) // Of what did not get to the agent, until the owner writes on.
@@ -42,6 +44,7 @@ function Talk({ project }: { project: Project }) {
         <Empty><EmptyHeader><EmptyTitle>No thread yet</EmptyTitle><EmptyDescription>Your first message starts an agent.</EmptyDescription></EmptyHeader></Empty>
       ) : (
         <div role="log" data-pictures onClick={viewPressed} onClickCapture={holds} className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 pt-4 pb-8">
+          {thread !== null && <ButtonLink className="sticky top-[calc(var(--top)+var(--stuck)+0.5rem)] z-5 -mb-2 self-end text-muted-foreground dark:bg-background dark:hover:bg-muted" href={threadUrl(thread)}>Open in T3 Code<SquareArrowOutUpRightIcon /></ButtonLink>}
           {thread !== null && (value ? <Rows thread={thread} rows={value.rows} /> : failure?.lasting ? <Failed of={failure} /> : <Lines />)}
           {thread !== null && value?.asking && !value.question && <AsksInT3 thread={thread} />}
           {unsent.map((each) => (
