@@ -12,6 +12,8 @@ export { addItem, addQuestion, addRun, addThread, addWaiting, checkPost, expect 
 export const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 // A panel of the dock, as the browser keeps it.
 export const group = (id: string, ...tabs: string[]) => ({ type: "tabset", id, tabs: tabs.map((each) => ({ id: each, title: each, data: null, disableClose: true })) });
+// For `route.fetch` of what only reads: the server may close a connection that was idle just as this takes it again.
+export const AGAIN = { maxRetries: 3 };
 // By how many pixels the page is wider than the screen.
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp | null }>({
