@@ -1,6 +1,6 @@
 // What the header says of the open project, and what the sidebar says of it.
 import type { Page } from "@playwright/test";
-import { expect, overflow, test } from "./stand-in.ts";
+import { AGAIN, expect, overflow, test } from "./stand-in.ts";
 
 const PAGE = "#/notebook-940";
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
@@ -10,7 +10,7 @@ const openList = async (page: Page) => { if (isPhone(page)) await page.getByRole
 const inList = (page: Page, name: RegExp) => page.getByRole("link", { name });
 // The state as the server gives it, with something changed.
 const withState = (page: Page, change: (state: any) => void) => page.route("**/api/state", async (route) => {
-  const state = await (await route.fetch()).json();
+  const state = await (await route.fetch(AGAIN)).json();
   change(state);
   await route.fulfill({ json: state });
 });

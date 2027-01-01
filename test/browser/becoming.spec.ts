@@ -1,6 +1,6 @@
 // A project that becomes the run which its agent starts, while its page is open.
 import type { Page } from "@playwright/test";
-import { addItem, addQuestion, addRun, addThread, expect, overflow, test } from "./stand-in.ts";
+import { AGAIN, addItem, addQuestion, addRun, addThread, expect, overflow, test } from "./stand-in.ts";
 
 type Choreo = { url: string; store: any; db: any };
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
@@ -118,7 +118,7 @@ test("a page without an address stays on the run that it shows as a newer one be
 
 // The page then gets the state as the server gives it while its file cannot be read.
 const failProjects = (page: Page) => page.route("**/api/state", async (route) => {
-  const response = await route.fetch();
+  const response = await route.fetch(AGAIN);
   await route.fulfill({ response, json: { ...await response.json(), projects: [], projectsProblem: "The projects could not be read: it is locked" } });
 });
 

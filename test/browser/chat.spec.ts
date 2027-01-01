@@ -12,7 +12,8 @@ const isTouch = (page: Page) => page.viewportSize()!.width < 768;
 const row = (page: Page, key: string) => page.locator(`[role=log] > [data-said="message ${key}"]`);
 const foot = (of: Locator) => of.locator("[data-slot=said-foot]");
 const box = async (of: Locator) => (await of.boundingBox())!;
-const start = Date.now() - 10 * 60_000;
+// Yesterday at noon: by touch the last message of a day always shows its time, so midnight may not fall between two of them.
+const start = new Date().setHours(-12, 0, 0, 0);
 const post = (store: Store, key: string, minute: number, more: object = {}) =>
   store.post(checkPost({ key, workspace: "notebook", spec: "940", ticket: "1200", kind: "message", title: `Title of ${key}`, ...more }), new Date(start + minute * 60_000));
 
