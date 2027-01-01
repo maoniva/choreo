@@ -1,10 +1,12 @@
 import { ImageOffIcon, LinkIcon, PackageIcon, PlayIcon, SmartphoneIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { isAlike, Picture } from "@/components/artifacts"
 import { OutLink } from "@/components/links"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Marker, MarkerContent } from "@/components/ui/marker"
-import { pictureLink } from "@/components/viewer"
+import { SmallPage, SmallText, useIsNear } from "@/components/small"
+import { artifactLink } from "@/components/viewer"
+import { canFrame, kindOf } from "@/lib/artifact"
 import { useLive, useNow, type Artifact, type Post, type Spec } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
 import { cn } from "@/lib/utils"
@@ -80,16 +82,28 @@ function Tile({ placed: { of: { link, file }, width, rowHeight, height } }: { pl
       {/* One that is lower than its row stands on the same line as the others. */}
       <span className="flex items-end" style={{ height: rowHeight }}>
         <span data-frame style={{ height }} className="relative block w-full overflow-hidden rounded-lg ring-1 ring-black/10 transition-[filter] group-hover/tile:brightness-95 group-focus-visible/tile:ring-3 group-focus-visible/tile:ring-ring dark:ring-white/15 dark:group-hover/tile:brightness-110">
-          {link ? <Site url={link.url} /> : file.shown === "image" ? <Photo of={file} /> : file.shown === "video" ? <Film of={file} /> : <Ending of={file} />}
+          {link ? <Site url={link.url} /> : <Small of={file} width={width} height={height} />}
         </span>
       </span>
       <span className="line-clamp-2 wrap-anywhere" title={name}>{name}</span>
     </>,
   }
   if (link) return <OutLink href={link.url} {...own} />
-  return <a href={srcOf(file)} {...(file.shown === "image" ? pictureLink(file) : file.shown === "download" ? { download: file.name } : { target: "_blank", rel: "noopener" })} {...own} />
+  return <a href={srcOf(file)} {...artifactLink(file)} {...own} />
 }
 const srcOf = ({ id }: Artifact) => `/media/${id}`
+
+function Small({ of, width, height }: { of: Artifact; width: number; height: number }) {
+  const room = { src: srcOf(of), width, height }
+  const ending = <Ending of={of} />
+  switch (kindOf(of)) {
+    case "image": return <Photo of={of} />
+    case "video": return <Film of={of} />
+    case "page": return canFrame ? <SmallPage {...room} /> : ending
+    case "text": return <SmallText {...room} otherwise={ending} />
+    default: return ending
+  }
+}
 
 // One whose shape was not known, or turns out to be another, is whole in the room it has. A very tall one is else cut at its foot.
 const isWhole = (file: Artifact, loaded: Shape | null) => file.width === null || (loaded !== null && !isAlike(file, loaded))
@@ -101,15 +115,10 @@ function Photo({ of }: { of: Artifact }) {
 
 function Film({ of }: { of: Artifact }) {
   const frame = useRef<HTMLVideoElement>(null)
-  const [isNear, setIsNear] = useState(false) // Browsers put off only pictures by themselves.
+  const isNear = useIsNear(frame)
   const [loaded, setLoaded] = useState<Shape | null>(null)
   const [seconds, setSeconds] = useState<number | null>(null)
   const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    const seen = new IntersectionObserver((all) => { if (all.some(({ isIntersecting }) => isIntersecting)) { setIsNear(true); seen.disconnect() } }, { rootMargin: "300px" })
-    seen.observe(frame.current!)
-    return () => seen.disconnect()
-  }, [])
   return (
     <span className="absolute inset-0 flex items-center justify-center bg-muted text-muted-foreground">
       {/* Safari shows a frame only of a video that is to begin at a time. */}

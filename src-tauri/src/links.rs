@@ -10,7 +10,7 @@ const SAVE: &str = "choreo:save/";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Goes {
-    /// It opens in the app's window.
+    /// It opens in the app's window, or in a frame of the page.
     Here,
     /// A file that Choreo serves, such as one an agent posted: to a browser, which has its own idea of safe.
     ToFile,
@@ -23,18 +23,26 @@ pub enum Goes {
     Nowhere,
 }
 
+fn is_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|each| each.is_ascii_hexdigit())
+}
+
+/// What the page shows in a frame of its own, for which the app is asked too. The server sends it to nothing but a frame.
+fn is_framed(url: &Url) -> bool {
+    url.query() == Some("framed") && url.path().strip_prefix("/media/").is_some_and(is_id)
+}
+
 pub fn goes(url: &Url, server: &Url) -> Goes {
     if url.as_str() == UPDATE {
         return Goes::ToUpdate;
     }
     if let Some(id) = url.as_str().strip_prefix(SAVE) {
-        let is_id = id.len() == 32 && id.bytes().all(|each| each.is_ascii_hexdigit());
-        return server.join(&format!("/media/{id}")).ok().filter(|_| is_id).map_or(Goes::Nowhere, Goes::ToPhotos);
+        return server.join(&format!("/media/{id}")).ok().filter(|_| is_id(id)).map_or(Goes::Nowhere, Goes::ToPhotos);
     }
     match url.scheme() {
         "tauri" if url.host_str() == Some("localhost") => Goes::Here,
         "https" if url.origin() == server.origin() => {
-            if url.path() == "/" { Goes::Here } else { Goes::ToFile }
+            if url.path() == "/" || is_framed(url) { Goes::Here } else { Goes::ToFile }
         }
         "https" | "http" | "mailto" | "t3code" | "itms-services" => Goes::Out,
         _ => Goes::Nowhere,
@@ -60,6 +68,15 @@ mod tests {
     #[test]
     fn what_agents_posted_opens_outside_it() {
         assert_eq!(to("https://machine.tail.ts.net:4747/media/0123456789abcdef0123456789abcdef"), Goes::ToFile);
+    }
+
+    #[test]
+    fn what_the_page_frames_stays_in_it() {
+        let media = "https://machine.tail.ts.net:4747/media/0123456789abcdef0123456789abcdef";
+        assert_eq!(to(&format!("{media}?framed")), Goes::Here);
+        for url in [format!("{media}?other"), format!("{media}0?framed"), "https://machine.tail.ts.net:4747/api/state?framed".into(), "https://machine.tail.ts.net:4747/media/../app/a?framed".into()] {
+            assert_eq!(to(&url), Goes::ToFile, "{url}");
+        }
     }
 
     #[test]
