@@ -89,6 +89,27 @@ test("scrolling on from the top refreshes too, but not one step of a wheel or a 
   expect(asked).toHaveLength(1);
 });
 
+test("the heading of the first workspace goes down with the list, and stays at the top again once the list is read", async ({ page, choreo }) => {
+  for (let at = 1; at <= 25; at += 1) choreo.store.projects.add({ workspace: "notebook", title: `Idea ${at}` });
+  await open(page, choreo.url);
+  await expect(list(page).getByText("Idea 1", { exact: true })).toBeAttached(); // The server can have read its state just before they were added.
+  const heading = list(page).locator("h2").first();
+  const below = () => heading.evaluate((own) => Math.round(own.getBoundingClientRect().top - own.closest("[data-slot=sidebar-content]")!.getBoundingClientRect().top));
+  expect(await below()).toBe(0);
+  setLimits(choreo.root, madeUpLimits([limitsWindow("seven_day", 45, 3)]));
+  writeFileSync(join(choreo.root, "hold-limits"), "");
+  if (isPhone(page)) await drag(page, 160);
+  else await list(page).evaluate((own) => { for (let step = 0; step < 2; step += 1) own.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true })); });
+  await expect(refreshing(page)).toBeInViewport({ ratio: 1 });
+  await expect.poll(below).toBe(48);
+  rmSync(join(choreo.root, "hold-limits"));
+  await expect(refreshing(page)).toHaveCount(0);
+  await expect.poll(below).toBe(0);
+  await list(page).evaluate((own) => { own.scrollTop = 60; });
+  await expect.poll(() => list(page).evaluate((own) => own.scrollTop)).toBe(60);
+  expect(await below()).toBe(0);
+});
+
 test("on a phone the list says too when a read takes long", async ({ page, choreo }) => {
   test.skip(!isPhone(page), "a wide page has the header beside it");
   await open(page, choreo.url);

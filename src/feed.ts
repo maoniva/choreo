@@ -1,5 +1,5 @@
 // Puts what is posted beside what T3 Code says.
-import { bareSpec, LEAD_THREAD, type Sources } from "./model.ts";
+import { bareSpec, LEAD_THREAD, newestOf, type Sources } from "./model.ts";
 import { workspaceNamed } from "./workspaces.ts";
 import type { OpenQuestion, Post, Project, Question, ShownSpec, Spec } from "./shared.ts";
 
@@ -29,7 +29,7 @@ export const specFromRow = ({ workspace: name, spec, title, leadThread, madeAt, 
   if (!workspace || spec === null || isGone) return [];
   const bare = bareSpec(workspace, spec, "", issue);
   return [{
-    ...bare, title: title || bare.title, status: doneAt === null ? "unknown" : "past", ended: ended ?? "", startedAt: madeAt, endedAt: doneAt,
+    ...bare, title: title || bare.title, status: doneAt === null ? "unknown" : "past", ended: ended ?? "", startedAt: madeAt, endedAt: doneAt, activeAt: newestOf([madeAt, doneAt]),
     leadThread: leadThread === null ? null : { threadId: heard(leadThread), title: LEAD_THREAD },
   }];
 };

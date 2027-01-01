@@ -7,7 +7,7 @@ import { Age } from "@/components/links"
 import { ChatCount } from "@/components/needs"
 import { Notes } from "@/components/notes"
 import { Pane } from "@/components/pane"
-import { StageBar, StageCounts } from "@/components/stage-bar"
+import { StageCounts } from "@/components/stage-bar"
 import { Tabbed } from "@/components/tabbed"
 import { Tickets } from "@/components/tickets"
 import { Timeline } from "@/components/timeline"
@@ -22,9 +22,8 @@ import { cn } from "@/lib/utils"
 const BOARD_WIDTH = 1000 // Five columns of tickets that can still be read.
 // In a container: with less room than this the rows go from edge to edge, as on a phone.
 const list = "flex flex-col pb-[calc(env(safe-area-inset-bottom)+2.5rem)] @min-[40rem]:gap-1 @min-[40rem]:px-2 @min-[40rem]:pt-3"
-const wide = "mx-auto flex max-w-4xl flex-col pb-[calc(env(safe-area-inset-bottom)+2.5rem)] sm:gap-1 sm:px-4 sm:pt-3"
 
-type Props = { spec: Spec; route: Route; small: boolean; setSmall: (to: boolean) => void }
+type Props = { spec: Spec; route: Route; setSmall: (to: boolean) => void }
 
 // Thread and Notes are of the spec's project, which has its own row. That is missing only where the file of the projects cannot be read.
 function OfProject({ spec, show }: { spec: Spec; show: (project: Project) => React.ReactNode }) {
@@ -46,7 +45,7 @@ function DockedPage({ spec, route, setSmall }: Props) {
       case "chat": return <Conversation spec={spec} />
       case "tickets": return <TicketsPanel spec={spec} />
       case "timeline": return <Timeline spec={spec} />
-      case "artifacts": return <div className="mx-auto flex w-full max-w-4xl flex-col px-4 pt-3 pb-10"><ArtifactsTab spec={spec} /></div>
+      case "artifacts": return <ArtifactsTab spec={spec} />
       case "thread": return threadOf(spec)
       case "notes": return notesOf(spec)
     }
@@ -74,11 +73,9 @@ function Summary({ spec, tab }: { spec: Spec; tab: Tab }) {
   return (
     <div data-slot="page-head" className="flex flex-col gap-2 px-4 pt-3">
       {project ? <div className="flex items-start gap-1"><Title project={project}>{heading}</Title></div> : heading}
-      {spec.tickets.length > 0 && <StageBar spec={spec} />}
-      {/* On a wide screen the header has the time. */}
-      <div className={cn("flex gap-3 text-xs text-muted-foreground", spec.tickets.length === 0 && "md:hidden")}>
+      <div className="flex gap-3 text-xs text-muted-foreground">
         <p className="flex flex-1 flex-wrap gap-x-3"><StageCounts spec={spec} /></p>
-        <span className="md:hidden"><Age since={spec.startedAt} /></span>
+        <Age since={spec.startedAt} />
       </div>
     </div>
   )
@@ -96,19 +93,18 @@ function OpenTicket({ spec, route, docked = false }: { spec: Spec; route: Route;
   return <Pane spec={spec} subject={subject} onClose={closeTicket} />
 }
 
-function TabbedPage({ spec, route, small, setSmall }: Props) {
+function TabbedPage({ spec, route, setSmall }: Props) {
   const room = useRef<HTMLDivElement>(null)
   const board = useFits(room, BOARD_WIDTH)
   // The board takes what the screen has left, so its columns scroll and the page does not.
   const still = board && route.tab === "tickets" && spec.tickets.length > 0
   return (
     <Tabbed tabs={TABS} tab={route.tab} hrefOf={(tab) => hrefTo(spec.key, tab)} stays={board} still={still} setSmall={setSmall} count={<ChatCount spec={spec} />} rowClass="justify-between gap-5 sm:justify-start sm:gap-7"
-      top={<div ref={room}><Summary spec={spec} tab={route.tab} /></div>}
-      line={small && spec.tickets.length > 0 && <StageBar spec={spec} className="absolute inset-x-0 top-0 h-1" />}>
+      top={<div ref={room}><Summary spec={spec} tab={route.tab} /></div>}>
       {(panel) => <>
         <TabsContent data-panel="chat" value="chat" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
         <TabsContent data-panel="tickets" value="tickets" className={cn("@container", still ? "min-h-0" : "flex-none", panel)}><div className={still ? "flex h-full flex-col" : list}><Tickets spec={spec} board={board} /></div></TabsContent>
-        <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
+        <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><ArtifactsTab spec={spec} /></TabsContent>
         <TabsContent data-panel="timeline" value="timeline" className={cn("flex flex-col", panel)}><Timeline spec={spec} /></TabsContent>
         <TabsContent data-panel="thread" value="thread" className={cn("flex flex-col", panel)}>{threadOf(spec)}</TabsContent>
         <TabsContent data-panel="notes" value="notes" className={cn("flex flex-col", panel)}>{notesOf(spec)}</TabsContent>

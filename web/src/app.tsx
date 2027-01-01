@@ -1,9 +1,9 @@
-import { SquareArrowOutUpRightIcon, TriangleAlertIcon } from "lucide-react"
+import { TriangleAlertIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AppSidebar, ToList } from "@/components/app-sidebar"
 import { FootPlace } from "@/components/foot"
-import { Age, ButtonLink, useThreadUrl } from "@/components/links"
 import { Path } from "@/components/path"
+import { Progress } from "@/components/progress"
 import { useSidebarWidth } from "@/components/sidebar-resizer"
 import { ProjectPage } from "@/components/project-page"
 import { SpecPage } from "@/components/spec-page"
@@ -19,8 +19,8 @@ import { app, useNewestPage } from "@/lib/app"
 import { hasPage, LiveProvider, OpenSpec, keySince, projectOf, projectsIn, useLive, useSpec, type Failure, type Project } from "@/lib/live"
 import { keepDrafts } from "@/lib/posts"
 import { hrefTo, projectHref, renameTo, replaceWith, useRoute, useThreadRoute } from "@/lib/route"
-import { progressOf, projectState, titleOf } from "@/lib/words"
-import { nameIn, useWorkspace } from "@/lib/workspace"
+import { headerState, projectState, titleOf } from "@/lib/words"
+import { nameIn } from "@/lib/workspace"
 
 export function App() {
   return (
@@ -36,15 +36,13 @@ function Shell() {
   const { state } = useLive()
   useNewestPage(state)
   const route = useRoute()
-  const { workspace } = useWorkspace()
   const sidebar = useSidebarWidth()
   const [small, setSmall] = useState(false)
-  const isKept = (each: { workspace: string }) => workspace === null || each.workspace === workspace.id
   const projects = projectsIn(state)
   const since = keySince(state, route.spec)
   // Without an address, what shows stays on the page while it goes on, also once its own run or another one begins.
   const lastShown = useRef<{ project: string | null; key: string } | null>(null)
-  const goesOn = (each: Project) => each.doneAt === null && isKept(each)
+  const goesOn = (each: Project) => each.doneAt === null
   // No spec builds it, or one that is still among those that go on.
   const isOfNoneOrLiveSpec = (each: Project) => each.spec === null || state.specs.some((spec) => spec.key === keySince(state, each.id))
   const stays = state.projects.find((each) => each.id === lastShown.current?.project && goesOn(each) && isOfNoneOrLiveSpec(each))
@@ -52,9 +50,9 @@ function Shell() {
   const first = () => {
     if (stays) return keySince(state, stays.id) ?? stays.id
     // Where no project was known as it showed, the spec's key is what is known of it.
-    const last = areUnread || lastShown.current?.project === null ? state.specs.find((each) => each.key === lastShown.current?.key && isKept(each)) : undefined
+    const last = areUnread || lastShown.current?.project === null ? state.specs.find((each) => each.key === lastShown.current?.key) : undefined
     if (last && (projectOf(state, last.key)?.doneAt ?? null) === null) return last.key
-    const spec = state.specs.find((each) => hasPage(state, each) && isKept(each))
+    const spec = state.specs.find((each) => hasPage(state, each))
     return spec?.key ?? projects.find(goesOn)?.id ?? null
   }
   // The key of a spec or the id of a project without one.
@@ -77,8 +75,13 @@ function Shell() {
   // Those of the open spec by themselves: each list has the oldest question of a key, newest first.
   useEffect(() => { keepDrafts(state.posts); if (own) keepDrafts(own.state.posts) }, [state.posts, own])
   useEffect(() => { document.title = `${state.preview ? "Preview: " : ""}${spec ? `${spec.label} ${spec.title}` : project ? titleOf(project) : "Choreo"}` }, [spec, project, state.preview])
-  const shown = spec ? { title: spec.title, workspace: spec.workspace, label: spec.label, state: progressOf(spec), since: spec.startedAt }
-    : project && { title: titleOf(project), workspace: project.workspace, state: projectState(project), since: project.madeAt }
+  const shown = spec ? { title: spec.title, workspace: spec.workspace, label: spec.label, state: headerState(spec) }
+    : project && { title: titleOf(project), workspace: project.workspace, state: projectState(project) }
+  const where = shown && (
+    <div className="text-sm text-muted-foreground">
+      {small ? <button type="button" data-shows-top title="Show the top part" className="block w-full truncate text-left rounded-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{shown.title}</button> : <Path workspace={nameIn(state.workspaces, shown.workspace)} label={shown.label}>{shown.state}</Path>}
+    </div>
+  )
   // In the iPhone app it is in the page, which does not scroll itself. In a browser that would move it with the page, so it is beside that.
   const isInner = app?.keyboard === true
   const [place, setPlace] = useState<HTMLElement | null>(null)
@@ -93,20 +96,14 @@ function Shell() {
           <ToList />
           {state.preview && <Badge variant="destructive" title="A second Choreo, with work that is not finished. What you send from it does reach the agents.">Preview</Badge>}
           <Separator orientation="vertical" className="mr-2 max-md:hidden data-vertical:h-4 data-vertical:self-center" />
-          {shown ? (
-            <>
-              <div className="min-w-0 flex-1 text-sm text-muted-foreground">
-                {small ? <button type="button" data-shows-top title="Show the top part" className="block max-w-full truncate rounded-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{shown.title}</button> : <Path workspace={nameIn(state.workspaces, shown.workspace)} label={shown.label}>{shown.state}</Path>}
-              </div>
-              <span className="shrink-0 text-xs text-muted-foreground max-md:hidden"><Age since={shown.since} /></span>
-              <Status runnerProblem={runnerProblem} />
-              {lead && <InT3 thread={lead} />}
-            </>
-          ) : <><h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1><Status runnerProblem={runnerProblem} /></>}
+          {spec && spec.tickets.length > 0 ? <Progress spec={spec} takesPresses={small}>{where}</Progress>
+            : where ? <div className="@container min-w-0 flex-1">{where}</div>
+            : <h1 className="min-w-0 flex-1 truncate text-sm font-medium">Choreo</h1>}
+          <Status runnerProblem={runnerProblem} />
         </header>
         <FootPlace value={foot}>
         <div data-slot="page-scroll" className="flex flex-1 flex-col">
-        {spec ? <SpecPage key={spec.key} spec={spec} route={route} small={small} setSmall={setSmall} />
+        {spec ? <SpecPage key={spec.key} spec={spec} route={route} setSmall={setSmall} />
           : project ? <ProjectPage key={project.id} project={project} setSmall={setSmall} />
           : key && !missing ? <Loading failure={failure} />
           : runnerProblem ? <Nothing title="The runs cannot be shown">{runnerProblem}. The projects that Choreo knows are still in the sidebar.</Nothing>
@@ -121,11 +118,6 @@ function Shell() {
     </SidebarProvider>
     </OpenSpec>
   )
-}
-
-function InT3({ thread }: { thread: string }) {
-  const threadUrl = useThreadUrl()
-  return <ButtonLink variant="ghost" size="icon" className="-mr-2" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(thread)}><SquareArrowOutUpRightIcon /></ButtonLink>
 }
 
 function Loading({ failure }: { failure: Failure | null }) {

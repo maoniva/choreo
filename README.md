@@ -94,7 +94,11 @@ write in a project without a run goes to its lead thread, which the first messag
 - `src/feed.ts` decides what shows. A run's own question shows only when its orchestrator has not posted it within 15
   minutes, or has not passed the answer on within 15 minutes, or when no thread hears from the run.
 - `src/artifact.ts` tells a file's type from its content, and `src/media.ts` serves it by id. HTML and SVG are
-  sandboxed without this page's origin, so they cannot reach the answers.
+  sandboxed without this page's origin, so they cannot reach the answers. Only Choreo's page may frame them, and it may frame nothing else. It does so
+  at `/framed/<id>`, the one place its policy lets a frame go to, where a web page also tells the viewer when Escape is pressed in it, since the browser does not.
+- `src/shape.ts` reads the width and height of a picture or a video, as it is seen, from a few small parts of its content, so that the page keeps its
+  room free while it loads. They are kept with the post. One that was posted before gets them each time its post is read, and its file is not changed
+  for it. What cannot be read, says something impossible or is not shown alike by every browser can have none, and shows all the same.
 - `src/model.ts` turns the runner's rows into specs, tickets, stages and agents. Stages come from step names in
   `implement.ts`, `ecos-implement.ts` and `choreo-implement.ts` of `~/.t3/workflows`; a new step name belongs in `stageOfStep`,
   and one of a spec's own run in `phaseOfStep`, which also decides what the bar shows once every ticket has landed. An unknown one
@@ -120,7 +124,7 @@ write in a project without a run goes to its lead thread, which the first messag
   The chat and every thread open at their newest and follow it until the reader scrolls up (`useStaysAtFoot` there). The message box floats outside of what scrolls,
   so that it does not bounce with it (`components/foot.tsx`). A message's time and Reply are below it (`components/said.tsx`): with a mouse on hover or focus, and by touch
   after a tap, and always on the last message before a pause and on the agents' newest. Where the tabs are in one row, the top part above them makes room as the reader scrolls, and comes back at the start
-  and with a press on the header (`components/tabbed.tsx`, `useTopPart`). Where there is room for the board, the top part stays on all tabs but Chat and Thread. On a wide screen the page as a whole neither scrolls nor bounces.
+  and with a press on the title in the header or on an empty part of it (`components/tabbed.tsx`, `useTopPart`). For a spec with tickets the header has the progress bar, whose counts open with a press (`components/progress.tsx`). Where the top part is scrolled away, the header has the title of any project. Where there is room for the board, the top part stays on all tabs but Chat and Thread. On a wide screen the page as a whole neither scrolls nor bounces.
   On a wide screen, except in the iPad's app, a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.
@@ -129,8 +133,15 @@ write in a project without a run goes to its lead thread, which the first messag
   and Ctrl Shift Tab do in the Mac app. The key ` alone fills the page with the panel in focus and brings the others back, except while something is typed.
   The brackets go by their place on the keyboard as well as by their sign. On a German one these are ü and +, so there Cmd or Ctrl with + changes the tab in the dock and does not zoom the browser.
   On a phone the sidebar is a page of its own under the others, and a swipe to the right goes back to it (`lib/swipe.ts`).
-  The ring at the foot of the sidebar (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
+  It has all projects under the headings of their workspaces (`components/workspace-fold.tsx`), what needs the owner first in each. The browser keeps which are folded.
   The list of projects is pulled down from its top to read everything again (`components/pull-to-refresh.tsx`, `lib/pull-down.ts`), with a finger or by scrolling on, as on a trackpad.
+  At its foot is one slim bar, with the usage meter at the left and a plus for a new project at the right (`components/new-project.tsx`).
+  The meter's ring (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
+  The Artifacts tab (`components/artifacts-tab.tsx`) is a wall of what agents posted, by post and day. `lib/wall.ts` lays its rows out from the width and height that the server read
+  (`src/shape.ts`), and nothing that loads later changes them: what turns out to have another shape is shown whole in the room it was given.
+  A web page is itself there, made small in a sandbox where no script runs, and a text its first lines (`components/small.tsx`).
+  The viewer (`components/viewer.tsx`, on PhotoSwipe) goes through all of the panel but links, and through the pictures of a chat or a thread. `components/slide.tsx` has what is not a picture. A web page
+  runs only while it is the one that shows, and a finger on it goes on to the next one, so there a button opens it by itself. On a touch screen a PDF has only such a button.
   A project without a spec has a page of its own (`components/project-page.tsx`), with only the tabs Thread and Notes, which a spec has after its own.
   Once a workflow builds it, its address leads to that of the spec, where Chat opens, or Notes where those were open. A title that is being
   changed meanwhile goes on there (`components/title.tsx`).
@@ -140,7 +151,7 @@ write in a project without a run goes to its lead thread, which the first messag
   opened again. `lib/notes-paste.ts` takes the styles out of pasted html, or takes the text beside it where the html has only a code editor's colours.
   Markdown has no empty paragraphs, and no line break in a heading or at the end of a paragraph, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
-  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` which workspace the sidebar keeps to. `lib/words.ts` has what
+  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` what workspaces and their issues are called. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 

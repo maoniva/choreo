@@ -7,7 +7,7 @@ import { specFromRow, withQuestionsLeft } from "./feed.ts";
 import type { GitHub } from "./github.ts";
 import { keepRuns } from "./last-runs.ts";
 import type { Messages } from "./messages.ts";
-import { build, keyOf, notifyOf } from "./model.ts";
+import { build, keyOf, newestOf, notifyOf } from "./model.ts";
 import type { Page } from "./page.ts";
 import type { Problems } from "./problems.ts";
 import { keepsTitle, type Seen } from "./projects.ts";
@@ -82,13 +82,15 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
   };
   // The projects with what the agents of those without a spec do, which is not asked for where the runner has a problem already.
   const withAgents = (projects: Project[], known: string | null): { projects: ShownProject[]; runnerProblem: string | null } => {
-    const unknown = projects.map((each): ShownProject => ({ ...each, agent: null, news: null }));
+    // Of one without a spec, with what its agent did.
+    const activeAt = ({ spec, madeAt, doneAt }: Project, agentAt = "") => (spec === null ? newestOf([madeAt, doneAt, agentAt]) : null);
+    const unknown = projects.map((each): ShownProject => ({ ...each, agent: null, news: null, activeAt: activeAt(each) }));
     if (known) return { projects: unknown, runnerProblem: known };
     try {
       const shown = projects.map((each): ShownProject => {
         const doing = each.spec === null && each.leadThread !== null ? runner.doing(each.leadThread) : null;
         const newsAt = doing?.newsAt ?? null;
-        return { ...each, agent: doing?.state ?? null, news: newsAt !== null && newsAt > (each.seenAt ?? "") ? newsAt : null };
+        return { ...each, agent: doing?.state ?? null, news: newsAt !== null && newsAt > (each.seenAt ?? "") ? newsAt : null, activeAt: activeAt(each, doing?.activeAt) };
       });
       problems.clear("the agents of the projects");
       return { projects: shown, runnerProblem: null };
@@ -106,6 +108,16 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     const asked = new Set(posts.filter((post) => post.kind === "question" && isOf(post)).map((post) => post.key));
     const isNeeded = (post: Post) => (post.kind === "question" && asked.has(post.key)) || (post.kind !== "attachment" && named.has(postName(post)));
     return { posts: posts.filter((post) => isOf(post) || isNeeded(post)), replies: shown };
+  };
+  // When something was last posted, answered or written in each project, by its id and by the key of its spec.
+  const lastSaid = (posts: Post[], replies: Reply[]) => {
+    const last = store.projects.writtenAt();
+    const add = ({ workspace, spec, project }: Post | Reply, at: string) => {
+      for (const name of new Set([project, spec && keyOf(workspace, spec)])) if (name && at > (last.get(name) ?? "")) last.set(name, at);
+    };
+    for (const post of posts) add(post, newestOf([post.postedAt, post.answer?.at]));
+    for (const reply of replies) add(reply, reply.at);
+    return last;
   };
   // A project with the title that shows: the owner's, or else its spec's. That is what GitHub says of the issue now, which the row does not have while the runs cannot be read.
   // Until GitHub has said it, the title of the row stays.
@@ -130,10 +142,15 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     for (const { workspace, spec, postedAt } of posts) if (spec !== null) saidAt[keyOf(workspace, spec)]?.push(postedAt);
     const goingOn = new Set(specs.map((spec) => spec.key));
     const named = new Map(projects.flatMap((each) => (each.spec === null ? [] : [[keyOf(each.workspace, each.spec), each.title]])));
-    const left = (each: Spec): ShownSpec => ({ ...withQuestionsLeft(each, posts, Date.now()), title: named.get(each.key) || each.title });
+    const idOf = new Map(projects.flatMap((each) => (each.spec === null ? [] : [[keyOf(each.workspace, each.spec), each.id]])));
+    const lastIn = lastSaid(posts, replies);
+    const left = (each: Spec): ShownSpec => ({
+      ...withQuestionsLeft(each, posts, Date.now()), title: named.get(each.key) || each.title, activeAt: newestOf([each.activeAt, lastIn.get(each.key), lastIn.get(idOf.get(each.key) ?? "")]),
+    });
     return {
       page: page.files(), preview, apps: newestBuilds(store.folder), environmentId: runner.environmentId(), problem: github.problem(), runnerProblem, projectsProblem,
-      workspaces: shownWorkspaces(), ...shownOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), messages: messages.unsent(), projects,
+      workspaces: shownWorkspaces(), ...shownOf(fed, replies, (spec) => (only === undefined ? goingOn.has(spec) : spec === only)), saidAt, specs: specs.map(left), past: past.map(left), messages: messages.unsent(),
+      projects: projects.map((each) => (each.activeAt === null ? each : { ...each, activeAt: newestOf([each.activeAt, lastIn.get(each.id)]) })),
     };
   };
   const state = (only?: string) => cached(stateKey(only), () => stateNow(only));

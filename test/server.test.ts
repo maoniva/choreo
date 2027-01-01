@@ -12,6 +12,7 @@ import { ROUTES } from "../src/routes.ts";
 import { openT3 } from "../src/runner/t3.ts";
 import { makeServer } from "../src/server.ts";
 import { checkPost, openStore } from "../src/store.ts";
+import vite from "../vite.config.ts";
 import { addItem, addThread, askingT3, listen, SOCKET_DONE, t3Command, t3Socket, WAIT, type Dispatched } from "./fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-server-"));
@@ -144,6 +145,40 @@ test("html and svg are sandboxed without this page's origin, and other files dow
   const zip = await ask("GET", await serveFile("it's é.zip", "PK\x03\x04"));
   assert.equal(zip.headers["content-disposition"], "attachment; filename*=UTF-8''it%27s%20%C3%A9.zip");
   assert.equal((await ask("GET", await serveFile("empty.txt", ""))).status, 200);
+});
+
+const inFrame = (path: string) => path.replace("/media/", "/framed/");
+test("media may be framed only by the page, which may frame only media", async () => {
+  for (const [name, content] of [["f.html", "<html>"], ["f.svg", "<svg></svg>"], ["f.txt", "x"], ["f.pdf", "%PDF-1.4"]] as const)
+    assert.match((await ask("GET", await serveFile(name, content))).headers["content-security-policy"], /frame-ancestors 'self'(;|$)/, name);
+  const { headers } = await ask("GET", "/");
+  assert.match(headers["content-security-policy"], new RegExp(`frame-src ${HOST}/framed/$`)); // Narrower than all that is its own.
+  assert.equal(headers["x-frame-options"], "DENY");
+});
+
+test("the sandbox of a web page is as narrow as it was, also in a frame", async () => {
+  const path = await serveFile("s.html", "<html><p>A page");
+  const policy = "default-src 'none'; frame-ancestors 'self'; sandbox allow-scripts; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'";
+  for (const each of [path, inFrame(path)]) assert.equal((await ask("GET", each)).headers["content-security-policy"], policy);
+});
+
+test("a web page in a frame also passes on Escape, and what is for a frame opens nowhere else", async () => {
+  const path = await serveFile("e.html", "<html><p>A page");
+  const framed = await ask("GET", inFrame(path), { "sec-fetch-dest": "iframe" });
+  assert.match(framed.body, /^<script>[^<]*Escape[^<]*<\/script><html><p>A page$/);
+  // Right after the doctype, without which the page would look otherwise.
+  for (const [index, start] of ["<!doctype html>", "\ufeff<!DOCTYPE html>", "<!-- a --> <!-- b -->\n<!doctype html>"].entries())
+    assert.match(Buffer.from((await ask("GET", inFrame(await serveFile(`d${index}.html`, `${start}<p>A page<!-- cut`)))).body, "latin1").toString("utf8"), new RegExp(`^${start}<script>[^<]*</script><p>A page<!-- cut$`));
+  assert.equal((await ask("GET", inFrame(await serveFile("many.html", `${"<!-- a -->".repeat(3000)}<p>`)))).status, 200); // Without an end to reading it.
+  assert.equal(framed.headers["content-length"], String(framed.body.length));
+  assert.equal((await ask("GET", path)).body, "<html><p>A page");
+  assert.equal((await ask("GET", inFrame(await serveFile("e.txt", "x")))).body, "x");
+  assert.equal((await ask("GET", inFrame(path), { "sec-fetch-dest": "document" })).status, 404);
+});
+
+test("`npm run dev` passes on all that the page asks the server for", () => {
+  const places = new Set(ROUTES.map(({ path }) => `/${path.split("/")[1]}`).filter((place) => !["/*", "/app"].includes(place))); // The page itself, and what the page does not fetch itself.
+  assert.deepEqual(Object.keys(vite.server!.proxy!).toSorted(), [...places].toSorted());
 });
 
 test("the built page is served, its assets for good, and nothing else beside it", async () => {

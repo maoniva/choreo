@@ -41,9 +41,11 @@ export type Project = {
 // What a project's agent does: `waits` is for an answer of the owner's. `newsAt`: when it last finished, or last asked while a question is
 // open, whichever came later, or null for neither.
 export type AgentState = "works" | "waits" | "finished";
-export type Doing = { state: AgentState; newsAt: string | null };
-// Both are only for one without a spec. `agent` is null where there is no thread or its state is not known, and `news` where the owner has seen the last.
-export type ShownProject = Project & { agent: AgentState | null; news: string | null };
+// `activeAt`: when anything last happened in the thread, or empty where that is not known.
+export type Doing = { state: AgentState; newsAt: string | null; activeAt: string };
+// These are only for one without a spec. `agent` is null where there is no thread or its state is not known, and `news` where the owner has seen the last.
+// `activeAt` is when something last happened in it, which a spec has itself.
+export type ShownProject = Project & { agent: AgentState | null; news: string | null; activeAt: string | null };
 
 // The notes of a project, in Markdown. Each save of another text makes the next version, and 0 is that of a project without any.
 export const MAX_NOTES = 400_000;
@@ -80,6 +82,8 @@ export type Spec = {
   key: string; id: string; label: string; title: string; url: string | null; branch: string; workspace: string;
   status: "running" | "stopped" | "past" | "next" | "unknown"; ended: string; phase: string; finalStep: FinalStep | null; reason: string | null;
   startedAt: string; endedAt: string | null; questions: OpenQuestion[]; paused: string | null;
+  // When a stage last changed, an agent began, did something or ended, or something was posted, asked, answered or written.
+  activeAt: string;
   leadThread: { threadId: string; title: string } | null;
   pr: { url: string; label: string } | null; agents: Agent[]; tickets: Ticket[];
   // Issues outside the spec that its run waits for, with nothing for anyone to do here.
@@ -87,6 +91,8 @@ export type Spec = {
   // What the coordinator step of its run said the last time it looked, if it found the spec off track.
   offTrack: { text: string; at: string } | null;
 };
+// Whether its run only waits for another spec, which its phase says.
+export const waitsOnOthers = ({ phase }: Pick<Spec, "phase">) => phase.startsWith("Waiting for");
 // `asks`: a question of it is open, also one that shows only as its orchestrator put it.
 export type ShownSpec = Omit<Spec, "tickets"> & { tickets: (Ticket & { asks: boolean })[] };
 
@@ -97,7 +103,9 @@ export type Message = { id: string; project: string; text: string } & Delivery;
 
 // How an artifact is shown.
 export type Shown = "image" | "video" | "open" | "download";
-export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string };
+// In pixels, as it is seen: both or neither. Only a picture or a video has them, where its content says so.
+export type Shape = { width: number; height: number } | { width: null; height: null };
+export type Artifact = { id: string; name: string; type: string; shown: Shown; caption: string } & Shape;
 export type Link = { label: string; url: string };
 export type Option = { label: string; description: string };
 // How far what the owner wrote has come on its way to the orchestrator thread. `unsure`: nobody heard whether it arrived.

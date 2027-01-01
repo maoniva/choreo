@@ -187,22 +187,28 @@
 
 /* A panel of the dock scrolls by itself, and its tabs, for which what sticks leaves 2.5rem, are not in it. */
 [data-scrolls] { --top: calc(-2.5rem - 1px); }
+/* The rows of the artifacts follow the width, so a scrollbar that takes up room would change them as it comes, and could then come and go
+   without end. Its room is kept, in whichever scrolls them. */
+:is([data-scrolls], [data-inner] [data-slot=page-scroll]):has([data-wall]) { scrollbar-gutter: stable; }
+@media (width < 48rem) { html:not([data-inner]):has([data-wall]) { scrollbar-gutter: stable; } }
 
 /* What is over a picture that is viewed: it goes when the picture is tapped, and as it closes. */
 :root { --unsafe-top: env(safe-area-inset-top); --unsafe-right: env(safe-area-inset-right); --unsafe-bottom: env(safe-area-inset-bottom); --unsafe-left: env(safe-area-inset-left); } /* For viewer.tsx to read. */
 .pswp__tools { position: absolute; inset: 0; z-index: 10; pointer-events: none !important; /* Only its buttons take a press. */ opacity: 0; transition: opacity 200ms; }
 .pswp--ui-visible .pswp__tools { opacity: 1; }
+.pswp.is-dragged iframe { pointer-events: none; }
 .pswp:not(.pswp--ui-visible) .pswp__tools * { pointer-events: none; }
 
-/* A stage's colour, for whatever is inside something that names its stage. In the dark they are calm, but light enough for text. */
+/* A stage's colour, for whatever is inside something that names its stage. In the dark they are calm, but light enough for text.
+   `--stage-bar` is that of its part of a progress bar, which is darker there. */
 @layer base {
-  [data-stage=blocked], [data-stage=queued] { --stage: light-dark(oklch(0.52 0 0), oklch(0.68 0 0)); }
-  [data-stage=building] { --stage: light-dark(oklch(0.52 0.19 260), oklch(0.68 0.09 260)); }
-  [data-stage=review] { --stage: light-dark(oklch(0.52 0.21 300), oklch(0.69 0.09 300)); }
-  [data-stage=fixing] { --stage: light-dark(oklch(0.53 0.13 60), oklch(0.73 0.09 70)); }
-  [data-stage=checks] { --stage: light-dark(oklch(0.51 0.1 205), oklch(0.72 0.07 205)); }
-  [data-stage=merging] { --stage: light-dark(oklch(0.52 0.18 345), oklch(0.7 0.09 345)); }
-  [data-stage=landed] { --stage: light-dark(oklch(0.5 0.15 145), oklch(0.68 0.09 150)); }
+  [data-stage=blocked], [data-stage=queued] { --stage: light-dark(oklch(0.52 0 0), oklch(0.68 0 0)); --stage-bar: light-dark(oklch(0.52 0 0), oklch(0.4 0 0)); }
+  [data-stage=building] { --stage: light-dark(oklch(0.52 0.19 260), oklch(0.68 0.09 260)); --stage-bar: light-dark(oklch(0.52 0.19 260), oklch(0.6 0.09 260)); }
+  [data-stage=review] { --stage: light-dark(oklch(0.52 0.21 300), oklch(0.69 0.09 300)); --stage-bar: light-dark(oklch(0.52 0.21 300), oklch(0.61 0.09 300)); }
+  [data-stage=fixing] { --stage: light-dark(oklch(0.53 0.13 60), oklch(0.73 0.09 70)); --stage-bar: light-dark(oklch(0.53 0.13 60), oklch(0.65 0.085 70)); }
+  [data-stage=checks] { --stage: light-dark(oklch(0.51 0.1 205), oklch(0.72 0.07 205)); --stage-bar: light-dark(oklch(0.51 0.1 205), oklch(0.64 0.07 205)); }
+  [data-stage=merging] { --stage: light-dark(oklch(0.52 0.18 345), oklch(0.7 0.09 345)); --stage-bar: light-dark(oklch(0.52 0.18 345), oklch(0.62 0.09 345)); }
+  [data-stage=landed] { --stage: light-dark(oklch(0.5 0.15 145), oklch(0.68 0.09 150)); --stage-bar: light-dark(oklch(0.5 0.15 145), oklch(0.61 0.085 150)); }
 }
 
 /* The colour of what is left of Claude's week. */

@@ -31,7 +31,7 @@ test("the first message starts an agent, and the thread then shows live with the
   await expect(log(page).getByText("Sending…")).toHaveCount(0);
   expect(starts(choreo.sent())).toBe(1);
   const thread = now().leadThread!;
-  await expect(page.getByLabel("Open in T3 Code")).toHaveAttribute("href", `t3code://threads/env/${thread}`);
+  await expect(log(page).getByRole("button", { name: "Open in T3 Code" })).toHaveAttribute("href", `t3code://threads/env/${thread}`);
   addItem(choreo.db, thread, 2, { type: "assistant_message", text: "Which **margin**?" });
   await expect(log(page).getByText("Which margin?")).toBeVisible();
   await box(page).fill("The left one");

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { addOpenQuestion, addThread, clock, setTurn } from "./fixture.ts";
+import { checkPost } from "../src/store.ts";
 import { makeOld, serveOld } from "./old-choreo.ts";
 
 const root = mkdtempSync(join(tmpdir(), "choreo-project-requests-"));
@@ -26,7 +27,7 @@ const make = async (letter: string) => { assert.deepEqual(await ask("add", { id:
 test("a project is made in a workspace, without a title or a thread, and asking twice makes one", async () => {
   const [first, second] = await Promise.all([0, 1].map(() => ask("add", { id: idOf("a"), workspace: "choreo" })));
   assert.deepEqual([first, second], [[200, undefined], [200, undefined]]);
-  assert.deepEqual((await added()).map(({ madeAt, ...rest }: any) => rest), [{ id: idOf("a"), workspace: "choreo", title: "", titleFrom: null, specTitle: null, spec: null, leadThread: null, doneAt: null, ended: null, seenAt: null, isGone: false, agent: null, news: null }]);
+  assert.deepEqual((await added()).map(({ madeAt, activeAt, ...rest }: any) => { assert.equal(activeAt, madeAt); return rest; }), [{ id: idOf("a"), workspace: "choreo", title: "", titleFrom: null, specTitle: null, spec: null, leadThread: null, doneAt: null, ended: null, seenAt: null, isGone: false, agent: null, news: null }]);
   assert.deepEqual(await ask("add", { id: idOf("a"), workspace: "notebook" }), [409, "This project is already in another workspace."]);
 });
 
@@ -163,4 +164,39 @@ test("a project is marked done, once, and its thread is not touched", async () =
   assert.deepEqual(await ask("done", { id: idOf("d") }), [404, "There is no such project."]);
   assert.deepEqual(await ask("done", { id: "notebook-940" }), [409, "This project is done once its run is."]);
   assert.equal(served.store.projects.byId("notebook-940")!.doneAt, null);
+});
+
+// --- When something last happened in it
+
+const activeAt = async (id: string) => (await served.state()).projects.find((each: any) => each.id === id).activeAt;
+
+test("the last activity of a project without a run is the last of what its agent did, what was posted and what the owner wrote", async () => {
+  inT3((db) => addThread(db, "active", { updatedAt: "2026-12-30T10:07:42.000Z" }));
+  const { store } = served;
+  const { id } = store.projects.add({ workspace: "choreo", title: "Active", leadThread: "active" }, new Date("2026-12-30T09:00:00.000Z"));
+  turn("active", 1, "running");
+  assert.equal(await activeAt(id), "2026-12-30T10:07:00.000Z"); // To the minute, or two that work would change places at each read.
+  asks("active", 8);
+  assert.equal(await activeAt(id), clock(8));
+  turn("active", 1, "completed", clock(9));
+  assert.equal(await activeAt(id), clock(9));
+  store.projects.saveNotes(id, "A thought", 0, null, new Date("2027-01-01T09:00:00.000Z"));
+  assert.equal(await activeAt(id), "2027-01-01T09:00:00.000Z");
+  store.projects.take({ id: "f".repeat(32), project: id, text: "Go on", delivery: "sending", at: "2027-01-01T10:00:00.000Z", thread: null, problem: "" });
+  assert.equal(await activeAt(id), "2027-01-01T10:00:00.000Z");
+  store.projects.told("f".repeat(32), { delivery: "sent", thread: "active", problem: "" });
+  assert.equal(await activeAt(id), "2027-01-01T10:00:00.000Z");
+});
+
+test("the last activity of a project with a run is also what was posted, answered and written in it, and its own row has none", async () => {
+  const { store } = served;
+  const spec = async () => { const { specs, projects } = await served.state(); assert.equal(projects.find((each: any) => each.id === "notebook-940").activeAt, null); return specs.find((each: any) => each.key === "notebook-940").activeAt; };
+  store.post(checkPost({ key: "active", workspace: "notebook", spec: "940", kind: "question", title: "Which?", options: [{ label: "One" }, { label: "Two" }], recommendation: "One", why: "It is first" }), new Date("2027-02-01T10:00:00.000Z"));
+  assert.equal(await spec(), "2027-02-01T10:00:00.000Z");
+  store.answer({ workspace: "notebook", key: "active" }, () => ({ choice: "One", reason: "", by: "chat", at: "2027-02-01T11:00:00.000Z" }));
+  assert.equal(await spec(), "2027-02-01T11:00:00.000Z");
+  store.reply({ to: null, workspace: "notebook", spec: "940", text: "Well done" }, undefined, new Date("2027-02-01T12:00:00.000Z"));
+  assert.equal(await spec(), "2027-02-01T12:00:00.000Z");
+  store.projects.saveNotes("notebook-940", "A thought", 0, null, new Date("2027-02-01T13:00:00.000Z"));
+  assert.equal(await spec(), "2027-02-01T13:00:00.000Z");
 });

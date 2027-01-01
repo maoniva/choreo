@@ -78,7 +78,7 @@ fn open_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App(waiting_for(&server).into()))
         // How the page knows that it is in the app, and in which build.
         .initialization_script(format!(
-            "window.choreoApp = {{ platform: '{}', build: {} }}",
+            "window.choreoApp = {{ platform: '{}', build: {}, frames: true }}",
             std::env::consts::OS,
             build_number(app)
         ))

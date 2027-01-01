@@ -1,17 +1,9 @@
-import { projectsIn, useLive } from "./live"
-import { useStored } from "./stored"
+import { useLive } from "./live"
 import type { ShownWorkspace } from "../../../src/shared.ts"
 
 export const byName = (a: ShownWorkspace, b: ShownWorkspace) => (a.name < b.name ? -1 : 1)
-// The workspace the list of projects keeps to, or null for all of them. This browser keeps its name, under what a workspace was called before.
-export function useWorkspace() {
-  const { state } = useLive()
-  const [stored, setStored] = useStored("project")
-  const used = new Set([...state.specs, ...state.past, ...projectsIn(state)].map((each) => each.workspace))
-  const workspaces = state.workspaces.filter(({ id }) => used.has(id)).sort(byName)
-  const workspace = workspaces.find(({ name }) => name === stored) ?? null
-  return { workspace, workspaces, setWorkspace: (to: ShownWorkspace | null) => setStored(to?.name ?? "") }
-}
+// Under what this browser keeps whether a workspace is folded in the sidebar.
+export const foldKey = (workspace: string) => `fold ${workspace}`
 
 export const nameIn = (all: ShownWorkspace[], workspace: string) => all.find(({ id }) => id === workspace)?.name ?? workspace
 // An issue as its workspace writes it, such as #12.

@@ -169,6 +169,9 @@ export const openProjects = (folder: string, later: Change[] = []) => {
       if (Number(changes) > 0) giveTitle(db, id, said);
     })),
     unsent: (): Kept[] => read((db) => db.prepare(`select ${MESSAGE} from messages where delivery <> 'sent' order by made_at, rowid`).all() as unknown as Kept[], []),
+    // When the owner last wrote in each, a message or in its notes. One where they never did is not in it.
+    writtenAt: (): Map<string, string> => read((db) => new Map(db.prepare("select project, max(at) as at from (select project, at from messages union all select project, saved_at from notes) group by project").all()
+      .map((row) => [String(row.project), String(row.at)])), new Map()),
     // Both give null where there is no such project, and throw while the file cannot be read, which must not look like empty notes.
     notes: (id: string) => using("read", (db) => notesOf(db, id)),
     // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back, unless that is

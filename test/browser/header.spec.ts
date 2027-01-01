@@ -1,6 +1,6 @@
-// What the header says of the open project, and which workspace the sidebar says a project is of.
+// What the header says of the open project, and what the sidebar says of it.
 import type { Page } from "@playwright/test";
-import { expect, overflow, test } from "./stand-in.ts";
+import { AGAIN, expect, overflow, test } from "./stand-in.ts";
 
 const PAGE = "#/notebook-940";
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
@@ -10,19 +10,20 @@ const openList = async (page: Page) => { if (isPhone(page)) await page.getByRole
 const inList = (page: Page, name: RegExp) => page.getByRole("link", { name });
 // The state as the server gives it, with something changed.
 const withState = (page: Page, change: (state: any) => void) => page.route("**/api/state", async (route) => {
-  const state = await (await route.fetch()).json();
+  const state = await (await route.fetch(AGAIN)).json();
   change(state);
   await route.fulfill({ json: state });
 });
 const LINES = Array.from({ length: 80 }, (_, at) => `Line ${at}`).join("\n\n");
 
-test("the header is a path with the state after it, and the top part repeats neither the number nor, on a wide screen, the time", async ({ page, choreo }) => {
+test("the header is a path, and the top part has the time and the counts but not the number", async ({ page, choreo }) => {
   await page.goto(`${choreo.url}/${PAGE}`);
-  await expect(header(page).getByText(/^Notebook \/ #940 · /)).toBeVisible();
+  await expect(header(page).getByText(/^Notebook \/ #940$/)).toBeVisible();
+  for (const part of ["Notebook", "/ #940"]) expect(await header(page).getByText(part, { exact: true }).evaluate((each) => each.scrollWidth - each.clientWidth), part).toBeLessThanOrEqual(0);
   await expect(head(page).getByRole("heading", { level: 1 })).toBeVisible();
   await expect(head(page)).not.toContainText("#940");
-  await expect(header(page).locator("time")).toBeVisible({ visible: !isPhone(page) });
-  await expect(head(page).locator("time")).toBeVisible({ visible: isPhone(page) });
+  await expect(header(page).locator("time")).toHaveCount(0);
+  await expect(head(page).locator("time")).toBeVisible();
   await head(page).getByRole("heading", { level: 1 }).getByRole("link").click();
   await expect(page).toHaveURL(/#\/notebook-940\/.*spec$/);
 });
@@ -33,27 +34,14 @@ test("the header of a project without a run says its workspace and state, and it
   await page.goto(`${choreo.url}/#/${id}/notes`);
   await expect(header(page).getByText(/^Notebook · \S/)).toBeVisible();
   await expect(head(page)).not.toContainText("Notebook");
-  await expect(header(page).locator("time")).toBeVisible({ visible: !isPhone(page) });
-  await expect(head(page).locator("time")).toBeVisible({ visible: isPhone(page) });
+  await expect(header(page).locator("time")).toHaveCount(0);
+  await expect(head(page).locator("time")).toBeVisible();
   if (!isPhone(page)) return; // In the dock the top part stays.
   await expect(page.getByText("Line 79")).toBeAttached();
   await page.evaluate(() => scrollTo({ top: 1500, behavior: "instant" }));
   await expect(header(page).getByText("An idea")).toBeVisible();
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   await expect(header(page).getByText(/^Notebook · /)).toBeVisible();
-});
-
-test("each project in the sidebar names its workspace, unless the sidebar keeps to one", async ({ page, choreo }) => {
-  choreo.store.projects.add({ workspace: "notebook", title: "An idea" });
-  await page.goto(`${choreo.url}/${PAGE}`);
-  await openList(page);
-  await expect(inList(page, /Notebook \/ #940 · /)).toBeVisible();
-  await expect(inList(page, /An idea.*Notebook/)).toBeVisible();
-  await page.getByRole("button", { name: "Workspace: All workspaces" }).click();
-  await page.getByRole("menuitem", { name: "Notebook" }).click();
-  await expect(inList(page, /#940 · /)).toBeVisible();
-  await expect(inList(page, /An idea/)).toBeVisible();
-  await expect(inList(page, /Notebook/)).toHaveCount(0);
 });
 
 test("the sidebar opens and closes in 120 ms, and at once with reduced motion", async ({ page, choreo }) => {
@@ -70,7 +58,7 @@ test("the sidebar opens and closes in 120 ms, and at once with reduced motion", 
 test("a long title and a long workspace leave the number and the state in sight, also in a narrow window", async ({ page, choreo }) => {
   await withState(page, (state) => {
     for (const each of state.workspaces) if (each.id === "notebook") each.name = "Notebook of everything that was ever written ".repeat(4).trim();
-    for (const each of state.specs) each.title = "Unbreakable".repeat(30);
+    for (const each of state.specs) Object.assign(each, { title: "Unbreakable".repeat(30), status: "stopped" });
   });
   if (!isPhone(page)) await page.setViewportSize({ width: 800, height: 700 });
   await page.goto(`${choreo.url}/${PAGE}`);
@@ -86,10 +74,11 @@ test("a long title and a long workspace leave the number and the state in sight,
       expect(box.x + box.width).toBeLessThanOrEqual(right.x + right.width);
     }
     expect(await number.evaluate((each) => each.scrollWidth - each.clientWidth)).toBeLessThanOrEqual(0);
+    expect((await header(page).getByRole("button", { name: /^0\/2/ }).boundingBox())!.width).toBeGreaterThan(60);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     if (width < 768) await page.getByRole("button", { name: "All projects" }).click();
     const entry = inList(page, /#940/);
-    await expect(entry.getByText("/ #940", { exact: true })).toBeVisible();
+    await expect(entry.getByText("#940", { exact: true })).toBeVisible();
     // The end of the state is the landed count, which is not cut either.
     const stands = entry.getByText(/^ · .* · 0\/2$/);
     await expect(stands).toBeVisible();
@@ -98,7 +87,20 @@ test("a long title and a long workspace leave the number and the state in sight,
   }
 });
 
-test("a workspace is cut only where the line is full, and a project that is done says so in the sidebar", async ({ page, choreo }) => {
+test("a branch name in the place of the number shows whole beside the bar and in the sidebar", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "a phone has less room for it");
+  await withState(page, (state) => { for (const each of state.specs) each.label = "sidebar-artifacts"; });
+  for (const width of [1440, 1000, 768]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(`${choreo.url}/${PAGE}`);
+    for (const label of [header(page).getByText("/ sidebar-artifacts", { exact: true }), inList(page, /sidebar-artifacts/).getByText("sidebar-artifacts", { exact: true })]) {
+      await expect(label).toBeVisible();
+      expect(await label.evaluate((each) => each.scrollWidth - each.clientWidth), `${width}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test("a project that is done says so in the header and in the sidebar", async ({ page, choreo }) => {
   await withState(page, (state) => {
     for (const each of state.workspaces) if (each.id === "notebook") each.name = "Customer dashboard";
     for (const each of state.specs) Object.assign(each, { title: "Was over before", label: "#12", status: "past", ended: "done", tickets: [] });
@@ -109,11 +111,9 @@ test("a workspace is cut only where the line is full, and a project that is done
   await expect(header(page).getByText("Customer dashboard · Done")).toBeVisible();
   await openList(page);
   const done = page.getByRole("button", { name: /^Done/ });
-  if (await done.getAttribute("aria-expanded") !== "true") await done.click();
-  await expect(inList(page, /^An idea Done · Customer dashboard/)).toBeVisible();
-  const name = inList(page, /Was over before/).getByText("Customer dashboard", { exact: true });
-  await expect(name).toBeVisible();
-  expect(await name.evaluate((each) => each.scrollWidth - each.clientWidth)).toBeLessThanOrEqual(0);
+  await done.click();
+  await expect(inList(page, /^An idea Done$/)).toBeVisible();
+  await expect(inList(page, /^Was over before #12 · Done$/)).toBeVisible();
 });
 
 test("a project with a spec takes the owner's title everywhere, its details keep the issue's, and an empty title brings that back", async ({ page, choreo, context }) => {

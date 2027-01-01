@@ -23,7 +23,7 @@ export const Failed = ({ of }: { of: Failure }) => (
 // On a phone the list of projects hides the header with its mark, so it has the spinner too.
 export const Loading = () => useBehind().length > 0 && <Spinner className="mx-1 text-muted-foreground" />
 
-// Whether what is on the page is up to date. It keeps its place in the header, so nothing moves when it shows.
+// Whether what is on the page is up to date. It has room in the header only while it shows.
 export function Status({ runnerProblem }: { runnerProblem: string | null }) {
   const { state } = useLive()
   const [open, setOpen] = useState(false)
@@ -32,9 +32,10 @@ export function Status({ runnerProblem }: { runnerProblem: string | null }) {
   const lasting = failures.filter((each) => each.lasting)
   const messages = [...new Set([...lasting.map((each) => `${each.message} This page shows what was there at ${clock(each.since)}.`), ...(runnerProblem ? [`${runnerProblem}. Runs may be old, missing or without their tickets.`] : []), ...(state.projectsProblem ? [`${state.projectsProblem}. ${runnerProblem ? "Messages" : "Runs and messages"} still show.`] : []), ...(state.problem ? [`${state.problem}. Titles and checks may be old.`] : [])])]
   return (
-    <div className="flex size-8 shrink-0 items-center justify-center">
-      {messages.length > 0 ? <Button variant="ghost" size="icon" aria-label="Not up to date" onClick={() => setOpen(true)}><TriangleAlertIcon className="size-5 text-destructive" /></Button>
-        : behind.length > 0 && <Spinner className="text-muted-foreground" />}
+    <>
+      {(messages.length > 0 || behind.length > 0) && <div className="flex size-8 shrink-0 items-center justify-center">
+        {messages.length > 0 ? <Button variant="ghost" size="icon" aria-label="Not up to date" onClick={() => setOpen(true)}><TriangleAlertIcon className="size-5 text-destructive" /></Button> : <Spinner className="text-muted-foreground" />}
+      </div>}
       <DetailSheet open={open} onClose={() => setOpen(false)} title={messages.length > 0 ? "Not up to date" : "Up to date again"}>
         <div className="flex flex-col items-start gap-4 p-4 pt-0">
           {messages.map((message) => <p key={message} className="wrap-anywhere">{message}</p>)}
@@ -42,7 +43,7 @@ export function Status({ runnerProblem }: { runnerProblem: string | null }) {
           {lasting.length > 0 && <TryAgain of={lasting} />}
         </div>
       </DetailSheet>
-    </div>
+    </>
   )
 }
 

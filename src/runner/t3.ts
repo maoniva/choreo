@@ -5,7 +5,7 @@ import { readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
-import { isLive, type RunRow, type StepRow, type ThreadRow } from "../model.ts";
+import { activeIn, isLive, newestOf, type RunRow, type StepRow, type ThreadRow } from "../model.ts";
 import { pictureAt } from "../pictures.ts";
 import { workflowNames } from "../workspaces.ts";
 import { openCommand, t3Cli } from "./command.ts";
@@ -265,7 +265,7 @@ export const openT3 = (folder = t3Folder(), cli = t3Cli(), temporary = [tmpdir()
     const newsAt = times.flatMap((at) => (at === null ? [] : [String(at)])).sort().at(-1) ?? null;
     // A thread begins with a message, so one without a turn is about to have it.
     const works = turns.length === 0 || turns.some((turn) => (turn.status === "queued" && !isHeld(turn)) || ACTIVE.has(String(turn.status)));
-    return { state: asks ? "waits" : works ? "works" : "finished", newsAt };
+    return { state: asks ? "waits" : works ? "works" : "finished", newsAt, activeAt: newestOf([newsAt, activeIn({ updatedAt: String(thread.updated_at) })]) };
   };
   const isAsking = (thread: string) => all("threads that ask").some((row) => row.thread_id === thread);
   const turns = (thread: string) => {

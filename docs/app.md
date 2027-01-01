@@ -17,12 +17,17 @@ page is the web app itself, so most changes need no new app. Develop and test in
   `window.choreoApp.keyboard` says that a build does this; in one without it the page stays as in Safari.
 - On the iPhone a picture can be saved to Photos. The page links to `choreo:save/` and the picture's id, and the app answers
   with a `saved` event. `window.choreoApp.photos` says that a build does this.
+- The page shows web pages in frames, and on the Mac PDFs too, at `/framed/<id>`, for which the app is asked as for a link.
+  By itself a frame can ask for any address below `/framed/`, and for nothing else, and the app opens only `/framed/<id>` of these. Else a
+  web page could open a browser by itself. On a touch screen a PDF has a button that opens it.
+  `window.choreoApp.frames` says that a build allows them. In one without it the page has no frames, and a button opens the file.
 - Until the server answers, the app shows `src-tauri/shell/`.
 
 ## What the page may do
 
-`src-tauri/src/links.rs` decides where every link goes, and has the tests. Only the page itself opens in the window. A file
-that an agent posted opens in the browser, or on the iPhone in Safari's own view over the app, which runs apart from it. The
+`src-tauri/src/links.rs` decides where every link goes, and has the tests. Of Choreo's own addresses only three open: the page in the window,
+`/framed/<id>` in a frame of it, and `/media/<id>`, a file that Choreo serves, such as one an agent posted, in the browser, or on the
+iPhone in Safari's own view over the app, which runs apart from it. The rest go nowhere. The
 page may ask Tauri for nothing but moving the Mac's window, and by a link for an update or to save a picture that Choreo
 serves. The server's checks of `Host` and `Origin` are the same for the
 app, because the page comes from the server.

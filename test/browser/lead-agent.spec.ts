@@ -1,6 +1,6 @@
 // What the owner does with a lead thread's agent besides writing to it: answering its question, and stopping it.
 import type { Page } from "@playwright/test";
-import { addItem, addQuestion, addRun, addWaiting, expect, overflow, test } from "./stand-in.ts";
+import { AGAIN, addItem, addQuestion, addRun, addWaiting, expect, overflow, test } from "./stand-in.ts";
 
 const box = (page: Page) => page.getByRole("textbox", { name: "Message to the agent" });
 const card = (page: Page) => page.getByRole("form", { name: "The agent's question" });
@@ -140,6 +140,7 @@ test("a message that was refused since the agent asks something can be removed",
   await box(page).fill("Never mind");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log(page).getByText("Not delivered")).toBeVisible();
+  await expect(log(page).getByText("It waits for an answer")).toBeVisible(); // It comes above the message and moves what is pressed.
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(log(page).getByText("Never mind")).toHaveCount(0);
   await page.reload();
@@ -211,7 +212,7 @@ const holdsReads = async (page: Page, { first = () => {}, times }: { first?: () 
   let begin = () => {};
   const held = new Promise<void>((done) => { release = done; });
   const begun = new Promise<void>((done) => { begin = done; });
-  await page.route("**/api/thread?*", async (route) => { first(); first = () => {}; const response = await route.fetch(); begin(); await held; await route.fulfill({ response }).catch(() => {}); }, { times });
+  await page.route("**/api/thread?*", async (route) => { first(); first = () => {}; const response = await route.fetch(AGAIN); begin(); await held; await route.fulfill({ response }).catch(() => {}); }, { times });
   return { begun, release };
 };
 const hide = (page: Page) => page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });

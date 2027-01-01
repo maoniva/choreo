@@ -35,7 +35,7 @@ test("while T3 Code is away, the sidebar has the projects from their own rows", 
   await expect(page.getByRole("link", { name: /Went on before.*#938 · State not known/ })).toBeVisible();
   await page.getByRole("button", { name: /^Done/ }).click();
   await expect(page.getByRole("link", { name: /Was over before.*#937 · Done/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Without a spec.*Notebook/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Without a spec/ })).toBeVisible();
   await page.getByRole("link", { name: /Went on before/ }).click();
   await expect(page).toHaveURL(/#\/notebook-938/);
   await expect(page.locator("header").getByText(/^Notebook \/ #938 · State not known/)).toBeVisible();
@@ -109,16 +109,14 @@ test("a question is answered with one of its options", async ({ page, choreo }) 
   expect(choreo.store.find({ workspace: "notebook", key: "q1" })!.answer!.choice).toBe("Below");
 });
 
-test("the sidebar keeps to the workspace that this browser chose before", async ({ page, choreo }) => {
+test("a browser that chose a workspace before shows all of them", async ({ page, choreo }) => {
   const add = choreo.db.prepare("insert into workflow_runs values (?, 'choreo-implement-spec', 'x', 'waiting', null, ?, null, null, null, '2026-12-30T10:00:00Z', null)");
   add.run("c", '{"spec":12,"branch":"spec-other","notify":"first"}');
   await page.addInitScript(() => localStorage.setItem("project", "Choreo"));
   await page.goto(`${choreo.url}/`);
   if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
   await expect(page.getByRole("link", { name: /spec-other #12/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /940/ })).toBeHidden();
-  await page.getByRole("button", { name: "Workspace: Choreo" }).click();
-  await page.getByRole("menuitem", { name: "All workspaces" }).click();
+  await expect(page.getByRole("button", { name: /^Workspace/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /940/ })).toBeVisible();
 });
 
@@ -204,7 +202,8 @@ test("a project that is over counts what is new in the sidebar, and has its post
   await page.goto(`${choreo.url}/`);
   if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
   await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Done \(1\)/ }).getByLabel("1 unread")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Done \(1\) 1 new$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Notebook 0 not done, 1 new$/ })).toBeVisible();
   await page.getByRole("button", { name: /^Done/ }).click();
   await page.getByRole("link", { name: /#940/ }).click();
   await expect(page.getByRole("log").getByText("It is done")).toBeVisible();
@@ -216,6 +215,7 @@ test("a project that is over counts what is new in the sidebar, and has its post
   // Only there: the chat, which has the link too, can still be on the page for a moment.
   await expect(page.locator("[data-panel=artifacts]").getByRole("link", { name: /The result/ })).toBeVisible();
   if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
+  await expect(page.getByRole("button", { name: /^Notebook 0 not done$/ })).toBeVisible();
   await expect(page.getByLabel("1 unread")).toHaveCount(0);
 });
 

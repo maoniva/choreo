@@ -16,12 +16,14 @@ import { lineOf } from "./runner/runner.ts";
 import type { Store } from "./store.ts";
 
 export type Send = (status: number, type: string, body: string | Buffer, lasts?: string) => void;
+// The page frames artifacts at an address of their own and nothing else, so that none can take its frame to a file by itself, which the apps open in a browser.
+const framesOf = (host = "") => (/^[\w.-]+(:\d+)?$/.test(host) ? `${host}/framed/` : "'none'");
 export const sender = (request: IncomingMessage, response: ServerResponse): Send => (status, type, body, lasts = "no-cache") => {
   const tag = `"${createHash("sha1").update(body).digest("base64url")}"`;
   const headers = {
     "content-type": type, etag: tag, "cache-control": lasts, "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer", "x-frame-options": "DENY",
-    "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'",
+    "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'; " + `frame-src ${framesOf(request.headers.host)}`,
   };
   if (request.headers["if-none-match"] === tag || request.headers["if-none-match"] === `W/${tag}`) return void response.writeHead(304, headers).end();
   if (!String(request.headers["accept-encoding"]).includes("gzip")) return void response.writeHead(status, headers).end(body);
@@ -89,11 +91,13 @@ export const ROUTES: Route[] = [
     const done = projects.saveNotes(body);
     return "status" in done ? sendError(send, done.status, done.error!) : send(200, "application/json", JSON.stringify(done));
   } },
-  { method: "GET", path: "/media/*", answer: ({ request, response, send, path }, { store }) => {
-    const id = /^\/media\/([0-9a-f]{32})$/.exec(path)?.[1];
+  ...(["media", "framed"] as const).map((place): Route => ({ method: "GET", path: `/${place}/*`, answer: ({ request, response, send, path }, { store }) => {
+    const id = /^\/\w+\/([0-9a-f]{32})$/.exec(path)?.[1];
     const artifact = id ? store.artifact(id) ?? pictureById(id) : null;
-    return artifact ? sendMedia(request, response, artifact) : send(404, "text/plain", "Not found");
-  } },
+    const framed = place === "framed";
+    if (!artifact || (framed && request.headers["sec-fetch-dest"] === "document")) return send(404, "text/plain", "Not found");
+    sendMedia(request, response, artifact, framed);
+  } })),
   { method: "GET", path: "/app/*", answer: ({ request, response, send, path }, { store }) => {
     if (!sendApp(request, response, store.folder, path, `https://${request.headers.host}`)) send(404, "text/plain", "Not found");
   } },

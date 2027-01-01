@@ -34,6 +34,8 @@ export const age = (since: string, now: number) => {
 export const lasting = ({ from, to }: { from: string; to: string }) => age(from, Date.parse(to)).replace("now", "under 1m")
 export const ago = (since: string, now: number) => (age(since, now) === "now" ? "just now" : `${age(since, now)} ago`)
 export const clock = (time: string) => new Date(time).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+// How long a video is, as "1:05".
+export const playingTime = (seconds: number) => { const all = Math.round(seconds); return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, "0")}` }
 const TODAY = "Today"
 export const dayOf = (time: string, now: number) => {
   const day = (at: number) => new Date(at).toDateString()
@@ -55,11 +57,8 @@ export const projectState = (project: Pick<Project, "agent" | "leadThread" | "do
 // Nobody has to give a project a title.
 export const titleOf = ({ title }: Pick<Project, "title">) => title || "New project"
 export const landedIn = (spec: Spec) => spec.tickets.filter((ticket) => ticket.stage === "landed").length
-// How many tickets landed, and what the run is at unless that is building them.
-export const progressOf = (spec: Spec) => {
-  const landed = landedIn(spec), all = spec.tickets.length
-  return [(spec.status !== "running" || landed === all) && stateOf(spec), all > 0 && `${landed}/${all}`].filter(Boolean).join(" · ")
-}
+// What a run is at, or null while it builds its tickets, which the bar beside it says.
+export const headerState = (spec: Spec) => (spec.status === "running" && landedIn(spec) < spec.tickets.length ? null : stateOf(spec))
 export const checksText = (pr: Ticket["pr"]) => {
   const { passed = 0, failed = 0, pending = 0 } = pr?.info ?? {}
   return [passed && `${passed} passed`, failed && `${failed} failed`, pending && `${pending} running`].filter(Boolean).join(", ")
