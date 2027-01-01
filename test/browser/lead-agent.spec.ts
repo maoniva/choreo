@@ -140,6 +140,7 @@ test("a message that was refused since the agent asks something can be removed",
   await box(page).fill("Never mind");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log(page).getByText("Not delivered")).toBeVisible();
+  await expect(log(page).getByText("It waits for an answer")).toBeVisible(); // It comes above the message and moves what is pressed.
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(log(page).getByText("Never mind")).toHaveCount(0);
   await page.reload();
