@@ -124,6 +124,10 @@ function leaveToReader(element: HTMLElement) {
 }
 function followFinger(viewer: PhotoSwipe) {
   let from: PointerEvent | null = null
+  // While something is dragged no frame takes the mouse, which would keep the end of it to itself (`style.css`).
+  const isDragged = (is: boolean) => viewer.element?.classList.toggle("is-dragged", is)
+  viewer.on("pointerDown", () => isDragged(true))
+  viewer.on("pointerUp", () => isDragged(false))
   viewer.on("pointerDown", ({ originalEvent }) => { from = readIn(originalEvent) ? originalEvent as PointerEvent : null })
   // Up and down it scrolls what is read, which neither moves nor closes the viewer.
   viewer.on("pointerMove", (event) => {

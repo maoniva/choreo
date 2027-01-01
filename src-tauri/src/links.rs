@@ -27,9 +27,10 @@ fn is_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|each| each.is_ascii_hexdigit())
 }
 
-/// What the page shows in a frame of its own, for which the app is asked too. The server sends it to nothing but a frame.
+/// What the page shows in a frame of its own, for which the app is asked too. The server refuses it where a browser says that it is not for a frame,
+/// and the page lets its frames go nowhere else.
 fn is_framed(url: &Url) -> bool {
-    url.query() == Some("framed") && url.path().strip_prefix("/media/").is_some_and(is_id)
+    url.path().strip_prefix("/framed/").is_some_and(is_id)
 }
 
 pub fn goes(url: &Url, server: &Url) -> Goes {
@@ -72,9 +73,9 @@ mod tests {
 
     #[test]
     fn what_the_page_frames_stays_in_it() {
-        let media = "https://machine.tail.ts.net:4747/media/0123456789abcdef0123456789abcdef";
-        assert_eq!(to(&format!("{media}?framed")), Goes::Here);
-        for url in [format!("{media}?other"), format!("{media}0?framed"), "https://machine.tail.ts.net:4747/api/state?framed".into(), "https://machine.tail.ts.net:4747/media/../app/a?framed".into()] {
+        let framed = "https://machine.tail.ts.net:4747/framed/0123456789abcdef0123456789abcdef";
+        assert_eq!(to(framed), Goes::Here);
+        for url in [format!("{framed}0"), format!("{framed}/a"), framed.replace("framed", "media"), "https://machine.tail.ts.net:4747/framed/../api/state".into()] {
             assert_eq!(to(&url), Goes::ToFile, "{url}");
         }
     }

@@ -196,6 +196,7 @@
 :root { --unsafe-top: env(safe-area-inset-top); --unsafe-right: env(safe-area-inset-right); --unsafe-bottom: env(safe-area-inset-bottom); --unsafe-left: env(safe-area-inset-left); } /* For viewer.tsx to read. */
 .pswp__tools { position: absolute; inset: 0; z-index: 10; pointer-events: none !important; /* Only its buttons take a press. */ opacity: 0; transition: opacity 200ms; }
 .pswp--ui-visible .pswp__tools { opacity: 1; }
+.pswp.is-dragged iframe { pointer-events: none; }
 .pswp:not(.pswp--ui-visible) .pswp__tools * { pointer-events: none; }
 
 /* A stage's colour, for whatever is inside something that names its stage. In the dark they are calm, but light enough for text.

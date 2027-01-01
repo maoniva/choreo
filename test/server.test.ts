@@ -146,28 +146,33 @@ test("html and svg are sandboxed without this page's origin, and other files dow
   assert.equal((await ask("GET", await serveFile("empty.txt", ""))).status, 200);
 });
 
-test("media may be framed only by the page, which may frame only what is its own", async () => {
+const inFrame = (path: string) => path.replace("/media/", "/framed/");
+test("media may be framed only by the page, which may frame only media", async () => {
   for (const [name, content] of [["f.html", "<html>"], ["f.svg", "<svg></svg>"], ["f.txt", "x"], ["f.pdf", "%PDF-1.4"]] as const)
     assert.match((await ask("GET", await serveFile(name, content))).headers["content-security-policy"], /frame-ancestors 'self'(;|$)/, name);
   const { headers } = await ask("GET", "/");
-  assert.match(headers["content-security-policy"], /frame-src 'self'(;|$)/);
+  assert.match(headers["content-security-policy"], new RegExp(`frame-src ${HOST}/framed/$`)); // Narrower than all that is its own.
   assert.equal(headers["x-frame-options"], "DENY");
 });
 
 test("the sandbox of a web page is as narrow as it was, also in a frame", async () => {
   const path = await serveFile("s.html", "<html><p>A page");
   const policy = "default-src 'none'; frame-ancestors 'self'; sandbox allow-scripts; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'";
-  for (const each of [path, `${path}?framed`]) assert.equal((await ask("GET", each)).headers["content-security-policy"], policy);
+  for (const each of [path, inFrame(path)]) assert.equal((await ask("GET", each)).headers["content-security-policy"], policy);
 });
 
 test("a web page in a frame also passes on Escape, and what is for a frame opens nowhere else", async () => {
   const path = await serveFile("e.html", "<html><p>A page");
-  const framed = await ask("GET", `${path}?framed`, { "sec-fetch-dest": "iframe" });
-  assert.match(framed.body, /^<html><p>A page\n<script>.*Escape.*<\/script>$/);
+  const framed = await ask("GET", inFrame(path), { "sec-fetch-dest": "iframe" });
+  assert.match(framed.body, /^<script>[^<]*Escape[^<]*<\/script><html><p>A page$/);
+  // Right after the doctype, without which the page would look otherwise.
+  for (const [index, start] of ["<!doctype html>", "\ufeff<!DOCTYPE html>", "<!-- a --> <!-- b -->\n<!doctype html>"].entries())
+    assert.match(Buffer.from((await ask("GET", inFrame(await serveFile(`d${index}.html`, `${start}<p>A page<!-- cut`)))).body, "latin1").toString("utf8"), new RegExp(`^${start}<script>[^<]*</script><p>A page<!-- cut$`));
+  assert.equal((await ask("GET", inFrame(await serveFile("many.html", `${"<!-- a -->".repeat(3000)}<p>`)))).status, 200); // Without an end to reading it.
   assert.equal(framed.headers["content-length"], String(framed.body.length));
   assert.equal((await ask("GET", path)).body, "<html><p>A page");
-  assert.equal((await ask("GET", `${await serveFile("e.txt", "x")}?framed`)).body, "x");
-  assert.equal((await ask("GET", `${path}?framed`, { "sec-fetch-dest": "document" })).status, 404);
+  assert.equal((await ask("GET", inFrame(await serveFile("e.txt", "x")))).body, "x");
+  assert.equal((await ask("GET", inFrame(path), { "sec-fetch-dest": "document" })).status, 404);
 });
 
 test("the built page is served, its assets for good, and nothing else beside it", async () => {

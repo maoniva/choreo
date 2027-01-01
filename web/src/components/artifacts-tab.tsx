@@ -94,13 +94,13 @@ function Tile({ placed: { of: { link, file }, width, rowHeight, height } }: { pl
 const srcOf = ({ id }: Artifact) => `/media/${id}`
 
 function Small({ of, width, height }: { of: Artifact; width: number; height: number }) {
-  const room = { src: srcOf(of), width, height }
+  const room = { width, height }
   const ending = <Ending of={of} />
   switch (kindOf(of)) {
     case "image": return <Photo of={of} />
     case "video": return <Film of={of} />
-    case "page": return canFrame ? <SmallPage {...room} /> : ending
-    case "text": return <SmallText {...room} otherwise={ending} />
+    case "page": return canFrame ? <SmallPage id={of.id} {...room} /> : ending
+    case "text": return <SmallText src={srcOf(of)} {...room} otherwise={ending} />
     default: return ending
   }
 }

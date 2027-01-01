@@ -9,7 +9,7 @@ export const kindOf = ({ shown, type }: Artifact): Kind =>
 
 // An app from before this would open each frame in a browser.
 export const canFrame = !app || app.frames === true
-export const framed = (src: string) => `${src}?framed`
+export const framedSrc = (id: string) => `/framed/${id}`
 
 // Reads at most the first `bytes` of a text. `isCut`: there is more of it.
 export type Text = { text: string; isCut: boolean }

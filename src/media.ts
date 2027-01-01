@@ -31,8 +31,15 @@ export const sendFile = (request: IncomingMessage, response: ServerResponse, pat
   pipeline(createReadStream(path, { start, end }), response, () => {});
 };
 
-// A frame keeps the keys that are pressed in it, so a web page there tells the viewer of Escape, unless it used that itself.
-const TELLS_ESCAPE = `\n<script>addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented) parent.postMessage("escape", "*") })</script>`;
+// A frame keeps the keys that are pressed in it, so a web page there tells the viewer of Escape, unless it used that itself. This comes right after
+// the doctype, since what the page leaves open at its end would take it in, and goes once it has run, so that the page is as it was.
+const TELLS_ESCAPE = `<script>document.currentScript.remove(); addEventListener("keydown", (event) => { if (event.key === "Escape") setTimeout(() => { if (!event.defaultPrevented) parent.postMessage("escape", "*") }) })</script>`;
+const DOCTYPE = /^(?:\xef\xbb\xbf)?(?:\s|<\?[^>]*>|<!--(?:(?!-->)[^])*-->)*<!doctype[^>]*>/i; // In latin1, where each byte is a letter.
+const tellingEscape = (page: Buffer) => {
+  const head = page.toString("latin1", 0, 65536);
+  const at = (DOCTYPE.exec(head) ?? /^(?:\xef\xbb\xbf)?/.exec(head)!)[0].length;
+  return Buffer.concat([page.subarray(0, at), Buffer.from(TELLS_ESCAPE), page.subarray(at)]);
+};
 
 // `framed`: for a frame of Choreo's page. The apps let such an address open in their window, so it is for nothing but a frame.
 export const sendMedia = (request: IncomingMessage, response: ServerResponse, { path, type, shown, name }: Artifact & { path: string }, framed: boolean) => {
@@ -41,6 +48,6 @@ export const sendMedia = (request: IncomingMessage, response: ServerResponse, { 
     "content-disposition": `${shown === "download" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`,
   };
   if (!framed || !type.startsWith("text/html")) return sendFile(request, response, path, about);
-  const body = Buffer.concat([readFileSync(path), Buffer.from(TELLS_ESCAPE)]);
+  const body = tellingEscape(readFileSync(path));
   response.writeHead(200, { ...about, "x-content-type-options": "nosniff", "content-length": body.length }).end(request.method === "HEAD" ? undefined : body);
 };

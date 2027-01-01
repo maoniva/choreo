@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { app } from "@/lib/app"
-import { canFrame, framed, useText, type Kind } from "@/lib/artifact"
+import { canFrame, framedSrc, useText, type Kind } from "@/lib/artifact"
 
 type Of = { kind: Kind; src: string; id: string; name: string; caption: string }
 type Shows = { viewer: PhotoSwipe; of: Of; isCurrent: boolean }
@@ -28,12 +28,13 @@ export function Slide({ viewer, index, of }: { viewer: PhotoSwipe; index: number
   if (of.kind === "video") return <Film {...shows} />
   if (of.kind === "text") return <Sheet {...shows} />
   if (of.kind === "page" && canFrame) return <Page {...shows} />
-  if (of.kind === "pdf" && canFrame && !isTouch()) return isCurrent ? <iframe data-reads src={framed(of.src)} title={of.name} className={sheet} onMouseLeave={({ currentTarget }) => currentTarget.blur() /* So that the keys are the viewer's again. */} /> : <span className={sheet} />
+  if (of.kind === "pdf" && canFrame && !isTouch()) return isCurrent ? <iframe data-reads src={framedSrc(of.id)} title={of.name} className={sheet} onMouseLeave={({ currentTarget }) => currentTarget.blur() /* So that the keys are the viewer's again. */} /> : <span className={sheet} />
   return <Plain of={of} />
 }
 
 // It runs only while it is the one that shows, so that none that is beside it makes a sound or takes the keys.
-function Page({ viewer, of: { src, name }, isCurrent }: Shows) {
+// It keeps the keys when the mouse leaves it, unlike a PDF, since something may be being typed in it.
+function Page({ viewer, of: { id, name }, isCurrent }: Shows) {
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => {
     // All that a page can say, and all it does is close the viewer.
@@ -41,13 +42,16 @@ function Page({ viewer, of: { src, name }, isCurrent }: Shows) {
     addEventListener("message", heard)
     return () => removeEventListener("message", heard)
   }, [viewer])
-  return isCurrent ? <iframe ref={frame} data-reads src={framed(src)} sandbox="allow-scripts" title={name} className={`${sheet} pointer-coarse:pointer-events-none!`} /> : <span className={sheet} />
+  return isCurrent ? <iframe ref={frame} data-reads src={framedSrc(id)} sandbox="allow-scripts" title={name} className={`${sheet} pointer-coarse:pointer-events-none!`} /> : <span className={sheet} />
 }
 
 function Film({ viewer, of: { src, name }, isCurrent }: Shows) {
   const video = useRef<HTMLVideoElement>(null)
   useEffect(() => {
-    if (!isCurrent) video.current!.pause()
+    if (!isCurrent) {
+      video.current!.pause()
+      video.current!.blur() // Or else the space bar would play it again out of sight.
+    }
     const stop = () => video.current?.pause()
     viewer.on("close", stop)
     return () => viewer.off("close", stop)

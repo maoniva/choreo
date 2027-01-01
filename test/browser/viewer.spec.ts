@@ -45,7 +45,7 @@ test("it goes through all of the panel in its order but links, with the keys and
     () => expect(shown(page).locator("iframe").contentFrame().getByText("Ran")).toBeVisible(),
     () => expect(shown(page).getByText("Line 1", { exact: false }).first()).toBeVisible(),
     () => expect(shown(page).locator("video[controls]")).toBeVisible(),
-    () => (isPhone(page) ? expect(shown(page).getByRole("button", { name: "Open" })).toBeVisible() : expect(shown(page).locator("iframe")).toHaveAttribute("src", /\?framed$/)),
+    () => (isPhone(page) ? expect(shown(page).getByRole("button", { name: "Open" })).toBeVisible() : expect(shown(page).locator("iframe")).toHaveAttribute("src", /^\/framed\//)),
     () => expect(shown(page).getByRole("button", { name: "Download" })).toBeVisible(),
     () => expect(shown(page).locator("img.pswp__img").first()).toBeVisible(),
   ];
@@ -74,6 +74,26 @@ test("a web page can be used in it, and Escape closes it also after a press ther
   await inside.getByLabel("Name").click();
   await page.keyboard.type("Ada");
   await expect(inside.getByLabel("Name")).toHaveValue("Ada");
+  await page.keyboard.press("Escape");
+  await expect(viewer(page)).toHaveCount(0);
+});
+
+test("Escape closes it also in a page that ends in the middle of a comment, but not where the page uses it", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "On a phone a finger on it goes on.");
+  FILES["cut.html"] = "<!doctype html><button>Press me</button><p>A page<!-- to be";
+  FILES["uses.html"] = `<!doctype html><button>Press me</button><p id=it>Open</p><script>addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); it.textContent = "Shut"; } })</script>`;
+  post(choreo, "one", 1, ["cut.html", "uses.html"]);
+  await open(page, choreo, "uses.html");
+  const inside = shown(page).locator("iframe").contentFrame();
+  expect(await inside.locator("html").evaluate(() => document.compatMode)).toBe("CSS1Compat");
+  await inside.getByRole("button").click();
+  await page.keyboard.press("Escape");
+  await expect(inside.getByText("Shut")).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(viewer(page)).toBeVisible();
+  await page.reload();
+  await open(page, choreo, "cut.html");
+  await shown(page).locator("iframe").contentFrame().getByRole("button").click();
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
 });
@@ -132,6 +152,47 @@ test("a video stops when the viewer goes on", async ({ page, choreo }) => {
   await expect.poll(() => video.evaluate((of) => (of as HTMLVideoElement).paused)).toBe(true);
 });
 
+test("a video that was played with the keys gets none of them once the viewer went on", async ({ page, choreo }) => {
+  post(choreo, "one", 1, ["wide.mp4", "flat.png"]);
+  await open(page, choreo, "wide.mp4");
+  const video = (await shown(page).locator("video").elementHandle())!;
+  await video.evaluate((of) => { const film = of as HTMLVideoElement; film.muted = true; film.loop = true; film.focus(); return film.play(); });
+  await page.keyboard.press("ArrowRight");
+  await isAt(page, 2, 2);
+  await expect.poll(() => video.evaluate((of) => (of as HTMLVideoElement).paused)).toBe(true);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(300);
+  expect(await video.evaluate((of) => (of as HTMLVideoElement).paused)).toBe(true);
+});
+
+for (const name of ["page.html", "report.pdf"]) test(`a drag that ends over ${name} is over`, async ({ page, choreo }) => {
+  test.skip(isPhone(page), "It takes a mouse.");
+  post(choreo, "one", 1, [name, "flat.png"]);
+  await open(page, choreo, name);
+  const left = () => shown(page).evaluate((of) => of.getBoundingClientRect().left);
+  await page.mouse.move(40, 450);
+  await page.mouse.down();
+  await page.mouse.move(300, 450, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(left).toBe(0);
+  await page.mouse.move(40, 450, { steps: 6 });
+  await page.mouse.move(120, 455, { steps: 6 });
+  await page.waitForTimeout(200);
+  expect(await left()).toBe(0);
+  // What is in the frame has the mouse again.
+  await expect(shown(page).locator("iframe")).toHaveCSS("pointer-events", "auto");
+});
+
+test("a right-click on a web page in the wall is on its link", async ({ page, choreo }) => {
+  post(choreo, "one", 1, ["page.html"]);
+  await page.goto(`${choreo.url}/${WALL}`);
+  await expect(tiles(page).locator("iframe").contentFrame().getByRole("button")).toBeVisible();
+  await page.evaluate(() => addEventListener("contextmenu", (event) => { document.title = `On ${(event.target as Element).closest("a")?.dataset.name}`; event.preventDefault(); }));
+  const { x, y, width, height } = (await tiles(page).locator("[data-frame]").boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2, { button: "right" });
+  await expect(page).toHaveTitle("On page.html");
+});
+
 test("nothing is downloaded before its button is pressed", async ({ page, choreo }) => {
   const [flat, zip] = post(choreo, "one", 1, ["flat.png", "data.zip"]).artifacts;
   const asked: string[] = [];
@@ -180,6 +241,19 @@ const attempt = async (name, act) => { try { went[name] = String(await act()); }
 </script>`;
 test.describe("a web page that tries to get out", () => {
   test.use({ tolerates: /./ }); // The browser logs each of its tries.
+  // The apps are asked of each address that a frame goes to, and open a file by itself in a browser.
+  test("cannot go to a file by itself, which the apps would open in a browser", async ({ page, choreo }) => {
+    FILES["leaves.html"] = `<!doctype html><script>if (top !== self) location.href = "/media/" + location.pathname.split("/").at(-1)</script><p>A page`;
+    const [leaves] = post(choreo, "leaves", 1, ["leaves.html"]).artifacts;
+    const asked: string[] = [];
+    page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() !== page.mainFrame()) asked.push(new URL(request.url()).pathname); });
+    await open(page, choreo, "leaves.html");
+    await page.waitForTimeout(800);
+    expect(asked).toContain(`/framed/${leaves!.id}`);
+    expect(asked).not.toContain(`/media/${leaves!.id}`);
+    await expect(page).toHaveURL(`${choreo.url}/${WALL}`);
+  });
+
   test("reaches neither the page, its answers nor its state, and takes it nowhere", async ({ page, choreo }) => {
     FILES["attack.html"] = ATTACK.replace("<script>", `<script>const ORIGIN = ${JSON.stringify(choreo.url)};`);
     post(choreo, "attack", 1, ["attack.html", "flat.png"]);
