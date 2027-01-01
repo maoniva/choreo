@@ -124,7 +124,7 @@ function SpecItem({ spec, active, unread, needs }: { spec: Spec; active: boolean
       <SidebarMenuButton size="lg" isActive={active} render={link} className={ROW}>
         <span className="flex w-full min-w-0 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5">{unread > 0 && <Dot />}<span className={cn("truncate", unread > 0 ? "font-semibold" : "font-medium")}>{spec.title}</span></span>
-          <Path workspace={null} label={spec.label} className="text-xs text-muted-foreground">{stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length}`}</Path>
+          <Path workspace={null} label={spec.label} className="@container text-xs text-muted-foreground">{stateOf(spec)}{spec.tickets.length > 0 && ` · ${landedIn(spec)}/${spec.tickets.length}`}</Path>
           {live && spec.tickets.length > 0 && <StageBar spec={spec} className="h-[5px]" />}
           {needs > 0 && <span className="flex items-center gap-1 text-xs font-medium text-destructive"><CircleHelpIcon className="size-3.5" />{needs} need{needs === 1 ? "s" : ""} you</span>}
         </span>

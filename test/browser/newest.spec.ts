@@ -135,7 +135,9 @@ for (const app of [false, true]) for (const where of ["the chat", "a project's t
   await expect(tab(page, where === "the chat" ? "Chat" : "Thread")).toBeInViewport({ ratio: 0.9 });
 
   await scrollBy(page, -300);
-  await page.locator("header").first().click({ position: { x: page.viewportSize()!.width / 2, y: 24 } });
+  // On a wide screen the bar is in the middle, and a press on that opens the counts.
+  if (isPhone(page)) await page.locator("header").first().click({ position: { x: page.viewportSize()!.width / 2, y: 24 } });
+  else await page.getByTitle("Show the top part").click();
   await expect(top(page)).toBeInViewport({ ratio: 1 });
   expect(await y()).toBeCloseTo(before + 400, 0);
   await scrollBy(page, 50);

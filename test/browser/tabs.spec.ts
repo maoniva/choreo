@@ -38,6 +38,8 @@ test("a spec has its lead thread and its notes as tabs, each with an address", a
   await tab(page, "Thread").click();
   await expect(page).toHaveURL(/#\/notebook-940\/thread$/);
   await expect(page.getByText("I started the run")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open in T3 Code" })).toHaveAttribute("href", "t3code://threads/env/first"); // Only there, and no longer in the header.
+  await expect(page.locator("[data-panel=thread]").getByRole("button", { name: "Open in T3 Code" })).toBeInViewport();
   await box(page).fill("Hold the closing checks");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(choreo.sent).toContain("thread\nsend\n--json\nfirst\n-\nHold the closing checks\n");
@@ -49,6 +51,17 @@ test("a spec has its lead thread and its notes as tabs, each with an address", a
   await page.reload();
   await isUp(page, "Notes");
   await expect(notes(page)).toHaveText("Ask about the menus");
+});
+
+test("Open in T3 Code is in sight at the foot of a long lead thread too", async ({ page, choreo }) => {
+  addItem(choreo.db, "first", 1, { type: "assistant_message", text: LINES });
+  await page.goto(`${choreo.url}/${SPEC}/thread`);
+  await expect(page.getByText("Line 60", { exact: true })).toBeInViewport();
+  const button = page.getByRole("button", { name: "Open in T3 Code" });
+  await expect(button).toBeInViewport({ ratio: 1 });
+  const gap = async () => { const [own, row] = [(await button.boundingBox())!, (await tab(page, "Thread").boundingBox())!]; return own.y - row.y - row.height; };
+  await expect.poll(gap).toBeGreaterThanOrEqual(0); // As the page opens it can still move.
+  await button.click({ trial: true }); // Nothing lies over it.
 });
 
 test("a link to the lead thread opens its tab, and going back leaves it", async ({ page, choreo }) => {
