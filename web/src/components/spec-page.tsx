@@ -22,7 +22,6 @@ import { cn } from "@/lib/utils"
 const BOARD_WIDTH = 1000 // Five columns of tickets that can still be read.
 // In a container: with less room than this the rows go from edge to edge, as on a phone.
 const list = "flex flex-col pb-[calc(env(safe-area-inset-bottom)+2.5rem)] @min-[40rem]:gap-1 @min-[40rem]:px-2 @min-[40rem]:pt-3"
-const wide = "mx-auto flex max-w-4xl flex-col pb-[calc(env(safe-area-inset-bottom)+2.5rem)] sm:gap-1 sm:px-4 sm:pt-3"
 
 type Props = { spec: Spec; route: Route; setSmall: (to: boolean) => void }
 
@@ -46,7 +45,7 @@ function DockedPage({ spec, route, setSmall }: Props) {
       case "chat": return <Conversation spec={spec} />
       case "tickets": return <TicketsPanel spec={spec} />
       case "timeline": return <Timeline spec={spec} />
-      case "artifacts": return <div className="mx-auto flex w-full max-w-4xl flex-col px-4 pt-3 pb-10"><ArtifactsTab spec={spec} /></div>
+      case "artifacts": return <ArtifactsTab spec={spec} />
       case "thread": return threadOf(spec)
       case "notes": return notesOf(spec)
     }
@@ -105,7 +104,7 @@ function TabbedPage({ spec, route, setSmall }: Props) {
       {(panel) => <>
         <TabsContent data-panel="chat" value="chat" className={cn("flex flex-col", panel)}><Conversation spec={spec} /></TabsContent>
         <TabsContent data-panel="tickets" value="tickets" className={cn("@container", still ? "min-h-0" : "flex-none", panel)}><div className={still ? "flex h-full flex-col" : list}><Tickets spec={spec} board={board} /></div></TabsContent>
-        <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><div className={wide}><ArtifactsTab spec={spec} /></div></TabsContent>
+        <TabsContent data-panel="artifacts" value="artifacts" className={cn("flex-none", panel)}><ArtifactsTab spec={spec} /></TabsContent>
         <TabsContent data-panel="timeline" value="timeline" className={cn("flex flex-col", panel)}><Timeline spec={spec} /></TabsContent>
         <TabsContent data-panel="thread" value="thread" className={cn("flex flex-col", panel)}>{threadOf(spec)}</TabsContent>
         <TabsContent data-panel="notes" value="notes" className={cn("flex flex-col", panel)}>{notesOf(spec)}</TabsContent>
