@@ -17,6 +17,7 @@ const open = async (page: Page, choreo: Choreo) => {
   if (isPhone(page)) await page.getByRole("button", { name: "All projects" }).click();
   await expect(list(page)).toBeInViewport();
   await expect(plus(page)).toBeInViewport({ ratio: 1 });
+  await expect.poll(async () => (await boxOf(foot(page))).left).toBe(0); // On a phone it slides in.
 };
 const boxOf = async (what: Locator) => { const { x, y, width, height } = (await what.boundingBox())!; return { left: x, right: x + width, top: y, bottom: y + height, middle: y + height / 2, width, height }; };
 const newerApp = ({ store }: Choreo) => {
