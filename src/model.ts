@@ -41,6 +41,8 @@ export const activeIn = (thread: Pick<ThreadRow, "updatedAt"> | undefined) => (t
 const byStart = (a: { started_at: string }, b: { started_at: string }) =>
   a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0;
 
+const byNumber = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+
 const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/;
 export const pullRequestIn = (text: string | null | undefined) => {
   const found = PULL_REQUEST.exec(text ?? "");
@@ -254,6 +256,7 @@ const ticketOf = (
       }
   const took = stage === "landed" && note === "Landed" && last?.ended_at ? { from: runs[0]!.started_at, to: last.ended_at } : null;
   return {
+    order: null, // Choreo's own file has it, since these runs can be gone one day.
     id, label: workspace.label(id), title: title || issue?.title || "", url: workspace.url(id), stage, note, since, stopped,
     questions: openQuestions(runs, from), paused: pausedReason(runs), cloud, blockedBy: blockedBy.map(workspace.label), pr,
     round: latestBuild ? stageOfRun(latestBuild, buildSteps).round : 0,
@@ -307,6 +310,13 @@ export const groupRuns = (runs: RunRow[]): Group[] => {
     } else found?.others.push(run);
   }
   return [...groups.values()];
+};
+
+// The tickets of a spec that have started, the first one first. Of two that started at the same time, that is the one with the lower number in the tracker.
+const startedIn = ({ ticketRuns }: Group): string[] => {
+  const first = new Map<string, string>();
+  for (const run of ticketRuns.toSorted(byStart)) { const id = String(parse(run.input_json).ticket); if (!first.has(id)) first.set(id, run.started_at); }
+  return [...first].sort(([a, from], [b, to]) => (from === to ? byNumber(a, b) : from < to ? -1 : 1)).map(([id]) => id);
 };
 
 const STOPPED_SHOWN_MS = 14 * 24 * 3600 * 1000;
@@ -458,7 +468,7 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   // `landed` also names tickets of earlier specs that the branch grew from, so it adds no ticket here.
   const ids = new Set([...titles.keys(), ...runsOf.keys()]);
   spec.tickets = [...ids].map((each) => ticketOf(each, workspace, runsOf.get(each) ?? [], graph, landed, titles.get(each) ?? "", from))
-    .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+    .sort((a, b) => byNumber(a.id, b.id));
   spec.activeAt = lastActivityOf(group, spec, from, full);
   return spec;
 };
@@ -544,7 +554,7 @@ export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || N
 export const byEnd = (a: Spec, b: Spec) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1);
 
 // `leads` has the thread that each one's runs tell, before anyone else was made to hear it.
-export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[]; leads: Map<string, string | null> } => {
+export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[]; started: Map<string, string[]>; leads: Map<string, string | null> } => {
   const groups = groupRuns(from.runs);
   const held = chainQuestions(from.runs, from);
   const specs: Spec[] = [];
@@ -572,5 +582,6 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
   for (const spec of [...specs, ...past]) spec.activeAt = newestOf([spec.activeAt, askedAt.get(spec.key)]);
   specs.sort(byRank);
   past.sort(byEnd);
-  return { specs, past, leads: new Map([...specs, ...past].map(({ key }) => [key, leadNotifyOf(key, groups, from.runs)])) };
+  const started = new Map(groups.filter(({ key }) => only === undefined || key === only).map((group) => [group.key, startedIn(group)]));
+  return { specs, past, started, leads: new Map([...specs, ...past].map(({ key }) => [key, leadNotifyOf(key, groups, from.runs)])) };
 };

@@ -68,6 +68,7 @@ export type Agent = {
   model: string | null; startedAt: string; endedAt: string | null; lastActivity: string | null; asking: boolean;
 };
 export type Ticket = {
+  order: number | null; // The number of the order in which the tickets of its spec started, which it keeps. Null before it starts, and while no number can be kept for it.
   id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
   stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
   blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;

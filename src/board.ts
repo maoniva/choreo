@@ -54,6 +54,12 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     });
     try { store.projects.learn(seen, isAll); } catch { /* The state says why, and so does the log. */ }
   };
+  // Gives the tickets their numbers, also those of specs that are over, which the list does not have: their runs can be gone before they are opened.
+  const number = ({ specs, past, started }: ReturnType<typeof build>) => {
+    try { store.projects.number(started); } catch { /* As above. */ }
+    const numbers = store.projects.numbersOf();
+    for (const spec of [...specs, ...past]) for (const ticket of spec.tickets) ticket.order = numbers.get(spec.key)?.get(ticket.id) ?? null;
+  };
   // Another message than the runner's could quote what a thread holds.
   const problemOf = (error: unknown) => (error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why");
   const said = () => store.posts().map(answering.postNow);
@@ -70,7 +76,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     };
     const heard = heardBy(store);
     const runs = attempt(() => build({ ...runner.snapshot(), issue: github.issue, pr: github.pr, heardBy: heard }, Date.now(), only));
-    if (runs) learn(runs, only === undefined);
+    if (runs) { learn(runs, only === undefined); number(runs); }
     const posts = said();
     const fed = runs && attempt(() => lastRuns.keep(runs, posts, (run, wait) => runner.question(run, wait) !== null, only));
     if (runs && fed) {
