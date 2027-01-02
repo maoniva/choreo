@@ -2,7 +2,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGAIN, addItem, addThread, checkPost, expect, overflow, test, type Choreo } from "./stand-in.ts";
+import { AGAIN, PULL_SAID, addItem, addThread, checkPost, expect, overflow, test, type Choreo } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const TICKET = `${SPEC}/tickets/1200`;
@@ -52,7 +52,7 @@ test("a ticket has the tabs Timeline and Ticket, and PR once there is a pull req
   await expect(details(page).getByRole("tab")).toHaveText(["Timeline", "Ticket", "PR"]);
   await expect(tab(page, "Ticket")).toHaveAttribute("aria-selected", "true");
   await tab(page, "PR").click();
-  await expect(details(page).getByRole("button", { name: /^Open PR #77 in / })).toHaveAttribute("href", PULL);
+  await expect(details(page).getByRole("link", { name: /^Open PR #77 in / })).toHaveAttribute("href", PULL);
 });
 
 test("the address of a ticket and that of its pull request open it, and Back closes it", async ({ page, choreo }) => {
@@ -335,6 +335,159 @@ test.describe("comments that cannot be read", () => {
   });
 });
 
+// --- The pull request
+
+const row = (page: Page) => details(page).locator("[data-slot=pull-row]");
+const badge = (page: Page) => row(page).getByRole("button", { name: /^Checks: / });
+const checks = (page: Page) => row(page).getByRole("list", { name: "Checks" }).getByRole("listitem");
+const pullSays = ({ root }: Choreo, more: object) => writeFileSync(join(root, "pull"), JSON.stringify({ ...PULL_SAID, ...more }));
+const check = (name: string, conclusion: string, from: number, to: number | null = null, more = {}) =>
+  ({ name, status: to === null ? "IN_PROGRESS" : "COMPLETED", conclusion, startedAt: ago(from), completedAt: to === null ? "0001-01-01T00:00:00Z" : ago(to), detailsUrl: `https://github.com/check/${name}`, ...more });
+const openPull = async (page: Page, choreo: Choreo, more: object = {}) => {
+  addPull(choreo);
+  pullSays(choreo, more);
+  await open(page, choreo, `${TICKET}/pull`);
+  await expect(row(page)).toContainText("+120 −34");
+};
+
+test("the row of a pull request has its number, state, checks and size, and stays right below the tabs while the description scrolls", async ({ page, choreo }) => {
+  await openPull(page, choreo, { body: LINES, statusCheckRollup: [check("types", "SUCCESS", 9, 8), check("tests", "SUCCESS", 9, 5)] });
+  await expect(row(page).getByRole("link", { name: /^Open PR #77 in / })).toHaveAttribute("href", PULL);
+  await expect(row(page).getByText("Open", { exact: true })).toBeVisible();
+  await expect(badge(page)).toHaveText("2 passed");
+  const colours = await row(page).evaluate((row) => [...row.querySelectorAll("span")].filter((each) => /^[+−]\d+$/.test(each.textContent!)).map((each) => getComputedStyle(each).color));
+  expect(new Set(colours).size).toBe(2);
+  await expect(details(page).getByText("Line 119")).toBeAttached(); // All of it, without a fold.
+  const head = details(page).locator("[data-slot=details-head]");
+  const whole = (await boxOf(head)).height;
+  // Both at once, since they move as the header gets smaller.
+  const gap = () => row(page).evaluate((row) => row.getBoundingClientRect().top - row.closest("[data-slot=details-head]")!.querySelector("[role=tablist]")!.getBoundingClientRect().bottom);
+  const before = await gap();
+  await scrollTo(page, 600);
+  await expect.poll(async () => (await boxOf(head)).height).toBeLessThan(whole - 15);
+  await expect(badge(page)).toBeInViewport();
+  expect(await gap()).toBeCloseTo(before, 0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("the badge says what failed and what runs, and opens the checks, what failed first, with their times and links", async ({ page, choreo }) => {
+  await openPull(page, choreo, { body: LINES, statusCheckRollup: [
+    check("types", "SUCCESS", 9, 8.5), check("browser", "", 7), check("tests", "FAILURE", 9, 4.75),
+    { context: "outside", state: "PENDING", startedAt: ago(3), targetUrl: "https://ci.example/1" }, { context: "bare", state: "SUCCESS", startedAt: ago(3), targetUrl: "" },
+    check("approval", "", 3, null, { status: "WAITING" }),
+  ] });
+  await expect(badge(page)).toHaveText("1 failed, 2 running, 1 waiting");
+  await expect(checks(page)).toHaveCount(0);
+  await badge(page).click();
+  await expect(checks(page)).toHaveText(["tests4m 15s", "browserfor 7m", "outsidefor 3m", "approval", "types30s", "bare"]);
+  await expect(checks(page).getByRole("img")).toHaveCount(6);
+  await expect(checks(page).first().getByRole("img", { name: "failed" })).toBeVisible();
+  await expect(checks(page).first().getByRole("link")).toHaveAttribute("href", "https://github.com/check/tests");
+  await expect(checks(page).nth(2).getByRole("link")).toHaveAttribute("href", "https://ci.example/1");
+  await expect(checks(page).last().getByRole("link")).toHaveCount(0);
+  // The description makes room for the list.
+  const head = details(page).locator("[data-slot=details-head]");
+  await expect.poll(async () => { const [top, text] = [await boxOf(head), await boxOf(details(page).getByText("The menus, natively"))]; return text.y - top.y - top.height; }).toBeGreaterThanOrEqual(0);
+  await scrollTo(page, 600);
+  await expect(checks(page).first()).toBeInViewport();
+  await badge(page).click();
+  await expect(checks(page)).toHaveCount(0);
+});
+
+const MANY = Array.from({ length: 14 }, (_, at) => check(`check-${at}`, "SUCCESS", 9, 8));
+// From the header, with the list in it, to where the description starts.
+const roomBelow = (page: Page) => scrolls(page).evaluate((box) => {
+  const head = box.parentElement!.querySelector("[data-slot=details-head]")!.getBoundingClientRect();
+  return box.querySelector("[role=tabpanel]")!.getBoundingClientRect().top - head.bottom;
+});
+const startsBelow = async (page: Page) => {
+  await expect.poll(async () => Math.abs(await roomBelow(page))).toBeLessThanOrEqual(1);
+  // It stays so once nothing moves any more.
+  await page.waitForTimeout(300);
+  expect(Math.abs(await roomBelow(page))).toBeLessThanOrEqual(1);
+};
+
+test("closing a long list of checks while the header is small leaves no gap", async ({ page, choreo }) => {
+  test.setTimeout(40_000); // It waits often for the header to come to rest.
+  await openPull(page, choreo, { body: LINES, statusCheckRollup: MANY });
+  await startsBelow(page);
+  await badge(page).click();
+  await expect(checks(page)).toHaveCount(14);
+  await startsBelow(page);
+  await scrollTo(page, 60);
+  await expect(details(page).locator("[data-slot=details-head]")).toHaveAttribute("data-small");
+  await badge(page).click();
+  await expect(checks(page)).toHaveCount(0);
+  await startsBelow(page);
+  // Further down the text stays where it is, whether the list opens or closes.
+  await scrollTo(page, 1500);
+  await expect(details(page).locator("[data-slot=details-head]")).toHaveAttribute("data-small");
+  const line = details(page).getByText("Line 60", { exact: true });
+  const at = (await boxOf(line)).y;
+  for (const count of [14, 0]) {
+    await badge(page).click();
+    await expect(checks(page)).toHaveCount(count);
+    await expect.poll(async () => Math.abs((await boxOf(line)).y - at)).toBeLessThanOrEqual(1);
+  }
+});
+
+test("each time a long list of checks opens, the description makes room for it", async ({ page, choreo }) => {
+  test.setTimeout(40_000); // It waits often for the header to come to rest.
+  await openPull(page, choreo, { body: LINES, statusCheckRollup: MANY });
+  // The badge's own arrow is still on its way all along, which says nothing of the header's height.
+  await badge(page).locator("svg").last().evaluate((arrow) => { arrow.style.transitionDuration = "60s"; });
+  for (let time = 0; time < 5; time += 1) {
+    await badge(page).click();
+    await expect(checks(page)).toHaveCount(14);
+    await startsBelow(page);
+    await badge(page).click();
+    await expect(checks(page)).toHaveCount(0);
+    await startsBelow(page);
+  }
+});
+
+test("the time of a check that runs goes on, and the badge changes while the tab is open", async ({ page, choreo }) => {
+  await page.clock.install();
+  let conclusion = "pending";
+  const began = new Date().toISOString();
+  await page.route("**/api/details?*", async (route) => {
+    const response = await route.fetch(AGAIN);
+    const json = await response.json();
+    json.pull.checks = [{ name: "tests", state: conclusion, url: null, from: began, to: conclusion === "pending" ? null : new Date(Date.parse(began) + 250_000).toISOString() }];
+    await route.fulfill({ response, json });
+  });
+  await openPull(page, choreo);
+  await expect(badge(page)).toHaveText("1 running");
+  await badge(page).click();
+  await expect(checks(page)).toHaveText(["testsfor under 1m"]);
+  await page.clock.fastForward(4 * 60_000);
+  await page.clock.runFor(60_000);
+  await expect(checks(page)).toHaveText([/^testsfor [45]m$/]);
+  conclusion = "failed";
+  await page.clock.runFor(10_000);
+  await expect(badge(page)).toHaveText("1 failed");
+  await expect(checks(page)).toHaveText(["tests4m 10s"]);
+});
+
+for (const [name, more] of [["Draft", { isDraft: true }], ["Closed", { state: "CLOSED", isDraft: true }], ["Merged", { state: "MERGED" }]] as const) test(`a pull request that is ${name.toLowerCase()} says so, and without checks there is no badge`, async ({ page, choreo }) => {
+  await openPull(page, choreo, more);
+  await expect(row(page).getByText(name, { exact: true })).toBeVisible();
+  await expect(row(page).getByText("Open", { exact: true })).toHaveCount(0);
+  await expect(badge(page)).toHaveCount(0);
+});
+
+test.describe("a pull request that cannot be read", () => {
+  test.use({ tolerates: /502/ });
+  test("still has its link, and says what went wrong", async ({ page, choreo }) => {
+    test.setTimeout(40_000); // What fails shows only once it goes on for a while.
+    addPull(choreo);
+    writeFileSync(join(choreo.root, "pull"), "nothing");
+    await open(page, choreo, `${TICKET}/pull`);
+    await expect(row(page).getByRole("link", { name: /^Open PR #77 in / })).toHaveAttribute("href", PULL);
+    await expect(details(page).getByRole("alert")).toContainText("GitHub could not be read: gh gave something else than details", { timeout: 20_000 });
+  });
+});
+
 test("messages and questions of a ticket are only in the chat", async ({ page, choreo }) => {
   choreo.store.post(checkPost({ key: "m", workspace: "notebook", spec: "940", ticket: "1200", kind: "message", title: "It is built", text: "With care" }));
   await open(page, choreo, SPEC);
@@ -356,4 +509,5 @@ test("the details of the spec itself have its description, its agents and its pu
   await expect(details(page).getByRole("tab")).toHaveText(["Spec", "PR #77"]);
   await open(page, choreo, `${SPEC}/tickets/spec/pull`);
   await expect(tab(page, "PR #77")).toHaveAttribute("aria-selected", "true");
+  await expect(row(page)).toContainText("+120 −34");
 });
