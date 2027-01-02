@@ -27,8 +27,9 @@ export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp
     const asked: any[] = [];
     const socket = await t3Socket(join(root, "t3"), (each) => { asked.push(each.message.payload); return t3Acts(db, each); });
     const gh = join(root, "gh-cli");
-    writeFileSync(gh, `#!/bin/sh\ncase "$1 $2" in "issue view") echo '{"title":"The menus","state":"OPEN","body":"Do **this** first","createdAt":"2026-12-30T10:00:00Z"}';; *) echo '{"data":{}}';; esac\n`);
+    writeFileSync(gh, `#!/bin/sh\ncase "$1 $2" in "issue view") echo '{"title":"The menus","state":"OPEN","body":"Do **this** first","createdAt":"2026-12-30T10:00:00Z"}';; "api --paginate") cat "${root}/comments" || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; };; *) echo '{"data":{}}';; esac\n`);
     chmodSync(gh, 0o755);
+    writeFileSync(join(root, "comments"), ""); // Those of every issue, one on a line.
     const server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../../src/server.ts")], {
       env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: gh }, stdio: ["ignore", "pipe", "inherit"] });
     try {

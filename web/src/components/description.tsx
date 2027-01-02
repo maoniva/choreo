@@ -45,7 +45,8 @@ function usePaneOf() {
   }
 }
 
-function Words({ text, whole }: { text: string; whole: boolean }) {
+// Markdown of the tracker's, whose links to what Choreo shows open it here.
+export function Words({ text, whole }: { text: string; whole: boolean }) {
   const words = useRef<HTMLDivElement>(null)
   const paneOf = usePaneOf()
   const follow = (event: MouseEvent) => {

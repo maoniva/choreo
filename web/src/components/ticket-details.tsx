@@ -1,6 +1,7 @@
 import { BotIcon, CloudIcon } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
 import { ActivityFeed } from "@/components/activity-feed"
+import { Comments } from "@/components/comments"
 import { Description, Outside, PullRequest } from "@/components/description"
 import { DetailTabs, Part } from "@/components/detail-sheet"
 import { Age, OutLink, agentUrl } from "@/components/links"
@@ -40,7 +41,7 @@ export function TicketDetails({ spec, ticket, tab, onTab }: { spec: Spec; ticket
       <div ref={box} key={at} data-slot="details-scroll" {...on.box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--head) scroll-pt-(--head) pb-[calc(env(safe-area-inset-bottom)+1rem)] select-text">
         <Alarms ticket={ticket} />
         <TabsContent value="timeline" className="flex flex-col gap-5 p-4"><Work spec={spec} ticket={ticket} /></TabsContent>
-        <TabsContent value="ticket" className="p-4"><Description of={{ ...of, view: "issue" }} url={ticket.url} whole /></TabsContent>
+        <TabsContent value="ticket" className="flex flex-col gap-6 p-4"><Description of={{ ...of, view: "issue" }} url={ticket.url} whole /><Comments of={of} /></TabsContent>
         {ticket.pr && <TabsContent value="pull" className="flex flex-col gap-5 p-4"><PullRequest of={{ ...of, view: "pull" }} url={ticket.pr.url} /></TabsContent>}
       </div>
     </Tabs>

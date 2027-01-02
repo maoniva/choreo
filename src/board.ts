@@ -1,7 +1,8 @@
-// What the page reads: the state of all or of one spec, its timeline and activity, one thread, and a description.
+// What the page reads: the state of all or of one spec, its timeline and activity, one thread, and a description with its comments.
 import { activity } from "./activity.ts";
 import type { Answering } from "./answer.ts";
 import { newestBuilds } from "./apps.ts";
+import { openComments } from "./comments.ts";
 import { openDetails } from "./details.ts";
 import { specFromRow, withQuestionsLeft } from "./feed.ts";
 import type { GitHub } from "./github.ts";
@@ -12,7 +13,7 @@ import type { Page } from "./page.ts";
 import type { Problems } from "./problems.ts";
 import { keepsTitle, type Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
-import type { Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
+import type { Comments, Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, postName, type Store } from "./store.ts";
 import { timeline } from "./timeline.ts";
 import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
@@ -23,11 +24,11 @@ const ACTIVITY_LIMIT = 5000;
 
 type ReadsFrom = {
   runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">; messages: Pick<Messages, "settle" | "unsent">;
-  details: ReturnType<typeof openDetails>; preview: boolean;
+  details: ReturnType<typeof openDetails>; comments: ReturnType<typeof openComments>; preview: boolean;
   freshMs: number; // For how long what was read is given again.
 };
 export type Board = ReturnType<typeof openBoard>;
-export const openBoard = ({ runner, store, github, page, problems, answering, messages, details, preview, freshMs }: ReadsFrom) => {
+export const openBoard = ({ runner, store, github, page, problems, answering, messages, details, comments, preview, freshMs }: ReadsFrom) => {
   const cache = new Map<string, { at: number; body: string }>();
   const cached = (key: string, make: () => object) => {
     const known = cache.get(key);
@@ -188,6 +189,14 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     return { title, model, running, asking, run, question, rows: known.rows };
   };
 
+  // A spec or one of its tickets, of those that the board itself shows.
+  const shownIn = (query: URLSearchParams) => {
+    const { specs, past } = JSON.parse(state(query.get("spec") ?? "")) as State;
+    const spec = [...specs, ...past].find((each) => each.key === query.get("spec"));
+    const ticket = query.get("ticket");
+    return ticket === null ? spec : spec?.tickets.find((each) => each.id === ticket);
+  };
+
   // Each gives JSON, or null for what is not there.
   return {
     state,
@@ -222,14 +231,14 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
       const parts = threadIn(query)?.parts(query.get("item") ?? "");
       return parts ? JSON.stringify({ parts } satisfies StepParts) : null;
     },
-    // Only of what the board itself shows: a spec or one of its tickets, or the pull request of either.
     details: async (query: URLSearchParams): Promise<string | null> => {
-      const { specs, past } = JSON.parse(state(query.get("spec") ?? "")) as State;
-      const spec = [...specs, ...past].find((each) => each.key === query.get("spec"));
-      const ticket = query.get("ticket");
-      const of = ticket === null ? spec : spec?.tickets.find((each) => each.id === ticket);
+      const of = shownIn(query);
       const url = query.get("view") === "pull" ? of?.pr?.url : of?.url;
       return url ? JSON.stringify(await details(url)) : null;
+    },
+    comments: async (query: URLSearchParams): Promise<string | null> => {
+      const url = shownIn(query)?.url;
+      return url ? JSON.stringify({ comments: await comments(url) } satisfies Comments) : null;
     },
     // What was read is read again the next time.
     refresh: () => cache.clear(),
