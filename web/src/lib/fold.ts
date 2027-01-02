@@ -92,8 +92,9 @@ const isWithin = ({ left, right, top, bottom }: DOMRect, x: number, y: number) =
 // number `data-number`, which is `data-pointed` from here while the mouse is on it, and the link over a row `data-whole`. What floats over the rows is
 // `data-floats`, and the lines behind the page are `data-bounce`. `above` and `below` are where the page gets room where it is too short to hold what is pointed at in its place.
 type Places = { page: RefObject<HTMLElement | null>; above: RefObject<HTMLElement | null>; below: RefObject<HTMLElement | null> }
-// What the mouse did while rows slid, which is looked at once they rest: `row` is the one whose number it went to. `isBefore`: that was before other slides took
-// the place of those, or what it rested for is gone. Something else may have come under it since, which was not pointed at, so then only that row's ticket folds.
+// What the mouse did while rows slid, which is looked at once they rest: `row` is the one whose number it went to. It is null where it went to no number, and
+// also without a move of the mouse, where the row it rested for went away while others slide. `isBefore`: that was before other slides took the place of those,
+// or what it rested for is gone. Something else may have come under it since, which was not pointed at, so then only that row's ticket folds.
 type Moved = { row: string | null; isBefore: boolean }
 // What has rows fold or go back: a press or a key, which counts more than where the mouse went before it, or else the mouse that rests or rows that come and go.
 type By = "press" | "rest"
@@ -173,7 +174,7 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
     const own = fold && row?.dataset.of === fold.ticket ? row : isOn ? all.find((each): each is HTMLElement | SVGElement => page.current!.contains(each) && !each.closest("[data-bounce]") && (each as HTMLElement).dataset.of !== undefined) : undefined
     return { ticket: own?.dataset.of ?? null, row: isOnNumber ? number.closest<HTMLElement>("[data-row]")!.dataset.row! : null }
   }
-  // With `only`, no ticket is brought out but by the number of that row.
+  // `only` says which numbers bring out their ticket: left out, any does; null, none does; a row, only that row's number.
   const look = (only?: string | null) => {
     const { ticket, row } = pointedAt()
     setLit(ticket)
