@@ -70,15 +70,21 @@ test("a check has its link, when it began and when it ended, as far as GitHub sa
   ]), [
     { name: "types", state: "passed", url: run.detailsUrl, from: BEGAN, to: ENDED },
     { name: "browser", state: "pending", url: run.detailsUrl, from: BEGAN, to: null },
-    { name: "queued", state: "pending", ...none, url: run.detailsUrl },
+    { name: "queued", state: "waiting", ...none, url: run.detailsUrl },
     { name: "skipped", state: "passed", ...none, url: run.detailsUrl },
     { name: "bare", state: "failed", ...none },
     { name: "old", state: "pending", url: status.targetUrl, from: BEGAN, to: null },
     { name: "done", state: "passed", ...none, url: status.targetUrl },
     { name: "odd", state: "failed", ...none },
   ]);
+  assert.deepEqual((await checksOf([{ context: "due", state: "EXPECTED" }])).map((each) => each.state), ["waiting"]);
   assert.deepEqual(await checksOf([]), []);
   assert.deepEqual(await checksOf(null), []);
+});
+
+test("checks of the same name say of which workflow they are", async () => {
+  const names = async (...checks: object[]) => (await checksOf(checks)).map((each) => each.name);
+  assert.deepEqual(await names({ name: "test", workflowName: "Page" }, { name: "test", workflowName: "App" }, { context: "test" }, { name: "types", workflowName: "Page" }), ["Page / test", "App / test", "test", "types"]);
 });
 
 test("what gh says went wrong with a description or a pull request is said", async () => {

@@ -17,7 +17,16 @@ const checkOf = (node: any): Check => {
   const to = timeOf(node?.completedAt);
   const runs = node?.status === "IN_PROGRESS" || node?.state === "PENDING";
   const isTimed = from !== null && (runs || (to !== null && node?.conclusion !== "SKIPPED"));
-  return { name: String(node?.name ?? node?.context ?? "Check"), state: checkStateOf(node), url: /^https?:\/\//.test(url) ? url : null, from: isTimed ? from : null, to: isTimed && !runs ? to : null };
+  const state = checkStateOf(node);
+  return { name: String(node?.name ?? node?.context ?? "Check"), state: state === "pending" && !runs && to === null ? "waiting" : state, url: /^https?:\/\//.test(url) ? url : null, from: isTimed ? from : null, to: isTimed && !runs ? to : null };
+};
+// With its workflow before the name, where another has the same.
+const checksOf = (nodes: any[]): Check[] => {
+  const all = nodes.map(checkOf);
+  return all.map((check, index) => {
+    const workflow = nodes[index]?.workflowName;
+    return workflow && all.some((other, at) => at !== index && other.name === check.name) ? { ...check, name: `${workflow} / ${check.name}` } : check;
+  });
 };
 const ISSUE_FIELDS = "title,body,state,createdAt";
 const PULL_FIELDS = `${ISSUE_FIELDS},isDraft,additions,deletions,changedFiles,headRefName,baseRefName,statusCheckRollup`;
@@ -38,7 +47,7 @@ export const openDetails = (folder: string, cli = process.env.GH_CLI ?? "gh") =>
       url, title: String(said.title), state: String(said.state), body: String(said.body ?? ""), at: String(said.createdAt),
       pull: pull ? {
         draft: said.isDraft === true, added: Number(said.additions), removed: Number(said.deletions), files: Number(said.changedFiles),
-        from: String(said.headRefName), into: String(said.baseRefName), checks: (said.statusCheckRollup ?? []).map(checkOf),
+        from: String(said.headRefName), into: String(said.baseRefName), checks: checksOf(said.statusCheckRollup ?? []),
       } : null,
     };
   };

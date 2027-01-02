@@ -196,7 +196,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     return ticket === null ? spec : spec?.tickets.find((each) => each.id === ticket);
   };
   // The page can know of one, such as a new pull request, before the state that is kept here does, so what is not in that is looked for once more.
-  const urlIn = (query: URLSearchParams, urlOf: (of: NonNullable<ReturnType<typeof shownIn>>) => string | null | undefined) => {
+  const urlEvenIfNew = (query: URLSearchParams, urlOf: (of: NonNullable<ReturnType<typeof shownIn>>) => string | null | undefined) => {
     const look = () => { const of = shownIn(query); return of && urlOf(of); };
     const url = look();
     if (url) return url;
@@ -238,11 +238,11 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
       return parts ? JSON.stringify({ parts } satisfies StepParts) : null;
     },
     details: async (query: URLSearchParams): Promise<string | null> => {
-      const url = urlIn(query, (of) => (query.get("view") === "pull" ? of.pr?.url : of.url));
+      const url = urlEvenIfNew(query, (of) => (query.get("view") === "pull" ? of.pr?.url : of.url));
       return url ? JSON.stringify(await details(url)) : null;
     },
     comments: async (query: URLSearchParams): Promise<string | null> => {
-      const url = urlIn(query, (of) => of.url);
+      const url = urlEvenIfNew(query, (of) => of.url);
       return url ? JSON.stringify({ comments: await comments(url) } satisfies Comments) : null;
     },
     // What was read is read again the next time.

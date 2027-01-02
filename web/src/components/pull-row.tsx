@@ -1,4 +1,4 @@
-import { ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleXIcon, ExternalLinkIcon } from "lucide-react"
+import { ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleXIcon, ClockIcon, ExternalLinkIcon } from "lucide-react"
 import { useId, useState } from "react"
 import type { Shown } from "@/components/description"
 import { OutLink } from "@/components/links"
@@ -14,6 +14,7 @@ const GREEN = "text-green-700 dark:text-green-400"
 const CHECKS = [
   { state: "failed", name: "failed", Icon: CircleXIcon, colour: "text-destructive" },
   { state: "pending", name: "running", Icon: CircleDashedIcon, colour: "text-muted-foreground" },
+  { state: "waiting", name: "waiting", Icon: ClockIcon, colour: "text-muted-foreground" },
   { state: "passed", name: "passed", Icon: CircleCheckIcon, colour: GREEN },
 ] as const
 const STATES: Record<string, string> = { OPEN: "Open", MERGED: "Merged", CLOSED: "Closed" }
@@ -46,7 +47,7 @@ export function PullRow({ of, url, label }: { of: Shown; url: string; label: str
   )
 }
 
-// What failed and what runs, or else how many passed.
+// What failed, what runs and what waits, or else how many passed.
 function ChecksBadge({ checks, open, list, onPress }: { checks: Check[]; open: boolean; list: string; onPress: () => void }) {
   const counts = CHECKS.map((each) => ({ ...each, count: checks.filter(({ state }) => state === each.state).length })).filter(({ count }) => count > 0)
   const { Icon, colour } = counts[0]!
@@ -62,7 +63,7 @@ function ChecksBadge({ checks, open, list, onPress }: { checks: Check[]; open: b
 function CheckList({ id, checks }: { id: string; checks: Check[] }) {
   const now = useNow()
   return (
-    <ul id={id} aria-label="Checks" className="-mx-1 mt-1 max-h-[45dvh] overflow-y-auto overscroll-contain">
+    <ul id={id} data-slot="checks-list" aria-label="Checks" className="-mx-1 pt-1 max-h-[45dvh] overflow-y-auto overscroll-contain">
       {CHECKS.flatMap(({ state, name, Icon, colour }) => checks.filter((check) => check.state === state).map((check, index) => {
         const row = "flex min-h-8 items-center gap-2 rounded-md px-1 pointer-coarse:min-h-11"
         const shown = (

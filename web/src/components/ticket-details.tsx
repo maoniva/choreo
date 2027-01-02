@@ -119,16 +119,22 @@ function useSmallHead() {
   const small = useRef(false)
   const turned = useRef(0) // As far up as it was scrolled while the header is whole, and as far down while it is small.
   const whole = useRef(0) // The `--head` that was last set.
+  const own = useRef(0) // How high the whole header is without the list that can be open in it.
   const set = (to: boolean) => { small.current = to; setIsSmall(to) }
-  // Not while it is small or on its way, when its height says nothing of the whole.
   const measure = () => {
     const at = head.current
-    if (!at || small.current || at.getAnimations({ subtree: true }).some((each) => each instanceof CSSTransition)) return
+    if (!at) return
+    const list = at.querySelector<HTMLElement>("[data-slot=checks-list]")?.offsetHeight ?? 0
+    // Not while it is small or anything in it is on its way, when its height says nothing of the whole. The list counts then too.
+    const isDrawnSmall = at.dataset.small !== undefined // Also just after it was told to be whole.
+    const isOnItsWay = at.getAnimations({ subtree: true }).some((each) => each instanceof CSSTransition)
+    if (!small.current && !isDrawnSmall && !isOnItsWay) own.current = at.offsetHeight - list
+    if (own.current === 0) return
     const scrolled = box.current!
     const was = scrolled.scrollTop // Before the room changes, with which the browser moves what is near the end.
-    const taller = at.offsetHeight - whole.current
-    whole.current = at.offsetHeight
-    at.parentElement!.style.setProperty("--head", `${at.offsetHeight}px`)
+    const taller = own.current + list - whole.current
+    whole.current = own.current + list
+    at.parentElement!.style.setProperty("--head", `${whole.current}px`)
     // What is read stays where it is, unless that is the start, which stays below the header.
     if (taller === 0 || was <= 0) return
     scrolled.scrollTop = was + taller
