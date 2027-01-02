@@ -197,6 +197,7 @@ test.describe("with a mouse", () => {
   });
 
   test("new rows that come while rows are folded move nothing, and the newest shows once the mouse leaves", async ({ page, choreo }) => {
+    test.slow(); // It waits for what the page reads twice.
     await open(page, choreo);
     const order = AT_FOOT, number = rowsOf(page, order).last().locator("[data-number]");
     await pointAt(page, number);
