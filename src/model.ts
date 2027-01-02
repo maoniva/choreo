@@ -102,7 +102,7 @@ export const slicesOf = (run: RunRow, stepsOf: Sources["stepsOf"], result: (run:
 
 // The number of a review of the final fixes, also of those made so that they can merge, or null for any other step.
 export const finalFixReviewIn = (name: string): string | null => /^final-(?:fix|land\/\d+)\/review\/(\d+)/.exec(name)?.[1] ?? null;
-export const FINAL_FIX = /^(final-fix|final\/fix|final-land\/\d+\/fix)/;
+export const FINAL_FIX = /^(final-fix(?!\/review\/)|final\/fix|final-land\/\d+\/(?:fix|again))/;
 export const roleOf = (name: string) => {
   const coordinate = /^coordinate\/(\d+)/.exec(name);
   if (coordinate) return `Coordinator, turn ${coordinate[1]}`;
