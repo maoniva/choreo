@@ -3,6 +3,7 @@
 import {
   groupRuns, isLive, offTrackIn, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type RunRow, type Sources, type StepRow,
 } from "./model.ts";
+import { withoutBlocking } from "./findings.ts";
 import { kindOf, type Workspace } from "./workspaces.ts";
 import type { Activity, Note, SpecActivity, Stage } from "./shared.ts";
 
@@ -52,7 +53,7 @@ const findingsOf = (run: RunRow, steps: StepRow[], turns: string[], from: From):
   findingNotes(turns.flatMap((turn) => (agentResult(run, steps, turn, from)?.findings ?? []) as any[]));
 export const findingNotes = (findings: any[]): Note[] =>
   findings.toSorted((a, b) => Number(b?.blocking === true) - Number(a?.blocking === true))
-    .flatMap((each) => note(String(each?.summary ?? "").replace(/^blocking\b[,.:;]?\s*/i, ""), each?.blocking === true ? "Blocking" : "Suggestion"));
+    .flatMap((each) => note(withoutBlocking(String(each?.summary ?? "")), each?.blocking === true ? "Blocking" : "Suggestion"));
 const reviewersOf = (steps: StepRow[], round: number) =>
   [...new Set(steps.flatMap((step) => (step.kind === "agent" ? /^review(?:-\w+)?\/(\d+)/.exec(step.name) ?? [] : []).slice(0, 1)))].filter((name) => name.endsWith(`/${round}`));
 export const answerNotes = (answers: any[]): Note[] => answers.flatMap((each) => note(each?.reason, each?.accepted === false ? "Not changed" : "Fixed"));

@@ -110,7 +110,7 @@ write in a project without a run goes to its lead thread, which the first messag
   `linear.app/<name>/issue/…`. A new key needs no restart. `src/comments.ts` reads all comments of a ticket the same way, only while its Ticket tab is open,
   and apart from the description, so that each shows without the other. `src/reading.ts` has what both share: nothing it throws names a key.
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
-  brought it about (review findings, what a fix answered, which checks failed).
+  brought it about (review findings, what a fix answered, which checks failed). In the details of a ticket a press on a review opens its findings in full, each with its answer.
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
 - `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab. The oldest row comes first.
 - `src/ticket-timeline.ts` gives the same of one ticket, for the details of it, with each review and its fixes as one step.
