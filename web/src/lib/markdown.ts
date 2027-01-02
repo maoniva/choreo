@@ -8,7 +8,8 @@ export const esc = (text: unknown) => String(text ?? "").replace(/[&<>"']/g, (c)
 const INLINE = /!\[([^\]\n]*)\]\(<?([^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+"[^"\n]*")?\)|`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]+)\]\(([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(https?:\/\/[^\s<>()\[\]`"]*[^\s<>()\[\]`".,;:!?'*])/g;
 const isWebAddress = (url: string) => { try { return ["https:", "http:"].includes(new URL(url).protocol); } catch { return false; } };
 
-const numbered = (text: string, numbers: Numbers) => partsOf(text, numbers).map((part) => {
+// `before` is what the reader sees before the text.
+const numbered = (text: string, numbers: Numbers, before = "") => partsOf(text, numbers, { before }).map((part) => {
   if (typeof part === "string") return esc(part);
   const has = Object.entries(circleOf(part)).map(([name, value]) => `${name}="${esc(value)}"`).join(" ");
   return `<span class="ticket-number" ${has}><span>${esc(part.label)}</span></span>`;
@@ -22,27 +23,30 @@ const shownPicture = (alt: string, source: string, links: boolean, pictures: Pic
   const words = alt && numbered(alt, numbersAt(source, numbers));
   return links && isWebAddress(source) ? `<a class="link" href="${esc(source)}" target="_blank" rel="noopener">${words || esc(source)}</a>` : words || esc(name);
 };
-const inline = (text: string, links: boolean, pictures: Pictures, numbers: Numbers): string => {
+const inline = (text: string, links: boolean, pictures: Pictures, numbers: Numbers, before = ""): string => {
   let out = "";
+  let seen = before;
   let at = 0;
   for (const found of text.matchAll(INLINE)) {
     const [whole, alt, source, code, bold, label, url, italic, bare] = [...found] as [string, ...(string | undefined)[]];
-    out += numbered(text.slice(at, found.index), numbers);
+    out += numbered(text.slice(at, found.index), numbers, seen);
+    seen += text.slice(at, found.index);
     at = found.index + whole.length;
     if (source !== undefined) out += shownPicture(alt!, source, links, pictures, numbers);
     else if (code !== undefined) out += `<code>${esc(code)}</code>`;
-    else if (bold !== undefined) out += `<strong>${inline(bold, links, pictures, numbers)}</strong>`;
-    else if (italic !== undefined) out += `<em>${inline(italic, links, pictures, numbers)}</em>`;
+    else if (bold !== undefined) out += `<strong>${inline(bold, links, pictures, numbers, seen)}</strong>`;
+    else if (italic !== undefined) out += `<em>${inline(italic, links, pictures, numbers, seen)}</em>`;
     else {
       const to = (url ?? bare)!;
-      const inner = bare === undefined ? inline(label!, false, pictures, numbersAt(to, numbers)) : esc(bare);
+      const inner = bare === undefined ? inline(label!, false, pictures, numbersAt(to, numbers), seen) : esc(bare);
       if (links && isWebAddress(to)) out += `<a class="link" href="${esc(to)}" target="_blank" rel="noopener">${inner}</a>`;
       // A file on the computer of the one who wrote it.
       else if (/^(\/(?!\/)|file:\/\/\/)/.test(to)) out += `<span title="${esc(to)}">${inner}</span>`;
       else out += links && bare === undefined ? esc(whole) : inner;
     }
+    seen += alt ?? code ?? bold ?? italic ?? label ?? bare ?? "";
   }
-  return out + numbered(text.slice(at), numbers);
+  return out + numbered(text.slice(at), numbers, seen);
 };
 
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;

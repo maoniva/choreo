@@ -79,6 +79,8 @@ test("labels are T3 Code's", () => {
   assert.deepEqual(["cd /a && FOO=1 timeout 5 cargo test", "cat <<E", "\"$X\" y"].map(programOf), ["cargo", "cat", null]);
   assert.equal(thoughtLine("**Reading the tests**\n\nLong."), "Reading the tests");
   assert.equal(thoughtLine("- I `read` [the **plan**.](https://x.test/a.b \"Plan\") Then more."), "I read [the plan.](https://x.test/a.b)");
+  for (const [open, close] of [["(", ")"], ['"', '"'], ["", ""]]) assert.equal(thoughtLine(`${open}[See the plan.](https://x.test)${close} Then I go on.`), `${open}[See the plan.](https://x.test)${close}`);
+  assert.equal(thoughtLine("see [a](https://x.test/a_(b)) and [b](<https://x.test/c>) and [c]()"), "see [a](https://x.test/a_(b)) and [b](https://x.test/c) and c");
   assert.match(thoughtLine(`a [${"b".repeat(5000)}](https://x.test) c`), /^a \[b+\]\(https:\/\/x\.test\)$/);
   assert.deepEqual([lasted(time(0), time(0.85)), lasted(time(0), time(4.2)), lasted(time(0), time(3723)), lasted(null, time(1))], ["850ms", "4.2s", "1h 2m 3s", null]);
 });

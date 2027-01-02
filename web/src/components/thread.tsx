@@ -14,7 +14,6 @@ import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigg
 import { isViewing, viewPressed } from "@/components/viewer"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow, useStep, useThread, type Icon, type Part, type Row, type Step } from "@/lib/live"
-import { linksIn } from "@/lib/numbers"
 import { closeThread, hasThreadBelow, threadHref, useThreadRoute } from "@/lib/route"
 import { useStaysAtFoot } from "@/lib/screen"
 import { followPull } from "@/lib/swipe"
@@ -137,7 +136,7 @@ function OneRow({ thread, row, now, open, toggle }: { thread: string; row: Row; 
     case "group": return (
       <TraceCollapsible>
         <TraceCollapsibleTrigger><TraceLine status={row.live ? "running" : row.failed ? "error" : undefined}><IconOf icon={row.icon} /><TraceTitle><Label of={row} /></TraceTitle></TraceLine></TraceCollapsibleTrigger>
-        {row.thought && <p className="mt-1 line-clamp-2 pl-6 text-sm text-muted-foreground">{linksIn(row.thought).map(({ text, to }, index) => <Written key={index} to={to ?? undefined}>{text}</Written>)}</p>}
+        {row.thought && <p className="mt-1 line-clamp-2 pl-6 text-sm text-muted-foreground"><Written hidesAddresses>{row.thought}</Written></p>}
         <TraceCollapsibleContent className="flex flex-col gap-2">{row.steps.map((step) => <OneStep key={step.id} thread={thread} step={step} />)}</TraceCollapsibleContent>
       </TraceCollapsible>
     )

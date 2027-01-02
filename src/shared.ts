@@ -161,6 +161,8 @@ export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }
 
 // --- One thread
 
+// What is between the round brackets of a Markdown link: where it leads, which can have brackets of its own or be in angle ones, and its title.
+export const LINK_TO = String.raw`<?([^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s[^)]*)?`;
 export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
 // `isWords`: the label is words, and not a command, a file or what was searched for.
 export type Step = { id: string; at: string; label: string; isWords: boolean; icon: Icon; failed: boolean; running: boolean; opens: boolean };

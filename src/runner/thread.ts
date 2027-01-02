@@ -2,7 +2,7 @@
 // (its session-logic.ts, MessagesTimeline.logic.ts and work-log/presentation.ts). Left out is what no workflow's thread has: an attempt that
 // another took the place of. An item's output is not in a row, since most are never opened: `partsOf` gives it.
 import { t3Tool } from "./t3-tools.ts";
-import type { Icon, Part, Row, Step, Subagent } from "../shared.ts";
+import { LINK_TO, type Icon, type Part, type Row, type Step, type Subagent } from "../shared.ts";
 
 export type Item = { id: string; type: string; status: string; runId: string | null; startedAt: string | null; completedAt: string | null; updatedAt: string; title: string | null; [more: string]: any };
 export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null };
@@ -165,13 +165,14 @@ const liveLabel = (item: Item, folder: string | null): string => {
 };
 // The first sentence of a thought, or its heading, without Markdown but for its links. Their addresses are put aside meanwhile, as they count for
 // nothing where it is cut, and two signs that no text has stand around the words of each.
+const LINK = new RegExp(String.raw`!?\[([^\]]*)\]\((?:${LINK_TO}|[^)]*)\)`, "g");
 const [OPENS, CLOSES] = ["\uE000", "\uE001"];
 export const thoughtLine = (text: string): string => {
   const addresses: string[] = [];
-  const marked = text.replace(/[\uE000\uE001]/g, "").replace(/!?\[([^\]]*)\]\(([^)]*)\)/g, (_, said: string, to: string) => { addresses.push(to.trim().split(/\s/)[0]!); return `${OPENS}${said}${CLOSES}`; });
+  const marked = text.replace(/[\uE000\uE001]/g, "").replace(LINK, (_, said: string, to = "") => { addresses.push(to); return `${OPENS}${said}${CLOSES}`; });
   const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(marked)?.[1];
   const plain = (heading ?? marked).replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "").replace(/`+|\*\*|~~/g, "").replace(/\s+/g, " ").trim();
-  const end = heading === undefined ? /[.?!]["'”’)]?\uE001?(?=\s)/.exec(plain) : null;
+  const end = heading === undefined ? /[.?!]["'”’)]?\uE001?["'”’)]?(?=\s)/.exec(plain) : null;
   let at = 0;
   return (end ? plain.slice(0, end.index + end[0].length) : plain).slice(0, LABEL_LENGTH)
     .replace(/\uE000([^\uE001]*)\uE001?/g, (_, said: string) => { const to = addresses[at++]; return said && to ? `[${said}](${to})` : said; });

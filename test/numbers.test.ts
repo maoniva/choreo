@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { openProjects } from "../src/projects.ts";
 import { markdown } from "../web/src/lib/markdown.ts";
-import { numbersFrom, spoken } from "../web/src/lib/numbers.ts";
+import { heardAs, numbersFrom, partsOf, spoken } from "../web/src/lib/numbers.ts";
 import { emptyT3 } from "./fixture.ts";
 import { serveOld } from "./old-choreo.ts";
 
@@ -126,6 +126,20 @@ test("a workspace whose numbers have letters has them replaced too", () => {
   assert.equal(shown("AVH-26 before AVH-261, on feature/AVH-26 and avh-26", ecos), "<p>(3|AVH-26) before AVH-261, on feature/AVH-26 and avh-26</p>");
   const two = numbersFrom([ticket(26, 3, "AVH-26"), ticket(27, 4, "AVH-27")]);
   assert.equal(shown("AVH-26/AVH-27, AVH-26-AVH-27, AVH-26-menus", two), "<p>(3|AVH-26)/(4|AVH-27), (3|AVH-26)-(4|AVH-27), AVH-26-menus</p>");
+});
+
+test("a number right after another repository's name stays as it is, also where that name is a link or bold", () => {
+  const bare = (text: string) => partsOf(text, known, { hidesAddresses: true }).map((part) => (typeof part === "string" ? part : heardAs(part))).join("");
+  assert.equal(bare("Look at [other/repo](https://github.com/other/repo)#1200 now, and [the plan](https://x.test/a_(b)) of #120."), "Look at other/repo#1200 now, and the plan of ticket 2, Title <120>.");
+  assert.equal(bare("other/[repo](https://x.test)#1200, other/repo[#1200](https://x.test)"), "other/repo#1200, other/repo#1200");
+  for (const text of ["[other/repo](https://github.com/other/repo)#1200", "**other/repo**#1200", "other/repo**#1200**", "*other/repo*[#1200](https://x.test)"]) assert.equal(shown(text), markdown(text), text);
+  assert.equal(shown("**Left:** #1200, *#120*"), "<p><strong>Left:</strong> (6|#1200), <em>(2|#120)</em></p>");
+});
+
+test("a link that is written out keeps its number too where it has a title or is cut off", () => {
+  const url = "https://github.com/other/repo/issues/1200";
+  for (const text of [`[#1200](${url} "Plan")`, `[#1200](<${url}>)`, `[#1200](${url.slice(0, 30)}`]) assert.equal(spoken(text, known), text);
+  assert.equal(spoken('[#1200](https://x.test "Plan") it', known), '[ticket 6, Title <1200>](https://x.test "Plan") it');
 });
 
 test("words that are only heard name the ticket by its number and its title", () => {

@@ -1,5 +1,5 @@
 // What a ticket of the open spec is called: by the number of the order in which it started, once it did, and before by the tracker's.
-import type { Ticket } from "../../../src/shared.ts"
+import { LINK_TO, type Ticket } from "../../../src/shared.ts"
 
 export type Numbered = { label: string; order: number; title: string; url: string }
 export type Numbers = { all: Numbered[]; label: RegExp | null }
@@ -27,31 +27,39 @@ export const numbersAt = (url: string, numbers: Numbers): Numbers => {
   return numbersFrom(numbers.all.filter((each) => each !== own))
 }
 
-// A text with links in it as Markdown writes them, in its parts: the words of each link with where it leads, and what is between them.
-const LINK = /\[([^\]\n]+)\]\(([^\s)]*)\)/g
-export const linksIn = (text: string): { text: string; to: string | null }[] => {
-  const parts: { text: string; to: string | null }[] = []
-  let at = 0
-  for (const found of text.matchAll(LINK)) {
-    parts.push({ text: text.slice(at, found.index), to: null }, { text: found[1]!, to: found[2]! })
+// What a pattern finds in a text from `from` on, and the text between, in turn.
+function* segments(text: string, pattern: RegExp, from = 0): Generator<string | RegExpExecArray> {
+  let at = from
+  for (const found of text.matchAll(pattern)) {
+    if (found.index < at) continue
+    yield text.slice(at, found.index)
+    yield found
     at = found.index + found[0].length
   }
-  return [...parts, { text: text.slice(at), to: null }].filter((part) => part.text !== "")
+  yield text.slice(at)
 }
-
-const split = (text: string, { all, label }: Numbers): (string | Numbered)[] => {
+// A link as Markdown writes it, which has no end where the text was cut in it.
+const LINK = new RegExp(String.raw`\[([^\]\n]+)\]\(${LINK_TO}(\)|$)`, "g")
+const SEEN = 200 // So much of what is before a text tells whether a number at its start can be one.
+const split = (text: string, { all, label }: Numbers, before: string): (string | Numbered)[] => {
   if (label === null) return [text]
-  const parts: (string | Numbered)[] = []
-  let at = 0
-  for (const found of text.matchAll(label)) {
-    parts.push(text.slice(at, found.index), all.find((each) => each.label === found[0])!)
-    at = found.index + found[0].length
-  }
-  return [...parts, text.slice(at)]
+  const start = before.slice(-SEEN)
+  return [...segments(start + text, label, start.length)].map((each) => (typeof each === "string" ? each : all.find(({ label }) => label === each[0])!))
 }
-// A text, with each tracker's number of a ticket that started as that ticket. A link that is written out stays so.
-export const partsOf = (text: string, numbers: Numbers): (string | Numbered)[] =>
-  linksIn(text).flatMap(({ text, to }) => (to === null ? split(text, numbers) : ["[", ...split(text, numbersAt(to, numbers)), `](${to})`])).filter((part) => part !== "")
+// A text, with each tracker's number of a ticket that started as that ticket. A link that is written out stays so, or shows only its words with
+// `hidesAddresses`. `before` is what the reader sees before the text.
+export const partsOf = (text: string, numbers: Numbers, { before = "", hidesAddresses = false } = {}): (string | Numbered)[] => {
+  const parts: (string | Numbered)[] = []
+  let seen = before
+  for (const each of segments(text, LINK)) {
+    if (typeof each === "string") { parts.push(...split(each, numbers, seen)); seen += each; continue }
+    const [whole, words = "", to = "", end] = each
+    const said = split(words, end ? numbersAt(to, numbers) : NONE, seen)
+    parts.push(...(hidesAddresses ? said : ["[", ...said, whole.slice(words.length + 1)]))
+    seen += words
+  }
+  return parts.filter((part) => part !== "")
+}
 
 export const heardAs = ({ order, title }: Numbered) => `ticket ${order}${title && `, ${title}`}`
 // For where words are only heard.

@@ -18,9 +18,10 @@ export const useSpoken = () => { const now = useNumbers(); return (text: string)
 
 // A text with the tracker's number of each ticket that started as the number of its order, in a circle (`ticket-number` in style.css). The text in the
 // page stays the tracker's, for what is copied. `beside`: the title of the ticket is next to it. `to`: where a link with these words leads.
-export function Written({ children, beside = false, to }: { children: string; beside?: boolean; to?: string }) {
+// `hidesAddresses`: a link in the text shows only its words.
+export function Written({ children, beside = false, to, hidesAddresses }: { children: string; beside?: boolean; to?: string; hidesAddresses?: boolean }) {
   const all = useNumbers()
-  return partsOf(children, to === undefined ? all : numbersAt(to, all)).map((part, index) => (typeof part === "string" ? <Fragment key={index}>{part}</Fragment>
+  return partsOf(children, to === undefined ? all : numbersAt(to, all), { hidesAddresses }).map((part, index) => (typeof part === "string" ? <Fragment key={index}>{part}</Fragment>
     : <span key={index} className="ticket-number" {...circleOf(part, beside)}><span>{part.label}</span></span>))
 }
 
