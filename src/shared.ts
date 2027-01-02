@@ -161,8 +161,12 @@ export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }
 
 // --- One thread
 
-// What is between the round brackets of a Markdown link: where it leads, which can have brackets of its own or be in angle ones, and its title.
-export const LINK_TO = String.raw`<?([^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s[^)]*)?`;
+// What is between the round brackets of a Markdown link: where it leads, which can have brackets of its own or be in angle ones, and its title in quotes.
+// It has one capture group, which those who build a pattern with it read by its position and give to `addressIn`. `LINK` in the page's numbers.ts has the
+// title once more, for one that was cut off.
+export const LINK_TO = String.raw`\s*([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*`;
+// The address without the angle brackets around it.
+export const addressIn = (to: string) => to.replace(/^<(.+)>$/, "$1");
 export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
 // `isWords`: the label is words, and not a command, a file or what was searched for.
 export type Step = { id: string; at: string; label: string; isWords: boolean; icon: Icon; failed: boolean; running: boolean; opens: boolean };

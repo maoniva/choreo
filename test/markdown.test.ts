@@ -36,6 +36,13 @@ test("a picture shows when it is served, and is a link or its words otherwise", 
   assert.equal(markdown("`![x](/tmp/a.png)`", { "/tmp/a.png": id }), "<p><code>![x](/tmp/a.png)</code></p>");
 });
 
+test("an address loses the angle bracket at its end only where one opened it", () => {
+  const to = (text: string) => /href="([^"]*)"/.exec(markdown(text))?.[1];
+  assert.equal(to("[a](https://x.test/<b>) c"), "https://x.test/&#60;b&#62;");
+  assert.equal(to("[a](<https://x.test/<b>>) c"), "https://x.test/&#60;b&#62;");
+  assert.equal(to("[a](<https://x.test/b>) c"), "https://x.test/b");
+});
+
 test("a link to a file of the writer's says only its name", () => {
   assert.equal(markdown("[http.ts:42](/home/a/http.ts:42)"), '<p><span title="/home/a/http.ts:42">http.ts:42</span></p>');
 });
