@@ -133,3 +133,16 @@ test("what an agent thinks, does and shows in a thread has the number, and its c
   await expect(thread.locator("[data-slot=trace-title]", { hasText: "echo #1200" }).locator(".ticket-number")).toHaveCount(0);
   await expect(thread.locator("[data-slot=trace-title]", { hasText: "Look at" }).locator(".ticket-number")).toHaveCount(1);
 });
+
+test("a number that begins an item of a list, in a link or other marks, stands in the middle of its circle, as any other does", async ({ page, choreo }) => {
+  fill(choreo);
+  const link = (id: number) => `[#${id}](https://github.com/maoniva/notebook/issues/${id})`;
+  choreo.store.post(checkPost({ key: "list", workspace: "notebook", spec: "940", kind: "message", title: "List",
+    text: `Then ${link(1202)} landed\n\n- ${link(1202)} landed\n- #1200 is built\n\n1. ${link(1203)}\n\n2. **${link(1202)}** landed\n\n   And more\n\n- [**#1202**](https://github.com/maoniva/notebook/issues/1202) landed\n- **#1202** landed\n- *#1203* landed\n- [#1200](/plans/menus.md) landed` }));
+  await page.goto(`${choreo.url}/${SPEC}`);
+  const numbers = page.locator('[data-said="message list"]').last().locator(".ticket-number");
+  await expect(numbers).toHaveCount(9);
+  // WebKit had the mark of the item in the circle, which pushed the number down. The tracker's is on the same line, without a size.
+  const downs = await numbers.evaluateAll((all) => all.map((each) => each.firstElementChild!.getBoundingClientRect().bottom - each.getBoundingClientRect().top));
+  for (const down of downs) expect(Math.abs(down - downs[0]!), downs.join(" ")).toBeLessThan(0.5);
+});

@@ -119,6 +119,7 @@ test.describe("with a mouse", () => {
   });
 
   test("on the number the rows of others between fold, what is under the mouse stays, and the page is where it was once the mouse leaves", async ({ page, choreo }) => {
+    test.slow(); // It goes through a long run more than once, and with a trace WebKit takes about twice as long.
     await open(page, choreo);
     for (const [order, which, up] of [[AT_FOOT, "last", false], [ABOVE, "first", true]] as const) {
       if (up) { await scrollTo(page, rowsOf(page, order).first()); await (await scrolled(page)).evaluate((all) => all.scrollBy({ top: 120, behavior: "instant" })); }

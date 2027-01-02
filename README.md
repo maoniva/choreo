@@ -143,7 +143,8 @@ write in a project without a run goes to its lead thread, which the first messag
   At its foot is one slim bar, with the usage meter at the left and a plus for a new project at the right (`components/new-project.tsx`).
   The meter's ring (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
   The details of a ticket (`components/ticket-details.tsx`) are the tabs Timeline, Ticket and PR under a header that makes room as the reader scrolls down. Those of a spec are
-  in `components/pane.tsx`. Both share the frame and the row of tabs (`components/detail-sheet.tsx`), and the description and the pull request (`components/description.tsx`). The comments of a ticket are in `components/comments.tsx`. The row of a pull request, with its checks, is part of the header
+  in `components/pane.tsx`. Both share the frame and the row of tabs (`components/detail-sheet.tsx`), and the description and the pull request (`components/description.tsx`). The comments of a ticket are in `components/comments.tsx`. A ticket's own timeline (`components/ticket-timeline.tsx`) opens the findings of a round
+  in full in a second drawer over the ticket (`components/findings.tsx`). Back and Escape close only this drawer. The row of a pull request, with its checks, is part of the header
   (`components/pull-row.tsx`), so that it stays while the description scrolls.
   The header of a thread (`components/thread-heading.tsx`) says what its agent does now or did last, and leads to its ticket or spec, from where closing and Back come back to the thread.
   The Artifacts tab (`components/artifacts-tab.tsx`) is a wall of what agents posted, by post and day. `lib/wall.ts` lays its rows out from the width and height that the server read
@@ -161,7 +162,7 @@ write in a project without a run goes to its lead thread, which the first messag
   Markdown has no empty paragraphs, and no line break in a heading or at the end of a paragraph, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
   counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` what workspaces and their issues are called. `lib/numbers.ts` finds the tracker's numbers
-  of tickets that started in a text, which `components/ticket-number.tsx` and `lib/markdown.ts` show as those of their order. What is copied, sent and in addresses keeps the tracker's. `lib/words.ts` has what
+  of tickets that started in a text, which `components/ticket-number.tsx` and `lib/markdown.ts` show as the numbers that Choreo gave them. What is copied, sent and in addresses keeps the tracker's. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
