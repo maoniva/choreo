@@ -20,13 +20,10 @@ const checkOf = (node: any): Check => {
   const state = checkStateOf(node);
   return { name: String(node?.name ?? node?.context ?? "Check"), state: state === "pending" && !runs && to === null ? "waiting" : state, url: /^https?:\/\//.test(url) ? url : null, from: isTimed ? from : null, to: isTimed && !runs ? to : null };
 };
-// With its workflow before the name, where another has the same.
+// With its workflow before the name, where one of another workflow has the same.
 const checksOf = (nodes: any[]): Check[] => {
-  const all = nodes.map(checkOf);
-  return all.map((check, index) => {
-    const workflow = nodes[index]?.workflowName;
-    return workflow && all.some((other, at) => at !== index && other.name === check.name) ? { ...check, name: `${workflow} / ${check.name}` } : check;
-  });
+  const all = nodes.map((node) => ({ check: checkOf(node), workflow: node?.workflowName }));
+  return all.map(({ check, workflow }) => (workflow && all.some((other) => other.check.name === check.name && other.workflow !== workflow) ? { ...check, name: `${workflow} / ${check.name}` } : check));
 };
 const ISSUE_FIELDS = "title,body,state,createdAt";
 const PULL_FIELDS = `${ISSUE_FIELDS},isDraft,additions,deletions,changedFiles,headRefName,baseRefName,statusCheckRollup`;

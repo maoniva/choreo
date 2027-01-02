@@ -82,9 +82,11 @@ test("a check has its link, when it began and when it ended, as far as GitHub sa
   assert.deepEqual(await checksOf(null), []);
 });
 
-test("checks of the same name say of which workflow they are", async () => {
+test("checks of the same name say of which workflow they are, where that tells them apart", async () => {
   const names = async (...checks: object[]) => (await checksOf(checks)).map((each) => each.name);
   assert.deepEqual(await names({ name: "test", workflowName: "Page" }, { name: "test", workflowName: "App" }, { context: "test" }, { name: "types", workflowName: "Page" }), ["Page / test", "App / test", "test", "types"]);
+  // One workflow that ran for the push and for the pull request.
+  assert.deepEqual(await names({ name: "test", workflowName: "Page" }, { name: "test", workflowName: "Page" }), ["test", "test"]);
 });
 
 test("what gh says went wrong with a description or a pull request is said", async () => {

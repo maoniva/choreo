@@ -408,6 +408,7 @@ const startsBelow = async (page: Page) => {
 };
 
 test("closing a long list of checks while the header is small leaves no gap", async ({ page, choreo }) => {
+  test.setTimeout(40_000); // It waits often for the header to come to rest.
   await openPull(page, choreo, { body: LINES, statusCheckRollup: MANY });
   await startsBelow(page);
   await badge(page).click();
@@ -431,6 +432,7 @@ test("closing a long list of checks while the header is small leaves no gap", as
 });
 
 test("each time a long list of checks opens, the description makes room for it", async ({ page, choreo }) => {
+  test.setTimeout(40_000); // It waits often for the header to come to rest.
   await openPull(page, choreo, { body: LINES, statusCheckRollup: MANY });
   // The badge's own arrow is still on its way all along, which says nothing of the header's height.
   await badge(page).locator("svg").last().evaluate((arrow) => { arrow.style.transitionDuration = "60s"; });

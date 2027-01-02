@@ -63,6 +63,7 @@ function ChecksBadge({ checks, open, list, onPress }: { checks: Check[]; open: b
 function CheckList({ id, checks }: { id: string; checks: Check[] }) {
   const now = useNow()
   return (
+    // Its room at the top is padding, since `useSmallHead` counts its height, which leaves out a margin.
     <ul id={id} data-slot="checks-list" aria-label="Checks" className="-mx-1 pt-1 max-h-[45dvh] overflow-y-auto overscroll-contain">
       {CHECKS.flatMap(({ state, name, Icon, colour }) => checks.filter((check) => check.state === state).map((check, index) => {
         const row = "flex min-h-8 items-center gap-2 rounded-md px-1 pointer-coarse:min-h-11"
