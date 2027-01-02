@@ -9,7 +9,7 @@ const REST_MS = { fold: 130, back: 220 } // How long the mouse rests before rows
 const SLIDE_MS = 160
 const TOUCH_MS = 800 // Some browsers tell of a mouse so soon after a touch.
 const EDGE = 6
-const FINGER = 44 // How large what a finger presses is.
+const FINGER_SIZE = 44 // How large what a finger presses is.
 
 // A row, in order: whose it is, and the day it is under.
 export type Entry = { id: string; ticket: string | null; day: string }
@@ -18,17 +18,24 @@ export type Fold = { ticket: string; row: string; own: string; hidden: ReadonlyS
 type Sized = Entry & { height: number }
 const ownOf = (rows: Entry[], ticket: string) => rows.filter((each) => each.ticket === ticket).map(({ id }) => id).join("\n")
 
-// How far the top of a row is below that of another, neither of them hidden.
-const wayBetween = (rows: Sized[], hidden: ReadonlySet<number>, from: number, to: number) => {
-  let way = 0, day = rows[from]!.day
+// What shows from one row to another, neither of them hidden: each row, and the dots, by how far its top is below that of the first. What is of no ticket, as
+// the heading of a day, is only room between.
+type Part = { top: number; height: number; ticket: string | null; isDots: boolean }
+const partsOf = (rows: Sized[], hidden: ReadonlySet<number>, from: number, to: number) => {
+  const parts: Part[] = []
+  let top = 0, day = rows[from]!.day
   for (let index = from; index <= to; index += 1) {
-    if (hidden.has(index)) { if (!hidden.has(index - 1)) way += FOLDED; continue }
-    if (rows[index]!.day !== day) way += HEADING
-    day = rows[index]!.day
-    if (index < to) way += rows[index]!.height
+    const isDots = hidden.has(index)
+    if (isDots && hidden.has(index - 1)) continue
+    const row = rows[index]!
+    if (!isDots && row.day !== day) { top += HEADING; day = row.day }
+    const height = isDots ? FOLDED : row.height
+    parts.push({ top, height, ticket: row.ticket, isDots })
+    top += height
   }
-  return way
+  return parts
 }
+const wayBetween = (rows: Sized[], hidden: ReadonlySet<number>, from: number, to: number) => partsOf(rows, hidden, from, to).at(-1)!.top
 // Hides rows of others between two rows, always from the middle of the longest stretch that shows, until it `isEnough` or none is left.
 const hideBetween = (rows: Sized[], ticket: string, from: number, to: number, isEnough: (hidden: ReadonlySet<number>) => boolean) => {
   const gaps: { start: number; length: number; count: number }[] = []
@@ -60,18 +67,16 @@ const planFor = (rows: Sized[], ticket: string, at: number, top: number, view: {
   const between = (least: number, to: number, most: number) => Math.max(least, Math.min(most, to))
   const sizeOf = (hidden: ReadonlySet<number>) => wayBetween(rows, hidden, first, last)
   const firstTop = (hidden: ReadonlySet<number>) => between(start, top - wayBetween(rows, hidden, first, at), end - sizeOf(hidden))
-  const isOnTicket = (hidden: ReadonlySet<number>) => {
-    const way = pointer - firstTop(hidden)
-    const row = rows.findLastIndex((_, index) => index >= first && index <= last && !hidden.has(index) && wayBetween(rows, hidden, first, index) <= way)
-    return row >= 0 && (rows[row]!.ticket === ticket ? way < sizeOf(hidden) + rows[last]!.height : way >= wayBetween(rows, hidden, first, row) + rows[row]!.height && hidden.has(row + 1))
-  }
-  const { hidden, fits } = hideBetween(rows, ticket, first, last, (hidden) => sizeOf(hidden) <= end - start && isOnTicket(hidden))
-  const before = wayBetween(rows, hidden, first, at)
-  if (fits) return { hidden, top: firstTop(hidden) + before }
-  // With all others hidden, the pointer is on the ticket wherever that stands around it.
-  const size = sizeOf(hidden)
-  if (size > end - start) return plan
-  return { hidden, top: between(Math.max(start, pointer - size - rows[last]!.height + 1), top - before, Math.min(end - size, pointer - 1)) + before }
+  // Whether the pointer is on the ticket, or its dots, with the first row's top there.
+  const isOnTicket = (parts: Part[], top: number) => parts.some((each) => (each.isDots || each.ticket === ticket) && pointer >= top + each.top && pointer < top + each.top + each.height)
+  const { hidden, fits } = hideBetween(rows, ticket, first, last, (hidden) => sizeOf(hidden) <= end - start && isOnTicket(partsOf(rows, hidden, first, last), firstTop(hidden)))
+  const before = wayBetween(rows, hidden, first, at), nearest = firstTop(hidden)
+  if (fits) return { hidden, top: nearest + before }
+  if (sizeOf(hidden) > end - start) return plan
+  // With all others hidden only the headings of days are between, so it is not far to where the pointer is on the ticket.
+  const parts = partsOf(rows, hidden, first, last), lowest = end - sizeOf(hidden)
+  for (let by = 1; by <= lowest - start; by += 1) for (const to of [nearest - by, nearest + by]) if (to >= start && to <= lowest && isOnTicket(parts, to)) return { hidden, top: to + before }
+  return { hidden, top: nearest + before }
 }
 
 // The part of the screen that shows the timeline. Where its tabs are in the page that scrolls, they stick over it.
@@ -84,7 +89,8 @@ const viewOf = (scrolls: HTMLElement) => {
 const isWithin = ({ left, right, top, bottom }: DOMRect, x: number, y: number) => x >= left && x <= right && y >= top && y <= bottom
 
 // The elements that `timeline.tsx` gives this: each row is `data-row` with its id, in a part that slides, `data-slides`. What is of a ticket is `data-of`, its
-// number `data-number`. `above` and `below` are where the page gets room where it is too short to hold what is pointed at in its place.
+// number `data-number`, which is `data-pointed` from here while the mouse is on it, and the link over a row `data-whole`. What floats over the rows is
+// `data-floats`, and the lines behind the page are `data-bounce`. `above` and `below` are where the page gets room where it is too short to hold what is pointed at in its place.
 type Parts = { page: RefObject<HTMLElement | null>; above: RefObject<HTMLElement | null>; below: RefObject<HTMLElement | null> }
 type Before = { row: string; top: number }
 
@@ -99,8 +105,7 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
   const pointer = useRef({ x: -1, y: -1, isMouse: false })
   const swollen = useRef<HTMLElement | null>(null) // The number that the mouse is on.
   const rest = useRef<{ timer: number; to: string | null; row: string | null } | null>(null)
-  const shownAt = useRef<number | null>(null) // Where the page was put as it came back after it was hidden.
-  const isBack = useRef(false) // It was hidden while rows were folded.
+  const hidden = useRef<(Before & { atFoot: boolean }) | null>(null) // Where the page was as it was hidden with rows folded.
   const slides = useRef<{ timer: number; all: Animation[]; moved: boolean } | null>(null)
 
   const rowOf = (id: string) => page.current!.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
@@ -147,7 +152,9 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     swollen.current?.removeAttribute("data-pointed")
     swollen.current = isOnNumber ? number : null
     swollen.current?.setAttribute("data-pointed", "")
-    const own = isOn ? all.find((each): each is HTMLElement | SVGElement => page.current!.contains(each) && !each.closest("[data-bounce]") && (each as HTMLElement).dataset.of !== undefined) : undefined
+    const row = isOn ? top.closest<HTMLElement>("[data-row]") : null
+    // While rows are folded, a line of another ticket that passes one of the ticket's own is not in the way.
+    const own = fold && row?.dataset.of === fold.ticket ? row : isOn ? all.find((each): each is HTMLElement | SVGElement => page.current!.contains(each) && !each.closest("[data-bounce]") && (each as HTMLElement).dataset.of !== undefined) : undefined
     return { ticket: own?.dataset.of ?? null, row: isOnNumber ? number.closest<HTMLElement>("[data-row]")!.dataset.row! : null }
   }
   const look = () => {
@@ -183,8 +190,6 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     }
     if (fold === null) { letGo(from?.atFoot ?? false); held.current = origin.current = null }
     placed.current = all.scrollTop
-    shownAt.current = isBack.current ? all.scrollTop : null
-    isBack.current = false
     const ended = () => { const { moved } = slides.current!; slides.current = null; if (moved) latest.current.look(); else latest.current.lookAgain() }
     const moves: Animation[] = []
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) for (const each of page.current!.querySelectorAll<HTMLElement>("[data-slides]")) {
@@ -196,20 +201,31 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     slides.current = { all: moves, moved: false, timer: window.setTimeout(ended, moves.length > 0 ? SLIDE_MS : 0) }
   }, [fold]) // eslint-disable-line
 
-  // Hidden, as by another tab, nothing tells where the mouse goes, so it comes back as it was before anything was pointed at. A panel of the dock then goes to
-  // where it was scrolled as it was hidden, and tells of that.
+  // Hidden, as by another tab, nothing tells where the mouse goes, so it comes back as it was before anything was pointed at. Where it was is kept as how far
+  // a row was below the top of what scrolls. As a panel of the dock shows again it tells of that, with all rows in it.
   useLayoutEffect(() => {
     const panel = page.current!.closest("[data-scrolls]")
-    const back = () => { if (shownAt.current !== null && latest.current.fold === null) put(scroller(page.current), shownAt.current); shownAt.current = null }
+    const topOf = () => Math.max(0, scroller(page.current).getBoundingClientRect().top)
+    const back = () => {
+      if (hidden.current === null) return
+      const { row, top, atFoot } = hidden.current, all = scroller(page.current), own = rowOf(row)
+      hidden.current = null
+      if (own) put(all, Math.max(0, all.scrollTop + own.getBoundingClientRect().top - topOf() - top))
+      letGo(atFoot)
+      placed.current = all.scrollTop
+    }
     panel?.addEventListener("putback", back)
     return () => {
       panel?.removeEventListener("putback", back)
       pointer.current = { x: -1, y: -1, isMouse: false }
       swollen.current?.removeAttribute("data-pointed")
       setLit(null)
-      if (latest.current.fold === null) return
-      next.current = { top: 0, before: new Map() }
-      isBack.current = true
+      const { fold } = latest.current
+      if (fold === null) return
+      const was = origin.current ?? { row: fold.row, top: rowOf(fold.row)?.getBoundingClientRect().top ?? topOf(), atFoot: false }
+      hidden.current = { ...was, top: was.top - topOf() }
+      above.current!.style.height = below.current!.style.minHeight = ""
+      held.current = origin.current = next.current = null
       setFold(null)
     }
   }, []) // eslint-disable-line
@@ -269,7 +285,7 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     onClickCapture: (event: MouseEvent<HTMLElement>) => {
       if (!isTouch.current || event.detail === 0 || !(event.target as Element).closest("[data-whole]")) return
       const own = event.currentTarget.getBoundingClientRect(), { left, width } = event.currentTarget.querySelector("[data-number]")!.getBoundingClientRect()
-      if (Math.abs(event.clientX - left - width / 2) > Math.max(FINGER, width) / 2 || event.clientY > own.top + FINGER) return
+      if (Math.abs(event.clientX - left - width / 2) > Math.max(FINGER_SIZE, width) / 2 || event.clientY > own.top + FINGER_SIZE) return
       event.preventDefault()
       event.stopPropagation()
       toggle(ticket, row)

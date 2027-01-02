@@ -10,9 +10,15 @@ const rowsOf = (page: Page, order: number) => rows(page).filter({ has: page.loca
 const boxOf = async (of: Locator) => (await of.boundingBox())!;
 // As it opens, this ticket has its last row in view and its first one not. The other is further up.
 const AT_FOOT = 20, ABOVE = 16;
-const open = async (page: Page, choreo: Choreo, height = 600) => {
+const open = async (page: Page, choreo: Choreo, height = 600, midnight = false) => {
   if (!isPhone(page)) await page.setViewportSize({ width: page.viewportSize()!.width, height });
   fillLongRun(choreo);
+  if (midnight) {
+    // Wherever the clock is now, a day begins two minutes after ticket 22 does.
+    const { at } = choreo.db.prepare("select started_at as at from workflow_steps where run_id = 'build-1214-1' and name = 'implement'").get() as { at: string };
+    const back = `-${Math.round((Date.parse(at) + 2 * 60_000) % 86_400_000 / 1000)} seconds`;
+    for (const table of ["runs", "steps"]) choreo.db.exec(`update workflow_${table} set started_at = strftime('%Y-%m-%dT%H:%M:%fZ', started_at, '${back}'), ended_at = strftime('%Y-%m-%dT%H:%M:%fZ', ended_at, '${back}')`);
+  }
   await page.goto(`${choreo.url}/#/notebook-940/timeline`);
   await expect(rows(page).last()).toBeInViewport();
 };
@@ -47,6 +53,18 @@ const watch = async (page: Page, of: Locator) => {
   });
   return () => seen.evaluate((seen) => { seen.goes = false; return seen.most; });
 };
+// The chat beside the timeline, where the key ` puts it over all of that.
+const putChatBeside = async (page: Page) => {
+  const tab = await boxOf(page.getByRole("tab", { name: "Chat" })), panel = await boxOf(timeline(page));
+  await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(panel.x + panel.width - 30, 400, { steps: 15 });
+  await page.mouse.up();
+  await expect(page.locator("[data-panel=chat]")).toBeVisible();
+  await expect(rows(page).last()).toBeVisible();
+};
+// Puts a row so far down the screen.
+const putAt = async (page: Page, row: Locator, y: number) => { const at = (await boxOf(row)).y; await (await scrolled(page)).evaluate((all, by) => all.scrollBy({ top: by, behavior: "instant" }), at - y); await expect.poll(async () => Math.abs((await boxOf(row)).y - y)).toBeLessThanOrEqual(1); };
 // An agent of a ticket that has just begun.
 const begin = ({ db }: Choreo, name: string, run = "build-1209-1") => {
   addThread(db, `new-${run}-${name}`, { title: name });
@@ -179,6 +197,7 @@ test.describe("with a mouse", () => {
 });
 
 test.describe("with a mouse that goes on", () => {
+  test.use({ timezoneId: "UTC" });
   test("from one ticket's number to another's in one step, the other is brought out", async ({ page, choreo }) => {
     await open(page, choreo);
     const start = await placeOf(page);
@@ -245,14 +264,7 @@ test.describe("with a mouse that goes on", () => {
     await open(page, choreo);
     const all = await orders(page), count = await rows(page).count();
     if (how === "a panel over it") {
-      // The chat beside the timeline, and then over all of it.
-      const tab = await boxOf(page.getByRole("tab", { name: "Chat" })), panel = await boxOf(timeline(page));
-      await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(panel.x + panel.width - 30, 400, { steps: 15 });
-      await page.mouse.up();
-      await expect(page.locator("[data-panel=chat]")).toBeVisible();
-      await expect(rows(page).last()).toBeVisible();
+      await putChatBeside(page);
     }
     await pointAt(page, numberOf(rowsOf(page, AT_FOOT).last()));
     await expect(dots(page).first()).toBeVisible();
@@ -266,6 +278,45 @@ test.describe("with a mouse that goes on", () => {
     expect(await rows(page).count()).toBe(count);
     await expect.poll(() => orders(page)).toEqual(all);
     await expect.poll(() => left(page)).toBeLessThanOrEqual(1);
+  });
+
+  test("a timeline that was scrolled while rows were folded, and then hidden, comes back with the ticket where it was", async ({ page, choreo }) => {
+    test.skip(isPhone(page), "a phone has no dock");
+    await open(page, choreo, 700);
+    await putChatBeside(page);
+    const row = rowsOf(page, ABOVE).last();
+    await scrollTo(page, row);
+    await pointAt(page, numberOf(row));
+    await expect(dots(page).first()).toBeVisible();
+    await settled(page);
+    const folded = await placeOf(page);
+    await page.mouse.wheel(0, -60);
+    await expect.poll(() => placeOf(page)).toBeLessThan(folded - 50);
+    const { y } = await boxOf(row);
+    await page.locator("[data-panel=chat]").focus();
+    await page.keyboard.press("`");
+    await expect(row).toBeHidden();
+    await page.mouse.move(1, 1);
+    await page.keyboard.press("`");
+    await expect(row).toBeVisible();
+    await expect(dots(page)).toHaveCount(0);
+    await expect.poll(async () => Math.abs((await boxOf(row)).y - y)).toBeLessThanOrEqual(1);
+  });
+
+  for (const [under, order, y] of [["the heading of a day", 22, 582], ["the line of another ticket", AT_FOOT, 617]] as const) test(`where the page moves, ${under} does not come under the mouse and undo it`, async ({ page, choreo }) => {
+    test.skip(isPhone(page), "as measured on a wide screen");
+    await open(page, choreo, 700, order === 22);
+    const row = rowsOf(page, order).first();
+    await putAt(page, row, y);
+    const number = numberOf(row);
+    const box = await boxOf(number), mouse = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await pointAt(page, number);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    await settled(page);
+    expect(Math.abs((await boxOf(row)).y - y)).toBeGreaterThan(5); // Or there is nothing to see here.
+    await page.mouse.move(mouse.x + 1, mouse.y);
+    await page.waitForTimeout(500);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
   });
 
   test("the curve with which a line comes back to the run's is of its ticket", async ({ page, choreo }) => {
