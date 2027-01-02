@@ -42,7 +42,7 @@ What GitHub or Linear calls a ticket, such as #1200. Agents and the owner write 
 _Avoid_: Issue id, label
 
 **Round**:
-A review of a ticket, by one or more reviewers, with the fixes of what it found. It shows as one step.
+A review of a ticket, by one or more reviewers, with the fixes of what it found. In the ticket's own timeline it shows as one step.
 _Avoid_: Iteration, pass, cycle
 
 **Finding**:

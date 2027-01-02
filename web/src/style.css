@@ -259,7 +259,7 @@
   & li + li { @apply mt-1; }
   & a { @apply text-link hover:underline; }
   & .ticket-number { color: var(--foreground); }
-  & li a:has(> .ticket-number:first-child)::before { content: "\200b"; } /* Else WebKit puts the mark of the item in the circle, which pushes the number down. */
+  & li :is(a, strong, em, span):has(> .ticket-number:first-child)::before { content: "\200b"; } /* Else WebKit puts the mark of the item in the circle, which pushes the number down. */
   & a[data-picture] { @apply my-1 block w-fit; -webkit-touch-callout: none; }
   & img { @apply max-h-96 max-w-full rounded-lg; }
   & code { @apply rounded-sm bg-foreground/10 font-mono; padding: 0.1em 0.35em; font-size: 0.85em; color: var(--strong, inherit); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
