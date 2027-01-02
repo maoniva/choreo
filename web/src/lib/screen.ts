@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { Component, createElement, createRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import type { Tab } from "./route"
 
@@ -159,7 +159,35 @@ export function useStaysAtFoot() {
     stopGlide(scroller(page.current))
     stays.current = false
   }, [])
-  return { page, box: setBox, atFoot, toFoot, holds }
+  return { page, box: setBox, atFoot, toFoot, holds, stays }
+}
+
+// Leaves what is read where it is as its rows (`data-row`) come and go above it, which Safari does not by itself. A class, since only that hears of a
+// change before it is in the page. While it `stays` at its foot that is left to `useStaysAtFoot`. What is around it turns off the browser's own way, with `overflow-anchor: none`.
+type Seen = { row: Element; top: number }[]
+export class KeepsPlace extends Component<{ stays: RefObject<boolean>; children: ReactNode }, object, Seen> {
+  #own = createRef<HTMLDivElement>()
+  override getSnapshotBeforeUpdate(): Seen {
+    if (this.props.stays.current) return []
+    const all = scroller(this.#own.current)
+    const start = all === document.documentElement ? 0 : all.getBoundingClientRect().top
+    const end = start + heightOf(all)
+    // The first ones are enough, and more than one, since a row that is the oldest can go.
+    const seen: Seen = []
+    for (const row of this.#own.current!.querySelectorAll("[data-row]")) {
+      const { top, bottom } = row.getBoundingClientRect()
+      if (top >= end || seen.length === 10) break
+      if (bottom > start) seen.push({ row, top })
+    }
+    return seen
+  }
+  override componentDidUpdate(_: unknown, __: unknown, seen: Seen) {
+    const held = seen.find(({ row }) => row.isConnected)
+    const moved = held ? held.row.getBoundingClientRect().top - held.top : 0
+    const all = scroller(this.#own.current)
+    if (moved !== 0) put(all, all.scrollTop + moved)
+  }
+  override render() { return createElement("div", { ref: this.#own }, this.props.children) }
 }
 
 // Whether something is at least this wide. The sidebar changes that as much as the window does.
@@ -176,7 +204,7 @@ export function useFits(of: RefObject<HTMLElement | null>, width: number) {
 }
 
 // The tabs that open where the newest is.
-export const OPENS_AT_FOOT: readonly Tab[] = ["chat", "thread"]
+export const OPENS_AT_FOOT: readonly Tab[] = ["chat", "timeline", "thread"]
 const opensAtFoot = (tab: Tab) => OPENS_AT_FOOT.includes(tab)
 
 // The top part of a page whose tabs are in one row. It shows as the page opens, and scrolls away up to the row, which stays. In a chat or a thread,

@@ -34,6 +34,11 @@ export const age = (since: string, now: number) => {
 export const lasting = ({ from, to }: { from: string; to: string }) => age(from, Date.parse(to)).replace("now", "under 1m")
 export const ago = (since: string, now: number) => (age(since, now) === "now" ? "just now" : `${age(since, now)} ago`)
 export const clock = (time: string) => new Date(time).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+// With its "am" or "pm" by itself, in small letters, where the reader's clock has one behind it.
+export const clockParts = (at: string) => {
+  const [, time = "", half = ""] = /^(.*?)(?:\s*([ap]\.?\s?m\.?))?$/i.exec(clock(at)) ?? []
+  return { time, half: half.replaceAll(/[.\s]/g, "").toLowerCase() }
+}
 // How long a video is, as "1:05".
 export const playingTime = (seconds: number) => { const all = Math.round(seconds); return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, "0")}` }
 const TODAY = "Today"

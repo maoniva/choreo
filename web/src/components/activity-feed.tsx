@@ -2,7 +2,7 @@ import { BanIcon, CircleHelpIcon, OctagonAlertIcon, PlayIcon, TriangleAlertIcon 
 import { useEffect, useRef, useState } from "react"
 import { DetailSheet } from "@/components/detail-sheet"
 import { Pane, type View } from "@/components/pane"
-import { FINGER, FINGER_BELOW, SOFT, Whole } from "@/components/section"
+import { FINGER_BELOW, SOFT, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { useSpoken, Written } from "@/components/ticket-number"
@@ -18,7 +18,7 @@ import { clock, dayOf, findingsIn, inShort, plural } from "@/lib/words"
 import { cn } from "@/lib/utils"
 
 const PAGE = 500
-const KIND_ICONS = { stopped: OctagonAlertIcon, question: CircleHelpIcon, run: PlayIcon, stage: PlayIcon, warning: TriangleAlertIcon }
+export const KIND_ICONS = { stopped: OctagonAlertIcon, question: CircleHelpIcon, run: PlayIcon, stage: PlayIcon, warning: TriangleAlertIcon }
 
 // Of one ticket, whose own pane this is in.
 export function ActivityFeed({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
@@ -37,7 +37,7 @@ export function ActivityFeed({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
           return (
             <div key={event.id} role="listitem">
               {(index === 0 || dayOf(value.events[index - 1]!.at, now) !== day) && <Marker variant="separator" className="py-2"><MarkerContent>{day}</MarkerContent></Marker>}
-              <EventRow event={event} inTicket onOpen={event.notes.length === 0 ? null : (view) => setOpened({ event, view })} />
+              <EventRow event={event} onOpen={event.notes.length === 0 ? null : (view) => setOpened({ event, view })} />
             </div>
           )
         })}
@@ -61,23 +61,20 @@ export function EventPane({ opened }: { opened: Opened | null }) {
   return <Pane spec={spec} subject={opened && subject} waiting={opened && !spec ? { title: `${event.ticket ? `${event.ticket.label} ` : ""}${event.title}`, failure } : null} onClose={() => history.back()} />
 }
 
-// `beside` the timeline, which shows the time itself.
-export function EventRow({ event, inTicket = false, onOpen, beside = false }: { event: Activity; inTicket?: boolean; beside?: boolean; onOpen: ((view: View) => void) | null }) {
+function EventRow({ event, onOpen }: { event: Activity; onOpen: ((view: View) => void) | null }) {
   const alarms = event.kind === "stopped" || event.kind === "warning"
   const Icon = KIND_ICONS[event.kind]
   const spoken = useSpoken()
-  const label = inTicket ? null : event.ticket?.label
   return (
-    <Item size="sm" className={cn("relative items-start", onOpen && SOFT, inTicket ? "px-0 [--from-edge:-0.5rem]" : "px-3", beside && "flex-nowrap")}>
-      {onOpen && <Whole name={spoken(`${label ? `${label}: ` : ""}${event.title}`)} onPress={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
+    <Item size="sm" className={cn("relative items-start px-0 [--from-edge:-0.5rem]", onOpen && SOFT)}>
+      {onOpen && <Whole name={spoken(event.title)} onPress={() => onOpen("update")} />}
       <ItemMedia variant="icon" className={cn("pt-0.5 text-muted-foreground", alarms && "text-destructive")}>{event.stage && event.kind === "stage" ? <StageIcon stage={event.stage} /> : <Icon aria-hidden />}</ItemMedia>
-      <ItemContent className={cn("min-w-0", beside && "flex-initial")}>
-        <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}>{label && <><Written>{label}</Written> </>}<Title running={event.now}><Written>{event.title}</Written></Title></ItemTitle>
+      <ItemContent className="min-w-0">
+        <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}><Title running={event.now}><Written>{event.title}</Written></Title></ItemTitle>
         {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{hasFindings(event.notes) ? <Findings of={event.notes} /> : <Written>{inShort(event.notes)}</Written>}</ItemDescription>}
       </ItemContent>
       <ItemActions className="self-start">
-        {event.link && !inTicket && onOpen && <Button variant="outline" size="xs" className={FINGER} onClick={() => onOpen("pull")}>{event.link.label}</Button>}
-        {!beside && <time className="text-xs text-muted-foreground tabular-nums" dateTime={event.at}>{clock(event.at)}</time>}
+        <time className="text-xs text-muted-foreground tabular-nums" dateTime={event.at}>{clock(event.at)}</time>
       </ItemActions>
     </Item>
   )

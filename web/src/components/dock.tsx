@@ -175,7 +175,7 @@ function Panel({ tab, opened, children }: { tab: Tab; opened: Set<Tab>; children
     return () => moved.disconnect()
   }, [tab, opened])
   return (
-    <div className="relative h-full">
+    <div className="relative isolate h-full">{/* With what is behind the page in it (`Bounce` in timeline.tsx). */}
       <div ref={panel} onScroll={({ target, currentTarget: own }) => { if (target === own && own.clientHeight > 0) place.current = own.scrollTop }} data-panel={tab} data-scrolls tabIndex={-1} className="outline-none flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain text-sm">
         <FootPlace value={null}>{children}</FootPlace>
       </div>

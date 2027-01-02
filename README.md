@@ -111,7 +111,7 @@ write in a project without a run goes to its lead thread, which the first messag
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
-- `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab.
+- `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab. The oldest row comes first.
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
   T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
   folder it works in (its worktree or its workspace's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
@@ -162,7 +162,7 @@ The database is T3 Code's own and undocumented, so an update can change it: `cho
 ## Working on it
 
 - `npm run check` checks types, builds and runs the tests (`npm test`), on a stand-in for T3's database and command. Never test on a real question.
-- `npm run test:browser` runs the page in WebKit and Chromium, on a phone's and a wide screen, over the same stand-in (`test/browser`).
+- `npm run test:browser` runs the page in WebKit and Chromium, on a phone's and a wide screen, over the same stand-in (`test/browser`). `long-run.ts` there gives it a run of thirty tickets.
   Once before: `npx playwright install chromium webkit`.
 - `node tools/check-public.ts` looks for what must not be in a public repository, in the files and in the commits since `origin/main`.
   It never says what it found, only where. Names that only the owner's machine knows are in `~/.config/choreo/private-names`.

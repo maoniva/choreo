@@ -70,7 +70,7 @@ test("the list, the timeline and the details have the number, and the details th
   await expect(page.getByRole("dialog", { name: "#1201 Closing checks" })).toBeVisible();
   await expect(page.getByRole("dialog").getByText(/#1201 · /)).toHaveCount(0);
   await page.goto(`${choreo.url}/${SPEC}/timeline`);
-  const build = page.getByRole("button", { name: `ticket 1, ${MENUS}: Build` }).first();
+  const build = page.getByRole("link", { name: `ticket 1, ${MENUS}: Build` }).first();
   await expect(build).toBeVisible();
   await expect(page.getByRole("listitem").filter({ has: build }).first().locator(".ticket-number")).toHaveAttribute("data-order", "1");
 });
