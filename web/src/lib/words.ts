@@ -32,6 +32,12 @@ export const age = (since: string, now: number) => {
   return `${Math.floor(minutes / 1440)}d`
 }
 export const lasting = ({ from, to }: { from: string; to: string }) => age(from, Date.parse(to)).replace("now", "under 1m")
+// To the second, for what is often short: "41s", "4m 10s", "1h 5m".
+export const took = ({ from, to }: { from: string; to: string }) => {
+  const all = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000))
+  const [big, small, units] = all < 3600 ? [Math.floor(all / 60), all % 60, "ms"] : [Math.floor(all / 3600), Math.floor((all % 3600) / 60), "hm"]
+  return [big && `${big}${units[0]}`, (small || !big) && `${small}${units[1]}`].filter(Boolean).join(" ")
+}
 export const ago = (since: string, now: number) => (age(since, now) === "now" ? "just now" : `${age(since, now)} ago`)
 export const clock = (time: string) => new Date(time).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
 // With its "am" or "pm" by itself, in small letters, where the reader's clock has one behind it.

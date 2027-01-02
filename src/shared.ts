@@ -6,7 +6,8 @@
 export type ShownWorkspace = { id: string; name: string; site: string; prefix: string; tracker: string };
 export type PrInfo = { state: string; passed: number; failed: number; pending: number };
 export type CheckState = "passed" | "failed" | "pending";
-export type Check = { name: string; state: CheckState };
+// One that is `waiting` is pending too, but does not run yet. `from` and `to` say how long it took, or without `to` since when it runs. Each is null where GitHub does not say, as is the link.
+export type Check = { name: string; state: CheckState | "waiting"; url: string | null; from: string | null; to: string | null };
 export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
 // `body` is null where Choreo cannot read it, as of a Linear organisation without a key.
 export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };

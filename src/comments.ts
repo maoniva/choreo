@@ -1,24 +1,14 @@
 // The comments of an issue, read through `gh`, or with a key from Linear, while someone has its tab open.
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { askLinear, kept, TIMEOUT_MS, TrackerProblem, type Issue } from "./reading.ts";
+import { askGitHub, askLinear, kept, TIMEOUT_MS, type Issue } from "./reading.ts";
 import type { Comment } from "./shared.ts";
 import { issueAt } from "./workspaces.ts";
-
-const run = promisify(execFile);
 
 // One comment on each line, whatever page it is from.
 const FILTER = ".[] | {author: .user.login, at: .created_at, text: .body}";
 const commentOf = ({ author, at, text }: any): Comment => ({ author: author ? String(author) : null, at: String(at), text: String(text ?? "") });
-const readGitHub = async (cli: string, { tracker, id }: Issue): Promise<Comment[]> => {
-  const { stdout } = await run(cli, ["api", "--paginate", `repos/${tracker.at}/issues/${id}/comments?per_page=100`, "--jq", FILTER], { timeout: TIMEOUT_MS, maxBuffer: 1 << 26 })
-    .catch((error) => {
-      const why = String(error.stderr ?? "").trim().split("\n")[0]!.slice(0, 120) || (error.killed ? "it took too long" : `gh ended with ${error.code}`);
-      throw new TrackerProblem(`GitHub could not be read: ${why}`);
-    });
-  try { return stdout.split("\n").filter(Boolean).map((line) => commentOf(JSON.parse(line))); }
-  catch { throw new TrackerProblem("GitHub could not be read: gh gave something else than comments"); }
-};
+const readGitHub = (cli: string, { tracker, id }: Issue): Promise<Comment[]> =>
+  askGitHub(cli, ["api", "--paginate", `repos/${tracker.at}/issues/${id}/comments?per_page=100`, "--jq", FILTER], "comments",
+    (said) => said.split("\n").filter(Boolean).map((line) => commentOf(JSON.parse(line))));
 
 const LINEAR_QUERY = `query($id: String!, $after: String) { issue(id: $id) { comments(first: 100, after: $after) {
   nodes { body createdAt user { name } externalUser { name } botActor { name } } pageInfo { hasNextPage endCursor } } } }`;
