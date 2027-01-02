@@ -8,7 +8,7 @@ import { agentUrl, ButtonLink } from "@/components/links"
 import { FINGER, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { useSpoken, Written } from "@/components/ticket-number"
-import { Drawing, ICON, Kind, OnLine, sayingOf, stageOf, Straight, Time, WHOLE, widthOf, Words } from "@/components/timeline"
+import { Drawing, ICON, kindIcon, OnLine, sayingOf, stageOf, Straight, Time, WHOLE, widthOf, Words } from "@/components/timeline"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useLive, useNow, useTicketTimeline, type Agent, type Post, type Spec, type Stage, type Ticket, type TicketRow } from "@/lib/live"
@@ -77,8 +77,7 @@ function Steps({ spec, rows, waits }: { spec: Spec; rows: Shown[]; waits: string
 function Mark({ row, stage }: { row: Shown; stage: Stage | null }) {
   if (row.post) return <OnLine stage={null} className="bg-popover"><PackageIcon aria-hidden /></OnLine>
   if (row.round) return <OnLine stage={stage} className="bg-popover" />
-  const isKind = row.event !== null && row.event.kind !== "stage"
-  return <OnLine stage={stage} alarms={row.event !== null && alarmsIn(row.event)} className="bg-popover">{isKind ? <Kind of={row} /> : undefined}</OnLine>
+  return <OnLine stage={stage} alarms={row.event !== null && alarmsIn(row.event)} className="bg-popover">{kindIcon(row)}</OnLine>
 }
 
 // A press opens the thread of an agent, or else what came with the step.

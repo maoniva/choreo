@@ -148,10 +148,10 @@ function Graph({ row }: { row: TimelineRow }) {
   )
 }
 
-const Icon = ({ row, left }: { row: TimelineRow; left: number }) => <OnLine stage={stageOf(row) ?? row.on?.stage ?? null} left={left} alarms={row.event !== null && alarmsIn(row.event)}><Kind of={row} /></OnLine>
+const Icon = ({ row, left }: { row: TimelineRow; left: number }) => <OnLine stage={stageOf(row) ?? row.on?.stage ?? null} left={left} alarms={row.event !== null && alarmsIn(row.event)}>{kindIcon(row)}</OnLine>
 export const stageOf = ({ turn, event, merge }: Happened) => (merge?.outcome === "landed" ? "landed" : (turn ?? event).stage)
-// What an icon shows in the place of its stage's own, if anything.
-export function Kind({ of: { event } }: { of: Happened }) {
+// What shows in the place of the stage's own icon, if anything.
+export const kindIcon = ({ event }: Happened) => {
   const Shown = event && event.kind !== "stage" ? KIND_ICONS[event.kind] : null
   return Shown && <Shown aria-hidden />
 }
