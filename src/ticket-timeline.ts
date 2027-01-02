@@ -19,9 +19,9 @@ const stepOf = (from: Reads, runs: RunRow[], number: number, turns: Began[], isL
   const run = runs.find((each) => each.run_id === turns[0]!.run)!;
   const steps = from.stepsOf(run.run_id);
   // An agent that was started anew has the name of the one before, and one result.
-  const results = [...new Map(turns.map((turn) => [turn.name, isFix(turn)]))].map(([name, fixes]) => ({ name, fixes, said: agentResult(run, steps, name, from) }));
-  const fixed = results.find(({ fixes }) => fixes)?.said;
-  const { findings, left } = answered(results.filter(({ fixes }) => !fixes).map(({ name, said }) => ({ name, findings: said?.findings })), fixed?.answers);
+  const results = [...new Map(turns.map((turn) => [turn.name, isFix(turn)]))].map(([name, isFixer]) => ({ name, isFixer, said: agentResult(run, steps, name, from) }));
+  const fixed = results.find(({ isFixer }) => isFixer)?.said;
+  const { findings, left } = answered(results.filter(({ isFixer }) => !isFixer).map(({ name, said }) => ({ name, findings: said?.findings })), fixed?.answers);
   const unfixed = leftIn(fixed);
   const title = turns.every(isFix) ? `Fix ${number}` : turns.some(isFix) ? `Review ${number} and its fixes` : `Review ${number}`;
   const stage: Stage = !isOver && isFix(turns.at(-1)!) ? "fixing" : "review";

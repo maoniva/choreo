@@ -157,6 +157,8 @@ test("only a label that says that it blocks is taken from the text of a finding"
   for (const summary of ["Blocking I/O in the handler freezes the page", "Blocking: I am not sure"]) assert.equal(text(summary, false), summary);
   assert.equal(text("Blocking I/O in the handler freezes the page", true), "Blocking I/O in the handler freezes the page");
   assert.equal(text("Blocking: it loses data", true), "it loses data");
+  for (const dash of ["—", "–", "-"]) assert.equal(text(`Blocking ${dash} it loses data`, true), "it loses data");
+  assert.equal(text("Blocking-call in the handler", true), "Blocking-call in the handler");
   assert.equal(text("Blocking, criterion 2: it loses data", true), "criterion 2: it loses data");
   assert.equal(text("Blocking: it loses data"), "Blocking: it loses data");
 });
