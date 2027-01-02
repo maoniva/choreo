@@ -304,7 +304,16 @@ test("without comments the tab says so, and where Choreo cannot read them it say
   await open(page, choreo);
   await tab(page, "Ticket").click();
   await expect(details(page).getByText("No comments yet.")).toBeVisible();
-  await page.route("**/api/comments?*", (route) => route.fulfill({ json: { comments: null } }));
+  let answer = () => {};
+  const asked = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/comments?*", async (route) => { await asked; await route.fulfill({ json: { comments: null } }); });
+  await page.reload();
+  await tab(page, "Ticket").click();
+  await expect(details(page).getByText("Do this first")).toBeVisible();
+  await expect(details(page).getByLabel("Loading")).toBeVisible();
+  await expect(details(page).getByText("Comments")).toHaveCount(0); // Not before it is known that they can be read.
+  answer();
+  await expect(details(page).getByLabel("Loading")).toHaveCount(0);
   await expect(details(page).getByRole("region", { name: "Comments" })).toHaveCount(0);
   await expect(details(page).getByRole("button", { name: /^Open in / })).toBeVisible();
 });

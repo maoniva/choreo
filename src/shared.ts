@@ -8,7 +8,7 @@ export type PrInfo = { state: string; passed: number; failed: number; pending: n
 export type CheckState = "passed" | "failed" | "pending";
 export type Check = { name: string; state: CheckState };
 export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
-// `body` is null where Choreo cannot read it, as in a Linear workspace without a key.
+// `body` is null where Choreo cannot read it, as of a Linear organisation without a key.
 export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
 // `author` is null where the tracker names nobody, as of an account that is gone.
 export type Comment = { author: string | null; at: string; text: string };

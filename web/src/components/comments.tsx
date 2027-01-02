@@ -6,11 +6,12 @@ import { useComments } from "@/lib/live"
 // What was written below a ticket in its tracker, the oldest first, read while this is on screen. Nothing where Choreo cannot read it at all.
 export function Comments({ of }: { of: { spec: string; ticket: string } }) {
   const { value, failure } = useComments(of)
+  if (!value && !failure?.lasting) return <Lines /> // Without the heading, until it is known that they can be read.
   if (value?.comments === null) return null
   return (
     <section aria-label="Comments" className="flex flex-col gap-3">
       <h3 className="font-medium">Comments</h3>
-      {!value && (failure?.lasting ? <Failed of={failure} /> : <Lines />)}
+      {!value && failure && <Failed of={failure} />}
       {value?.comments.length === 0 && <p className="text-muted-foreground">No comments yet.</p>}
       {value && value.comments.length > 0 && (
         <ol className="flex flex-col gap-4">

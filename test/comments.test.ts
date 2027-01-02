@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, mock, test } from "node:test";
 import { openComments } from "../src/comments.ts";
 import { openDetails } from "../src/details.ts";
+import { kept } from "../src/reading.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "choreo-comments-"));
 const KEY = "made-up-key";
@@ -26,6 +27,7 @@ const linear = createServer((request, response) => {
     const { query, variables: { id, after } } = JSON.parse(body);
     asked.push(request.headers.authorization);
     if (id === "AVH-9" || (id === "AVH-8" && after)) return void response.writeHead(400).end(`{"errors":[{"message":"no ${KEY}"}]}`);
+    if (id === "AVH-6" && after) return; // It never answers.
     const first = Number(/first: (\d+)/.exec(query)![1]);
     const from = Number(after ?? 0);
     const nodes = id === "AVH-7" ? [
@@ -39,7 +41,7 @@ const linear = createServer((request, response) => {
 });
 await new Promise<void>((done) => linear.listen(0, "127.0.0.1", done));
 process.env.LINEAR_API = `http://127.0.0.1:${(linear.address() as AddressInfo).port}`;
-after(() => { linear.close(); rmSync(folder, { recursive: true, force: true }); });
+after(() => { linear.closeAllConnections(); linear.close(); rmSync(folder, { recursive: true, force: true }); });
 
 // What `gh` prints, once for each time that it is asked, and what it was asked.
 const gh = (says: string) => {
@@ -97,6 +99,26 @@ test("no error names the key, also not of a key that cannot be sent", async () =
     assert.doesNotMatch(`${error.stack} ${String(error.cause)}`, new RegExp(KEY));
     return true;
   });
+});
+
+test("all pages from Linear have one time limit together, and one that was too slow says so", async () => {
+  await assert.rejects(openComments(folder, "gh", 300)(linearUrl("AVH-6")), (error: Error) => error.message === "Linear could not be read: it took too long");
+});
+
+test("a read that fails late leaves a newer one as it is", async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  try {
+    const reads: PromiseWithResolvers<string>[] = [];
+    const read = kept(() => { const next = Promise.withResolvers<string>(); reads.push(next); return next.promise; });
+    const first = read(ISSUE);
+    mock.timers.tick(46_000);
+    const second = read(ISSUE);
+    reads[0]!.reject(new Error("late"));
+    await assert.rejects(first);
+    reads[1]!.resolve("newer");
+    assert.equal(await read(ISSUE), await second);
+    assert.equal(reads.length, 2);
+  } finally { mock.timers.reset(); }
 });
 
 test("they are kept for a while, and then read again", async () => {

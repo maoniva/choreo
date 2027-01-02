@@ -1,7 +1,7 @@
 // The description of an issue and all of a pull request, read through `gh`, or with a key from Linear, once someone opens them.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { askLinear, kept } from "./reading.ts";
+import { askLinear, kept, TIMEOUT_MS } from "./reading.ts";
 import { issueAt } from "./workspaces.ts";
 import type { Check, CheckState, Details } from "./shared.ts";
 
@@ -27,7 +27,7 @@ export const openDetails = (folder: string, cli = process.env.GH_CLI ?? "gh") =>
     const pull = pullRequest !== null;
     const [repository, number] = pullRequest ? [pullRequest[1]!, pullRequest[2]!] : issue?.tracker.kind === "GitHub" ? [issue.tracker.at, issue.id] : [];
     if (!repository || !number) return { url, title: "", state: "", body: null, at: "", pull: null };
-    const { stdout } = await run(cli, [pull ? "pr" : "issue", "view", number, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], { timeout: 20_000, maxBuffer: 1 << 24 });
+    const { stdout } = await run(cli, [pull ? "pr" : "issue", "view", number, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], { timeout: TIMEOUT_MS, maxBuffer: 1 << 24 });
     const said = JSON.parse(stdout);
     return {
       url, title: String(said.title), state: String(said.state), body: String(said.body ?? ""), at: String(said.createdAt),

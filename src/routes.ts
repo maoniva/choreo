@@ -12,7 +12,7 @@ import type { Page } from "./page.ts";
 import { pictureById } from "./pictures.ts";
 import type { Problems } from "./problems.ts";
 import { NO_PROJECT, type ProjectRequests } from "./project-requests.ts";
-import { Unread } from "./reading.ts";
+import { TrackerProblem } from "./reading.ts";
 import { lineOf } from "./runner/runner.ts";
 import type { Store } from "./store.ts";
 
@@ -46,7 +46,7 @@ const find = (path: string, of: Read<string | null | Promise<string | null>>, go
     try { found = await of(board, query); } catch (error) {
       if (failed === undefined) throw error;
       problems.logOnce(request.url!, lineOf(error)); // The rest of it can quote what was read.
-      return sendError(send, 502, error instanceof Unread ? `${error.message}.` : failed);
+      return sendError(send, 502, error instanceof TrackerProblem ? `${error.message}.` : failed);
     }
     return found === null ? sendError(send, 404, gone) : send(200, "application/json", found);
   },
