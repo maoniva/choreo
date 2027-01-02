@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { openProjects } from "../src/projects.ts";
+import { markdown } from "../web/src/lib/markdown.ts";
+import { numbersFrom, spoken } from "../web/src/lib/numbers.ts";
 import { emptyT3 } from "./fixture.ts";
 import { serveOld } from "./old-choreo.ts";
 
@@ -78,4 +80,34 @@ test("two servers that read at once give no number twice", () => {
   one.number(new Map([[SPEC, ["1203", "1200"]]]));
   other.number(new Map([[SPEC, ["1200", "1201"]]]));
   assert.deepEqual([...one.numbersOf().get(SPEC)!], [["1203", 1], ["1200", 2], ["1201", 3]]);
+});
+
+const ticket = (id: number, order: number | null, label = `#${id}`) => ({ label, order, title: `Title <${id}>`, url: `https://github.com/maoniva/notebook/issues/${id}` });
+const known = numbersFrom([ticket(1200, 6), ticket(1201, null), ticket(120, 2)]);
+const shown = (text: string, numbers = known) => markdown(text, {}, numbers).replace(/<span class="ticket-number".*? data-order="(\d+)"><span>(.*?)<\/span><\/span>/g, "($1|$2)");
+
+test("a ticket's number in what an agent writes is that of its order, and any other stays as it is written", () => {
+  assert.equal(markdown("#1200", {}, known), '<p><span class="ticket-number" role="img" aria-label="ticket 6, Title &#60;1200&#62;" title="#1200 Title &#60;1200&#62;" data-order="6"><span>#1200</span></span></p>');
+  assert.equal(shown("Merged #1200, **#120's** and (#1200)."), "<p>Merged (6|#1200), <strong>(2|#120)&#39;s</strong> and ((6|#1200)).</p>");
+  assert.equal(shown("- #1200\n\n| A |\n|---|\n| #120 |"), "<ul><li>(6|#1200)</li></ul><div><table><thead><tr><th>A</th></tr></thead><tbody><tr><td>(2|#120)</td></tr></tbody></table></div>");
+  for (const text of ["#1201 waits for #12 and PR #77, not #12000 or #1200-fix", "other/repo#1200 and a#120", "`#1200`"]) assert.equal(shown(text), markdown(text), text);
+  assert.equal(shown("See https://x.test/a#1200"), markdown("See https://x.test/a#1200"));
+});
+
+test("in a link a ticket's number is that of its order only where it leads to the ticket", () => {
+  const words = (url: string) => /<a [^>]*>(.*)<\/a>/.exec(shown(`[#1200](${url})`))![1];
+  assert.equal(words("https://github.com/maoniva/notebook/issues/1200"), "(6|#1200)");
+  assert.equal(words("https://github.com/maoniva/notebook/issues/1200#issuecomment-1"), "(6|#1200)");
+  assert.equal(words("https://github.com/other/notebook/issues/1200"), "#1200");
+  assert.equal(words("https://github.com/maoniva/notebook/issues/12001"), "#1200");
+});
+
+test("a workspace whose numbers have letters has them replaced too", () => {
+  const ecos = numbersFrom([ticket(26, 3, "AVH-26")]);
+  assert.equal(shown("AVH-26 before AVH-261, on feature/AVH-26 and avh-26", ecos), "<p>(3|AVH-26) before AVH-261, on feature/AVH-26 and avh-26</p>");
+});
+
+test("words that are only heard name the ticket by its number and its title", () => {
+  assert.equal(spoken("#1200: Build, before #1201", known), "ticket 6, Title <1200>: Build, before #1201");
+  assert.equal(spoken("#1200", numbersFrom([])), "#1200");
 });

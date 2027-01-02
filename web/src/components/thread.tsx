@@ -4,6 +4,7 @@ import { Lines } from "@/components/description"
 import { ButtonLink, OutLink, useThreadUrl } from "@/components/links"
 import { Prose } from "@/components/prose"
 import { Failed } from "@/components/status"
+import { Written } from "@/components/ticket-number"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
@@ -78,7 +79,7 @@ function Thread({ thread }: { thread: string }) {
       <header className="flex h-(--header) shrink-0 items-center gap-1 border-b pt-[env(safe-area-inset-top)] pr-2 pl-(--window-buttons,0.5rem) md:h-14 md:pt-0 md:pl-4">
         <Button variant="ghost" size="icon" className={cn("shrink-0", below ? "md:-ml-2" : "md:hidden")} aria-label="Back" onClick={() => closeThread({ all: false })}><ChevronLeftIcon className="size-5" /></Button>
         <div className="min-w-0 flex-1">
-          <SheetTitle className="truncate text-sm leading-tight">{value?.title ?? "Thread"}</SheetTitle>
+          <SheetTitle className="truncate text-sm leading-tight"><Written>{value?.title ?? "Thread"}</Written></SheetTitle>
           <SheetDescription className="truncate text-xs leading-tight">{about || "T3 Code thread"}</SheetDescription>
         </div>
         <ButtonLink variant="ghost" size="icon" className="shrink-0" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(thread)}><SquareArrowOutUpRightIcon /></ButtonLink>
@@ -188,7 +189,7 @@ function Subagents({ row: { agents }, now }: { row: Of<"agents">; now: number })
         const took = agent.startedAt && lasting({ from: agent.startedAt, to: agent.endedAt ?? new Date(now).toISOString() })
         const line = (
           <TraceLine status={running ? "running" : agent.status === "failed" ? "error" : undefined}>
-            <IconOf icon="agent" /><TraceTitle>{agent.title}</TraceTitle><TraceDescription>{[ENDED[agent.status], took].filter(Boolean).join(" · ")}</TraceDescription>
+            <IconOf icon="agent" /><TraceTitle><Written>{agent.title}</Written></TraceTitle><TraceDescription>{[ENDED[agent.status], took].filter(Boolean).join(" · ")}</TraceDescription>
             {agent.thread && <TraceIcon><ChevronRightIcon /></TraceIcon>}
           </TraceLine>
         )

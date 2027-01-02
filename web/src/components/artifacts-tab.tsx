@@ -2,6 +2,7 @@ import { ImageOffIcon, LinkIcon, PackageIcon, PlayIcon, SmartphoneIcon } from "l
 import { useLayoutEffect, useRef, useState } from "react"
 import { isAlike, Picture } from "@/components/artifacts"
 import { OutLink } from "@/components/links"
+import { useSpoken, Written } from "@/components/ticket-number"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { SmallPage, SmallText, useIsNear } from "@/components/small"
@@ -46,6 +47,7 @@ export function ArtifactsTab({ spec }: { spec: Spec }) {
 function Wall({ posts }: { posts: Shown[] }) {
   const now = useNow()
   const labelOf = useLabel()
+  const spoken = useSpoken()
   const ruler = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -61,11 +63,11 @@ function Wall({ posts }: { posts: Shown[] }) {
     <div data-pictures data-wall className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] text-sm">
       <div ref={ruler} />
       {width > 0 && posts.map(({ post, entries }, index) => (
-        <section key={`${post.kind} ${post.key}`} aria-label={post.title || dayAt(index)!} className="not-last:pb-9">
+        <section key={`${post.kind} ${post.key}`} aria-label={spoken(post.title) || dayAt(index)!} className="not-last:pb-9">
           {dayAt(index) !== dayAt(index - 1) && <Marker className="justify-center pb-3 text-xs font-medium"><MarkerContent>{dayAt(index)}</MarkerContent></Marker>}
           <div className="flex items-baseline gap-2 pb-2.5">
-            {post.title && <h2 className="min-w-0 font-semibold wrap-anywhere">{post.title}</h2>}
-            <p className="shrink-0 text-xs text-muted-foreground tabular-nums">{post.ticket && `${labelOf(post.workspace, post.ticket)} · `}<time dateTime={post.postedAt} title={new Date(post.postedAt).toLocaleString()}>{clock(post.postedAt)}</time></p>
+            {post.title && <h2 className="min-w-0 font-semibold wrap-anywhere"><Written>{post.title}</Written></h2>}
+            <p className="shrink-0 text-xs text-muted-foreground tabular-nums">{post.ticket && <><Written>{labelOf(post.workspace, post.ticket)}</Written> · </>}<time dateTime={post.postedAt} title={new Date(post.postedAt).toLocaleString()}>{clock(post.postedAt)}</time></p>
           </div>
           <div className="flex flex-wrap gap-y-4" style={{ columnGap: GAP }}>{inRows(entries, width).map((each) => <Tile key={each.of.id} placed={each} />)}</div>
         </section>
@@ -85,7 +87,7 @@ function Tile({ placed: { of: { link, file }, width, rowHeight, height } }: { pl
           {link ? <Site url={link.url} /> : <Small of={file} width={width} height={height} />}
         </span>
       </span>
-      <span className="line-clamp-2 wrap-anywhere" title={name}>{name}</span>
+      <span className="line-clamp-2 wrap-anywhere" title={name}><Written>{name}</Written></span>
     </>,
   }
   if (link) return <OutLink href={link.url} {...own} />

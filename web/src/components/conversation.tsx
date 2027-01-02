@@ -4,6 +4,7 @@ import { Foot } from "@/components/foot"
 import { MessageBox } from "@/components/message-box"
 import { useAlerts } from "@/components/needs"
 import { SaidList } from "@/components/said"
+import { Written } from "@/components/ticket-number"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
@@ -92,7 +93,7 @@ function Composer({ input, spec, replyTo, setReplyTo, onSent }: {
       text={text} onText={(to) => { setText(to); setError(null) }} error={error} onSubmit={() => void submit()}
       above={replyTo && (
         <InputGroupAddon align="block-start" className="pt-3 pr-3 pl-4.5">
-          <ReplyIcon /><span className="min-w-0 flex-1 truncate">{replyTo.title}</span>
+          <ReplyIcon /><span className="min-w-0 flex-1 truncate"><Written>{replyTo.title}</Written></span>
           <InputGroupButton size="icon-xs" aria-label="Do not reply to this message" onClick={() => setReplyTo(null)}><XIcon /></InputGroupButton>
         </InputGroupAddon>
       )} />

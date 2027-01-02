@@ -9,6 +9,7 @@ import { ProjectPage } from "@/components/project-page"
 import { SpecPage } from "@/components/spec-page"
 import { Status, TryAgain } from "@/components/status"
 import { ThreadPane } from "@/components/thread"
+import { showNumbers } from "@/components/ticket-number"
 import { Badge } from "@/components/ui/badge"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
@@ -64,6 +65,7 @@ function Shell() {
     else lastShown.current = { project: areUnread ? (lastShown.current?.project ?? null) : ((project ?? projectOf(state, key))?.id ?? null), key }
   }, [route.spec, project, state, key, areUnread])
   const { spec, missing, failure, runnerProblem, own } = useSpec(project ? null : key)
+  useLayoutEffect(() => showNumbers(spec?.tickets ?? []), [spec])
   const isOld = since !== null && since !== route.spec
   useLayoutEffect(() => { if (isOld) renameTo(hrefTo(since!, route.tab, route.ticket, route.pull)) }, [isOld, since, route.tab, route.ticket, route.pull])
   // The lead thread is read in its tab, also where a link or an address from before names it as any other thread. A project whose

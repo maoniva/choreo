@@ -1,6 +1,7 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./app"
+import { copyPlainly } from "./components/ticket-number"
 import { app } from "./lib/app"
 import { followKeyboard } from "./lib/keyboard"
 import { keepNotesSaved } from "./lib/notes"
@@ -18,5 +19,7 @@ dark.addEventListener("change", applyTheme)
 
 // Without a listener for touches, iOS shows nothing on what is being pressed.
 document.addEventListener("touchstart", () => {}, { passive: true })
+
+document.addEventListener("copy", copyPlainly)
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>)

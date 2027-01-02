@@ -54,6 +54,7 @@ write in a project without a run goes to its lead thread, which the first messag
   changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
   Of one without a spec it also keeps when the owner marked it done, which a message in it or an answer to its agent takes back, and until when they saw what its agent finished or
   asked, so that the dot goes away on every device. What the agent does is asked of the runner each time (`doing`).
+  It also keeps the number that each ticket of a spec got as it started, the first being 1. None changes, also once the ticket's runs are gone from T3 Code.
 - `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to mark it seen or done, to delete it and to save its notes.
 - `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and
   then what the agent has to know of the project; the others go into that thread as they are. T3 Code takes no id of ours, so a start that nobody heard
@@ -151,7 +152,8 @@ write in a project without a run goes to its lead thread, which the first messag
   opened again. `lib/notes-paste.ts` takes the styles out of pasted html, or takes the text beside it where the html has only a code editor's colours.
   Markdown has no empty paragraphs, and no line break in a heading or at the end of a paragraph, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
-  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` what workspaces and their issues are called. `lib/words.ts` has what
+  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` what workspaces and their issues are called. `lib/numbers.ts` finds the tracker's numbers
+  of tickets that started in a text, which `components/ticket-number.tsx` and `lib/markdown.ts` show as those of their order. What is copied, sent and in addresses keeps the tracker's. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
