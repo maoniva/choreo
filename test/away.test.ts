@@ -62,7 +62,7 @@ test("without T3 Code's database the server starts, and shows what was posted an
   for (const [spec, key] of [["ecos-AVH-26", "m"], ["notebook-940", "q"]]) assert.deepEqual((await state(spec)).posts.map((each: any) => [each.key, each.over]), [[key, false]]);
   assert.deepEqual([specs, past], [[], []]); // No run was ever read, so there is no project yet.
   assert.deepEqual(keys((await state("notebook-1")).past), []);
-  for (const path of ["/api/timeline?spec=notebook-940", "/api/activity?spec=notebook-940", "/api/thread?thread=agent-1", "/api/step?thread=agent-1&item=x"])
+  for (const path of ["/api/timeline?spec=notebook-940", "/api/ticket?spec=notebook-940&ticket=1200", "/api/thread?thread=agent-1", "/api/step?thread=agent-1&item=x"])
     assert.deepEqual(await get(path), { status: 503, body: { error: "T3 Code could not be read: its database is not there." } }, path);
 });
 

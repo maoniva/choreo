@@ -349,15 +349,15 @@ test("\"To the newest\" gets there and follows also while the thread grows, and 
 
 test("after a press on the header, a press on the open tab goes to its start", async ({ page, choreo }) => {
   test.skip(!isPhone(page), "in the dock it stays");
-  await page.goto(`${choreo.url}/${SPEC}/timeline`);
-  await expect(tab(page, "Timeline")).toBeVisible();
-  await page.locator("[data-panel=timeline]").evaluate((own) => { const more = document.createElement("div"); more.style.cssText = "height: 3000px; flex: none"; own.append(more); });
+  await page.goto(`${choreo.url}/${SPEC}/tickets`);
+  await expect(tab(page, "Tickets")).toBeVisible();
+  await page.locator("[data-panel=tickets]").evaluate((own) => { const more = document.createElement("div"); more.style.cssText = "height: 3000px; flex: none"; own.append(more); });
   await page.evaluate(() => scrollTo({ top: 900, behavior: "instant" }));
   await isAway(page);
   await page.waitForTimeout(100);
   await page.locator("header").first().click({ position: { x: page.viewportSize()!.width / 2, y: 24 } });
   await expect.poll(async () => (await top(page).boundingBox())!.y).toBeGreaterThanOrEqual(47);
-  await tab(page, "Timeline").click();
+  await tab(page, "Tickets").click();
   const height = await top(page).evaluate((own) => (own as HTMLElement).offsetHeight);
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(height);
   await isAway(page);

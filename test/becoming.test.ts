@@ -122,7 +122,7 @@ test("a file from before the issue's title was kept beside the owner's has it fo
   before.learn([seen({ title: "Theirs" }), seen({ spec: "961" })], true);
   before.rename("notebook-961", "Mine");
   const db = new DatabaseSync(join(at, "choreo.sqlite"));
-  db.exec("alter table projects drop column spec_title; pragma user_version = 4");
+  db.exec("alter table projects drop column spec_title; drop table ticket_numbers; pragma user_version = 4");
   db.close();
   const projects = openProjects(at);
   assert.deepEqual(["notebook-960", "notebook-961"].map((id) => { const { title, specTitle } = projects.byId(id)!; return [title, specTitle]; }), [["Theirs", "Theirs"], ["Mine", null]]);

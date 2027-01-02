@@ -2,7 +2,7 @@
 // (its session-logic.ts, MessagesTimeline.logic.ts and work-log/presentation.ts). Left out is what no workflow's thread has: an attempt that
 // another took the place of. An item's output is not in a row, since most are never opened: `partsOf` gives it.
 import { t3Tool } from "./t3-tools.ts";
-import type { Icon, Part, Row, Step, Subagent } from "../shared.ts";
+import { addressIn, LINK_TO, type Icon, type Part, type Row, type Step, type Subagent } from "../shared.ts";
 
 export type Item = { id: string; type: string; status: string; runId: string | null; startedAt: string | null; completedAt: string | null; updatedAt: string; title: string | null; [more: string]: any };
 export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null };
@@ -108,6 +108,8 @@ const iconOf = (item: Item): Icon => {
   return iconOfKind(kindOf(item)) ?? (isTool(item) ? "tool" : "check");
 };
 
+const isWords = (item: Item) => !(["command", "read", "edit", "code", "web"] as Kind[]).includes(kindOf(item));
+
 const t3Label = (item: Item): string => {
   const tool = item.type === "dynamic_tool" ? t3Tool(item.toolName, item.input) : null;
   if (!tool) return "";
@@ -161,12 +163,25 @@ const liveLabel = (item: Item, folder: string | null): string => {
   const verb = failed(item) ? "Failed" : ["cancelled", "interrupted"].includes(item.status) ? "Stopped" : "Running";
   return `${verb} ${programOf(words(item.input)) ?? "command"}`;
 };
-// The first sentence of a thought, or its heading, without Markdown.
+// The first sentence of a thought, or its heading, without Markdown but for its links. Their addresses are put aside meanwhile, as they count for
+// nothing where it is cut, and two signs that no text has stand around the words of each.
+const LINK = new RegExp(String.raw`!?\[([^\]]*)\]\((?:${LINK_TO}|([^)]*))\)`, "g");
+// The address in what is between the brackets of a link that is not written as it should be, without a sign that would end it too early for the page.
+const looseAddress = (to: string) => {
+  const inner = to.trim();
+  const address = inner.startsWith("<") ? inner.slice(1).trim().split(/[\s>]/)[0]! : inner.split(/\s/)[0]!;
+  return address.replace(/[()]/g, (sign) => (sign === "(" ? "%28" : "%29"));
+};
+const [OPENS, CLOSES] = ["\uE000", "\uE001"];
 export const thoughtLine = (text: string): string => {
-  const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(text)?.[1];
-  const plain = (heading ?? text).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "").replace(/`+|\*\*|~~/g, "").replace(/\s+/g, " ").trim();
-  const end = heading === undefined ? /[.?!]["'”’)]?(?=\s)/.exec(plain) : null;
-  return (end ? plain.slice(0, end.index + end[0].length) : plain).slice(0, LABEL_LENGTH);
+  const addresses: string[] = [];
+  const marked = text.replace(/[\uE000\uE001]/g, "").replace(LINK, (_, said: string, to: string | undefined, loose = "") => { addresses.push(to === undefined ? looseAddress(loose) : addressIn(to)); return `${OPENS}${said}${CLOSES}`; });
+  const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(marked)?.[1];
+  const plain = (heading ?? marked).replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "").replace(/`+|\*\*|~~/g, "").replace(/\s+/g, " ").trim();
+  const end = heading === undefined ? /[.?!]["'”’)]?\uE001?["'”’)]?(?=\s)/.exec(plain) : null;
+  let at = 0;
+  return (end ? plain.slice(0, end.index + end[0].length) : plain).slice(0, LABEL_LENGTH)
+    .replace(/\uE000([^\uE001]*)\uE001?/g, (_, said: string) => { const to = addresses[at++]; return said && to ? `[${said}](${to})` : said; });
 };
 
 const pathsOf = (item: Item): string[] => (Array.isArray(item.changes) && item.changes.length > 0 ? item.changes.map((change: any) => String(change.path)) : [words(item.fileName)]).filter(Boolean);
@@ -317,7 +332,7 @@ export const rowsOf = (all: Item[], { runs, held, folder, picture, attachment }:
 
   // --- Rows
   const stepOf = (item: Item, label = labelOf(item, folder)): Step => ({
-    id: item.id, at: startOf(item), label, icon: iconOf(item), failed: failed(item) && item.type !== "error", running: LIVE.has(item.status) && item.runId !== null && active.has(item.runId),
+    id: item.id, at: startOf(item), label, isWords: isWords(item), icon: iconOf(item), failed: failed(item) && item.type !== "error", running: LIVE.has(item.status) && item.runId !== null && active.has(item.runId),
     opens: !["system_notice", "thread_created"].includes(item.type) && !(item.type === "notification" && !words(item.detail)),
   });
   const isLive = (item: Item) => working && LIVE.has(item.status) && ownRun.get(item.id) === unsettled!.id;
@@ -326,7 +341,7 @@ export const rowsOf = (all: Item[], { runs, held, folder, picture, attachment }:
     const thought = live ? thoughtLine(words(of.findLast((item) => item.type === "reasoning")?.text)) : "";
     const label = !live ? summaryOf(of) : now.type === "reasoning" ? "Thinking" : liveLabel(now, folder);
     const lastTool = of.findLast(isTool);
-    return { kind: "group", id: `group:${of[0]!.id}`, at: startOf(of[0]!), label, icon: live ? iconOf(now) : groupIcon(of), failed: lastTool !== undefined && failed(lastTool), live, thought, steps: of.map((item) => stepOf(item)) };
+    return { kind: "group", id: `group:${of[0]!.id}`, at: startOf(of[0]!), label, isWords: !live || isWords(now), icon: live ? iconOf(now) : groupIcon(of), failed: lastTool !== undefined && failed(lastTool), live, thought, steps: of.map((item) => stepOf(item)) };
   };
 
   // What the agent is at now: the tools at the very end, as one row that says the newest.

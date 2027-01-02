@@ -20,10 +20,16 @@ test("no html or script of the writer's gets through", () => {
     assert.doesNotMatch(markdown(text), /<(img|script|b)\b|href="(?!https:\/\/a\.test)|"\s*onclick/i, text);
 });
 
+test("a link whose words are too long for one stays as it is written", () => {
+  const link = (length: number) => `[${"a".repeat(length)}](https://x.test)`;
+  assert.match(markdown(link(1000)), /^<p><a class="link" href="https:\/\/x\.test"[^>]*>a{1000}<\/a><\/p>$/);
+  assert.match(markdown(link(1001)), /^<p>\[a{1001}\]\(<a /);
+});
+
 test("plain and odd text neither hangs nor gets lost", () => {
   assert.equal(markdown("2 * 3 * 4 and snake_case_name"), "<p>2 * 3 * 4 and snake_case_name</p>");
   const start = performance.now();
-  for (const text of ["*".repeat(20000), "[".repeat(20000), "- ".repeat(9000), "**a".repeat(6000), "`".repeat(20000), "  - x\n- y\n    - z\n".repeat(900)]) markdown(text);
+  for (const text of ["*".repeat(20000), "[".repeat(20000), "![".repeat(10000), "- ".repeat(9000), "**a".repeat(6000), "`".repeat(20000), "  - x\n- y\n    - z\n".repeat(900)]) markdown(text);
   assert.ok(performance.now() - start < 3000);
 });
 
@@ -34,6 +40,13 @@ test("a picture shows when it is served, and is a link or its words otherwise", 
   assert.match(markdown("![x](https://x.test/a.png)"), /^<p><a class="link" href="https:\/\/x\.test\/a\.png"[^>]*>x<\/a><\/p>$/);
   assert.doesNotMatch(markdown("![x](javascript:alert(1)) ![x](constructor)"), /<(img|a)\b/);
   assert.equal(markdown("`![x](/tmp/a.png)`", { "/tmp/a.png": id }), "<p><code>![x](/tmp/a.png)</code></p>");
+});
+
+test("an address loses the angle bracket at its end only where one opened it", () => {
+  const to = (text: string) => /href="([^"]*)"/.exec(markdown(text))?.[1];
+  assert.equal(to("[a](https://x.test/<b>) c"), "https://x.test/&#60;b&#62;");
+  assert.equal(to("[a](<https://x.test/<b>>) c"), "https://x.test/&#60;b&#62;");
+  assert.equal(to("[a](<https://x.test/b>) c"), "https://x.test/b");
 });
 
 test("a link to a file of the writer's says only its name", () => {

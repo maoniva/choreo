@@ -10,6 +10,8 @@ import { addItem, addQuestion, addRun, addThread, addWaiting, askingT3, t3Acts, 
 export type Choreo = { url: string; store: ReturnType<typeof openStore>; db: ReturnType<typeof askingT3>; root: string; sent: () => string; asked: any[] }; // `asked`: the commands that T3 Code's socket was given, of which it does what it can.
 export { addItem, addQuestion, addRun, addThread, addWaiting, checkPost, expect };
 export const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+// What `gh` says of every pull request, until a test writes something else to the file `pull`.
+export const PULL_SAID = { title: "The menus, natively", state: "OPEN", body: "Opens **above** the word", createdAt: "2026-12-30T10:00:00Z", isDraft: false, additions: 120, deletions: 34, changedFiles: 5, headRefName: "menus", baseRefName: "main", statusCheckRollup: [] as object[] };
 // A panel of the dock, as the browser keeps it.
 export const group = (id: string, ...tabs: string[]) => ({ type: "tabset", id, tabs: tabs.map((each) => ({ id: each, title: each, data: null, disableClose: true })) });
 // For `route.fetch` of what only reads: the server may close a connection that was idle just as this takes it again.
@@ -27,8 +29,10 @@ export const test = base.extend<{ choreo: Choreo; quiet: void; tolerates: RegExp
     const asked: any[] = [];
     const socket = await t3Socket(join(root, "t3"), (each) => { asked.push(each.message.payload); return t3Acts(db, each); });
     const gh = join(root, "gh-cli");
-    writeFileSync(gh, `#!/bin/sh\ncase "$1 $2" in "issue view") echo '{"title":"The menus","state":"OPEN","body":"Do **this** first","createdAt":"2026-12-30T10:00:00Z"}';; *) echo '{"data":{}}';; esac\n`);
+    writeFileSync(gh, `#!/bin/sh\ncase "$1 $2" in "issue view") echo '{"title":"The menus","state":"OPEN","body":"Do **this** first","createdAt":"2026-12-30T10:00:00Z"}';; "pr view") cat "${root}/pull";; "api --paginate") cat "${root}/comments" || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; };; *) echo '{"data":{}}';; esac\n`);
     chmodSync(gh, 0o755);
+    writeFileSync(join(root, "pull"), JSON.stringify(PULL_SAID));
+    writeFileSync(join(root, "comments"), ""); // Those of every issue, one on a line.
     const server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "../../src/server.ts")], {
       env: { HOME: root, PATH: "/usr/bin:/bin", PORT: "0", T3_FOLDER: join(root, "t3"), CHOREO_FOLDER: store.folder, T3_CLI: t3, GH_CLI: gh }, stdio: ["ignore", "pipe", "inherit"] });
     try {

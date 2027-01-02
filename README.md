@@ -54,6 +54,7 @@ write in a project without a run goes to its lead thread, which the first messag
   changes, and the page gets what is there. Only an earlier save of the same draft is replaced all the same, since the page may not have heard that it arrived.
   Of one without a spec it also keeps when the owner marked it done, which a message in it or an answer to its agent takes back, and until when they saw what its agent finished or
   asked, so that the dot goes away on every device. What the agent does is asked of the runner each time (`doing`).
+  It also keeps the number that each ticket of a spec got as it started, the first being 1. None changes, also once the ticket's runs are gone from T3 Code.
 - `src/project-requests.ts` takes what the page asks of these: to make one, to rename it, to mark it seen or done, to delete it and to save its notes.
 - `src/messages.ts` takes what the owner writes in a project. The first message starts its lead thread, in the workspace's folder, with the owner's words first and
   then what the agent has to know of the project; the others go into that thread as they are. T3 Code takes no id of ours, so a start that nobody heard
@@ -104,13 +105,15 @@ write in a project without a run goes to its lead thread, which the first messag
   and one of a spec's own run in `phaseOfStep`, which also decides what the bar shows once every ticket has landed. An unknown one
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
-- `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key
+- `src/details.ts` reads an issue's description and a pull request with its checks, once a pane shows them. For Linear it needs a read-only API key
   for each Linear organisation, in `~/.local/share/choreo/linear-keys/<name>`, mode 600, where `<name>` is as in
-  `linear.app/<name>/issue/…`. A new key needs no restart.
+  `linear.app/<name>/issue/…`. A new key needs no restart. `src/comments.ts` reads all comments of a ticket the same way, only while its Ticket tab is open,
+  and apart from the description, so that each shows without the other. `src/reading.ts` has what both share: nothing it throws names a key.
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
-- `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab.
+- `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab. The oldest row comes first.
+- `src/ticket-timeline.ts` gives the same of one ticket, for the details of it, with each review and its fixes as one step. `src/findings.ts` puts each answer with its finding, more strictly than the workflow does and by places that count what blocks first, where the workflow counts in the order of the reviewers. Both are whole there.
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
   T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
   folder it works in (its worktree or its workspace's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
@@ -121,10 +124,12 @@ write in a project without a run goes to its lead thread, which the first messag
   In a browser on a phone a project's page scrolls as a whole, so that Safari shrinks its bar, and nothing
   of ours follows the keyboard: Safari moves the message box itself. In the iPhone app a part of the page scrolls below
   the header and `lib/keyboard.ts` follows the keyboard (`docs/app.md`); `scroller()` in `lib/screen.ts` is whichever scrolls.
-  The chat and every thread open at their newest and follow it until the reader scrolls up (`useStaysAtFoot` there). The message box floats outside of what scrolls,
+  The chat, the timeline and every thread open at their newest and follow it until the reader scrolls up (`useStaysAtFoot` there). In the timeline, what the mouse is on dims the rows and lines of other
+  tickets, and on a ticket's number only as many rows between its own fold as it takes to see all of them (`lib/fold.ts`). By touch or key a press on the number does both. What was pointed at stays in its place,
+  and not the foot of the page, and moves only where the ticket fits only elsewhere. The message box floats outside of what scrolls,
   so that it does not bounce with it (`components/foot.tsx`). A message's time and Reply are below it (`components/said.tsx`): with a mouse on hover or focus, and by touch
   after a tap, and always on the last message before a pause and on the agents' newest. Where the tabs are in one row, the top part above them makes room as the reader scrolls, and comes back at the start
-  and with a press on the title in the header or on an empty part of it (`components/tabbed.tsx`, `useTopPart`). For a spec with tickets the header has the progress bar, whose counts open with a press (`components/progress.tsx`). Where the top part is scrolled away, the header has the title of any project. Where there is room for the board, the top part stays on all tabs but Chat and Thread. On a wide screen the page as a whole neither scrolls nor bounces.
+  and with a press on the title in the header or on an empty part of it (`components/tabbed.tsx`, `useTopPart`). For a spec with tickets the header has the progress bar, whose counts open with a press (`components/progress.tsx`). Where the top part is scrolled away, the header has the title of any project. Where there is room for the board, the top part stays on all tabs but Chat, Timeline and Thread. On a wide screen the page as a whole neither scrolls nor bounces.
   On a wide screen, except in the iPad's app, a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.
@@ -137,6 +142,11 @@ write in a project without a run goes to its lead thread, which the first messag
   The list of projects is pulled down from its top to read everything again (`components/pull-to-refresh.tsx`, `lib/pull-down.ts`), with a finger or by scrolling on, as on a trackpad.
   At its foot is one slim bar, with the usage meter at the left and a plus for a new project at the right (`components/new-project.tsx`).
   The meter's ring (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
+  The details of a ticket (`components/ticket-details.tsx`) are the tabs Timeline, Ticket and PR under a header that makes room as the reader scrolls down. Those of a spec are
+  in `components/pane.tsx`. Both share the frame and the row of tabs (`components/detail-sheet.tsx`), and the description and the pull request (`components/description.tsx`). The comments of a ticket are in `components/comments.tsx`. A ticket's own timeline (`components/ticket-timeline.tsx`) opens the findings of a round
+  in full in a second drawer over the ticket (`components/findings.tsx`). Back and Escape close only this drawer. The row of a pull request, with its checks, is part of the header
+  (`components/pull-row.tsx`), so that it stays while the description scrolls.
+  The header of a thread (`components/thread-heading.tsx`) says what its agent does now or did last, and leads to its ticket or spec, from where closing and Back come back to the thread.
   The Artifacts tab (`components/artifacts-tab.tsx`) is a wall of what agents posted, by post and day. `lib/wall.ts` lays its rows out from the width and height that the server read
   (`src/shape.ts`), and nothing that loads later changes them: what turns out to have another shape is shown whole in the room it was given.
   A web page is itself there, made small in a sandbox where no script runs, and a text its first lines (`components/small.tsx`).
@@ -151,7 +161,8 @@ write in a project without a run goes to its lead thread, which the first messag
   opened again. `lib/notes-paste.ts` takes the styles out of pasted html, or takes the text beside it where the html has only a code editor's colours.
   Markdown has no empty paragraphs, and no line break in a heading or at the end of a paragraph, so these are not kept. Marks that it could not tell apart have `&#8203;` between them.
   `lib/route.ts` reads the addresses, also those from before, `lib/posts.ts` puts what was posted, asked and replied in one conversation, `lib/unread.ts`
-  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` what workspaces and their issues are called. `lib/words.ts` has what
+  counts what is new, `lib/stored.ts` has what else the browser keeps, and `lib/workspace.ts` what workspaces and their issues are called. `lib/numbers.ts` finds the tracker's numbers
+  of tickets that started in a text, which `components/ticket-number.tsx` and `lib/markdown.ts` show as the numbers that Choreo gave them. What is copied, sent and in addresses keeps the tracker's. `lib/words.ts` has what
   stages and times are called, `lib/markdown.ts` shows what agents write, `lib/keys.ts` sends with the keyboard, and `lib/app.ts` talks with the apps.
   `lib/live.tsx` asks `/api/state` every 4 seconds. The page allows no inline scripts or styles.
 
@@ -160,7 +171,7 @@ The database is T3 Code's own and undocumented, so an update can change it: `cho
 ## Working on it
 
 - `npm run check` checks types, builds and runs the tests (`npm test`), on a stand-in for T3's database and command. Never test on a real question.
-- `npm run test:browser` runs the page in WebKit and Chromium, on a phone's and a wide screen, over the same stand-in (`test/browser`).
+- `npm run test:browser` runs the page in WebKit and Chromium, on a phone's and a wide screen, over the same stand-in (`test/browser`). `long-run.ts` there gives it a run of thirty tickets.
   Once before: `npx playwright install chromium webkit`.
 - `node tools/check-public.ts` looks for what must not be in a public repository, in the files and in the commits since `origin/main`.
   It never says what it found, only where. Names that only the owner's machine knows are in `~/.config/choreo/private-names`.

@@ -55,6 +55,8 @@ export const serveOld = async (root: string, keepUpMs?: number, lateMs = 0, menu
 };
 export const OLD_KEYS = ["notebook-940", "notebook-939", "notebook-950", "ecos-AVH-26", "notebook-on:loose"];
 // What the last version without projects said. It called the lead thread of a spec its coordinator, and did not say
-// apart from its phase whether a run was at its end.
-export const oldState = () => JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8").replaceAll('"coordinator":', '"leadThread":'),
-  (_, value) => (typeof value?.phase === "string" ? { ...value, finalStep: value.phase === "Starting" ? "before" : null } : value));
+// apart from its phase whether a run was at its end, nor the order in which tickets started, but how many rounds of review each had. Each of the
+// specs here has one ticket at most. `isNumbered`: whether the numbers can be kept.
+export const oldState = (isNumbered = true) => JSON.parse(readFileSync(join(import.meta.dirname, "old-state.json"), "utf8").replaceAll('"coordinator":', '"leadThread":'),
+  (key, value) => (key === "round" ? undefined : typeof value?.phase === "string" ? { ...value, finalStep: value.phase === "Starting" ? "before" : null }
+    : typeof value?.stage === "string" && "blockedBy" in value ? { ...value, order: isNumbered ? 1 : null } : value));

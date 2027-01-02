@@ -17,74 +17,68 @@ const start = new Date().setHours(-12, 0, 0, 0);
 const post = (store: Store, key: string, minute: number, more: object = {}) =>
   store.post(checkPost({ key, workspace: "notebook", spec: "940", ticket: "1200", kind: "message", title: `Title of ${key}`, ...more }), new Date(start + minute * 60_000));
 
-for (const [where, address] of [["the chat", SPEC], ["a ticket's details", `${SPEC}/tickets/1200`]] as const) {
-  const canReply = address === SPEC;
+test("a time shows below its message when asked for, and nothing moves", async ({ page, choreo }) => {
+  for (const [index, key] of ["one", "two", "three"].entries()) post(choreo.store, key, index);
+  await page.goto(`${choreo.url}/${SPEC}`);
+  const [one, two, three] = [row(page, "one"), row(page, "two"), row(page, "three")];
+  await expect(three).toBeVisible();
+  await expect(page.locator("[role=log] time")).toHaveCount(3); // One each, so none beside a message too.
+  await expect(one.getByRole("button", { name: "Reply" })).toHaveCount(1);
+  await three.scrollIntoViewIfNeeded();
+  await expect(foot(one)).toHaveCSS("opacity", "0");
+  // The newest has its time by touch, and with a mouse none has.
+  await expect(foot(three)).toHaveCSS("opacity", isTouch(page) ? "1" : "0");
+  const before = await box(two);
+  const words = one.getByText("Title of one");
+  if (isTouch(page)) await words.tap(); else await words.hover();
+  await expect(foot(one)).toHaveCSS("opacity", "1");
+  expect(await box(two)).toEqual(before);
+  const [time, said] = [await box(foot(one)), await box(words)];
+  expect(time.y).toBeGreaterThanOrEqual(said.y + said.height - 1);
+  expect(time.y + time.height).toBeLessThanOrEqual(before.y + 1);
+  if (isTouch(page)) { await words.tap(); await expect(foot(one)).toHaveCSS("opacity", "0"); return; }
+  // The way to what is below the message does not hide it.
+  await page.mouse.move(time.x + 5, time.y + time.height / 2);
+  await expect(foot(one)).toHaveCSS("opacity", "1");
+  await two.getByText("Title of two").hover();
+  await expect(foot(one)).toHaveCSS("opacity", "0");
+});
 
-  test(`in ${where} a time shows below its message when asked for, and nothing moves`, async ({ page, choreo }) => {
-    for (const [index, key] of ["one", "two", "three"].entries()) post(choreo.store, key, index);
-    await page.goto(`${choreo.url}/${address}`);
-    const [one, two, three] = [row(page, "one"), row(page, "two"), row(page, "three")];
-    await expect(three).toBeVisible();
-    await expect(page.locator("[role=log] time")).toHaveCount(3); // One each, so none beside a message too.
-    await expect(one.getByRole("button", { name: "Reply" })).toHaveCount(canReply ? 1 : 0);
-    await three.scrollIntoViewIfNeeded();
-    await expect(foot(one)).toHaveCSS("opacity", "0");
-    // The newest has its time by touch, and with a mouse none has.
-    await expect(foot(three)).toHaveCSS("opacity", isTouch(page) ? "1" : "0");
-    // A sheet may still be sliding in.
-    let before = { x: NaN, y: NaN, width: 0, height: 0 };
-    await expect.poll(async () => { const was = before; before = await box(two); return was.x === before.x && was.y === before.y; }).toBe(true);
-    const words = one.getByText("Title of one");
-    if (isTouch(page)) await words.tap(); else await words.hover();
-    await expect(foot(one)).toHaveCSS("opacity", "1");
-    expect(await box(two)).toEqual(before);
-    const [time, said] = [await box(foot(one)), await box(words)];
-    expect(time.y).toBeGreaterThanOrEqual(said.y + said.height - 1);
-    expect(time.y + time.height).toBeLessThanOrEqual(before.y + 1);
-    if (isTouch(page)) { await words.tap(); await expect(foot(one)).toHaveCSS("opacity", "0"); return; }
-    // The way to what is below the message does not hide it.
-    await page.mouse.move(time.x + 5, time.y + time.height / 2);
-    await expect(foot(one)).toHaveCSS("opacity", "1");
-    await two.getByText("Title of two").hover();
-    await expect(foot(one)).toHaveCSS("opacity", "0");
-  });
-
-  test(`in ${where} a caption is as wide as its photo, and a file has no box`, async ({ page, choreo }) => {
-    const caption = "What the menu looks like now that it opens above the word, with all of its entries and averyveryverylongwordthatfitsnowhere in it";
-    for (const [name, width, height] of [["narrow", 20, 400], ["wide", 500, 400]] as const) {
-      const path = join(choreo.root, `${name}.png`);
-      writeFileSync(path, png(width, height));
-      post(choreo.store, name, name === "narrow" ? 0 : 1, { artifacts: [{ path, caption }] });
-    }
-    const path = join(choreo.root, "report.pdf");
-    writeFileSync(path, "%PDF-1.4\n");
-    post(choreo.store, "file", 2, { artifacts: [{ path, caption: "The whole report" }] });
-    await page.goto(`${choreo.url}/${address}`);
-    for (const [name, atLeast] of [["narrow", 160], ["wide", 0]] as const) {
-      const photo = row(page, name).locator("img");
-      await photo.scrollIntoViewIfNeeded();
-      await expect(photo).toHaveCSS("opacity", "1");
-      const [shown, link, words] = [await box(photo), await box(row(page, name).getByRole("link", { name: /^Open/ })), await box(row(page, name).locator("figcaption"))];
-      expect(words.width).toBeCloseTo(Math.max(shown.width, atLeast), 0);
-      expect(link.width).toBeCloseTo(shown.width, 0); // Nothing around the photo.
-      expect(await photo.evaluate((of) => parseFloat(getComputedStyle(of).borderTopLeftRadius))).toBeGreaterThan(0);
-      // All of it can be read.
-      expect(await row(page, name).locator("figcaption").evaluate((of) => [of.scrollHeight - of.clientHeight, of.scrollWidth - of.clientWidth])).toEqual([0, 0]);
-    }
-    const file = row(page, "file").locator("[data-slot=attachment]");
-    await file.scrollIntoViewIfNeeded();
-    await expect(file).toContainText("The whole report");
-    await expect(file).toContainText("report.pdf");
-    if (!isTouch(page)) await file.hover();
-    for (const each of [file, file.locator("[data-slot=attachment-media]")]) {
-      await expect(each).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(each).toHaveCSS("border-top-width", "0px");
-    }
-    const [whole, opens] = [await box(file), await box(file.getByRole("link"))];
-    expect(opens.width).toBeCloseTo(whole.width, 0);
-    expect(opens.height).toBeCloseTo(whole.height, 0);
-  });
-}
+test("a caption is as wide as its photo, and a file has no box", async ({ page, choreo }) => {
+  const caption = "What the menu looks like now that it opens above the word, with all of its entries and averyveryverylongwordthatfitsnowhere in it";
+  for (const [name, width, height] of [["narrow", 20, 400], ["wide", 500, 400]] as const) {
+    const path = join(choreo.root, `${name}.png`);
+    writeFileSync(path, png(width, height));
+    post(choreo.store, name, name === "narrow" ? 0 : 1, { artifacts: [{ path, caption }] });
+  }
+  const path = join(choreo.root, "report.pdf");
+  writeFileSync(path, "%PDF-1.4\n");
+  post(choreo.store, "file", 2, { artifacts: [{ path, caption: "The whole report" }] });
+  await page.goto(`${choreo.url}/${SPEC}`);
+  for (const [name, atLeast] of [["narrow", 160], ["wide", 0]] as const) {
+    const photo = row(page, name).locator("img");
+    await photo.scrollIntoViewIfNeeded();
+    await expect(photo).toHaveCSS("opacity", "1");
+    const [shown, link, words] = [await box(photo), await box(row(page, name).getByRole("link", { name: /^Open/ })), await box(row(page, name).locator("figcaption"))];
+    expect(words.width).toBeCloseTo(Math.max(shown.width, atLeast), 0);
+    expect(link.width).toBeCloseTo(shown.width, 0); // Nothing around the photo.
+    expect(await photo.evaluate((of) => parseFloat(getComputedStyle(of).borderTopLeftRadius))).toBeGreaterThan(0);
+    // All of it can be read.
+    expect(await row(page, name).locator("figcaption").evaluate((of) => [of.scrollHeight - of.clientHeight, of.scrollWidth - of.clientWidth])).toEqual([0, 0]);
+  }
+  const file = row(page, "file").locator("[data-slot=attachment]");
+  await file.scrollIntoViewIfNeeded();
+  await expect(file).toContainText("The whole report");
+  await expect(file).toContainText("report.pdf");
+  if (!isTouch(page)) await file.hover();
+  for (const each of [file, file.locator("[data-slot=attachment-media]")]) {
+    await expect(each).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(each).toHaveCSS("border-top-width", "0px");
+  }
+  const [whole, opens] = [await box(file), await box(file.getByRole("link"))];
+  expect(opens.width).toBeCloseTo(whole.width, 0);
+  expect(opens.height).toBeCloseTo(whole.height, 0);
+});
 
 test("Reply is beside the time, by pointer and by keyboard, and in the menu", async ({ page, choreo }) => {
   for (const [index, key] of ["one", "two"].entries()) post(choreo.store, key, index);

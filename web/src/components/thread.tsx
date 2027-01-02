@@ -1,23 +1,26 @@
-import { AppWindowIcon, ArrowDownIcon, BlocksIcon, BotIcon, BrainIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, EyeIcon, GitPullRequestIcon, GlobeIcon, LayersIcon, ListTodoIcon, MessageCircleQuestionMarkIcon, SearchIcon, SmartphoneIcon, SquareArrowOutUpRightIcon, SquarePenIcon, SquareTerminalIcon, WrenchIcon, XIcon, type LucideIcon } from "lucide-react"
+import { AppWindowIcon, BlocksIcon, BotIcon, BrainIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, EyeIcon, GitPullRequestIcon, GlobeIcon, LayersIcon, ListTodoIcon, MessageCircleQuestionMarkIcon, SearchIcon, SmartphoneIcon, SquareArrowOutUpRightIcon, SquarePenIcon, SquareTerminalIcon, WrenchIcon, XIcon, type LucideIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Lines } from "@/components/description"
+import { ToNewest } from "@/components/foot"
 import { ButtonLink, OutLink, useThreadUrl } from "@/components/links"
 import { Prose } from "@/components/prose"
 import { Failed } from "@/components/status"
+import { ThreadHeading } from "@/components/thread-heading"
+import { Written } from "@/components/ticket-number"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import { Marker, MarkerContent } from "@/components/ui/marker"
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { isViewing, viewPressed } from "@/components/viewer"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useNow, useStep, useThread, type Icon, type Part, type Row, type Step } from "@/lib/live"
+import { useNow, useStep, useThread, type Icon, type Part, type Row, type Spec, type Step } from "@/lib/live"
 import { closeThread, hasThreadBelow, threadHref, useThreadRoute } from "@/lib/route"
 import { useStaysAtFoot } from "@/lib/screen"
 import { followPull } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
-import { age, clock, dayOf, lasting, modelName } from "@/lib/words"
+import { age, clock, dayOf, lasting } from "@/lib/words"
 
 type Of<Kind extends Row["kind"]> = Extract<Row, { kind: Kind }>
 
@@ -29,7 +32,8 @@ const IconOf = ({ icon }: { icon: Icon }) => { const Shown = ICONS[icon]; return
 
 // A T3 Code thread, read here: beside the page, and on a phone as a page of its own over it. What it shows and folds follows T3 Code
 // (src/runner/thread.ts). To write in it, there is the link to T3 Code. The open project's own lead thread has a tab instead.
-export function ThreadPane({ lead }: { lead: string | null }) {
+// `spec`: the open one.
+export function ThreadPane({ lead, spec }: { lead: string | null; spec: Spec | null }) {
   const named = useThreadRoute()
   const open = named === lead ? null : named
   const mobile = useIsMobile()
@@ -61,26 +65,22 @@ export function ThreadPane({ lead }: { lead: string | null }) {
   return (
     <Sheet open={open !== null} onOpenChange={(to) => { if (!to && !isViewing()) closeThread({ all: true }) }}>
       <SheetContent ref={setPage} data-page initialFocus={() => page} showCloseButton={false} className="gap-0 outline-none select-text data-[side=right]:w-full data-[side=right]:border-l-0 data-[side=right]:sm:max-w-none md:data-[side=right]:max-w-2xl md:data-[side=right]:border-l">
-        {thread && <Thread key={thread} thread={thread} />}
+        {thread && <Thread key={thread} thread={thread} spec={spec} />}
       </SheetContent>
     </Sheet>
   )
 }
 
-function Thread({ thread }: { thread: string }) {
+function Thread({ thread, spec }: { thread: string; spec: Spec | null }) {
   const { value, failure } = useThread(thread)
   const threadUrl = useThreadUrl()
   const [below] = useState(hasThreadBelow)
   const { page, atFoot, toFoot, holds } = useStaysAtFoot()
-  const about = value && [modelName(value.model), value.running ? "Running" : null].filter(Boolean).join(" · ")
   return (
     <>
       <header className="flex h-(--header) shrink-0 items-center gap-1 border-b pt-[env(safe-area-inset-top)] pr-2 pl-(--window-buttons,0.5rem) md:h-14 md:pt-0 md:pl-4">
         <Button variant="ghost" size="icon" className={cn("shrink-0", below ? "md:-ml-2" : "md:hidden")} aria-label="Back" onClick={() => closeThread({ all: false })}><ChevronLeftIcon className="size-5" /></Button>
-        <div className="min-w-0 flex-1">
-          <SheetTitle className="truncate text-sm leading-tight">{value?.title ?? "Thread"}</SheetTitle>
-          <SheetDescription className="truncate text-xs leading-tight">{about || "T3 Code thread"}</SheetDescription>
-        </div>
+        <ThreadHeading thread={thread} value={value} spec={spec} />
         <ButtonLink variant="ghost" size="icon" className="shrink-0" aria-label="Open in T3 Code" title="Open in T3 Code" href={threadUrl(thread)}><SquareArrowOutUpRightIcon /></ButtonLink>
         <Button variant="ghost" size="icon" className="shrink-0 max-md:hidden" aria-label="Close" onClick={() => closeThread({ all: true })}><XIcon /></Button>
       </header>
@@ -91,7 +91,7 @@ function Thread({ thread }: { thread: string }) {
             {value?.asking && <div className="mt-5"><AsksInT3 thread={thread} /></div>}
           </div>
         </div>
-        {!atFoot && value && <Button variant="outline" size="icon" className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] rounded-full shadow-sm dark:bg-secondary" aria-label="To the newest" onClick={toFoot}><ArrowDownIcon /></Button>}
+        {!atFoot && value && <ToNewest onPress={toFoot} />}
       </div>
     </>
   )
@@ -134,15 +134,15 @@ function OneRow({ thread, row, now, open, toggle }: { thread: string; row: Row; 
     )
     case "group": return (
       <TraceCollapsible>
-        <TraceCollapsibleTrigger><TraceLine status={row.live ? "running" : row.failed ? "error" : undefined}><IconOf icon={row.icon} /><TraceTitle>{row.label}</TraceTitle></TraceLine></TraceCollapsibleTrigger>
-        {row.thought && <p className="mt-1 line-clamp-2 pl-6 text-sm text-muted-foreground">{row.thought}</p>}
+        <TraceCollapsibleTrigger><TraceLine status={row.live ? "running" : row.failed ? "error" : undefined}><IconOf icon={row.icon} /><TraceTitle><Label of={row} /></TraceTitle></TraceLine></TraceCollapsibleTrigger>
+        {row.thought && <p className="mt-1 line-clamp-2 pl-6 text-sm text-muted-foreground"><Written hidesAddresses>{row.thought}</Written></p>}
         <TraceCollapsibleContent className="flex flex-col gap-2">{row.steps.map((step) => <OneStep key={step.id} thread={thread} step={step} />)}</TraceCollapsibleContent>
       </TraceCollapsible>
     )
     case "step": return <OneStep thread={thread} step={row.step} />
     case "agents": return <Subagents row={row} now={now} />
-    case "mark": return <Marker variant="separator" className="text-xs"><MarkerContent>{row.label}</MarkerContent></Marker>
-    case "failure": return <Alert variant={row.mild ? "default" : "destructive"}><CircleAlertIcon /><AlertTitle>{row.label}</AlertTitle>{row.text && <AlertDescription className="wrap-anywhere whitespace-pre-line">{row.text}</AlertDescription>}</Alert>
+    case "mark": return <Marker variant="separator" className="text-xs"><MarkerContent><Written>{row.label}</Written></MarkerContent></Marker>
+    case "failure": return <Alert variant={row.mild ? "default" : "destructive"}><CircleAlertIcon /><AlertTitle><Written>{row.label}</Written></AlertTitle>{row.text && <AlertDescription className="wrap-anywhere whitespace-pre-line"><Written>{row.text}</Written></AlertDescription>}</Alert>
     case "working": return <p className="border-b pb-2 text-sm text-muted-foreground">{row.at && age(row.at, now) !== "now" ? `Working for ${age(row.at, now)}` : "Working"}</p>
     case "thinking": return <TraceLine status="running"><IconOf icon="thought" /><TraceTitle>Thinking</TraceTitle></TraceLine>
   }
@@ -188,7 +188,7 @@ function Subagents({ row: { agents }, now }: { row: Of<"agents">; now: number })
         const took = agent.startedAt && lasting({ from: agent.startedAt, to: agent.endedAt ?? new Date(now).toISOString() })
         const line = (
           <TraceLine status={running ? "running" : agent.status === "failed" ? "error" : undefined}>
-            <IconOf icon="agent" /><TraceTitle>{agent.title}</TraceTitle><TraceDescription>{[ENDED[agent.status], took].filter(Boolean).join(" · ")}</TraceDescription>
+            <IconOf icon="agent" /><TraceTitle><Written>{agent.title}</Written></TraceTitle><TraceDescription>{[ENDED[agent.status], took].filter(Boolean).join(" · ")}</TraceDescription>
             {agent.thread && <TraceIcon><ChevronRightIcon /></TraceIcon>}
           </TraceLine>
         )
@@ -198,8 +198,11 @@ function Subagents({ row: { agents }, now }: { row: Of<"agents">; now: number })
   )
 }
 
+// A command, a file and what was searched for stay as they are.
+const Label = ({ of: { label, isWords } }: { of: Pick<Step, "label" | "isWords"> }) => (isWords ? <Written>{label}</Written> : label)
+
 function OneStep({ thread, step }: { thread: string; step: Step }) {
-  const line = <TraceLine status={step.running ? "running" : step.failed ? "error" : undefined}><IconOf icon={step.icon} /><TraceTitle>{step.label}</TraceTitle></TraceLine>
+  const line = <TraceLine status={step.running ? "running" : step.failed ? "error" : undefined}><IconOf icon={step.icon} /><TraceTitle><Label of={step} /></TraceTitle></TraceLine>
   if (!step.opens) return <div className="min-w-0">{line}</div>
   return (
     <TraceCollapsible>

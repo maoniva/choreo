@@ -41,6 +41,8 @@ export const activeIn = (thread: Pick<ThreadRow, "updatedAt"> | undefined) => (t
 const byStart = (a: { started_at: string }, b: { started_at: string }) =>
   a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0;
 
+const byNumber = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+
 const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/;
 export const pullRequestIn = (text: string | null | undefined) => {
   const found = PULL_REQUEST.exec(text ?? "");
@@ -73,11 +75,10 @@ export const stageOfStep = (merging: boolean, name: string): At | null => {
   return null;
 };
 
-export const stageOfRun = (run: RunRow, steps: StepRow[]): At & { since: string } => {
+export const stageOfRun = (run: RunRow, steps: StepRow[]): Omit<At, "round"> & { since: string } => {
   const merging = kindOf(run) === "merge-ticket";
   let at: At = { stage: merging ? "merging" : "queued", note: merging ? "Merging" : "Starting", round: 0 };
   let since = run.started_at;
-  let rounds = 0;
   for (const step of steps) {
     let next = stageOfStep(merging, step.name);
     if (next === null) {
@@ -87,11 +88,10 @@ export const stageOfRun = (run: RunRow, steps: StepRow[]): At & { since: string 
       } else if (/^(notify|@pool)/.test(step.name)) continue;
       else next = { ...at, note: step.name }; // A step this app has not met: show its own name.
     }
-    rounds = Math.max(rounds, next.round);
     if (next.stage !== at.stage || next.round !== at.round) since = step.started_at;
     at = next;
   }
-  return { ...at, round: rounds, since };
+  return { stage: at.stage, note: at.note, since };
 };
 
 // The tickets a run split its own into.
@@ -100,6 +100,9 @@ export const slicesOf = (run: RunRow, stepsOf: Sources["stepsOf"], result: (run:
 
 // --- Agents -------------------------------------------------------------------------------------
 
+// The number of a review of the final fixes, also of those made so that they can merge, or null for any other step.
+export const finalFixReviewIn = (name: string): string | null => /^final-(?:fix|land\/\d+)\/review\/(\d+)/.exec(name)?.[1] ?? null;
+export const FINAL_FIX = /^(final-fix(?!\/review\/)|final\/fix|final-land\/\d+\/(?:fix|again))/;
 export const roleOf = (name: string) => {
   const coordinate = /^coordinate\/(\d+)/.exec(name);
   if (coordinate) return `Coordinator, turn ${coordinate[1]}`;
@@ -107,7 +110,9 @@ export const roleOf = (name: string) => {
   if (review) return `Review ${review[1]}`;
   const final = /^final-review\/(\w+)/.exec(name);
   if (final) return `Final review: ${final[1]}`;
-  if (/^(final-fix|final\/fix)/.test(name)) return "Final fixes";
+  const ofFixes = finalFixReviewIn(name);
+  if (ofFixes) return `Review of the final fixes ${ofFixes}`;
+  if (FINAL_FIX.test(name)) return "Final fixes";
   if (/^ship/.test(name)) return "Opens the pull request";
   if (/^merge-fix/.test(name)) return "Merge fix";
   if (/^ios-check/.test(name)) return "iOS check";
@@ -254,9 +259,9 @@ const ticketOf = (
       }
   const took = stage === "landed" && note === "Landed" && last?.ended_at ? { from: runs[0]!.started_at, to: last.ended_at } : null;
   return {
+    order: null, // Choreo's own file has it, since these runs can be gone one day.
     id, label: workspace.label(id), title: title || issue?.title || "", url: workspace.url(id), stage, note, since, stopped,
     questions: openQuestions(runs, from), paused: pausedReason(runs), cloud, blockedBy: blockedBy.map(workspace.label), pr,
-    round: latestBuild ? stageOfRun(latestBuild, buildSteps).round : 0,
     failedChecks: buildSteps.filter((step) => step.kind !== "queue" && /^(checks-fix|gate\/fix)\/\d+(\/cloud\/send)?$/.test(step.name)).length,
     agents: agentsOf(runs, from), runs: runs.filter((run) => kindOf(run) === "implement-ticket").length, took,
   };
@@ -307,6 +312,13 @@ export const groupRuns = (runs: RunRow[]): Group[] => {
     } else found?.others.push(run);
   }
   return [...groups.values()];
+};
+
+// The tickets of a spec that have started, the first one first. Of two that started at the same time, that is the one with the lower number in the tracker.
+const startedIn = ({ ticketRuns }: Group): string[] => {
+  const first = new Map<string, string>();
+  for (const run of ticketRuns.toSorted(byStart)) { const id = String(parse(run.input_json).ticket); if (!first.has(id)) first.set(id, run.started_at); }
+  return [...first].sort(([a, from], [b, to]) => (from === to ? byNumber(a, b) : from < to ? -1 : 1)).map(([id]) => id);
 };
 
 const STOPPED_SHOWN_MS = 14 * 24 * 3600 * 1000;
@@ -458,7 +470,7 @@ const specOf = (group: Group, groups: Group[], from: Sources, now: number, full:
   // `landed` also names tickets of earlier specs that the branch grew from, so it adds no ticket here.
   const ids = new Set([...titles.keys(), ...runsOf.keys()]);
   spec.tickets = [...ids].map((each) => ticketOf(each, workspace, runsOf.get(each) ?? [], graph, landed, titles.get(each) ?? "", from))
-    .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+    .sort((a, b) => byNumber(a.id, b.id));
   spec.activeAt = lastActivityOf(group, spec, from, full);
   return spec;
 };
@@ -544,7 +556,7 @@ export const byRank = (a: Spec, b: Spec) => RANK[a.status] - RANK[b.status] || N
 export const byEnd = (a: Spec, b: Spec) => ((a.endedAt ?? a.startedAt) < (b.endedAt ?? b.startedAt) ? 1 : -1);
 
 // `leads` has the thread that each one's runs tell, before anyone else was made to hear it.
-export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[]; leads: Map<string, string | null> } => {
+export const build = (from: Sources, now: number, only?: string): { specs: Spec[]; past: Spec[]; started: Map<string, string[]>; leads: Map<string, string | null> } => {
   const groups = groupRuns(from.runs);
   const held = chainQuestions(from.runs, from);
   const specs: Spec[] = [];
@@ -572,5 +584,6 @@ export const build = (from: Sources, now: number, only?: string): { specs: Spec[
   for (const spec of [...specs, ...past]) spec.activeAt = newestOf([spec.activeAt, askedAt.get(spec.key)]);
   specs.sort(byRank);
   past.sort(byEnd);
-  return { specs, past, leads: new Map([...specs, ...past].map(({ key }) => [key, leadNotifyOf(key, groups, from.runs)])) };
+  const started = new Map(groups.filter(({ key }) => only === undefined || key === only).map((group) => [group.key, startedIn(group)]));
+  return { specs, past, started, leads: new Map([...specs, ...past].map(({ key }) => [key, leadNotifyOf(key, groups, from.runs)])) };
 };

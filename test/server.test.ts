@@ -5,6 +5,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
+import { openComments } from "../src/comments.ts";
 import { openDetails } from "../src/details.ts";
 import { openGitHub } from "../src/github.ts";
 import { openGuard } from "../src/guard.ts";
@@ -23,13 +24,13 @@ const store = openStore(join(root, "store"));
 const command = (name: string, says: string) => { const path = join(root, name); writeFileSync(path, `#!/bin/sh\n${says}\n`); chmodSync(path, 0o755); return path; };
 const db = askingT3(join(root, "t3"));
 writeFileSync(unnamed, "x"); utimesSync(unnamed, new Date(0), new Date(0));
-const gh = command("fake-gh", `case "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; *) exit 1;; esac`);
+const gh = command("fake-gh", `case "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; "api --paginate repos/maoniva/notebook/issues/1200/comments?per_page=100 "*) echo '{"author":"ada","at":"2026-12-30T11:00:00Z","text":"Is **this** it?"}';; *) echo "gh: Not Found (HTTP 404)" >&2; exit 1;; esac`);
 const tailscale = command("fake-tailscale", `echo '{"Self":{"DNSName":"machine.tail.ts.net.","UserID":1},"User":{"1":{"LoginName":"owner@example.com"}}}'`);
 for (const each of ["page/assets", "tmp"]) mkdirSync(join(root, each), { recursive: true });
 writeFileSync(join(root, "page/index.html"), "<!doctype html>page"); writeFileSync(join(root, "page/assets/index-Ab_1.js"), "1"); writeFileSync(join(root, "page/secret.json"), "{}");
 const made = (ghCli: string, freshMs = 0) => makeServer({
   runner: openT3(join(root, "t3"), t3Command(root), [join(root, "tmp")]), store, github: openGitHub(ghCli), allowed: openGuard(tailscale),
-  details: openDetails(store.folder, ghCli), pageFolder: join(root, "page"), freshMs,
+  details: openDetails(store.folder, ghCli), comments: openComments(store.folder, ghCli), pageFolder: join(root, "page"), freshMs,
 });
 const server = made(gh);
 const PORT = await listen(server);
@@ -190,13 +191,22 @@ test("the built page is served, its assets for good, and nothing else beside it"
   for (const other of ["/secret.json", "/assets/../secret.json", "/assets/%2e%2e/secret.json", "/assets/gone.js"]) assert.equal((await ask("GET", other)).status, 404, other);
 });
 
-test("the activity of a spec or of one ticket comes by its key", async () => {
-  const read = async (query: string) => JSON.parse(Buffer.from((await ask("GET", `/api/activity?${query}`)).body, "latin1").toString("utf8"));
-  const all = await read("spec=notebook-940");
-  assert.deepEqual(all.events.map((each: any) => each.title), ["Question asked", "Building", "Run started"]);
-  assert.equal(all.events[0].notes[0].text, "The menu can open above or below the word. Which should it be?");
-  assert.equal((await read("spec=notebook-940&ticket=1200&limit=1")).events.length, 1);
-  assert.deepEqual(await read("spec=nope&limit=x"), { total: 0, events: [] });
+test("the timeline of one ticket comes by its spec and its own number", async () => {
+  const read = async (query: string) => JSON.parse(Buffer.from((await ask("GET", `/api/ticket?${query}`)).body, "latin1").toString("utf8"));
+  const { rows } = await read("spec=notebook-940&ticket=1200");
+  assert.deepEqual(rows.map((each: any) => each.turn?.agent.role ?? each.event.title), ["Question asked", "Build"]);
+  assert.equal(rows[0].event.notes[0].text, "The menu can open above or below the word. Which should it be?");
+  for (const other of ["spec=notebook-940&ticket=1201", "spec=notebook-940", "spec=nope&ticket=1200"]) assert.deepEqual(await read(other), { rows: [] }, other);
+});
+
+test("what a review found comes whole with its ticket, and not with the state", async () => {
+  const text = `It loses the place. ${"Some words. ".repeat(400)}The end`;
+  const add = db.prepare("insert into workflow_steps values ('ticket', ?, 'agent', 'completed', null, ?, ?, ?, ?)");
+  add.run("review-opus/1", "a-reviewer", "2026-12-30T10:20:00.000Z", "2026-12-30T10:25:00.000Z", JSON.stringify({ findings: [{ summary: text, place: "src/place.ts:40", blocking: true }] }));
+  const { rows } = JSON.parse(Buffer.from((await ask("GET", "/api/ticket?spec=notebook-940&ticket=1200")).body, "latin1").toString("utf8"));
+  assert.deepEqual(rows.find((each: any) => each.round).round.findings, [{ id: "review-opus/1 0", blocking: true, text, place: "src/place.ts:40", answer: null }]);
+  for (const path of ["/api/state", "/api/state?spec=notebook-940"]) assert.ok(!(await ask("GET", path)).body.includes("It loses the place"), path);
+  db.prepare("delete from workflow_steps where name = 'review-opus/1'").run();
 });
 
 test("the timeline of a spec comes by its key", async () => {
@@ -212,6 +222,28 @@ test("a description comes only for what the board shows", async () => {
   assert.deepEqual(await read("spec=notebook-940&ticket=1200"), [200, "Do **this**"]);
   assert.deepEqual(await read("spec=notebook-940&ticket=1201"), [502, undefined]);
   for (const other of ["spec=notebook-940&ticket=7", "spec=notebook-940&ticket=1200&view=pull", "spec=nope", ""]) assert.equal((await read(other))[0], 404, other);
+});
+
+test("a pull request that came since the spec was last read is there at once", async () => {
+  const late = made(gh, 60_000);
+  const at = `http://127.0.0.1:${await listen(late)}/api/details?spec=notebook-940&ticket=1200&view=pull`;
+  try {
+    assert.equal((await fetch(at)).status, 404);
+    db.prepare("insert into workflow_steps values ('ticket', 'open-pr', 'step', 'completed', null, null, ?, ?, ?)").run(new Date().toISOString(), new Date().toISOString(), JSON.stringify("https://github.com/maoniva/notebook/pull/77"));
+    const response = await fetch(at);
+    assert.equal(response.status, 502); // It was looked for, and this `gh` knows none.
+    assert.match((await response.json() as any).error, /^GitHub could not be read/);
+  } finally {
+    db.exec("delete from workflow_steps where name = 'open-pr'");
+    late.closeAllConnections(); late.close();
+  }
+});
+
+test("comments come only for what the board shows, and what went wrong with them is said", async () => {
+  const read = async (query: string) => { const { status, body } = await ask("GET", `/api/comments?${query}`); return [status, JSON.parse(body)]; };
+  assert.deepEqual(await read("spec=notebook-940&ticket=1200"), [200, { comments: [{ author: "ada", at: "2026-12-30T11:00:00Z", text: "Is **this** it?" }] }]);
+  assert.deepEqual(await read("spec=notebook-940&ticket=1201"), [502, { error: "GitHub could not be read: gh: Not Found (HTTP 404)." }]);
+  for (const other of ["spec=notebook-940&ticket=7", "spec=nope", ""]) assert.equal((await read(other))[0], 404, other);
 });
 
 // --- Posted questions

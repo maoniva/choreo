@@ -1,7 +1,8 @@
 import { BotIcon, CloudIcon, GitPullRequestIcon, HourglassIcon } from "lucide-react"
 import { Age, ButtonLink, OutLink, agentUrl } from "@/components/links"
-import { FINGER, Row, Rows, Section, SOFT, StageSection } from "@/components/section"
+import { FINGER, Row, Rows, Section, SOFT, StageSection, tipsWhereCut } from "@/components/section"
 import { Title } from "@/components/status"
+import { Written } from "@/components/ticket-number"
 import { StageIcon } from "@/components/stage-icon"
 import { Badge } from "@/components/ui/badge"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
@@ -76,7 +77,7 @@ export const CloudMark = ({ className }: { className?: string }) => <CloudIcon r
 function Standing({ ticket }: { ticket: Ticket }) {
   const checks = ticket.stage === "checks" || ticket.stage === "merging" ? checksText(ticket.pr) : ""
   const said = [stageText(ticket), checks, ticket.failedChecks > 0 && `checks failed ${times(ticket.failedChecks)}`, ticket.asks && "waits for an answer"].filter(Boolean).join(" · ")
-  return <ItemDescription data-stage={ticket.stage} className={cn("line-clamp-3", ticket.stopped && "text-destructive")}><StageIcon stage={ticket.stage} className={cn("mr-1.5 inline size-3.5 align-[-0.125em]", !ticket.stopped && "text-(--stage)")} />{said}</ItemDescription>
+  return <ItemDescription data-stage={ticket.stage} className={cn("line-clamp-3", ticket.stopped && "text-destructive")}><StageIcon stage={ticket.stage} className={cn("mr-1.5 inline size-3.5 align-[-0.125em]", !ticket.stopped && "text-(--stage)")} /><Written>{said}</Written></ItemDescription>
 }
 
 // A press anywhere opens the ticket's pane, which has its agents too, but on its pull request. `short` in a column of the board, and once it landed.
@@ -86,11 +87,11 @@ function TicketRow({ spec, ticket, short = false }: { spec: Spec; ticket: Ticket
   const href = hrefTo(spec.key, "tickets", ticket.id)
   // A short row is a link itself, so that what the time says on hover can be reached. The other has a second one in it.
   return (
-    <Row size={short ? "xs" : "default"} className="flex-nowrap items-stretch" render={short ? <a href={href} /> : undefined}>
+    <Row size={short ? "xs" : "default"} className="flex-nowrap items-stretch" {...tipsWhereCut(ticket.title)} render={short ? <a href={href} /> : undefined}>
       <ItemContent className="min-w-0 justify-center">
         <ItemTitle className={cn("wrap-anywhere", short && "font-normal", isLanded ? "line-clamp-2" : "line-clamp-none block", !short && "leading-6")}>
-          {short ? <><span className="text-muted-foreground">{ticket.label}</span> {ticket.title}</> : (
-            <a data-whole className="outline-none after:absolute after:inset-0" href={href}><Badge variant="outline" className="mr-0.5 align-middle">{ticket.label}</Badge> <span className="align-middle">{ticket.title}</span></a>
+          {short ? <><span className={ticket.order === null ? "text-muted-foreground" : undefined}><Written beside>{ticket.label}</Written></span> <Written>{ticket.title}</Written></> : (
+            <a data-whole className="outline-none after:absolute after:inset-0" href={href}>{ticket.order === null ? <Badge variant="outline" className="mr-0.5 align-middle">{ticket.label}</Badge> : <Written beside>{ticket.label}</Written>} <span className="align-middle"><Written>{ticket.title}</Written></span></a>
           )}
         </ItemTitle>
         {!isLanded && (

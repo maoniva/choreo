@@ -2,8 +2,8 @@ import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, u
 import type { Heard } from "./notes-keeper"
 import { grouped, specKeyOf, withOpen, type Groups } from "./posts"
 import { isOwners } from "../../../src/shared.ts"
-import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage, Usage } from "../../../src/shared.ts"
-export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn, UsageWindow } from "../../../src/shared.ts"
+import type { Comments, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TicketPage, TimelinePage, Usage } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TicketRow, TimelinePage, TimelineRow, Turn, UsageWindow } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]
@@ -111,6 +111,9 @@ export const projectsIn = (state: State) => state.projects.filter((each) => each
 // The one that a spec builds, by the spec's key, which is known before the spec itself is read.
 export const projectOf = (state: State, key: string | null) => state.projects.find((each) => each.spec !== null && specKeyOf(each) === key) ?? null
 
+// The spec's own title, and never the owner's in its place. Empty where it is not known.
+export const specTitleOf = (state: State, spec: Spec) => { const project = projectOf(state, spec.key); return project ? project.specTitle : spec.title }
+
 // One that a chain has yet to start has nothing to show, except where it is the owner's project, with its thread and notes.
 export const hasPage = (state: State, spec: Spec) => { const project = projectOf(state, spec.key); return spec.status !== "next" || !spec.url || (project !== null && isOwners(project)) }
 
@@ -138,14 +141,16 @@ export function OpenSpec({ own, children }: { own: Own | null; children: ReactNo
   return <LiveContext value={value}>{children}</LiveContext>
 }
 
-// Of a spec or one of its tickets, or without a spec of every one, or every one of a workspace.
-export const useActivity = ({ spec, ticket }: { spec: string; ticket: string }, limit: number) =>
-  usePolled<ActivityPage>(`/api/activity?${new URLSearchParams({ spec, ticket, limit: String(limit) })}`)
-
+export const useTicketTimeline = (spec: string, ticket: string) => usePolled<TicketPage>(`/api/ticket?${new URLSearchParams({ spec, ticket })}`)
 export const useTimeline = (spec: string, limit: number, lanes: number) => usePolled<TimelinePage>(`/api/timeline?${new URLSearchParams({ spec, limit: String(limit), lanes: String(lanes) })}`)
 
 export function useDetails({ spec, ticket, view }: { spec: string; ticket: string | null; view: "issue" | "pull" }) {
   const { value, fresh, failure } = usePolled<Details>(`/api/details?${new URLSearchParams({ spec, view, ...(ticket ? { ticket } : {}) })}`)
+  return { value: fresh ? value : null, failure }
+}
+
+export function useComments({ spec, ticket }: { spec: string; ticket: string }) {
+  const { value, fresh, failure } = usePolled<Comments>(`/api/comments?${new URLSearchParams({ spec, ticket })}`)
   return { value: fresh ? value : null, failure }
 }
 

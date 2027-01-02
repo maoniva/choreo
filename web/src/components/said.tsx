@@ -5,6 +5,7 @@ import { DeliveryLine } from "@/components/delivery"
 import { OutLink } from "@/components/links"
 import { Prose } from "@/components/prose"
 import { PostedQuestion, QuestionSet, RunQuestion } from "@/components/question"
+import { Written } from "@/components/ticket-number"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuLabel, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -20,13 +21,13 @@ import { useLabel } from "@/lib/workspace"
 const PLACE = "scroll-mt-[calc(var(--top)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
 // Only a message can be replied to: a question is answered.
-const replyTo = (said: Asked, onReply?: OnReply) => (onReply && said.kind === "post" && said.post.kind === "message" ? () => onReply(said.post) : undefined)
+const replyTo = (said: Asked, onReply: OnReply) => (said.kind === "post" && said.post.kind === "message" ? () => onReply(said.post) : undefined)
 
 // What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, closer together where one goes
 // on. Below each is its time, and Reply where one can. With a mouse they show while it is hovered or has the focus. By touch they show below the last one
 // before a pause and the agent's last, and a press on any other shows them, until it or another is pressed.
 // `className` gives the margins at its sides, and `--gutter` says how wide they are.
-export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply?: OnReply; className?: string; children?: ReactNode }) {
+export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply: OnReply; className?: string; children?: ReactNode }) {
   const now = useNow()
   const [pressed, setPressed] = useState<string | null>(null)
   return (
@@ -81,8 +82,8 @@ function SaidRow({ said, spec, starts, name, onReply }: { said: Asked; spec: Spe
         <MessageContent className="gap-1">
           <WithMenu align="end" at={said.at} text={reply.text} className="max-w-[92%] sm:max-w-[80%]">
             <Bubble align="end" className="max-w-full"><BubbleContent className="squircle">
-              {to && <span className="mb-1 block border-l-2 border-primary-foreground/40 pl-2 text-xs opacity-80">{to.title}</span>}
-              <span className="whitespace-pre-line">{reply.text}</span>
+              {to && <span className="mb-1 block border-l-2 border-primary-foreground/40 pl-2 text-xs opacity-80"><Written>{to.title}</Written></span>}
+              <span className="whitespace-pre-line"><Written>{reply.text}</Written></span>
             </BubbleContent></Bubble>
           </WithMenu>
           {reply.delivery !== "sent" && <MessageFooter><DeliveryLine of={reply} again={() => send("reply", { again: reply.id })} /></MessageFooter>}
@@ -103,8 +104,8 @@ function PostRow({ post, starts, name, onReply }: { post: Post; starts: boolean;
   const link = "underline underline-offset-4"
   // Whom or what it is about is said once, where someone starts.
   const about = starts ? [
-    name && <span key="name">{name}</span>,
-    post.ticket && (key ? <a key="ticket" className={link} href={hrefTo(key, "chat", post.ticket)}>{labelOf(post.workspace, post.ticket)}</a> : <span key="ticket">{post.ticket}</span>),
+    name && <span key="name"><Written>{name}</Written></span>,
+    post.ticket && (key ? <a key="ticket" className={link} href={hrefTo(key, "chat", post.ticket)}><Written>{labelOf(post.workspace, post.ticket)}</Written></a> : <span key="ticket">{post.ticket}</span>),
   ].filter(Boolean) : []
   return (
     <Message>
@@ -113,14 +114,14 @@ function PostRow({ post, starts, name, onReply }: { post: Post; starts: boolean;
         {(post.kind === "message" || post.title) && (
           <WithMenu at={post.postedAt} text={[post.title, post.text].filter(Boolean).join("\n\n")} onReply={onReply} className="max-w-full sm:max-w-[80%]">
             <Bubble variant="ghost"><BubbleContent className="border-0">
-              <p className={cn(post.text && "font-semibold")}>{post.title}</p>
+              <p className={cn(post.text && "font-semibold")}><Written>{post.title}</Written></p>
               {post.text && <Prose className="mt-1" text={post.text} />}
             </BubbleContent></Bubble>
           </WithMenu>
         )}
         {post.links.map((each, index) => (
           <Bubble key={index} variant="ghost" className="sm:max-w-[80%]"><BubbleContent className="border-0">
-            <OutLink className="text-link hover:underline wrap-anywhere" href={each.url}>{each.label}</OutLink>
+            <OutLink className="text-link hover:underline wrap-anywhere" href={each.url}><Written to={each.url}>{each.label}</Written></OutLink>
           </BubbleContent></Bubble>
         ))}
         <Artifacts of={post.artifacts} />

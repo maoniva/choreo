@@ -15,7 +15,7 @@ import { Title } from "@/components/title"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { TabsContent } from "@/components/ui/tabs"
 import { projectOf, useLive, type Project, type Spec } from "@/lib/live"
-import { hrefTo, replaceWith, SPEC, TABS, type Route, type Tab } from "@/lib/route"
+import { hrefTo, isFromThread, replaceWith, SPEC, TABS, type Route, type Tab } from "@/lib/route"
 import { useFits } from "@/lib/screen"
 import { cn } from "@/lib/utils"
 
@@ -87,7 +87,7 @@ function OpenTicket({ spec, route, docked = false }: { spec: Spec; route: Route;
   const before = useRef(route)
   const canGoBack = useRef(false)
   useEffect(() => { canGoBack.current = route.ticket !== null && before.current.ticket === null && (docked || before.current.tab === route.tab); before.current = route }, [route.ticket, route.tab, docked])
-  const closeTicket = () => { if (canGoBack.current) history.back(); else replaceWith(hrefTo(spec.key, route.tab)) }
+  const closeTicket = () => { if (canGoBack.current || isFromThread()) history.back(); else replaceWith(hrefTo(spec.key, route.tab)) }
   const ticket = spec.tickets.find((each) => each.id === route.ticket) ?? null
   const subject = ticket || (route.ticket === SPEC && spec.url) ? { ticket, event: null, view: route.pull ? "pull" as const : "issue" as const } : null
   return <Pane spec={spec} subject={subject} onClose={closeTicket} />

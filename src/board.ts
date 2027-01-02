@@ -1,7 +1,7 @@
-// What the page reads: the state of all or of one spec, its timeline and activity, one thread, and a description.
-import { activity } from "./activity.ts";
+// What the page reads: the state of all or of one spec, its timeline and that of a ticket, one thread, and a description with its comments.
 import type { Answering } from "./answer.ts";
 import { newestBuilds } from "./apps.ts";
+import { openComments } from "./comments.ts";
 import { openDetails } from "./details.ts";
 import { specFromRow, withQuestionsLeft } from "./feed.ts";
 import type { GitHub } from "./github.ts";
@@ -12,22 +12,23 @@ import type { Page } from "./page.ts";
 import type { Problems } from "./problems.ts";
 import { keepsTitle, type Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
-import type { Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
+import type { Comments, Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, postName, type Store } from "./store.ts";
+import { ticketTimeline } from "./ticket-timeline.ts";
 import { timeline } from "./timeline.ts";
 import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
 
 const LANES = 4; // How many tickets the timeline draws beside each other, unless asked for another number.
-const ACTIVITY_SHOWN = 60;
-const ACTIVITY_LIMIT = 5000;
+const ROWS_SHOWN = 60;
+const ROWS_LIMIT = 5000;
 
 type ReadsFrom = {
   runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">; messages: Pick<Messages, "settle" | "unsent">;
-  details: ReturnType<typeof openDetails>; preview: boolean;
+  details: ReturnType<typeof openDetails>; comments: ReturnType<typeof openComments>; preview: boolean;
   freshMs: number; // For how long what was read is given again.
 };
 export type Board = ReturnType<typeof openBoard>;
-export const openBoard = ({ runner, store, github, page, problems, answering, messages, details, preview, freshMs }: ReadsFrom) => {
+export const openBoard = ({ runner, store, github, page, problems, answering, messages, details, comments, preview, freshMs }: ReadsFrom) => {
   const cache = new Map<string, { at: number; body: string }>();
   const cached = (key: string, make: () => object) => {
     const known = cache.get(key);
@@ -54,6 +55,12 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     });
     try { store.projects.learn(seen, isAll); } catch { /* The state says why, and so does the log. */ }
   };
+  // Gives the tickets their numbers, also those of specs that are over, which the list does not have: their runs can be gone before they are opened.
+  const number = ({ specs, past, started }: ReturnType<typeof build>) => {
+    try { store.projects.number(started); } catch { /* As above. */ }
+    const numbers = store.projects.numbersOf();
+    for (const spec of [...specs, ...past]) for (const ticket of spec.tickets) ticket.order = numbers.get(spec.key)?.get(ticket.id) ?? null;
+  };
   // Another message than the runner's could quote what a thread holds.
   const problemOf = (error: unknown) => (error instanceof RunnerProblem ? error.message : "What T3 Code says could not be understood, and Choreo's log says why");
   const said = () => store.posts().map(answering.postNow);
@@ -70,7 +77,7 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     };
     const heard = heardBy(store);
     const runs = attempt(() => build({ ...runner.snapshot(), issue: github.issue, pr: github.pr, heardBy: heard }, Date.now(), only));
-    if (runs) learn(runs, only === undefined);
+    if (runs) { learn(runs, only === undefined); number(runs); }
     const posts = said();
     const fed = runs && attempt(() => lastRuns.keep(runs, posts, (run, wait) => runner.question(run, wait) !== null, only));
     if (runs && fed) {
@@ -155,8 +162,6 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
   };
   const state = (only?: string) => cached(stateKey(only), () => stateNow(only));
 
-  const limitIn = (query: URLSearchParams) => Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
-
   const derived = new Map<string, { version: string; rows: Row[] }>();
   const threadIn = (query: URLSearchParams) => {
     const id = query.get("thread") ?? "";
@@ -182,6 +187,22 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     return { title, model, running, asking, run, question, rows: known.rows };
   };
 
+  // A spec or one of its tickets, of those that the board itself shows.
+  const shownIn = (query: URLSearchParams) => {
+    const { specs, past } = JSON.parse(state(query.get("spec") ?? "")) as State;
+    const spec = [...specs, ...past].find((each) => each.key === query.get("spec"));
+    const ticket = query.get("ticket");
+    return ticket === null ? spec : spec?.tickets.find((each) => each.id === ticket);
+  };
+  // The page can know of one, such as a new pull request, before the state that is kept here does, so what is not in that is looked for once more.
+  const urlEvenIfNew = (query: URLSearchParams, urlOf: (of: NonNullable<ReturnType<typeof shownIn>>) => string | null | undefined) => {
+    const look = () => { const of = shownIn(query); return of && urlOf(of); };
+    const url = look();
+    if (url) return url;
+    cache.delete(stateKey(query.get("spec") ?? ""));
+    return look();
+  };
+
   // Each gives JSON, or null for what is not there.
   return {
     state,
@@ -198,15 +219,14 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     },
     timeline: (query: URLSearchParams) => {
       const spec = query.get("spec") ?? "";
-      const limit = limitIn(query);
+      const limit = Math.min(ROWS_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ROWS_SHOWN));
       const lanes = Math.max(1, Math.trunc(Number(query.get("lanes"))) || LANES);
       return cached(JSON.stringify(["timeline", spec, limit, lanes]), () => timeline(runner.snapshot(), spec, limit, lanes));
     },
-    activity: (query: URLSearchParams) => {
+    ticket: (query: URLSearchParams) => {
       const spec = query.get("spec") ?? "";
-      const ticket = query.get("ticket");
-      const limit = limitIn(query);
-      return cached(JSON.stringify(["activity", spec, ticket, limit]), () => activity(runner.snapshot(), spec, ticket, limit));
+      const ticket = query.get("ticket") ?? "";
+      return cached(JSON.stringify(["ticket", spec, ticket]), () => ticketTimeline(runner.snapshot(), spec, ticket));
     },
     thread: (query: URLSearchParams): string | null => {
       const { thread } = JSON.parse(cached(JSON.stringify(["thread", query.get("thread")]), () => ({ thread: threadNow(query) })));
@@ -216,14 +236,13 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
       const parts = threadIn(query)?.parts(query.get("item") ?? "");
       return parts ? JSON.stringify({ parts } satisfies StepParts) : null;
     },
-    // Only of what the board itself shows: a spec or one of its tickets, or the pull request of either.
     details: async (query: URLSearchParams): Promise<string | null> => {
-      const { specs, past } = JSON.parse(state(query.get("spec") ?? "")) as State;
-      const spec = [...specs, ...past].find((each) => each.key === query.get("spec"));
-      const ticket = query.get("ticket");
-      const of = ticket === null ? spec : spec?.tickets.find((each) => each.id === ticket);
-      const url = query.get("view") === "pull" ? of?.pr?.url : of?.url;
+      const url = urlEvenIfNew(query, (of) => (query.get("view") === "pull" ? of.pr?.url : of.url));
       return url ? JSON.stringify(await details(url)) : null;
+    },
+    comments: async (query: URLSearchParams): Promise<string | null> => {
+      const url = urlEvenIfNew(query, (of) => of.url);
+      return url ? JSON.stringify({ comments: await comments(url) } satisfies Comments) : null;
     },
     // What was read is read again the next time.
     refresh: () => cache.clear(),

@@ -1,6 +1,7 @@
 import { TriangleAlertIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { ButtonLink, agentUrl } from "@/components/links"
+import { Written } from "@/components/ticket-number"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { useLive, useNow, type Agent, type Spec, type Ticket } from "@/lib/live"
@@ -28,8 +29,8 @@ const alertsIn = (spec: Spec, now: number): Need[] => {
   if (spec.status === "past" || spec.status === "next") return []
   const say = (id: string, title: string, words: string | null, action?: ReactNode): Need => ({
     id, show: (
-      <Alert className="gap-x-3! border-none bg-transparent px-0 py-0"><TriangleAlertIcon className="text-destructive!" /><AlertTitle>{title}</AlertTitle>
-        {words && <AlertDescription className="wrap-anywhere">{words}</AlertDescription>}{action && <AlertAction className="top-0 right-0">{action}</AlertAction>}</Alert>
+      <Alert className="gap-x-3! border-none bg-transparent px-0 py-0"><TriangleAlertIcon className="text-destructive!" /><AlertTitle><Written>{title}</Written></AlertTitle>
+        {words && <AlertDescription className="wrap-anywhere"><Written>{words}</Written></AlertDescription>}{action && <AlertAction className="top-0 right-0">{action}</AlertAction>}</Alert>
     ),
   })
   const agents = (list: Agent[], of: string) => list.flatMap((agent) => {

@@ -6,10 +6,15 @@
 export type ShownWorkspace = { id: string; name: string; site: string; prefix: string; tracker: string };
 export type PrInfo = { state: string; passed: number; failed: number; pending: number };
 export type CheckState = "passed" | "failed" | "pending";
-export type Check = { name: string; state: CheckState };
+// One that is `waiting` is pending too, but does not run yet. `from` and `to` say how long it took, or without `to` since when it runs. Each is null where GitHub does not say, as is the link.
+export type Check = { name: string; state: CheckState | "waiting"; url: string | null; from: string | null; to: string | null };
 export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
-// `body` is null where Choreo cannot read it, as in a Linear workspace without a key.
+// `body` is null where Choreo cannot read it, as of a Linear organisation without a key.
 export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
+// `author` is null where the tracker names nobody, as of an account that is gone.
+export type Comment = { author: string | null; at: string; text: string };
+// Null where Choreo cannot read them, as above.
+export type Comments = { comments: Comment[] | null };
 
 // --- Projects
 
@@ -68,8 +73,9 @@ export type Agent = {
   model: string | null; startedAt: string; endedAt: string | null; lastActivity: string | null; asking: boolean;
 };
 export type Ticket = {
+  order: number | null; // The number of the order in which the tickets of its spec started, which it keeps. Null before it starts, and while no number can be kept for it.
   id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
-  stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
+  stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; failedChecks: number;
   blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
   agents: Agent[]; runs: number;
   // From the start of its first run to the end of its merge, once it landed.
@@ -137,37 +143,60 @@ export type Activity = {
 };
 // Each event says which spec it is of.
 export type SpecActivity = Activity & { spec: string };
-export type ActivityPage = { total: number; events: SpecActivity[] };
 export type Merge = {
   endedAt: string | null; // Null while it goes on.
   outcome: "landed" | "part" | "stopped" | "waiting" | "nothing" | null;
   // `failed` has the names of what failed, once for each time the checks did. `endedAt` is null while they run.
   checks: { startedAt: string; endedAt: string | null; passed: boolean; failed: string[] } | null;
 };
-// Lane 0 is the run's own line, so tickets have those from 1 up. The stage is what the ticket is at there.
-export type Lane = { lane: number; stage: Stage | null };
+// Lane 0 is the run's own line, so tickets have those from 1 up. The stage is what the `ticket` is at there.
+export type Lane = { lane: number; ticket: string; stage: Stage | null };
 // What an agent did from one start to its end. The same thread can work more than once.
 export type Turn = { id: string; ticket: { id: string; label: string } | null; stage: Stage | null; agent: Agent; notes: Note[] };
 export type TimelineRow = {
   id: string; at: string;
-  passing: Lane[]; // The lines of other tickets, from the row below to the row above.
-  ending: Lane[]; // From the row below, or from this row's own dot, back to the run's line.
+  passing: Lane[]; // The lines of other tickets, from the row before to the one after.
+  ending: Lane[]; // From the row before, or from this row's own dot, back to the run's line.
   // The line this is on, unless it is the run's: what its ticket is at from here on, and was `before`, or null where the line starts.
-  // It is `cut` where it goes on but is not drawn until its next dot, because too many others are.
-  on: (Lane & { before: Lane | null; cut: { above: boolean; below: boolean } }) | null;
+  // It is `cut` where it goes on but is not drawn from its last dot or until its next one, because too many others are.
+  on: (Lane & { before: Lane | null; cut: { before: boolean; after: boolean } }) | null;
 } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
-export type TimelinePage = { total: number; width: number; rows: TimelineRow[] };
+export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }; // The newest of them, the oldest first.
+// What a review found, in full. `text` and `place` are empty where the review did not say them, and `answer` is null until it is known what was done about it.
+export type Finding = { id: string; blocking: boolean; text: string; place: string; answer: { accepted: boolean; reason: string } | null };
+// `found`: how many findings a reviewer gave, or how many one who fixes was given. Null where that is not known: a reviewer still works, not all it gave can be read, or another did its work anew.
+// `fixed`: how many of them it fixed, or null for a reviewer and until each has its answer.
+export type RoundAgent = Agent & { isFixer: boolean; found: number | null; fixed: number | null };
+// A review with the fixes of what it found, which is one step of a ticket. `findings`: what blocks first. `notes`: the answers that are of no finding for sure, and what the fixes left.
+// `endedAt` is null while an agent works on it. It `isSettled` once its fixes are reported, or a later review or attempt went on from them.
+export type Round = { title: string; stage: Stage; agents: RoundAgent[]; endedAt: string | null; isSettled: boolean; findings: Finding[]; notes: Note[] };
+export type TicketRow = { id: string; at: string } & (
+  | { event: SpecActivity; merge: Merge | null; turn: null; round: null }
+  | { event: null; merge: null; turn: Turn; round: null }
+  | { event: null; merge: null; turn: null; round: Round }
+);
+export type TicketPage = { rows: TicketRow[] }; // The oldest first.
 
 // --- One thread
 
+// What is between the round brackets of a Markdown link: where it leads, which can have brackets of its own or be in angle ones, and its title in quotes.
+// It has one capture group, which those who build a pattern with it read by its position and give to `addressIn`. `LINK` in the page's numbers.ts has the
+// title once more, for one that was cut off.
+export const LINK_TO = String.raw`\s*([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*`;
+// How many signs the words of a link can have on the page, or a text with many brackets that nothing closes would be read to its end for each of them.
+export const MOST_WORDS = 1000;
+// The address without the angle brackets around it.
+export const addressIn = (to: string) => to.replace(/^<(.+)>$/, "$1");
 export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
-export type Step = { id: string; at: string; label: string; icon: Icon; failed: boolean; running: boolean; opens: boolean };
+// `isWords`: the label is words, and not a command, a file or what was searched for.
+export type Step = { id: string; at: string; label: string; isWords: boolean; icon: Icon; failed: boolean; running: boolean; opens: boolean };
 export type Subagent = { id: string; title: string; status: string; thread: string | null; startedAt: string | null; endedAt: string | null };
+// `thought` is one line of it without Markdown but for its links, as `[words](address)`: the address can say what a number in the words is of.
 // `pictures` has the id under which each picture the text names is served. One that is `held` has not reached the agent, and goes with the next message.
 export type Row = { id: string; at: string; in: string | null } & (
   | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean; held: boolean }
   | { kind: "fold"; label: string }
-  | { kind: "group"; label: string; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
+  | { kind: "group"; label: string; isWords: boolean; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
   | { kind: "step"; step: Step }
   | { kind: "agents"; agents: Subagent[] }
   | { kind: "mark"; label: string }

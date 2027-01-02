@@ -1,4 +1,4 @@
-import type { AgentState, FinalStep } from "../../../src/shared.ts"
+import type { AgentState, FinalStep, Round, RoundAgent, TicketRow } from "../../../src/shared.ts"
 import type { Agent, Merge, Project, Spec, Stage, Ticket } from "./live"
 
 export const STAGES: Record<Stage, string> = {
@@ -32,8 +32,19 @@ export const age = (since: string, now: number) => {
   return `${Math.floor(minutes / 1440)}d`
 }
 export const lasting = ({ from, to }: { from: string; to: string }) => age(from, Date.parse(to)).replace("now", "under 1m")
+// To the second, for what is often short: "41s", "4m 10s", "1h 5m".
+export const took = ({ from, to }: { from: string; to: string }) => {
+  const all = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000))
+  const [big, small, units] = all < 3600 ? [Math.floor(all / 60), all % 60, "ms"] : [Math.floor(all / 3600), Math.floor((all % 3600) / 60), "hm"]
+  return [big && `${big}${units[0]}`, (small || !big) && `${small}${units[1]}`].filter(Boolean).join(" ")
+}
 export const ago = (since: string, now: number) => (age(since, now) === "now" ? "just now" : `${age(since, now)} ago`)
 export const clock = (time: string) => new Date(time).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+// With its "am" or "pm" by itself, in small letters, where the reader's clock has one behind it.
+export const clockParts = (at: string) => {
+  const [, time = "", half = ""] = /^(.*?)(?:\s*([ap]\.?\s?m\.?))?$/i.exec(clock(at)) ?? []
+  return { time, half: half.replaceAll(/[.\s]/g, "").toLowerCase() }
+}
 // How long a video is, as "1:05".
 export const playingTime = (seconds: number) => { const all = Math.round(seconds); return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, "0")}` }
 const TODAY = "Today"
@@ -87,6 +98,25 @@ export const inShort = (notes: { label: string; text: string }[], onlyCounts = f
   if (counts.length > 0 || onlyCounts) return counts.join(", ")
   return notes[0] ? `${notes[0].label && `${notes[0].label}: `}${notes[0].text}` : ""
 }
+
+// How much a round found, and what was done about it, such as "1 blocking, 2 suggestions · 3 fixed".
+export const answersInShort = ({ findings, notes }: Round) => inShort([...findings.flatMap(({ answer }) => (answer ? [{ label: answer.accepted ? "Fixed" : "Not changed", text: "" }] : [])), ...notes], true)
+export const roundInShort = (round: Round) => {
+  const blocking = round.findings.filter((each) => each.blocking).length, suggestions = round.findings.length - blocking
+  return [[blocking > 0 && `${blocking} blocking`, suggestions > 0 && plural(suggestions, "suggestion")].filter(Boolean).join(", "), answersInShort(round)].filter(Boolean).join(" · ")
+}
+// The same for one agent of it: what a reviewer found, or how much one who fixes has fixed. What is not known is left out.
+const findingsOfAgent = ({ isFixer, found, fixed }: RoundAgent) => {
+  if (found === null || (isFixer && found === 0)) return ""
+  if (found === 0) return "no findings"
+  return fixed === null ? plural(found, "finding") : `${fixed} of ${plural(found, "finding")} fixed`
+}
+// What a thread does now for its ticket or did last, with its findings in words, or null where none of the ticket's steps are its own.
+export const workIn = (rows: TicketRow[], thread: string): { agent: Agent; findings: string } | null => {
+  const works = rows.flatMap(({ turn, round }) => (round ? round.agents.map((agent) => ({ agent, findings: findingsOfAgent(agent) })) : turn ? [{ agent: turn.agent, findings: "" }] : []))
+  return works.filter(({ agent }) => agent.threadId === thread).reduce<(typeof works)[number] | null>((last, each) => (last && last.agent.startedAt > each.agent.startedAt ? last : each), null)
+}
+export const isBeingFixed = ({ stage, agents }: Round) => stage === "fixing" && agents.some(({ running }) => running)
 
 const REVIEW = { name: "final review", stage: "review" } as const
 // Before them, the review is what comes next.

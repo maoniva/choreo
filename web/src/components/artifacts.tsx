@@ -1,5 +1,6 @@
 import { DownloadIcon, FileTextIcon, ImageOffIcon } from "lucide-react"
 import { useState } from "react"
+import { useSpoken, Written } from "@/components/ticket-number"
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@/components/ui/attachment"
 import { pictureLink } from "@/components/viewer"
 import { Spinner } from "@/components/ui/spinner"
@@ -31,7 +32,7 @@ function Photo({ of }: { of: Artifact }) {
   const [loaded, setLoaded] = useState<Shape | null>(null)
   const shape = loaded?.width && !isAlike(of, loaded) ? loaded : of
   const src = `/media/${of.id}`
-  const title = of.caption || of.name
+  const title = useSpoken()(of.caption || of.name)
   return (
     <a href={src} {...pictureLink(of)} aria-label={`Open ${title}`} style={roomFor(shape)} className={cn("relative block h-52 rounded-xl outline-none [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/50 has-[span]:bg-muted [&_img]:h-full [&_img]:rounded-xl [&_img]:object-cover", shape.width === null ? "w-fit has-[span]:min-w-24 [&_img]:w-auto [&_img]:max-w-72" : "[&_img]:w-full")}>
       <Picture src={src} alt={title} onSize={setLoaded} />
@@ -40,6 +41,7 @@ function Photo({ of }: { of: Artifact }) {
 }
 
 export function Artifacts({ of }: { of: Artifact[] }) {
+  const spoken = useSpoken()
   const pictures = of.filter((each) => each.shown === "image")
   const videos = of.filter((each) => each.shown === "video")
   const files = of.filter((each) => each.shown !== "image" && each.shown !== "video")
@@ -54,7 +56,7 @@ export function Artifacts({ of }: { of: Artifact[] }) {
             <figure key={each.id} className="flex-none snap-start has-[figcaption]:min-w-40">
               <Photo of={each} />
               {/* It adds nothing to the width, which is the picture's, or 10rem below a narrower one. */}
-              {each.caption && <figcaption className="pt-1 text-[13px] wrap-anywhere text-muted-foreground contain-inline-size">{each.caption}</figcaption>}
+              {each.caption && <figcaption className="pt-1 text-[13px] wrap-anywhere text-muted-foreground contain-inline-size"><Written>{each.caption}</Written></figcaption>}
             </figure>
           ))}
         </AttachmentGroup>
@@ -65,7 +67,7 @@ export function Artifacts({ of }: { of: Artifact[] }) {
       {videos.map((each) => (
         <figure key={each.id} className="w-full max-w-sm">
           <video className="max-h-96 w-full rounded-xl border bg-muted" width={each.width ?? undefined} height={each.height ?? undefined} src={src(each)} controls playsInline preload="metadata" />
-          {each.caption && <figcaption className="px-1 pt-1 text-[13px] text-muted-foreground">{each.caption}</figcaption>}
+          {each.caption && <figcaption className="px-1 pt-1 text-[13px] text-muted-foreground"><Written>{each.caption}</Written></figcaption>}
         </figure>
       ))}
       {files.map((each) => { // The app leaves a download to the browser too.
@@ -73,8 +75,8 @@ export function Artifacts({ of }: { of: Artifact[] }) {
         return (
           <Attachment key={each.id} className="border-0 bg-transparent p-0! focus-within:ring-0 has-focus-visible:ring-3 has-[>a,>button]:hover:bg-transparent">
             <AttachmentMedia className="w-5 bg-transparent">{download ? <DownloadIcon /> : <FileTextIcon />}</AttachmentMedia>
-            <AttachmentContent><AttachmentTitle className="group-hover/attachment:underline">{each.caption || each.name}</AttachmentTitle><AttachmentDescription>{each.caption ? each.name : download ? "Download" : "Open"}</AttachmentDescription></AttachmentContent>
-            <AttachmentTrigger render={<a href={src(each)} aria-label={`${download ? "Download" : "Open"} ${each.caption || each.name}`} {...(download && !app ? { download: each.name } : { target: "_blank", rel: "noopener" })} />} />
+            <AttachmentContent><AttachmentTitle className="group-hover/attachment:underline"><Written>{each.caption || each.name}</Written></AttachmentTitle><AttachmentDescription>{each.caption ? each.name : download ? "Download" : "Open"}</AttachmentDescription></AttachmentContent>
+            <AttachmentTrigger render={<a href={src(each)} aria-label={`${download ? "Download" : "Open"} ${spoken(each.caption || each.name)}`} {...(download && !app ? { download: each.name } : { target: "_blank", rel: "noopener" })} />} />
           </Attachment>
         )
       })}

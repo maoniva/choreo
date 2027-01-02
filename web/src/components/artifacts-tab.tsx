@@ -2,6 +2,7 @@ import { ImageOffIcon, LinkIcon, PackageIcon, PlayIcon, SmartphoneIcon } from "l
 import { useLayoutEffect, useRef, useState } from "react"
 import { isAlike, Picture } from "@/components/artifacts"
 import { OutLink } from "@/components/links"
+import { useSpoken, Written } from "@/components/ticket-number"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { SmallPage, SmallText, useIsNear } from "@/components/small"
@@ -15,7 +16,7 @@ import { clock, dayOf, playingTime } from "@/lib/words"
 import { useLabel } from "@/lib/workspace"
 import type { Link, Shape } from "../../../src/shared.ts"
 
-type Entry = { id: string; ratio: number } & ({ link: Link; file: null } | { link: null; file: Artifact })
+export type Entry = { id: string; ratio: number } & ({ link: Link; file: null } | { link: null; file: Artifact })
 
 // A pull request is how the work got in, not something made for the owner. The spec's own is in its pane.
 const isPull = ({ url }: Link) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)
@@ -26,7 +27,7 @@ const ratioOf = (file: Artifact) => {
   if (file.shown === "video") return 16 / 9
   return file.shown === "image" || file.type.startsWith("text/html") ? LYING : STANDING
 }
-const entriesOf = (post: Post): Entry[] => [
+export const entriesOf = (post: Post): Entry[] => [
   ...post.links.filter((link) => !isPull(link)).map((link, index) => ({ id: `link ${index}`, ratio: LYING, link, file: null })),
   ...post.artifacts.map((file) => ({ id: file.id, ratio: ratioOf(file), link: null, file })),
 ]
@@ -46,6 +47,28 @@ export function ArtifactsTab({ spec }: { spec: Spec }) {
 function Wall({ posts }: { posts: Shown[] }) {
   const now = useNow()
   const labelOf = useLabel()
+  const spoken = useSpoken()
+  const { ruler, width } = useWidth()
+  const dayAt = (index: number) => (posts[index] ? dayOf(posts[index].post.postedAt, now) : null)
+  return (
+    <div data-pictures data-wall className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] text-sm">
+      <div ref={ruler} />
+      {width > 0 && posts.map(({ post, entries }, index) => (
+        <section key={`${post.kind} ${post.key}`} aria-label={spoken(post.title) || dayAt(index)!} className="not-last:pb-9">
+          {dayAt(index) !== dayAt(index - 1) && <Marker className="justify-center pb-3 text-xs font-medium"><MarkerContent>{dayAt(index)}</MarkerContent></Marker>}
+          <div className="flex items-baseline gap-2 pb-2.5">
+            {post.title && <h2 className="min-w-0 font-semibold wrap-anywhere"><Written>{post.title}</Written></h2>}
+            <p className="shrink-0 text-xs text-muted-foreground tabular-nums">{post.ticket && <><Written>{labelOf(post.workspace, post.ticket)}</Written> · </>}<time dateTime={post.postedAt} title={new Date(post.postedAt).toLocaleString()}>{clock(post.postedAt)}</time></p>
+          </div>
+          <Tiles of={entries} width={width} />
+        </section>
+      ))}
+    </div>
+  )
+}
+
+// How wide what it measures is.
+function useWidth() {
   const ruler = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -56,22 +79,13 @@ function Wall({ posts }: { posts: Shown[] }) {
     resized.observe(ruler.current!)
     return () => resized.disconnect()
   }, [])
-  const dayAt = (index: number) => (posts[index] ? dayOf(posts[index].post.postedAt, now) : null)
-  return (
-    <div data-pictures data-wall className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] text-sm">
-      <div ref={ruler} />
-      {width > 0 && posts.map(({ post, entries }, index) => (
-        <section key={`${post.kind} ${post.key}`} aria-label={post.title || dayAt(index)!} className="not-last:pb-9">
-          {dayAt(index) !== dayAt(index - 1) && <Marker className="justify-center pb-3 text-xs font-medium"><MarkerContent>{dayAt(index)}</MarkerContent></Marker>}
-          <div className="flex items-baseline gap-2 pb-2.5">
-            {post.title && <h2 className="min-w-0 font-semibold wrap-anywhere">{post.title}</h2>}
-            <p className="shrink-0 text-xs text-muted-foreground tabular-nums">{post.ticket && `${labelOf(post.workspace, post.ticket)} · `}<time dateTime={post.postedAt} title={new Date(post.postedAt).toLocaleString()}>{clock(post.postedAt)}</time></p>
-          </div>
-          <div className="flex flex-wrap gap-y-4" style={{ columnGap: GAP }}>{inRows(entries, width).map((each) => <Tile key={each.of.id} placed={each} />)}</div>
-        </section>
-      ))}
-    </div>
-  )
+  return { ruler, width }
+}
+const Tiles = ({ of, width }: { of: Entry[]; width: number }) => <div className="flex flex-wrap gap-y-4" style={{ columnGap: GAP }}>{inRows(of, width).map((each) => <Tile key={each.of.id} placed={each} />)}</div>
+// What came in one post, wherever that shows by itself.
+export function PostTiles({ of }: { of: Entry[] }) {
+  const { ruler, width } = useWidth()
+  return <div data-pictures className="text-sm"><div ref={ruler} />{width > 0 && <Tiles of={of} width={width} />}</div>
 }
 
 function Tile({ placed: { of: { link, file }, width, rowHeight, height } }: { placed: Placed<Entry> }) {
@@ -85,7 +99,7 @@ function Tile({ placed: { of: { link, file }, width, rowHeight, height } }: { pl
           {link ? <Site url={link.url} /> : <Small of={file} width={width} height={height} />}
         </span>
       </span>
-      <span className="line-clamp-2 wrap-anywhere" title={name}>{name}</span>
+      <span className="line-clamp-2 wrap-anywhere" title={name}><Written to={link?.url}>{name}</Written></span>
     </>,
   }
   if (link) return <OutLink href={link.url} {...own} />

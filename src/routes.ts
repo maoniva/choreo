@@ -12,6 +12,7 @@ import type { Page } from "./page.ts";
 import { pictureById } from "./pictures.ts";
 import type { Problems } from "./problems.ts";
 import { NO_PROJECT, type ProjectRequests } from "./project-requests.ts";
+import { TrackerProblem } from "./reading.ts";
 import { lineOf } from "./runner/runner.ts";
 import type { Store } from "./store.ts";
 
@@ -38,14 +39,14 @@ export type Route = { method: "GET" | "POST"; path: string; answer: (asked: Aske
 
 type Read<Found> = (board: Board, query: URLSearchParams) => Found;
 const read = (path: string, of: Read<string>): Route => ({ method: "GET", path, answer: ({ send, query }, { board }) => send(200, "application/json", of(board, query)) });
-// As `read`, for what may not be there. `failed` is said where something else than the runner is read, and fails.
+// As `read`, for what may not be there. `failed` is said where something else than the runner is read, and fails without saying why in words for the page.
 const find = (path: string, of: Read<string | null | Promise<string | null>>, gone: string, failed?: string): Route => ({
   method: "GET", path, answer: async ({ request, send, query }, { board, problems }) => {
     let found: string | null;
     try { found = await of(board, query); } catch (error) {
       if (failed === undefined) throw error;
       problems.logOnce(request.url!, lineOf(error)); // The rest of it can quote what was read.
-      return sendError(send, 502, failed);
+      return sendError(send, 502, error instanceof TrackerProblem ? `${error.message}.` : failed);
     }
     return found === null ? sendError(send, 404, gone) : send(200, "application/json", found);
   },
@@ -65,11 +66,12 @@ const NO_THREAD = "There is no such thread here.";
 export const ROUTES: Route[] = [
   read("/api/state", (board, query) => board.state(query.get("spec") ?? undefined)),
   { method: "GET", path: "/api/usage", answer: async ({ send, query }, { board }) => send(200, "application/json", await board.usage(query.has("now"))) },
-  read("/api/activity", (board, query) => board.activity(query)),
+  read("/api/ticket", (board, query) => board.ticket(query)),
   read("/api/timeline", (board, query) => board.timeline(query)),
   find("/api/thread", (board, query) => board.thread(query), NO_THREAD),
   find("/api/step", (board, query) => board.step(query), NO_THREAD),
   find("/api/details", (board, query) => board.details(query), "There is no such thing here.", "Its description could not be read."),
+  find("/api/comments", (board, query) => board.comments(query), "There is no such thing here.", "Its comments could not be read."),
   take("/api/answer", ({ answering }, body) => answering.answerRun(body)),
   take("/api/answer-posts", ({ answering }, body) => answering.answerPosts(body)),
   take("/api/reply", ({ answering }, body) => answering.reply(body)),
