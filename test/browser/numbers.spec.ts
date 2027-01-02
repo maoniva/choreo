@@ -94,7 +94,7 @@ test("the artifacts and a thread have the number", async ({ page, choreo }) => {
   await page.reload();
   const thread = page.getByRole("dialog");
   await expect(thread.getByText("I build")).toBeVisible();
-  expect(await circles(thread)).toEqual([MENUS_IS, MENUS_IS, ["2", "ticket 2, Rounder"]]);
+  expect(await circles(thread)).toEqual([["1", "ticket 1"], MENUS_IS, ["2", "ticket 2, Rounder"]]); // The first is beside the title of the ticket, in the header.
 });
 
 test("a link of a post has the number too, unless it leads to another repository's issue of that number", async ({ page, choreo }) => {

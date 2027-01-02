@@ -9,7 +9,7 @@ import { TicketDetails, type TicketTab } from "@/components/ticket-details"
 import { Agents } from "@/components/tickets"
 import { Written } from "@/components/ticket-number"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { projectOf, useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
+import { specTitleOf, useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
 import { clock, stateOf } from "@/lib/words"
 
 export type View = "update" | "issue" | "pull"
@@ -48,9 +48,7 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
 }
 
 function SpecDetails({ spec, event, view }: { spec: Spec; event: Activity | null; view: View }) {
-  const project = projectOf(useLive().state, spec.key)
-  // The spec's own, and never the owner's in its place: where it is not known, only the number shows.
-  const title = project ? project.specTitle : spec.title
+  const title = specTitleOf(useLive().state, spec)
   return (
     <DetailParts title={<><span className="text-muted-foreground">{spec.label}</span>{title && <> <Written>{title}</Written></>}</>} about={<>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>}>
       <SpecViews spec={spec} event={event} view={view} />

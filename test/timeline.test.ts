@@ -108,6 +108,14 @@ test("a cloud session shows as the turns it took, and works on between the steps
   ]);
 });
 
+test("a review of the final fixes is a review, and a fix so that they can merge one of them", () => {
+  const steps = ["final-review/spec", "final-fix", "final-fix/review/1", "final-fix/again/1", "final-land/1/fix", "final-land/1/review/2", "final-land/1/again/2"].map((name, index) => ({ ...agent(name, index + 1, index + 2), run_id: "s" }));
+  const page = timeline({ runs, stepsOf: (id) => (id === "s" ? steps : []), thread: () => undefined, result: () => null, asked: () => "" }, "notebook-9", 100);
+  assert.deepEqual(page.rows.flatMap(({ turn }) => (turn ? [[turn.agent.role, turn.stage]] : [])), [
+    ["Final review: spec", "review"], ["Final fixes", "fixing"], ["Review of the final fixes 1", "review"], ["Final fixes", "fixing"], ["Final fixes", "fixing"], ["Review of the final fixes 2", "review"], ["Final fixes", "fixing"],
+  ]);
+});
+
 test("lanes stay the same when only the newest rows are shown", () => {
   const steps = [agent("implement", 1, 20), agent("review-fable/1", 5, null)];
   const all = read(steps);

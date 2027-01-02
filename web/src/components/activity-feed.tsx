@@ -49,15 +49,16 @@ export const Notes = ({ of }: { of: Activity["notes"] }) => (
   </ul>
 )
 
-// What is opened over the page. The back gesture closes it, as it does a ticket, but not one that closes a thread read over it.
+// What is opened over the page. The back gesture closes it, as it does a ticket, but not one that closes a thread read over it. It is there again once
+// the reader comes back to its step of the history, as from a ticket that a thread led to.
 export function useOpened<Of = Activity>() {
-  const [opened, setOpened] = useState<Of | null>(null)
-  const place = useRef(0)
+  const [opened, setOpened] = useState<{ of: Of; place: number } | null>(null)
+  const [isThere, setIsThere] = useState(false)
   useEffect(() => {
     if (!opened) return
-    const close = () => { if ((history.state as { opened?: number } | null)?.opened !== place.current) setOpened(null) }
-    window.addEventListener("popstate", close)
-    return () => window.removeEventListener("popstate", close)
+    const look = () => setIsThere((history.state as { opened?: number } | null)?.opened === opened.place)
+    window.addEventListener("popstate", look)
+    return () => window.removeEventListener("popstate", look)
   }, [opened])
-  return [opened, (of: Of) => { place.current = Date.now(); history.pushState({ opened: place.current }, ""); setOpened(of) }] as const
+  return [isThere && opened ? opened.of : null, (of: Of) => { const place = Date.now(); history.pushState({ opened: place }, ""); setOpened({ of, place }); setIsThere(true) }] as const
 }

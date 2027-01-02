@@ -4,7 +4,7 @@ import { AGAIN, answerNotes, agentResult, findingNotes, groupActivity, note, typ
 import { leftIn } from "./findings.ts";
 import { layOut } from "./lanes.ts";
 import { mergesOf } from "./merges.ts";
-import { cloudUrl, groupRuns, isLive, modelOf, parse, roleOf, stageOfStep, type Group, type RunRow, type Sources, type StepRow } from "./model.ts";
+import { cloudUrl, FINAL_FIX, finalFixReviewIn, groupRuns, isLive, modelOf, parse, roleOf, stageOfStep, type Group, type RunRow, type Sources, type StepRow } from "./model.ts";
 import { kindOf } from "./workspaces.ts";
 import type { Merge, Note, SpecActivity, Stage, TimelinePage, TimelineRow, Turn } from "./shared.ts";
 
@@ -18,7 +18,7 @@ const reported = (run: RunRow, steps: StepRow[], name: string, from: From): Note
   return [...findingNotes(list(said?.findings)), ...answerNotes(list(said?.answers)), ...note(leftIn(said), "Left"), ...(said?.healthy === false ? note(said.concern, "Off track") : [])];
 };
 const stageOfAgent = (run: RunRow, name: string): Stage | null =>
-  /^(final-review|follow-up-review)/.test(name) ? "review" : /^(final-fix|follow-up-fix|ios-fix)/.test(name) ? "fixing"
+  /^(final-review|follow-up-review)/.test(name) || finalFixReviewIn(name) ? "review" : FINAL_FIX.test(name) || /^(follow-up-fix|ios-fix)/.test(name) ? "fixing"
     : kindOf(run) === "implement-ticket" || kindOf(run) === "merge-ticket" ? (stageOfStep(kindOf(run) === "merge-ticket", name)?.stage ?? null) : null;
 
 // A ticket's cloud session as the turns it took: it builds, and then fixes what each review found.

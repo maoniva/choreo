@@ -143,6 +143,7 @@ write in a project without a run goes to its lead thread, which the first messag
   The details of a ticket (`components/ticket-details.tsx`) are the tabs Timeline, Ticket and PR under a header that makes room as the reader scrolls down. Those of a spec are
   in `components/pane.tsx`. Both share the frame and the row of tabs (`components/detail-sheet.tsx`), and the description and the pull request (`components/description.tsx`). The comments of a ticket are in `components/comments.tsx`. The row of a pull request, with its checks, is part of the header
   (`components/pull-row.tsx`), so that it stays while the description scrolls.
+  The header of a thread (`components/thread-heading.tsx`) says what its agent does now or did last, and leads to its ticket or spec, from where closing and Back come back to the thread.
   The Artifacts tab (`components/artifacts-tab.tsx`) is a wall of what agents posted, by post and day. `lib/wall.ts` lays its rows out from the width and height that the server read
   (`src/shape.ts`), and nothing that loads later changes them: what turns out to have another shape is shown whole in the room it was given.
   A web page is itself there, made small in a sandbox where no script runs, and a text its first lines (`components/small.tsx`).

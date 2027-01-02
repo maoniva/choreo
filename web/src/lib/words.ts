@@ -1,4 +1,4 @@
-import type { AgentState, FinalStep, Round } from "../../../src/shared.ts"
+import type { AgentState, FinalStep, Round, RoundAgent, TicketRow } from "../../../src/shared.ts"
 import type { Agent, Merge, Project, Spec, Stage, Ticket } from "./live"
 
 export const STAGES: Record<Stage, string> = {
@@ -104,6 +104,17 @@ export const answersInShort = ({ findings, notes }: Round) => inShort([...findin
 export const roundInShort = (round: Round) => {
   const blocking = round.findings.filter((each) => each.blocking).length, suggestions = round.findings.length - blocking
   return [[blocking > 0 && `${blocking} blocking`, suggestions > 0 && plural(suggestions, "suggestion")].filter(Boolean).join(", "), answersInShort(round)].filter(Boolean).join(" · ")
+}
+// The same for one agent of it: what a reviewer found, or how much one who fixes has fixed. What is not known is left out.
+const findingsOfAgent = ({ isFixer, found, fixed }: RoundAgent) => {
+  if (found === null || (isFixer && found === 0)) return ""
+  if (found === 0) return "no findings"
+  return fixed === null ? plural(found, "finding") : `${fixed} of ${plural(found, "finding")} fixed`
+}
+// What a thread does now for its ticket or did last, with its findings in words, or null where none of the ticket's steps are its own.
+export const workIn = (rows: TicketRow[], thread: string): { agent: Agent; findings: string } | null => {
+  const works = rows.flatMap(({ turn, round }) => (round ? round.agents.map((agent) => ({ agent, findings: findingsOfAgent(agent) })) : turn ? [{ agent: turn.agent, findings: "" }] : []))
+  return works.filter(({ agent }) => agent.threadId === thread).reduce<(typeof works)[number] | null>((last, each) => (last && last.agent.startedAt > each.agent.startedAt ? last : each), null)
 }
 export const isBeingFixed = ({ stage, agents }: Round) => stage === "fixing" && agents.some(({ running }) => running)
 

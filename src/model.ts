@@ -100,6 +100,9 @@ export const slicesOf = (run: RunRow, stepsOf: Sources["stepsOf"], result: (run:
 
 // --- Agents -------------------------------------------------------------------------------------
 
+// The number of a review of the final fixes, also of those made so that they can merge, or null for any other step.
+export const finalFixReviewIn = (name: string): string | null => /^final-(?:fix|land\/\d+)\/review\/(\d+)/.exec(name)?.[1] ?? null;
+export const FINAL_FIX = /^(final-fix(?!\/review\/)|final\/fix|final-land\/\d+\/(?:fix|again))/;
 export const roleOf = (name: string) => {
   const coordinate = /^coordinate\/(\d+)/.exec(name);
   if (coordinate) return `Coordinator, turn ${coordinate[1]}`;
@@ -107,7 +110,9 @@ export const roleOf = (name: string) => {
   if (review) return `Review ${review[1]}`;
   const final = /^final-review\/(\w+)/.exec(name);
   if (final) return `Final review: ${final[1]}`;
-  if (/^(final-fix|final\/fix)/.test(name)) return "Final fixes";
+  const ofFixes = finalFixReviewIn(name);
+  if (ofFixes) return `Review of the final fixes ${ofFixes}`;
+  if (FINAL_FIX.test(name)) return "Final fixes";
   if (/^ship/.test(name)) return "Opens the pull request";
   if (/^merge-fix/.test(name)) return "Merge fix";
   if (/^ios-check/.test(name)) return "iOS check";

@@ -69,5 +69,8 @@ export const closeThread = ({ all }: { all: boolean }) => {
   if (all) addEventListener("popstate", () => { if (threadIn(location.hash)) dropThread() }, { once: true })
   history.go(all ? -steps : -1)
 }
+// Goes from a thread to what it is about, which closes back to the thread. By going there, so that what was opened below the thread closes.
+export const goFromThread = (hash: string) => { location.hash = hash; history.replaceState({ fromThread: true }, "") }
+export const isFromThread = () => (history.state as { fromThread?: boolean } | null)?.fromThread === true
 export const hasThreadBelow = () => threadsOpened() > 1
 export const useThreadRoute = () => threadIn(useSyncExternalStore(subscribe, () => location.hash))

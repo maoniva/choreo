@@ -13,16 +13,22 @@ const roundOf = ({ run, name }: Began) => {
   return number === undefined ? null : { key: keyOf(run, number), run, number: Number(number) };
 };
 const stepOf = (from: Reads, runs: RunRow[], number: number, turns: Began[], isLast: boolean): Round => {
-  const agents = turns.map(({ agent }) => agent);
-  const isOver = agents.every(({ running }) => !running);
+  const isOver = turns.every(({ agent }) => !agent.running);
   const isFix = ({ stage }: Began) => stage === "fixing";
   const run = runs.find((each) => each.run_id === turns[0]!.run)!;
   const steps = from.stepsOf(run.run_id);
   // An agent that was started anew has the name of the one before, and one result.
   const results = [...new Map(turns.map((turn) => [turn.name, isFix(turn)]))].map(([name, isFixer]) => ({ name, isFixer, said: agentResult(run, steps, name, from) }));
   const fixed = results.find(({ isFixer }) => isFixer)?.said;
-  const { findings, left } = answered(results.filter(({ isFixer }) => !isFixer).map(({ name, said }) => ({ name, findings: said?.findings })), fixed?.answers);
+  const { findings, left, found } = answered(results.filter(({ isFixer }) => !isFixer).map(({ name, said }) => ({ name, findings: said?.findings })), fixed?.answers);
   const unfixed = leftIn(fixed);
+  const given = [...found.values()].includes(null) ? null : findings.length;
+  const accepted = given !== null && findings.every(({ answer }) => answer !== null) ? findings.filter(({ answer }) => answer!.accepted).length : null;
+  const agents = turns.map((turn) => {
+    const isFixer = isFix(turn);
+    const hasReported = !turn.agent.running && turns.findLast(({ name }) => name === turn.name) === turn;
+    return { ...turn.agent, isFixer, found: isFixer ? given : hasReported ? (found.get(turn.name) ?? null) : null, fixed: isFixer && hasReported ? accepted : null };
+  });
   const title = turns.every(isFix) ? `Fix ${number}` : turns.some(isFix) ? `Review ${number} and its fixes` : `Review ${number}`;
   const stage: Stage = !isOver && isFix(turns.at(-1)!) ? "fixing" : "review";
   const isAnswered = left.length > 0 || findings.some(({ answer }) => answer !== null);

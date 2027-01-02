@@ -116,7 +116,7 @@ function Shell() {
         {isInner && footPlace}
       </SidebarInset>
       {!isInner && footPlace}
-      <ThreadPane lead={lead} />
+      <ThreadPane lead={lead} spec={spec} />
     </SidebarProvider>
     </OpenSpec>
   )
