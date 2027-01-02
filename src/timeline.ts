@@ -130,18 +130,19 @@ export const timeline = (from: Reads, spec: string, limit: number, most = Infini
   const all = rowsOf(from, group);
   const lines = linesOf(all, group);
   const stageAt = (index: number) => (all[index]!.turn ?? all[index]!.event)!.stage;
+  const ticketAt = (index: number) => (all[index]!.turn ?? all[index]!.event)!.ticket!.id;
   const drawn = [...new Set(lines.values())].map(({ endedAt, dots }) => {
     // It ends at the last row before something else happens.
     let end = dots.at(-1)!;
     while (endedAt !== null && end + 1 < all.length && Date.parse(endedAt) > Date.parse(all[end + 1]!.at)) end += 1;
     let stage: Stage | null = null;
     const stages = dots.map((index) => (stage = stageAt(index) ?? stage));
-    return { dots, end: endedAt === null ? null : end, stages };
+    return { ticket: ticketAt(dots[0]!), dots, end: endedAt === null ? null : end, stages };
   });
   // From all of it, so that a ticket keeps its lane however much of this is shown.
   const lanes = all.map((): Pick<TimelineRow, "passing" | "ending" | "on"> => ({ passing: [], ending: [], on: null }));
   let width = 0;
-  for (const { line: { dots, end, stages }, lane, from, to } of layOut(drawn, all.length, most)) {
+  for (const { line: { ticket, dots, end, stages }, lane, from, to } of layOut(drawn, all.length, most)) {
     width = Math.max(width, lane);
     // One that is not drawn to its end still comes back to the run's line, from its last dot.
     const ends = end !== null && (to === end || to === dots.at(-1));
@@ -149,9 +150,9 @@ export const timeline = (from: Reads, spec: string, limit: number, most = Infini
     for (let index = from; index <= to; index += 1) {
       const row = lanes[index]!;
       if (index > from && dots[dot + 1] === index) dot += 1;
-      const at = { lane, stage: stages[dot]! };
+      const at = { lane, ticket, stage: stages[dot]! };
       const last = index === to;
-      if (dots[dot] === index) row.on = { ...at, before: dot === 0 ? null : { lane, stage: stages[dot - 1]! }, cut: { before: index === from && dot > 0, after: last && !ends && index < all.length - 1 } };
+      if (dots[dot] === index) row.on = { ...at, before: dot === 0 ? null : { lane, ticket, stage: stages[dot - 1]! }, cut: { before: index === from && dot > 0, after: last && !ends && index < all.length - 1 } };
       if (last && ends) row.ending.push(at);
       else if (dots[dot] !== index) row.passing.push(at);
     }

@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react"
-import { useRef, type ComponentProps, type ReactNode } from "react"
+import { useRef, type ComponentProps, type PointerEvent, type ReactNode } from "react"
 import { OutLink } from "@/components/links"
 import { StageIcon } from "@/components/stage-icon"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -46,6 +46,14 @@ export const Whole = ({ name, href, onPress, className }: { name: string; classN
   const own = { "data-whole": true, "aria-label": name, className: cn("absolute inset-0 outline-none", className) }
   return href === undefined ? <button type="button" {...own} onClick={onPress} /> : <OutLink {...own} href={href} draggable={false} />
 }
+// For a row with the title of a ticket in it, as `data-title` or as an item's: a tooltip with all of that, only where it is cut off.
+export const tipsWhereCut = (title: string) => ({
+  onPointerEnter: ({ currentTarget: row }: PointerEvent<HTMLElement>) => {
+    const shown = row.querySelector<HTMLElement>("[data-title], [data-slot=item-title]")
+    const isCut = shown !== null && (shown.scrollWidth > shown.clientWidth || shown.scrollHeight > shown.clientHeight + 8) // A number in it can be a little higher than its line.
+    if (isCut) row.title = title; else row.removeAttribute("title")
+  },
+})
 // Makes the room of a button large enough for a finger, counted from inside its border: 44 pixels for the size `xs`, the smallest. The
 // second, from the size `sm` on, takes less above, where something else is near.
 export const FINGER = "relative after:absolute after:-inset-[11px]"

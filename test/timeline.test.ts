@@ -66,6 +66,10 @@ test("tickets at the same time have a line each, a line that landed frees its la
     ["#1 merge", 1, "building", [1]], ["#1 build", 1, null, []], ["#1 merge", 1, "building", [1]], ["#3 merge", 2, "building", [2]],
   ]);
   assert.equal(page.width, 2);
+  // Each line says whose it is, where it only passes too.
+  const whose = (of: string) => { const { passing, ending, on } = page.rows.find((row) => (row.turn ?? row.event)!.ticket?.id === of && row.turn)!; return [passing, ending, on ? [on] : []].map((each) => each.map(({ ticket }) => ticket)); };
+  assert.deepEqual([whose("2"), whose("3")], [[["1"], [], ["2"]], [["1"], [], ["3"]]]);
+  assert.ok(page.rows.every(({ on, event, turn }) => on === null || (on.ticket === (turn ?? event)!.ticket!.id && (on.before === null || on.before.ticket === on.ticket))));
 });
 
 test("the oldest row comes first, and a build that started again says so", () => {

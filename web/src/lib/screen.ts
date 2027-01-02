@@ -18,7 +18,7 @@ const spotOf = (all: HTMLElement): Spot => {
   const top = Math.max(0, Math.min(all.scrollTop, last)) // Safari counts on where it bounces.
   return { top, length: all.scrollHeight, atFoot: last - top < 2 }
 }
-const put = (all: HTMLElement, top: number) => { all.scrollTo({ top, behavior: "instant" }); spots.set(all, spotOf(all)) }
+export const put = (all: HTMLElement, top: number) => { all.scrollTo({ top, behavior: "instant" }); spots.set(all, spotOf(all)) }
 // Whether it is still where we last put it, so that a scroll that says so is not the reader's.
 export const isWherePut = (all: HTMLElement) => { const spot = spots.get(all); return spot !== undefined && Math.abs(spotOf(all).top - spot.top) <= 1 }
 const isMovedByReader = (all: HTMLElement) => {
@@ -85,7 +85,9 @@ export function useStaysAtFoot() {
   const [atFoot, setAtFoot] = useState(true)
   const stays = useRef(true)
   const goesToFoot = useRef(false) // Its glide goes on, whose own scrolls say nothing of the reader.
+  const held = useRef<(() => void) | null>(null) // Something else holds the page (`holdsFor`), and this is how it goes to the foot from there.
   const toFoot = useCallback(() => {
+    if (held.current) return held.current()
     const all = scroller(page.current)
     stopGlide(all)
     stays.current = goesToFoot.current = true
@@ -105,6 +107,7 @@ export function useStaysAtFoot() {
     const look = () => {
       const all = scroller(page.current)
       if (heightOf(all) === 0) return // Hidden.
+      if (held.current) return setAtFoot(isNearFoot(all))
       // It can scroll by itself as its size changes, or have been put at its foot before that, and is told of it before `grown` is. That is not
       // the reader who scrolls up.
       if (stays.current && sizeOf() !== size) return toEnd()
@@ -113,12 +116,12 @@ export function useStaysAtFoot() {
     }
     const take = (all: HTMLElement) => { size = sizeOf(); stays.current = isNearFoot(all); setAtFoot(stays.current) }
     // The keyboard of the iPhone app has moved the page to where it is to be, also where that is no longer the foot.
-    const placed = () => take(scroller(page.current))
+    const placed = () => { if (!held.current) take(scroller(page.current)) }
     const grown = new ResizeObserver(() => { if (stays.current) toEnd(); else look() })
     grown.observe(page.current!)
     // Made lower, a panel shows less of what was at its foot, and one that was moved or hidden is put back at where it was then.
     const putBack = () => { if (stays.current) toEnd() }
-    const open = () => { stays.current = true; setAtFoot(true); toEnd() }
+    const open = () => { if (held.current) return held.current(); stays.current = true; setAtFoot(true); toEnd() }
     if (own) for (const each of [own, ...own.children]) grown.observe(each) // What is above it there grows too.
     own?.addEventListener("putback", putBack)
     own?.addEventListener("opened", open)
@@ -165,21 +168,40 @@ export function useStaysAtFoot() {
   const holdsWhile = useCallback((change: () => void) => {
     const all = scroller(page.current)
     stopGlide(all)
+    if (held.current) return flushSync(change)
     stays.current = false
     const before = all.scrollHeight
     flushSync(change)
     if (all.scrollHeight === before) setAtFoot(stays.current = isNearFoot(all))
   }, [])
-  return { page, box: setBox, atFoot, toFoot, holds, holdsWhile, stays }
+  // Leaves the page to something else that holds it until `letGo`, and says whether it stayed at its foot. `back` is called where it is to go there meanwhile.
+  const holdsFor = useCallback((back: () => void) => {
+    stopGlide(scroller(page.current))
+    const stayed = stays.current
+    stays.current = false
+    held.current = back
+    return stayed
+  }, [])
+  const letGo = useCallback((toFoot: boolean) => {
+    const all = scroller(page.current)
+    held.current = null
+    if (toFoot) put(all, all.scrollHeight)
+    setAtFoot(stays.current = toFoot || isNearFoot(all))
+  }, [])
+  return { page, box: setBox, atFoot, toFoot, holds, holdsWhile, holdsFor, letGo, stays }
 }
+export type Staying = ReturnType<typeof useStaysAtFoot>
 
 // Leaves what is read where it is as its rows (`data-row`) come and go above it, which Safari does not by itself. A class, since only that hears of a
-// change before it is in the page. While it `stays` at its foot that is left to `useStaysAtFoot`. What is around it turns off the browser's own way, with `overflow-anchor: none`.
+// change before it is in the page. With a row that is `held`, by its `data-row`, it is that one which stays. While it `stays` at its foot that is left to `useStaysAtFoot`. What is around it turns off the browser's own way, with `overflow-anchor: none`.
 type Seen = { row: Element; top: number }[]
-export class KeepsPlace extends Component<{ stays: RefObject<boolean>; children: ReactNode }, object, Seen> {
+export class KeepsPlace extends Component<{ stays: RefObject<boolean>; held?: RefObject<string | null>; children: ReactNode }, object, Seen> {
   #own = createRef<HTMLDivElement>()
   override getSnapshotBeforeUpdate(): Seen {
     if (this.props.stays.current) return []
+    const held = this.props.held?.current
+    const row = held ? this.#own.current!.querySelector(`[data-row="${CSS.escape(held)}"]`) : null
+    if (row) return [{ row, top: row.getBoundingClientRect().top }]
     const all = scroller(this.#own.current)
     const start = all === document.documentElement ? 0 : all.getBoundingClientRect().top
     const end = start + heightOf(all)

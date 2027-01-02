@@ -94,7 +94,7 @@ function Step({ row, spec, now, holdsWhile, onOpen }: { row: Extract<TicketRow, 
   const { turn, event } = row
   return (
     <>
-      <Words said={said} at={row.at} label={null} title="" place="beside" folds={turn !== null} holdsWhile={holdsWhile} />
+      <Words said={said} at={row.at} title="" place="beside" folds={turn !== null} holdsWhile={holdsWhile} />
       {turn ? <Whole name={spoken(said.what)} href={agentUrl(turn.agent)} className={WHOLE} />
         : event.notes.length > 0 && <Whole name={spoken(said.what)} onPress={() => onOpen(event)} className={WHOLE} />}
     </>
