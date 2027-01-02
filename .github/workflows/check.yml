@@ -28,9 +28,10 @@ jobs:
         run: tools/packages.sh
       - run: npm run check
   # The page itself, in the engines of Chrome and of the Mac and iPhone apps, over stand-in data.
+  # The tests take 17 to 25 minutes, by how fast the machine is.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
