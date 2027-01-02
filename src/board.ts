@@ -162,7 +162,6 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
   };
   const state = (only?: string) => cached(stateKey(only), () => stateNow(only));
 
-
   const derived = new Map<string, { version: string; rows: Row[] }>();
   const threadIn = (query: URLSearchParams) => {
     const id = query.get("thread") ?? "";
