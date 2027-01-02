@@ -73,7 +73,7 @@ const isForInside = (target: Element, box: Element, by: number) => {
 const ONE_MOVEMENT_MS = 150 // Wheel events that are closer than this are of one movement.
 const LINE = 16 // How far a wheel goes that counts in lines.
 
-// Has the chat or the thread that is in the scroller of `of` go to its newest, as a press on its open tab does.
+// Has the chat, the timeline or the thread that is in the scroller of `of` go to its newest, as a press on its open tab does.
 export const goToNewest = (of?: Element | null) => scroller(of).dispatchEvent(new Event("tonewest"))
 
 // Opens a page, or a part that scrolls by itself, at its foot, and stays there as it grows until the reader scrolls up.
@@ -207,7 +207,7 @@ export function useFits(of: RefObject<HTMLElement | null>, width: number) {
 export const OPENS_AT_FOOT: readonly Tab[] = ["chat", "timeline", "thread"]
 const opensAtFoot = (tab: Tab) => OPENS_AT_FOOT.includes(tab)
 
-// The top part of a page whose tabs are in one row. It shows as the page opens, and scrolls away up to the row, which stays. In a chat or a thread,
+// The top part of a page whose tabs are in one row. It shows as the page opens, and scrolls away up to the row, which stays. In a chat, a timeline or a thread,
 // which open at their foot, it is `pinned` above them until the reader scrolls, and so it is on any tab after a press on the header. Going to
 // another tab leaves it as the reader has it, shown or hidden. With `stays` it is pinned on all tabs but those.
 export function useTopPart(tab: Tab, stays: boolean, setSmall: (to: boolean) => void) {

@@ -3,7 +3,7 @@ import type { Heard } from "./notes-keeper"
 import { grouped, specKeyOf, withOpen, type Groups } from "./posts"
 import { isOwners } from "../../../src/shared.ts"
 import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage, Usage } from "../../../src/shared.ts"
-export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelineRow, Turn, UsageWindow } from "../../../src/shared.ts"
+export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelinePage, TimelineRow, Turn, UsageWindow } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
 export type Ticket = Spec["tickets"][number]

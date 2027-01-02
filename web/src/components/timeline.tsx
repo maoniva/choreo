@@ -1,7 +1,8 @@
-import { ArrowDownIcon, BotIcon, ChevronRightIcon } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
+import { BotIcon, ChevronRightIcon } from "lucide-react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
-import { EventPane, Findings, hasFindings, KIND_ICONS, Notes, useOpened, type Opened } from "@/components/activity-feed"
+import { alarmsIn, EventPane, Findings, hasFindings, KIND_ICONS, Notes, useOpened } from "@/components/activity-feed"
+import { ToNewest } from "@/components/foot"
 import { agentUrl } from "@/components/links"
 import { FINGER_BELOW, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
@@ -13,7 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useNow, useTimeline, type Activity, type Lane, type Spec, type TimelineRow } from "@/lib/live"
+import { useNow, useTimeline, type Activity, type Lane, type Spec, type TimelinePage, type TimelineRow } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
 import { KeepsPlace, scroller, useStaysAtFoot } from "@/lib/screen"
 import { cn } from "@/lib/utils"
@@ -36,9 +37,8 @@ export function Timeline({ spec }: { spec: Spec }) {
   const mobile = useIsMobile()
   const { value, fresh, failure } = useTimeline(spec.key, limit, mobile ? LANES.phone : LANES.desktop)
   if (!value) return failure?.lasting ? <div className="p-4 text-sm"><Failed of={failure} /></div> : <div className="flex flex-col gap-3 p-4" aria-label="Loading">{[0, 1, 2, 3].map((each) => <Skeleton key={each} className="h-12" />)}</div>
-  const { rows, total } = value
-  if (rows.length === 0) return <Empty><EmptyHeader><EmptyTitle>Nothing yet</EmptyTitle><EmptyDescription>Each agent and each step of the work shows here.</EmptyDescription></EmptyHeader></Empty>
-  return <Shown spec={spec} rows={rows} older={total - rows.length} loads={!fresh && !failure} onOlder={() => setLimit(limit + PAGE)} />
+  if (value.rows.length === 0) return <Empty><EmptyHeader><EmptyTitle>Nothing yet</EmptyTitle><EmptyDescription>Each agent and each step of the work shows here.</EmptyDescription></EmptyHeader></Empty>
+  return <Shown spec={spec} value={value} loads={!fresh && !failure} limit={limit} setLimit={setLimit} />
 }
 
 const ticketOf = (row: TimelineRow) => (row.turn ?? row.event).ticket
@@ -47,11 +47,24 @@ const lanesOf = ({ passing, ending, on }: TimelineRow) => [...passing, ...ending
 const comingIn = ({ passing, ending, on }: TimelineRow) => [...passing, ...ending.filter(({ lane }) => lane !== on?.lane), ...(on?.before && !on.cut.before ? [on.before] : [])]
 const goingOut = ({ passing, ending, on }: TimelineRow) => [...passing, ...(on && !on.cut.after && !ending.some(({ lane }) => lane === on.lane) ? [on] : [])]
 
-function Shown({ spec, rows, older, loads, onOlder }: { spec: Spec; rows: TimelineRow[]; older: number; loads: boolean; onOlder: () => void }) {
+// What is shown of the run. New rows push out the oldest, for what is read is only so many of the newest. A reader who scrolled up keeps what there is,
+// until as many more are read.
+function useKept(value: TimelinePage, stays: RefObject<boolean>, setLimit: (to: number) => void): TimelinePage {
+  const kept = useRef(value)
+  const needed = value.total - (kept.current.total - kept.current.rows.length)
+  const lacks = !stays.current && value.rows.length < needed
+  if (!lacks) kept.current = value
+  useEffect(() => { if (lacks) setLimit(needed) }, [lacks, needed, setLimit])
+  return kept.current
+}
+
+function Shown({ spec, value, loads, limit, setLimit }: { spec: Spec; value: TimelinePage; loads: boolean; limit: number; setLimit: (to: number) => void }) {
   const now = useNow()
   const spoken = useSpoken()
-  const { page, atFoot, toFoot, stays } = useStaysAtFoot()
-  const [opened, setOpened] = useOpened<Opened>()
+  const { page, atFoot, toFoot, holds, stays } = useStaysAtFoot()
+  const { rows, total } = useKept(value, stays, setLimit)
+  const older = total - rows.length
+  const [opened, setOpened] = useOpened<Activity>()
   const list = useRef<HTMLDivElement>(null)
   const place = usePlace(list, rows, spec)
   const tickets = useMemo(() => new Map(spec.tickets.map((each) => [each.id, each])), [spec])
@@ -66,7 +79,7 @@ function Shown({ spec, rows, older, loads, onOlder }: { spec: Spec; rows: Timeli
       <EventPane opened={opened} />
       <Bounce above={first} below={last} />
       <KeepsPlace stays={stays}>
-        {older > 0 && between(first, <Button variant="outline" className={cn("mx-2 mt-4 mb-2", FINGER_BELOW)} disabled={loads} onClick={onOlder}>{loads && <Spinner />}Show older ({older})</Button>)}
+        {older > 0 && between(first, <Button variant="outline" className={cn("mx-2 mt-4 mb-2", FINGER_BELOW)} disabled={loads} onClick={() => setLimit(limit + PAGE)}>{loads && <Spinner />}Show older ({older})</Button>)}
         <div ref={list} role="list">
           {rows.map((row, index) => {
             const day = dayOf(row.at, now)
@@ -79,10 +92,10 @@ function Shown({ spec, rows, older, loads, onOlder }: { spec: Spec; rows: Timeli
                 {(!before || dayOf(before.at, now) !== day) && between(comingIn(row), <p className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">{day}</p>)}
                 <div data-row className="group/row relative flex">
                   <Graph row={row} />
-                  <Words said={said} at={row.at} label={ticket?.label ?? null} title={ticket ? (tickets.get(ticket.id)?.title ?? "") : ""} place={place} folds={row.turn !== null && ticket === null} />
+                  <Words said={said} at={row.at} label={ticket?.label ?? null} title={ticket ? (tickets.get(ticket.id)?.title ?? "") : ""} place={place} folds={row.turn !== null && ticket === null} onFold={holds} />
                   {ticket ? <Whole name={name} href={hrefTo(spec.key, "timeline", ticket.id)} className={WHOLE} />
                     : row.turn ? <Whole name={name} href={agentUrl(row.turn.agent)} className={WHOLE} />
-                    : <Whole name={name} onPress={() => setOpened({ event: row.event, view: row.event.notes.length > 0 ? "update" : "issue" })} className={WHOLE} />}
+                    : <Whole name={name} onPress={() => setOpened(row.event)} className={WHOLE} />}
                 </div>
               </div>
             )
@@ -91,7 +104,7 @@ function Shown({ spec, rows, older, loads, onOlder }: { spec: Spec; rows: Timeli
       </KeepsPlace>
       <div data-last-lines className="flex min-h-16 flex-1 pb-[env(safe-area-inset-bottom)]"><Lines lanes={last} />{waiting > 0 && <p className="px-2 py-3 text-xs text-muted-foreground">{waiting} more {waiting === 1 ? "has" : "have"} not started</p>}</div>
       <div className="pointer-events-none sticky bottom-0 z-20 flex h-0 justify-end *:pointer-events-auto">
-        {!atFoot && <Button variant="outline" size="icon" className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] rounded-full shadow-sm dark:bg-secondary" aria-label="To the newest" onClick={toFoot}><ArrowDownIcon /></Button>}
+        {!atFoot && <ToNewest onPress={toFoot} />}
       </div>
     </div>
   )
@@ -134,7 +147,6 @@ function Graph({ row }: { row: TimelineRow }) {
   )
 }
 
-const alarmsIn = (event: Activity) => event.kind === "stopped" || event.kind === "warning"
 // On the line, which makes way for it.
 function Icon({ row: { turn, event, merge, on }, left }: { row: TimelineRow; left: number }) {
   const stage = merge?.outcome === "landed" ? "landed" : ((turn ?? event).stage ?? on?.stage ?? null)
@@ -175,21 +187,19 @@ function Bounce({ above, below }: { above: Lane[]; below: Lane[] }) {
 
 // --- The words
 
-// `what` was done and for how long it `took`, and `more` of it, in words.
-type Saying = { what: string; took: string; more: string; running: boolean; cloud: boolean; alarms: boolean; notes: Activity["notes"] }
+// `what` was done and for how long it `took`, whether its agent `asks` something, and `more` of it, in words.
+type Saying = { what: string; took: string; asks: boolean; more: string; running: boolean; cloud: boolean; alarms: boolean; notes: Activity["notes"] }
 const sayingOf = ({ turn, event, merge }: TimelineRow, spec: Spec, now: number): Saying => {
   const tookFrom = (from: string, to: string | null) => lasting({ from, to: to ?? new Date(now).toISOString() })
-  const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ")
   if (turn) {
     const { agent, notes } = turn
-    return { what: agent.role, took: tookFrom(agent.startedAt, agent.endedAt), more: join(agent.asking && "waits for an answer", inShort(notes, true)), running: agent.running, cloud: agent.cloud, alarms: false, notes }
+    return { what: agent.role, took: tookFrom(agent.startedAt, agent.endedAt), asks: agent.asking, more: inShort(notes, true), running: agent.running, cloud: agent.cloud, alarms: false, notes }
   }
   if (merge) {
-    const isLanded = merge.outcome === "landed"
     const checks = checksText(spec.tickets.find((each) => each.id === event.ticket!.id)?.pr ?? null)
-    return { what: isLanded ? "Landed" : event.title, took: tookFrom(event.at, merge.endedAt), more: join(event.link?.label, mergeText(isLanded ? { ...merge, outcome: null } : merge, checks)), running: event.now, cloud: false, alarms: false, notes: [] }
+    return { what: event.title, took: tookFrom(event.at, merge.endedAt), asks: false, more: [event.link?.label, mergeText(merge, checks)].filter(Boolean).join(" · "), running: event.now, cloud: false, alarms: false, notes: [] }
   }
-  return { what: event.title, took: "", more: hasFindings(event.notes) ? "" : inShort(event.notes), running: event.now, cloud: false, alarms: alarmsIn(event), notes: event.notes }
+  return { what: event.title, took: "", asks: false, more: hasFindings(event.notes) ? "" : inShort(event.notes), running: event.now, cloud: false, alarms: alarmsIn(event), notes: event.notes }
 }
 
 // Its am or pm is very small, where the reader's clock has one.
@@ -210,7 +220,7 @@ function usePlace(list: RefObject<HTMLElement | null>, rows: TimelineRow[], spec
   useLayoutEffect(() => {
     const look = () => {
       const wide = (of: Element | null) => of?.getBoundingClientRect().width ?? 0
-      const all = [...list.current!.querySelectorAll<HTMLElement>("[data-room]")].map((each) => ({ room: each.clientWidth - TIME, title: wide(each.querySelector("[data-title] > *")), did: wide(each.querySelector("[data-did]")) }))
+      const all = [...list.current!.querySelectorAll<HTMLElement>("[data-room]")].map((each) => ({ room: each.clientWidth - TIME, title: wide(each.querySelector("[data-title] > *")), did: wide(each.querySelector("[data-did]")) + wide(each.querySelector("[data-asks]")) }))
       if (all.every(({ room }) => room <= 0)) return // Hidden.
       setPlace(all.every(({ room, title, did }) => room >= ONE_LINE - TIME && title + GAP + did <= room) ? "line" : all.every(({ room, title }) => title <= room) ? "beside" : "below")
     }
@@ -222,11 +232,11 @@ function usePlace(list: RefObject<HTMLElement | null>, rows: TimelineRow[], spec
   return place
 }
 
-// `folds`: what an agent without a ticket reported folds out here, since a press opens its thread.
-function Words({ said, at, label, title, place, folds }: { said: Saying; at: string; label: string | null; title: string; place: Place; folds: boolean }) {
-  const { what, took, more, running, cloud, alarms, notes } = said
+// `folds`: what an agent without a ticket reported folds out here, since a press opens its thread. `onFold` hears of it before it does.
+function Words({ said, at, label, title, place, folds, onFold }: { said: Saying; at: string; label: string | null; title: string; place: Place; folds: boolean; onFold: (event: MouseEvent) => void }) {
+  const { what, took, asks, more, running, cloud, alarms, notes } = said
   const [unfolded, setUnfolded] = useState(false)
-  const about = <>{more && <> · <Written>{more}</Written></>}{cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</>
+  const about = <>{asks && <span data-asks className="whitespace-nowrap"> · waits for an answer</span>}{more && <> · <Written>{more}</Written></>}{cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</>
   const did = <span data-did className={cn("whitespace-nowrap", alarms && "font-medium text-destructive")}>{[what, took].filter(Boolean).join(" · ")}</span>
   const isBelow = place === "below"
   return (
@@ -256,7 +266,7 @@ function Words({ said, at, label, title, place, folds }: { said: Saying; at: str
         )}
       </div>
       {folds && notes.length > 0 && (
-        <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("z-20 -ml-2.5 w-fit text-xs text-muted-foreground", FINGER_BELOW)} onClick={() => setUnfolded(!unfolded)}>
+        <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("z-20 -ml-2.5 w-fit text-xs text-muted-foreground", FINGER_BELOW)} onClick={(event) => { onFold(event); setUnfolded(!unfolded) }}>
           What it reported<ChevronRightIcon className={cn("transition-transform", unfolded && "rotate-90")} />
         </Button>
       )}

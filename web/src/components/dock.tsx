@@ -151,7 +151,7 @@ export function Dock({ tabs, tab: open, hrefOf, kept, show, count }: Props) {
       hiddenTabBehavior="activity" lazyTabContent renderSeparator={Divider} renderTabsetToolbar={Toolbar} renderTabContent={panel}
       renderTab={({ id }, props) => (
         <div {...props} onClick={(event) => {
-          // A press on the tab that shows goes to its start, and in the chat or a thread to its end.
+          // A press on the tab that shows goes to its start, and in the chat, the timeline or a thread to its end.
           if (props["aria-selected"]) { const panel = document.querySelector(`[data-panel=${id}]`); if (panel && OPENS_AT_FOOT.includes(id as Tab)) goToNewest(panel); else if (panel) glide(0, panel) }
           flushSync(() => props.onClick?.(event))
           focus(id)
@@ -168,7 +168,7 @@ function Panel({ tab, opened, children }: { tab: Tab; opened: Set<Tab>; children
     const own = panel.current!
     const back = () => { own.scrollTop = place.current; own.dispatchEvent(new Event("putback")) }
     back()
-    if (opened.delete(tab)) own.dispatchEvent(new Event("opened")) // A chat or a thread then shows its newest.
+    if (opened.delete(tab)) own.dispatchEvent(new Event("opened")) // A chat, a timeline or a thread then shows its newest.
     // Before the scroll that a move makes is told of, or that would count as the reader's.
     const moved = new MutationObserver((changes) => { if (changes.some(({ addedNodes }) => [...addedNodes].some((node) => node.contains(own)))) back() })
     moved.observe(own.closest("[data-workspace]")!, { childList: true, subtree: true })

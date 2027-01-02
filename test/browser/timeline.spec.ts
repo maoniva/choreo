@@ -1,12 +1,15 @@
 // The project's timeline: where it opens and stays, what a row says and opens, and its lines.
 import type { Locator, Page } from "@playwright/test";
 import { fillLongRun, NOT_STARTED } from "./long-run.ts";
+import { addOpenQuestion } from "../fixture.ts";
 import { addThread, expect, overflow, test, type Choreo } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const boxOf = async (of: Locator) => (await of.boundingBox())!;
+// All at the same moment, since a row can change meanwhile.
+const boxesIn = (of: Locator, ...each: string[]) => of.evaluate((own, each) => each.map((one) => { const { x, y, width, height } = own.querySelector(one)!.getBoundingClientRect(); return { x, y, width, height }; }), each) as Promise<any[]>;
 const timeline = (page: Page) => page.locator("[data-timeline]");
 const rows = (page: Page) => timeline(page).getByRole("listitem");
 const newest = (page: Page) => page.getByRole("button", { name: "To the newest" });
@@ -83,6 +86,46 @@ test("older rows are loaded at the top, and what is read stays where it is", asy
   expect(await rows(page).count()).toBeGreaterThan(100);
 });
 
+test("a reader at the very top is not moved by new rows, and comes back to the newest", async ({ page, choreo }) => {
+  fillLongRun(choreo);
+  await open(page, choreo);
+  await isAtNewest(page);
+  await (await scrolled(page)).evaluate((all) => all.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(newest(page)).toBeVisible();
+  const first = (await rows(page).first().locator("[data-row]").elementHandle())!;
+  const before = (await first.boundingBox())!.y;
+  for (const name of ["review-opus/1", "review-opus/2"]) {
+    const count = await rows(page).count();
+    begin(choreo, name);
+    await expect.poll(() => rows(page).count()).toBe(count + 1);
+    expect(await first.evaluate((own) => own.isConnected)).toBe(true);
+    expect(Math.abs((await first.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  }
+  await newest(page).click();
+  await isAtNewest(page);
+  await expect(rows(page).last()).toContainText("Review 2");
+});
+
+test("what an agent reported opens where it is, also at the foot", async ({ page, choreo }) => {
+  fillLongRun(choreo);
+  addThread(choreo.db, "looks-on", { title: "Coordinator" });
+  const findings = Array.from({ length: 12 }, (_, index) => ({ summary: `Finding ${index}. ${"Some words that go on. ".repeat(12)}`, blocking: false }));
+  choreo.db.prepare("insert into workflow_steps values ('spec', 'coordinate/3', 'agent', 'completed', null, 'looks-on', ?, ?, ?)").run(ago(2), ago(1), JSON.stringify({ findings }));
+  await open(page, choreo);
+  await isAtNewest(page);
+  const reported = rows(page).filter({ hasText: "Coordinator, turn 3" }).getByRole("button", { name: "What it reported" });
+  const before = (await boxOf(reported)).y;
+  await reported.click();
+  await expect(page.getByText("Finding 11.")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(Math.abs((await boxOf(reported)).y - before)).toBeLessThanOrEqual(1);
+  await reported.click();
+  await isAtNewest(page);
+  begin(choreo, "review-opus/1"); // It goes on to follow what comes.
+  await expect(rows(page).last()).toContainText("Review 1");
+  await isAtNewest(page);
+});
+
 test("a row says which ticket it is, what was done and for how long, and whether it started again", async ({ page, choreo }) => {
   fillLongRun(choreo);
   await open(page, choreo);
@@ -92,7 +135,7 @@ test("a row says which ticket it is, what was done and for how long, and whether
   await expect(built).toContainText("A page can have an icon");
   await expect(built).toContainText("Build · 1h 14m");
   await expect(row(/^ticket \d+, Tell why a sync failed: Build again/)).toContainText("Build again · 1h 2m");
-  await expect(row(/^ticket \d+, Empty the trash: Landed/)).toContainText(/Landed · \d+m · PR #\d+ · checks passed/);
+  await expect(row(/^ticket \d+, Empty the trash: Merge/)).toContainText(/Merge · \d+m · PR #\d+ · checks passed · landed/);
 });
 
 test("the title shimmers while it runs, but not with reduced motion", async ({ page, choreo }) => {
@@ -104,7 +147,7 @@ test("the title shimmers while it runs, but not with reduced motion", async ({ p
   await expect.poll(moves).toBe(true);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(moves).toBe(false);
-  await expect(rows(page).filter({ hasText: "Landed" }).last().locator(".shimmer")).toHaveCount(0);
+  await expect(rows(page).filter({ hasText: "landed" }).last().locator(".shimmer")).toHaveCount(0);
 });
 
 const retitle = ({ db }: Choreo, title: string) => void db.prepare("update workflow_steps set result_json = json_set(result_json, '$.tickets[0].title', ?) where name = 'graph/start'").run(title);
@@ -116,7 +159,7 @@ test("the time is at the right of the title, and all times go to the bottom righ
   await open(page, choreo);
   const build = rows(page).filter({ hasText: "Build" }).first();
   const at = async () => {
-    const [row, title, did, time] = await Promise.all([boxOf(build.locator("[data-row]")), boxOf(build.locator("[data-title]")), boxOf(build.locator("[data-did]")), boxOf(build.locator("time"))]);
+    const [row, title, did, time] = await boxesIn(build, "[data-row]", "[data-title]", "[data-did]", "time");
     return { right: row.x + row.width - time.x - time.width, byTitle: time.y < title.y + title.height - 4, byWhat: time.y + time.height > did.y + 4, oneLine: Math.abs(title.y - did.y) < 8, size: time.height };
   };
   const beside = await at();
@@ -141,7 +184,7 @@ test("a row is on one line where there is room, and otherwise on two", async ({ 
   fillLongRun(choreo);
   await open(page, choreo);
   const row = rows(page).last();
-  const isOnOne = async () => { const [title, did] = await Promise.all([boxOf(row.locator("[data-title]")), boxOf(row.locator("[data-did]"))]); return Math.abs(title.y + title.height / 2 - did.y - did.height / 2) < 4; };
+  const isOnOne = async () => { const [title, did] = await boxesIn(row, "[data-title]", "[data-did]"); return Math.abs(title.y + title.height / 2 - did.y - did.height / 2) < 4; };
   await expect.poll(isOnOne).toBe(!isPhone(page));
   if (isPhone(page)) return;
   await page.setViewportSize({ width: 800, height: 900 });
@@ -163,6 +206,30 @@ test("a press anywhere on a row opens the ticket's details, and Back closes them
     await page.goBack();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await isAtNewest(page);
+  }
+});
+
+test("a press on a row that drifts before it is let go still opens it", async ({ page, choreo }) => {
+  await open(page, choreo);
+  const { x, y, width, height } = await boxOf(rows(page).filter({ hasText: "Build" }).first().locator("[data-row]"));
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + 40, y + height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page).toHaveURL(/timeline\/1200$/);
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("on one line, that an agent waits for an answer is not cut off", async ({ page, choreo }) => {
+  test.skip(isPhone(page), "a phone has two lines");
+  retitle(choreo, "A title that takes most of the room of one line here");
+  addOpenQuestion(choreo.db, "agent-1", 1);
+  choreo.db.exec("update workflow_steps set status = 'running', ended_at = null where name = 'implement'");
+  await open(page, choreo);
+  const row = rows(page).filter({ hasText: "waits for an answer" }).first();
+  for (let width = 1000; width >= 768; width -= 20) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => row.locator("[data-asks]").evaluate((own) => { const { right, height } = own.getBoundingClientRect(); return height > 0 && right <= own.closest("p")!.getBoundingClientRect().right + 1; }), `${width}`).toBe(true);
   }
 });
 
@@ -194,7 +261,7 @@ test("the icon stands on its line, in its stage's colour and without a circle", 
   fillLongRun(choreo);
   await open(page, choreo);
   await expect(timeline(page).locator("circle:not(.lucide circle)")).toHaveCount(0);
-  const row = rows(page).filter({ hasText: "Landed" }).last();
+  const row = rows(page).filter({ hasText: "landed" }).last();
   const icon = row.locator("[data-icon]");
   await expect(icon).toHaveAttribute("data-stage", "landed");
   const look = await icon.evaluate((own) => {
