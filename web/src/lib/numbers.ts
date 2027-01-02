@@ -1,5 +1,5 @@
 // What a ticket of the open spec is called: by the number of the order in which it started, once it did, and before by the tracker's.
-import { addressIn, LINK_TO, type Ticket } from "../../../src/shared.ts"
+import { addressIn, LINK_TO, MOST_WORDS, type Ticket } from "../../../src/shared.ts"
 
 export type Numbered = { label: string; order: number; title: string; url: string }
 export type Numbers = { all: Numbered[]; label: RegExp | null }
@@ -39,7 +39,7 @@ function* segments(text: string, pattern: RegExp, from = 0): Generator<string | 
   yield text.slice(at)
 }
 // A link as Markdown writes it, which has no end where the text was cut in its address or its title.
-const LINK = new RegExp(String.raw`\[([^\]\n]+)\]\(${LINK_TO}(?:(\))|(?:(?<=\s)(?:"[^"\n]*|'[^'\n]*))?$)`, "g")
+const LINK = new RegExp(String.raw`\[([^\]\n]{1,${MOST_WORDS}})\]\(${LINK_TO}(?:(\))|(?:(?<=\s)(?:"[^"\n]*|'[^'\n]*))?$)`, "g")
 const SEEN = 200 // So much of what is before a text tells whether a number at its start can be one.
 const split = (text: string, { all, label }: Numbers, before: string): (string | Numbered)[] => {
   if (label === null) return [text]

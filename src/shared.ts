@@ -183,6 +183,8 @@ export type TicketPage = { rows: TicketRow[] }; // The oldest first.
 // It has one capture group, which those who build a pattern with it read by its position and give to `addressIn`. `LINK` in the page's numbers.ts has the
 // title once more, for one that was cut off.
 export const LINK_TO = String.raw`\s*([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*`;
+// How many signs the words of a link can have on the page, or a text with many brackets that nothing closes would be read to its end for each of them.
+export const MOST_WORDS = 1000;
 // The address without the angle brackets around it.
 export const addressIn = (to: string) => to.replace(/^<(.+)>$/, "$1");
 export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
