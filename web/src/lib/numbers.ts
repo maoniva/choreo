@@ -1,5 +1,5 @@
 // What a ticket of the open spec is called: by the number of the order in which it started, once it did, and before by the tracker's.
-import { LINK_TO, type Ticket } from "../../../src/shared.ts"
+import { addressIn, LINK_TO, type Ticket } from "../../../src/shared.ts"
 
 export type Numbered = { label: string; order: number; title: string; url: string }
 export type Numbers = { all: Numbered[]; label: RegExp | null }
@@ -19,11 +19,11 @@ export const numbersFrom = (tickets: Pick<Ticket, "label" | "order" | "title" | 
 export const NONE = numbersFrom([])
 
 // Those that the words of a link can name. Where it leads to an issue or a pull request that is no ticket here, its number is not that of ours.
-const ISSUE = /\/(?:issues?|pulls?|discussions|merge_requests)\/([A-Z]+-\d+|\d+)(?=[/?#]|$)/
+const ISSUE = /\/(?:issues?|pulls?|discussions|merge_requests)\/([A-Z]+-\d+|\d+)(?=[/?#>]|$)/
 export const numbersAt = (url: string, numbers: Numbers): Numbers => {
   const id = ISSUE.exec(url)?.[1]
   const own = id === undefined ? undefined : numbers.all.find(({ label }) => label.replace("#", "") === id)
-  if (!own || (url.startsWith(own.url) && /^([/?#]|$)/.test(url.slice(own.url.length)))) return numbers
+  if (!own || (url.startsWith(own.url) && /^([/?#>]|$)/.test(url.slice(own.url.length)))) return numbers
   return numbersFrom(numbers.all.filter((each) => each !== own))
 }
 
@@ -38,8 +38,8 @@ function* segments(text: string, pattern: RegExp, from = 0): Generator<string | 
   }
   yield text.slice(at)
 }
-// A link as Markdown writes it, which has no end where the text was cut in it.
-const LINK = new RegExp(String.raw`\[([^\]\n]+)\]\(${LINK_TO}(\)|$)`, "g")
+// A link as Markdown writes it, which has no end where the text was cut in its address or its title.
+const LINK = new RegExp(String.raw`\[([^\]\n]+)\]\(${LINK_TO}(?:(\))|(?:(?<=\s)(?:"[^"\n]*|'[^'\n]*))?$)`, "g")
 const SEEN = 200 // So much of what is before a text tells whether a number at its start can be one.
 const split = (text: string, { all, label }: Numbers, before: string): (string | Numbered)[] => {
   if (label === null) return [text]
@@ -54,7 +54,7 @@ export const partsOf = (text: string, numbers: Numbers, { before = "", hidesAddr
   for (const each of segments(text, LINK)) {
     if (typeof each === "string") { parts.push(...split(each, numbers, seen)); seen += each; continue }
     const [whole, words = "", to = "", end] = each
-    const said = split(words, end ? numbersAt(to, numbers) : NONE, seen)
+    const said = split(words, end ? numbersAt(addressIn(to), numbers) : NONE, seen)
     parts.push(...(hidesAddresses ? said : ["[", ...said, whole.slice(words.length + 1)]))
     seen += words
   }
