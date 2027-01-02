@@ -93,6 +93,17 @@ test("the arrows, the arrow keys and the edges go on by one at once, on each pre
   await isAt(0);
 });
 
+test("after a press on the edge the keys still scroll a long last finding", async ({ page, choreo }) => {
+  agent(choreo, "review-opus/1", 10, 8, { findings: [{ summary: "A short name", blocking: true }, { summary: LONG, blocking: false }] });
+  await open(page, choreo, "Review 1", /A short name/);
+  await drawer(page).locator("[data-edge=right]").click(); // Once the drawer stands still.
+  await expect(drawer(page)).toContainText("2 of 2");
+  const top = () => box(page).evaluate((all) => all.scrollTop);
+  const was = await top();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(top).toBeGreaterThan(was + 10);
+});
+
 test("one that is pressed opens at itself, and Back and Escape close only the drawer", async ({ page, choreo }) => {
   for (let nth = 1; nth <= 6; nth += 1) { agent(choreo, `review-opus/${nth}`, 90 - nth * 10, 86 - nth * 10, FOUND); agent(choreo, `fix/${nth}`, 85 - nth * 10, 81 - nth * 10, ANSWERS); }
   agent(choreo, "review-opus/7", 10, 8, FOUND);

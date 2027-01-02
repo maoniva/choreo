@@ -41,6 +41,8 @@ function Findings({ box, round, start }: { box: RefObject<HTMLDivElement | null>
     setCurrent(findings[to]!.id)
     return true
   }
+  // The edge that was pressed can be gone then, and the keys scroll what has the focus.
+  const fromEdge = (to: number) => { go(to); box.current!.focus({ preventScroll: true }) }
   const onScroll = () => {
     const { scrollTop } = box.current!
     const all = sections()
@@ -89,8 +91,8 @@ function Findings({ box, round, start }: { box: RefObject<HTMLDivElement | null>
       <div ref={box} data-findings data-scrolls tabIndex={0} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none select-text [container-type:size] [overflow-anchor:none]">
         {findings.length > 1 && (
           <div aria-hidden className="sticky top-0 z-2 h-0">
-            {at > 0 && <Edge side="left" onPress={() => go(at - 1)} />}
-            {at < findings.length - 1 && <Edge side="right" onPress={() => go(at + 1)} />}
+            {at > 0 && <Edge side="left" onPress={() => fromEdge(at - 1)} />}
+            {at < findings.length - 1 && <Edge side="right" onPress={() => fromEdge(at + 1)} />}
           </div>
         )}
         {findings.slice(0, -1).map((each) => <InFull key={each.id} of={each} />)}

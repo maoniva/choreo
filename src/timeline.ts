@@ -1,6 +1,7 @@
 // A spec's run as a graph, oldest first: the run on one line, and each ticket on a line of its own that leaves that one
 // when work on it starts and comes back to it when it lands. What an agent's row says is not said twice.
 import { AGAIN, answerNotes, agentResult, findingNotes, groupActivity, note, type From } from "./activity.ts";
+import { leftIn } from "./findings.ts";
 import { layOut } from "./lanes.ts";
 import { mergesOf } from "./merges.ts";
 import { cloudUrl, groupRuns, isLive, modelOf, parse, roleOf, stageOfStep, type Group, type RunRow, type Sources, type StepRow } from "./model.ts";
@@ -14,8 +15,7 @@ export type Began = Omit<Turn, "notes"> & { run: string; name: string; notes: ()
 const reported = (run: RunRow, steps: StepRow[], name: string, from: From): Note[] => {
   const said = agentResult(run, steps, name, from);
   const list = (of: unknown) => (Array.isArray(of) ? of : []);
-  const left = Array.isArray(said?.left) ? said.left.join("\n") : said?.left;
-  return [...findingNotes(list(said?.findings)), ...answerNotes(list(said?.answers)), ...note(left, "Left"), ...(said?.healthy === false ? note(said.concern, "Off track") : [])];
+  return [...findingNotes(list(said?.findings)), ...answerNotes(list(said?.answers)), ...note(leftIn(said), "Left"), ...(said?.healthy === false ? note(said.concern, "Off track") : [])];
 };
 const stageOfAgent = (run: RunRow, name: string): Stage | null =>
   /^(final-review|follow-up-review)/.test(name) ? "review" : /^(final-fix|follow-up-fix|ios-fix)/.test(name) ? "fixing"

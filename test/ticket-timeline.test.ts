@@ -35,7 +35,7 @@ test("a review and its fixes are one step with all their agents, and the oldest 
   const [first, second] = roundsIn(rows);
   assert.deepEqual(first!.agents.map(({ role, threadId }) => [role, threadId]), [["Review 1", "review-fable/1"], ["Review 1", "review-opus/1"], ["Fix 1", "fix/1"]]);
   assert.deepEqual([rows[1]!.at, first!.endedAt, first!.isSettled], [at(5), at(12), true]);
-  assert.deepEqual([saidOf(first!), notesOf(first!)], [["Blocking: A bug: Not changed: As the ticket says", "Suggestion: A name: Fixed: Mended"], ["Left: The Mac's part"]]);
+  assert.deepEqual([saidOf(first!), notesOf(first!)], [["Blocking: A bug: Fixed: Mended", "Suggestion: A name: Not changed: As the ticket says"], ["Left: The Mac's part"]]);
   assert.deepEqual([first!.stage, second!.stage], ["review", "review"]);
   assert.deepEqual([second!.endedAt, second!.isSettled, second!.findings, second!.notes], [null, false, [], []]);
 });
@@ -104,7 +104,7 @@ test("of two findings with the same words each keeps its answer", () => {
 test("a wait in the cloud that ended without a result hides nothing that was answered before", () => {
   const t = [step("cloud-session", 1, 1, { result_json: '"cse_abc"' }), ...REVIEWS, step("fix/1/cloud/wait/1", 9, 10), step("fix/1/continue/1/cloud/wait/1", 11, 12), step("fix/1/continue/1/cloud/wait/2", 12, null)];
   const [round] = roundsIn(read([build("t")], { t }, { ...FOUND, "t fix/1": null, "t fix/1/cloud/wait/1": FOUND["t fix/1"], "t fix/1/continue/1/cloud/wait/1": "" }));
-  assert.deepEqual([round!.findings.map(({ answer }) => answer?.accepted), notesOf(round!)], [[false, true], ["Left: The Mac's part"]]);
+  assert.deepEqual([round!.findings.map(({ answer }) => answer?.accepted), notesOf(round!)], [[true, false], ["Left: The Mac's part"]]);
 });
 
 test("fixes without an agent in the round still say that they began", () => {
@@ -150,6 +150,20 @@ test("a finding is whole, with whether it blocks and its place, and so is its an
   ]);
   assert.equal(new Set(round.findings.map(({ id }) => id)).size, 2);
   assert.deepEqual(notesOf(roundOf([], [{ accepted: true, reason: long }])), [`Fixed: ${long}`]);
+});
+
+test("only a label that says that it blocks is taken from the text of a finding", () => {
+  const text = (summary: string, blocking?: boolean) => roundOf([{ summary, blocking }]).findings[0]!.text;
+  for (const summary of ["Blocking I/O in the handler freezes the page", "Blocking: I am not sure"]) assert.equal(text(summary, false), summary);
+  assert.equal(text("Blocking I/O in the handler freezes the page", true), "Blocking I/O in the handler freezes the page");
+  assert.equal(text("Blocking: it loses data", true), "it loses data");
+  assert.equal(text("Blocking, criterion 2: it loses data", true), "criterion 2: it loses data");
+  assert.equal(text("Blocking: it loses data"), "Blocking: it loses data");
+});
+
+test("places are counted with what blocks first, as the one who fixes is given them", () => {
+  const round = roundOf([{ summary: "Rename x", blocking: false }, { summary: "Loses data", blocking: true }], [{ accepted: true, reason: "Data kept" }, { accepted: false, reason: "Glossary word" }]);
+  assert.deepEqual(saidOf(round), ["Blocking: Loses data: Fixed: Data kept", "Suggestion: Rename x: Not changed: Glossary word"]);
 });
 
 test("an answer is with the finding whose words it names, or else in the same place of as many", () => {

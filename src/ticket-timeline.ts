@@ -1,6 +1,6 @@
 // What happened to one ticket, oldest first: the rows that the run's timeline has of it, with each review and its fixes as one step.
 import { agentResult } from "./activity.ts";
-import { answered } from "./findings.ts";
+import { answered, leftIn } from "./findings.ts";
 import { groupRuns, parse, stageOfStep, type RunRow } from "./model.ts";
 import { rowsOf, told, type Began, type Reads } from "./timeline.ts";
 import { kindOf } from "./workspaces.ts";
@@ -19,16 +19,16 @@ const stepOf = (from: Reads, runs: RunRow[], number: number, turns: Began[], isL
   const run = runs.find((each) => each.run_id === turns[0]!.run)!;
   const steps = from.stepsOf(run.run_id);
   // An agent that was started anew has the name of the one before, and one result.
-  const results = [...new Map(turns.map((turn) => [turn.name, isFix(turn)]))].map(([name, isFix]) => ({ name, isFix, said: agentResult(run, steps, name, from) }));
-  const fixes = results.find((each) => each.isFix)?.said;
-  const { findings, left } = answered(results.filter((each) => !each.isFix).map(({ name, said }) => ({ name, findings: said?.findings })), fixes?.answers);
-  const unfixed = Array.isArray(fixes?.left) ? fixes.left.join("\n") : fixes?.left;
+  const results = [...new Map(turns.map((turn) => [turn.name, isFix(turn)]))].map(([name, fixes]) => ({ name, fixes, said: agentResult(run, steps, name, from) }));
+  const fixed = results.find(({ fixes }) => fixes)?.said;
+  const { findings, left } = answered(results.filter(({ fixes }) => !fixes).map(({ name, said }) => ({ name, findings: said?.findings })), fixed?.answers);
+  const unfixed = leftIn(fixed);
   const title = turns.every(isFix) ? `Fix ${number}` : turns.some(isFix) ? `Review ${number} and its fixes` : `Review ${number}`;
   const stage: Stage = !isOver && isFix(turns.at(-1)!) ? "fixing" : "review";
   const isAnswered = left.length > 0 || findings.some(({ answer }) => answer !== null);
   return {
     title, stage, agents, endedAt: isOver ? agents.map(({ endedAt }) => endedAt!).sort().at(-1)! : null, isSettled: isOver && (isAnswered || !isLast),
-    findings, notes: [...left, ...(typeof unfixed === "string" && unfixed.trim() !== "" ? [{ label: "Left", text: unfixed.trim() }] : [])],
+    findings, notes: [...left, ...(unfixed === "" ? [] : [{ label: "Left", text: unfixed }])],
   };
 };
 
