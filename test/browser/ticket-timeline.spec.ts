@@ -13,7 +13,8 @@ const details = (page: Page) => page.getByRole("dialog").filter({ has: page.loca
 const head = (page: Page) => details(page).locator("[data-slot=details-head]");
 const scrolls = (page: Page) => details(page).locator("[data-slot=details-scroll]");
 const rows = (page: Page) => details(page).locator("[data-ticket-timeline]").getByRole("listitem");
-const row = (page: Page, text: string | RegExp) => rows(page).filter({ hasText: text });
+// By the text of the row itself, since the first one of a day also has the day above it.
+const row = (page: Page, text: string | RegExp) => rows(page).filter({ has: page.locator("[data-row]").filter({ hasText: text }) });
 const left = (page: Page) => scrolls(page).evaluate((box) => Math.round(box.scrollHeight - box.scrollTop - box.clientHeight));
 const scrollBy = (page: Page, by: number) => scrolls(page).evaluate((box, by) => box.scrollBy({ top: by, behavior: "instant" }), by);
 const newest = (page: Page) => details(page).getByRole("button", { name: "To the newest" });

@@ -1,4 +1,4 @@
-import type { AgentState, FinalStep } from "../../../src/shared.ts"
+import type { AgentState, FinalStep, Round } from "../../../src/shared.ts"
 import type { Agent, Merge, Project, Spec, Stage, Ticket } from "./live"
 
 export const STAGES: Record<Stage, string> = {
@@ -92,13 +92,20 @@ export const modelName = (model: string | null) =>
 const COUNTED: Record<string, (count: number) => string> = {
   Fixed: (count) => `${count} fixed`, "Not changed": (count) => `${count} not changed`,
 }
-export const isFinding = ({ label }: { label: string }) => label === "Blocking" || label === "Suggestion"
 export const findingsIn = (notes: { label: string }[]) => ({ blocking: notes.filter(({ label }) => label === "Blocking").length, suggestions: notes.filter(({ label }) => label === "Suggestion").length })
 export const inShort = (notes: { label: string; text: string }[], onlyCounts = false) => {
   const counts = Object.entries(COUNTED).flatMap(([label, say]) => { const count = notes.filter((note) => note.label === label).length; return count > 0 ? [say(count)] : [] })
   if (counts.length > 0 || onlyCounts) return counts.join(", ")
   return notes[0] ? `${notes[0].label && `${notes[0].label}: `}${notes[0].text}` : ""
 }
+
+// How much a round found, and what was done about it, such as "1 blocking, 2 suggestions · 3 fixed".
+export const answersInShort = ({ findings, notes }: Round) => inShort([...findings.flatMap(({ answer }) => (answer ? [{ label: answer.accepted ? "Fixed" : "Not changed", text: "" }] : [])), ...notes], true)
+export const roundInShort = (round: Round) => {
+  const blocking = round.findings.filter((each) => each.blocking).length, suggestions = round.findings.length - blocking
+  return [[blocking > 0 && `${blocking} blocking`, suggestions > 0 && plural(suggestions, "suggestion")].filter(Boolean).join(", "), answersInShort(round)].filter(Boolean).join(" · ")
+}
+export const isBeingFixed = ({ stage, agents }: Round) => stage === "fixing" && agents.some(({ running }) => running)
 
 const REVIEW = { name: "final review", stage: "review" } as const
 // Before them, the review is what comes next.
