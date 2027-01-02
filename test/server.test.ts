@@ -5,6 +5,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
+import { openComments } from "../src/comments.ts";
 import { openDetails } from "../src/details.ts";
 import { openGitHub } from "../src/github.ts";
 import { openGuard } from "../src/guard.ts";
@@ -23,13 +24,13 @@ const store = openStore(join(root, "store"));
 const command = (name: string, says: string) => { const path = join(root, name); writeFileSync(path, `#!/bin/sh\n${says}\n`); chmodSync(path, 0o755); return path; };
 const db = askingT3(join(root, "t3"));
 writeFileSync(unnamed, "x"); utimesSync(unnamed, new Date(0), new Date(0));
-const gh = command("fake-gh", `case "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; *) exit 1;; esac`);
+const gh = command("fake-gh", `case "$1 $2 $3 $5" in "issue view 1200 maoniva/notebook") echo '{"title":"The menus","state":"OPEN","body":"Do **this**","createdAt":"2026-12-30T10:00:00Z"}';; "api --paginate repos/maoniva/notebook/issues/1200/comments?per_page=100 "*) echo '{"author":"ada","at":"2026-12-30T11:00:00Z","text":"Is **this** it?"}';; *) echo "gh: Not Found (HTTP 404)" >&2; exit 1;; esac`);
 const tailscale = command("fake-tailscale", `echo '{"Self":{"DNSName":"machine.tail.ts.net.","UserID":1},"User":{"1":{"LoginName":"owner@example.com"}}}'`);
 for (const each of ["page/assets", "tmp"]) mkdirSync(join(root, each), { recursive: true });
 writeFileSync(join(root, "page/index.html"), "<!doctype html>page"); writeFileSync(join(root, "page/assets/index-Ab_1.js"), "1"); writeFileSync(join(root, "page/secret.json"), "{}");
 const made = (ghCli: string, freshMs = 0) => makeServer({
   runner: openT3(join(root, "t3"), t3Command(root), [join(root, "tmp")]), store, github: openGitHub(ghCli), allowed: openGuard(tailscale),
-  details: openDetails(store.folder, ghCli), pageFolder: join(root, "page"), freshMs,
+  details: openDetails(store.folder, ghCli), comments: openComments(store.folder, ghCli), pageFolder: join(root, "page"), freshMs,
 });
 const server = made(gh);
 const PORT = await listen(server);
@@ -211,6 +212,13 @@ test("a description comes only for what the board shows", async () => {
   assert.deepEqual(await read("spec=notebook-940&ticket=1200"), [200, "Do **this**"]);
   assert.deepEqual(await read("spec=notebook-940&ticket=1201"), [502, undefined]);
   for (const other of ["spec=notebook-940&ticket=7", "spec=notebook-940&ticket=1200&view=pull", "spec=nope", ""]) assert.equal((await read(other))[0], 404, other);
+});
+
+test("comments come only for what the board shows, and what went wrong with them is said", async () => {
+  const read = async (query: string) => { const { status, body } = await ask("GET", `/api/comments?${query}`); return [status, JSON.parse(body)]; };
+  assert.deepEqual(await read("spec=notebook-940&ticket=1200"), [200, { comments: [{ author: "ada", at: "2026-12-30T11:00:00Z", text: "Is **this** it?" }] }]);
+  assert.deepEqual(await read("spec=notebook-940&ticket=1201"), [502, { error: "GitHub could not be read: gh: Not Found (HTTP 404)." }]);
+  for (const other of ["spec=notebook-940&ticket=7", "spec=nope", ""]) assert.equal((await read(other))[0], 404, other);
 });
 
 // --- Posted questions

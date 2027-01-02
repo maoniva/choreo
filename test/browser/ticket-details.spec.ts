@@ -1,5 +1,7 @@
 // The details of a ticket: a small header, and what is in each of its tabs.
 import type { Locator, Page } from "@playwright/test";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { AGAIN, addItem, addThread, checkPost, expect, overflow, test, type Choreo } from "./stand-in.ts";
 
 const SPEC = "#/notebook-940";
@@ -252,6 +254,85 @@ for (const [name, status, ended] of [["Stopped", "failed", ago(2)], ["Paused", "
     await expect(why).toContainText(name);
     expect((await boxOf(why)).y).toBeLessThan((await boxOf(details(page).getByRole("tabpanel"))).y);
   }
+});
+
+const comment = (text: string, minutes: number, author: string | null = "ada") => ({ author, at: ago(minutes), text });
+const saying = ({ root }: Choreo, ...comments: object[]) => writeFileSync(join(root, "comments"), comments.map((each) => `${JSON.stringify(each)}\n`).join(""));
+const comments = (page: Page) => details(page).getByRole("region", { name: "Comments" }).getByRole("listitem");
+
+test("the comments of a ticket are below its description, the oldest first, with who wrote them and when", async ({ page, choreo }) => {
+  saying(choreo, comment("Keep **this** one <img src=x onerror=alert(1)> [no](javascript:alert(1))", 180), comment("It is in #1200", 5, null));
+  await open(page, choreo);
+  await tab(page, "Ticket").click();
+  await expect(comments(page)).toHaveCount(2);
+  await expect(comments(page).first()).toContainText(/^ada.*3h ago/);
+  await expect(comments(page).first().locator("strong")).toHaveText("this");
+  await expect(comments(page).locator("img")).toHaveCount(0);
+  await expect(comments(page).locator("a[href^=javascript]")).toHaveCount(0);
+  await expect(comments(page).last()).toContainText(/^Someone.*5m ago/);
+  const description = await boxOf(details(page).getByText("Do this first"));
+  expect((await boxOf(comments(page).first())).y).toBeGreaterThan(description.y + description.height);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("all of more than a hundred comments show", async ({ page, choreo }) => {
+  saying(choreo, ...Array.from({ length: 130 }, (_, at) => comment(`Comment ${at}`, 200 - at)));
+  await open(page, choreo);
+  await tab(page, "Ticket").click();
+  await expect(comments(page)).toHaveCount(130);
+  await expect(comments(page).last()).toContainText("Comment 129");
+});
+
+test("comments are read only while the Ticket tab is open, and new ones come meanwhile", async ({ page, choreo }) => {
+  let reads = 0;
+  let said = [comment("The first", 5)];
+  await page.route("**/api/comments?*", (route) => { reads += 1; return route.fulfill({ json: { comments: said } }); });
+  await open(page, choreo);
+  await expect(details(page).getByRole("link", { name: /^Build/ })).toBeVisible();
+  expect(reads).toBe(0);
+  await tab(page, "Ticket").click();
+  await expect(comments(page)).toHaveCount(1);
+  said = [...said, comment("The second", 1)];
+  await expect(comments(page)).toHaveCount(2);
+  await tab(page, "Timeline").click();
+  await expect(comments(page)).toHaveCount(0);
+  const before = reads;
+  await page.waitForTimeout(5000); // Longer than from one read to the next.
+  expect(reads).toBe(before);
+});
+
+test("without comments the tab says so, and where Choreo cannot read them it says nothing of them", async ({ page, choreo }) => {
+  await open(page, choreo);
+  await tab(page, "Ticket").click();
+  await expect(details(page).getByText("No comments yet.")).toBeVisible();
+  let answer = () => {};
+  const asked = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/comments?*", async (route) => { await asked; await route.fulfill({ json: { comments: null } }); });
+  await page.reload();
+  await tab(page, "Ticket").click();
+  await expect(details(page).getByText("Do this first")).toBeVisible();
+  await expect(details(page).getByLabel("Loading")).toBeVisible();
+  await expect(details(page).getByText("Comments")).toHaveCount(0); // Not before it is known that they can be read.
+  answer();
+  await expect(details(page).getByLabel("Loading")).toHaveCount(0);
+  await expect(details(page).getByRole("region", { name: "Comments" })).toHaveCount(0);
+  await expect(details(page).getByRole("button", { name: /^Open in / })).toBeVisible();
+});
+
+test.describe("comments that cannot be read", () => {
+  test.use({ tolerates: /502/ });
+  test("leave the description, and say what went wrong", async ({ page, choreo }) => {
+    test.setTimeout(40_000); // What fails shows only once it goes on for a while.
+    rmSync(join(choreo.root, "comments"));
+    await open(page, choreo);
+    await tab(page, "Ticket").click();
+    await expect(details(page).getByText("Do this first")).toBeVisible();
+    await expect(details(page).getByRole("alert")).toContainText("GitHub could not be read", { timeout: 20_000 });
+    await expect(details(page).getByText("Do this first")).toBeVisible();
+    saying(choreo, comment("Back again", 5));
+    await expect(comments(page)).toHaveCount(1);
+    await expect(details(page).getByRole("alert")).toHaveCount(0);
+  });
 });
 
 test("messages and questions of a ticket are only in the chat", async ({ page, choreo }) => {
