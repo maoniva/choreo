@@ -199,6 +199,16 @@ test("the timeline of one ticket comes by its spec and its own number", async ()
   for (const other of ["spec=notebook-940&ticket=1201", "spec=notebook-940", "spec=nope&ticket=1200"]) assert.deepEqual(await read(other), { rows: [] }, other);
 });
 
+test("what a review found comes whole with its ticket, and not with the state", async () => {
+  const text = `It loses the place. ${"Some words. ".repeat(400)}The end`;
+  const add = db.prepare("insert into workflow_steps values ('ticket', ?, 'agent', 'completed', null, ?, ?, ?, ?)");
+  add.run("review-opus/1", "a-reviewer", "2026-12-30T10:20:00.000Z", "2026-12-30T10:25:00.000Z", JSON.stringify({ findings: [{ summary: text, place: "src/place.ts:40", blocking: true }] }));
+  const { rows } = JSON.parse(Buffer.from((await ask("GET", "/api/ticket?spec=notebook-940&ticket=1200")).body, "latin1").toString("utf8"));
+  assert.deepEqual(rows.find((each: any) => each.round).round.findings, [{ id: "review-opus/1 0", blocking: true, text, place: "src/place.ts:40", answer: null }]);
+  for (const path of ["/api/state", "/api/state?spec=notebook-940"]) assert.ok(!(await ask("GET", path)).body.includes("It loses the place"), path);
+  db.prepare("delete from workflow_steps where name = 'review-opus/1'").run();
+});
+
 test("the timeline of a spec comes by its key", async () => {
   const read = async (query: string) => JSON.parse(Buffer.from((await ask("GET", `/api/timeline?${query}`)).body, "latin1").toString("utf8"));
   const page = await read("spec=notebook-940");
@@ -212,6 +222,21 @@ test("a description comes only for what the board shows", async () => {
   assert.deepEqual(await read("spec=notebook-940&ticket=1200"), [200, "Do **this**"]);
   assert.deepEqual(await read("spec=notebook-940&ticket=1201"), [502, undefined]);
   for (const other of ["spec=notebook-940&ticket=7", "spec=notebook-940&ticket=1200&view=pull", "spec=nope", ""]) assert.equal((await read(other))[0], 404, other);
+});
+
+test("a pull request that came since the spec was last read is there at once", async () => {
+  const late = made(gh, 60_000);
+  const at = `http://127.0.0.1:${await listen(late)}/api/details?spec=notebook-940&ticket=1200&view=pull`;
+  try {
+    assert.equal((await fetch(at)).status, 404);
+    db.prepare("insert into workflow_steps values ('ticket', 'open-pr', 'step', 'completed', null, null, ?, ?, ?)").run(new Date().toISOString(), new Date().toISOString(), JSON.stringify("https://github.com/maoniva/notebook/pull/77"));
+    const response = await fetch(at);
+    assert.equal(response.status, 502); // It was looked for, and this `gh` knows none.
+    assert.match((await response.json() as any).error, /^GitHub could not be read/);
+  } finally {
+    db.exec("delete from workflow_steps where name = 'open-pr'");
+    late.closeAllConnections(); late.close();
+  }
 });
 
 test("comments come only for what the board shows, and what went wrong with them is said", async () => {

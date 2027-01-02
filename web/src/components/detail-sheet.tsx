@@ -1,5 +1,5 @@
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import { useState, type ReactNode } from "react"
+import { useState, type ReactNode, type RefObject } from "react"
 import { Drawer, DrawerContent } from "@/components/ui/drawer"
 import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -8,16 +8,16 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { useThreadRoute } from "@/lib/route"
 
 // Details beside the page, and on a phone from its foot, where a swipe closes them. They make way for a thread that is
-// opened from them, and are there again after it.
-export function DetailFrame({ open: isOpen, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+// opened from them, and are there again after it. `initialFocus`: what has the focus as they open, if not the first that can.
+export function DetailFrame({ open: isOpen, onClose, initialFocus, children }: { open: boolean; onClose: () => void; initialFocus?: RefObject<HTMLElement | null>; children: ReactNode }) {
   const mobile = useIsMobile()
   const open = useThreadRoute() === null && isOpen
   const onOpenChange = (to: boolean) => { if (!to && !isViewing()) onClose() }
-  if (!mobile) return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="gap-0 data-[side=right]:sm:max-w-lg">{children}</SheetContent></Sheet>
+  if (!mobile) return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent initialFocus={initialFocus} className="gap-0 data-[side=right]:sm:max-w-lg">{children}</SheetContent></Sheet>
   return (
     <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
       <DrawerPrimitive.VirtualKeyboardProvider>
-        <DrawerContent className="data-[swipe-axis=y]:[--drawer-content-height:90dvh] data-[swipe-axis=y]:[--drawer-content-max-height:90dvh]">{children}</DrawerContent>
+        <DrawerContent initialFocus={initialFocus} className="data-[swipe-axis=y]:[--drawer-content-height:90dvh] data-[swipe-axis=y]:[--drawer-content-max-height:90dvh]">{children}</DrawerContent>
       </DrawerPrimitive.VirtualKeyboardProvider>
     </Drawer>
   )

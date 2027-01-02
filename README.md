@@ -105,7 +105,7 @@ write in a project without a run goes to its lead thread, which the first messag
   and one of a spec's own run in `phaseOfStep`, which also decides what the bar shows once every ticket has landed. An unknown one
   shows as itself.
 - `src/github.ts` reads issue titles and pull request checks through `gh`.
-- `src/details.ts` reads an issue's description and a pull request, once a pane shows them. For Linear it needs a read-only API key
+- `src/details.ts` reads an issue's description and a pull request with its checks, once a pane shows them. For Linear it needs a read-only API key
   for each Linear organisation, in `~/.local/share/choreo/linear-keys/<name>`, mode 600, where `<name>` is as in
   `linear.app/<name>/issue/…`. A new key needs no restart. `src/comments.ts` reads all comments of a ticket the same way, only while its Ticket tab is open,
   and apart from the description, so that each shows without the other. `src/reading.ts` has what both share: nothing it throws names a key.
@@ -113,7 +113,7 @@ write in a project without a run goes to its lead thread, which the first messag
   brought it about (review findings, what a fix answered, which checks failed).
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
 - `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab. The oldest row comes first.
-- `src/ticket-timeline.ts` gives the same of one ticket, for the details of it, with each review and its fixes as one step.
+- `src/ticket-timeline.ts` gives the same of one ticket, for the details of it, with each review and its fixes as one step. `src/findings.ts` puts each answer with its finding, more strictly than the workflow does and by places that count what blocks first, where the workflow counts in the order of the reviewers. Both are whole there.
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
   T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
   folder it works in (its worktree or its workspace's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
@@ -143,7 +143,8 @@ write in a project without a run goes to its lead thread, which the first messag
   At its foot is one slim bar, with the usage meter at the left and a plus for a new project at the right (`components/new-project.tsx`).
   The meter's ring (`components/usage-meter.tsx`) shows what is left of Claude's week, and `lib/usage.ts` says whether that is ahead of the week, behind it or nearly empty.
   The details of a ticket (`components/ticket-details.tsx`) are the tabs Timeline, Ticket and PR under a header that makes room as the reader scrolls down. Those of a spec are
-  in `components/pane.tsx`. Both share the frame and the row of tabs (`components/detail-sheet.tsx`), and the description and the pull request (`components/description.tsx`). The comments of a ticket are in `components/comments.tsx`.
+  in `components/pane.tsx`. Both share the frame and the row of tabs (`components/detail-sheet.tsx`), and the description and the pull request (`components/description.tsx`). The comments of a ticket are in `components/comments.tsx`. The row of a pull request, with its checks, is part of the header
+  (`components/pull-row.tsx`), so that it stays while the description scrolls.
   The Artifacts tab (`components/artifacts-tab.tsx`) is a wall of what agents posted, by post and day. `lib/wall.ts` lays its rows out from the width and height that the server read
   (`src/shape.ts`), and nothing that loads later changes them: what turns out to have another shape is shown whole in the room it was given.
   A web page is itself there, made small in a sandbox where no script runs, and a text its first lines (`components/small.tsx`).

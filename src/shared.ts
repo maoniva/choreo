@@ -6,7 +6,8 @@
 export type ShownWorkspace = { id: string; name: string; site: string; prefix: string; tracker: string };
 export type PrInfo = { state: string; passed: number; failed: number; pending: number };
 export type CheckState = "passed" | "failed" | "pending";
-export type Check = { name: string; state: CheckState };
+// One that is `waiting` is pending too, but does not run yet. `from` and `to` say how long it took, or without `to` since when it runs. Each is null where GitHub does not say, as is the link.
+export type Check = { name: string; state: CheckState | "waiting"; url: string | null; from: string | null; to: string | null };
 export type Pull = { draft: boolean; added: number; removed: number; files: number; from: string; into: string; checks: Check[] };
 // `body` is null where Choreo cannot read it, as of a Linear organisation without a key.
 export type Details = { url: string; title: string; state: string; body: string | null; at: string; pull: Pull | null };
@@ -161,9 +162,11 @@ export type TimelineRow = {
   on: (Lane & { before: Lane | null; cut: { before: boolean; after: boolean } }) | null;
 } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
 export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }; // The newest of them, the oldest first.
-// A review with the fixes of what it found, which is one step of a ticket. `notes`: the findings, what blocks first, and then what was done about them.
+// What a review found, in full. `text` and `place` are empty where the review did not say them, and `answer` is null until it is known what was done about it.
+export type Finding = { id: string; blocking: boolean; text: string; place: string; answer: { accepted: boolean; reason: string } | null };
+// A review with the fixes of what it found, which is one step of a ticket. `findings`: what blocks first. `notes`: the answers that are of no finding for sure, and what the fixes left.
 // `endedAt` is null while an agent works on it. It `isSettled` once its fixes are reported, or a later review or attempt went on from them.
-export type Round = { title: string; stage: Stage; agents: Agent[]; endedAt: string | null; isSettled: boolean; notes: Note[] };
+export type Round = { title: string; stage: Stage; agents: Agent[]; endedAt: string | null; isSettled: boolean; findings: Finding[]; notes: Note[] };
 export type TicketRow = { id: string; at: string } & (
   | { event: SpecActivity; merge: Merge | null; turn: null; round: null }
   | { event: null; merge: null; turn: Turn; round: null }
