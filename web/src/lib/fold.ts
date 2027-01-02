@@ -5,7 +5,7 @@ import { put, scroller, type Staying } from "./screen"
 
 export const FOLDED = 20 // How high the dots are that rows fold into.
 export const HEADING = 34 // How high the day above a row is.
-const REST_MS = { fold: 130, back: 220 } // How long the mouse rests before rows move. The dimming does not wait.
+export const REST_MS = { fold: 130, back: 220 } // How long the mouse rests before rows move. The dimming does not wait.
 const SLIDE_MS = 160
 const TOUCH_MS = 800 // Some browsers tell of a mouse so soon after a touch.
 const EDGE = 6
@@ -92,6 +92,11 @@ const isWithin = ({ left, right, top, bottom }: DOMRect, x: number, y: number) =
 // number `data-number`, which is `data-pointed` from here while the mouse is on it, and the link over a row `data-whole`. What floats over the rows is
 // `data-floats`, and the lines behind the page are `data-bounce`. `above` and `below` are where the page gets room where it is too short to hold what is pointed at in its place.
 type Places = { page: RefObject<HTMLElement | null>; above: RefObject<HTMLElement | null>; below: RefObject<HTMLElement | null> }
+// What is done about the mouse once rows rest. It moved meanwhile: look. It did before other slides took the place of those, or what it rested for is gone:
+// only put rows back, since what came under it was not pointed at. Otherwise nothing folds or goes back.
+type Then = "look" | "back" | "light"
+// Who has rows fold or go back. A press or a key counts more than where the mouse went before it.
+type By = "press" | "page"
 // Where the page is, by the `top` of a row, and whether it stays at its foot.
 type Spot = { row: string; top: number; atFoot: boolean }
 
@@ -99,8 +104,8 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
   const [lit, setLit] = useState<string | null>(null)
   const [fold, setFold] = useState<Fold | null>(null)
   const held = useRef<string | null>(null) // The row that `KeepsPlace` holds.
-  // Where that one is to be once the page is drawn again, where each was, and whether the mouse moved during slides that were cut short for this.
-  const next = useRef<{ top: number; before: Map<string, number>; moved: boolean } | null>(null)
+  // Where that one is to be once the page is drawn again, where each was, and what follows once they rest.
+  const next = useRef<{ top: number; before: Map<string, number>; then: Then } | null>(null)
   const origin = useRef<Spot | null>(null) // Where the page was before anything folded, until the reader scrolls. From the top of the screen.
   const placed = useRef(0) // How far the page was last scrolled from here, which is not the reader.
   const heights = useRef(new Map<string, number>())
@@ -108,26 +113,25 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
   const swollen = useRef<HTMLElement | null>(null) // The number that the mouse is on.
   const rest = useRef<{ timer: number; to: string | null; row: string | null } | null>(null)
   const leftAt = useRef<Spot | null>(null) // Where the page was as its panel was hidden with rows folded. From the top of what scrolls.
-  const slides = useRef<{ all: Animation[]; moved: boolean } | null>(null) // `moved`: the mouse did, which is looked at once they rest.
+  const slides = useRef<{ all: Animation[]; then: Then } | null>(null)
 
   const rowOf = (id: string) => page.current!.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
   const stopResting = () => { clearTimeout(rest.current?.timer); rest.current = null }
-  // Says whether the mouse moved meanwhile, which is for the slides that take their place.
   const stopSlides = () => {
     const was = slides.current
     slides.current = null
     for (const each of was?.all ?? []) each.cancel()
-    return was?.moved ?? false
   }
-  // What the reader asks for by a press or a key counts more than where the mouse went before it.
-  const forgetMove = () => { if (slides.current) slides.current.moved = false }
+  const thenAfter = (by: By): Then => (by === "page" && slides.current && slides.current.then !== "light" ? "back" : "light")
   const placesNow = () => new Map([...page.current!.querySelectorAll<HTMLElement>("[data-slides]")].map((each) => [each.dataset.slides!, each.getBoundingClientRect().top]))
 
-  const foldFor = (ticket: string, row: string) => {
+  // Says whether it could.
+  const foldFor = (ticket: string, row: string, by: By) => {
     const all = scroller(page.current), own = rowOf(row)
     const at = rows.findIndex(({ id }) => id === row)
-    if (!own || at < 0 || own.offsetHeight === 0) return // Gone or hidden. What slides goes on, and ends in a look at the mouse.
-    const moved = stopSlides()
+    if (!own || at < 0 || own.offsetHeight === 0) return false // Gone or hidden.
+    const then = thenAfter(by)
+    stopSlides()
     const view = viewOf(all)
     const shown = [...page.current!.querySelectorAll<HTMLElement>("[data-row]")]
     for (const each of shown) heights.current.set(each.dataset.row!, each.offsetHeight)
@@ -137,17 +141,19 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
     const plan = planFor(sized, ticket, at, top, view, isOver ? pointer.current.y : top + height / 2)
     if (fold === null) {
       const first = shown.find((each) => each.getBoundingClientRect().bottom > view.top) ?? own
-      origin.current = { row: first.dataset.row!, top: first.getBoundingClientRect().top, atFoot: holdsFor(() => { origin.current = { row, top, atFoot: true }; setLit(null); forgetMove(); latest.current.putBack() }) }
+      origin.current = { row: first.dataset.row!, top: first.getBoundingClientRect().top, atFoot: holdsFor(() => { origin.current = { row, top, atFoot: true }; setLit(null); latest.current.putBack("press") }) }
     }
     held.current = row
-    next.current = { top: plan.top, before: placesNow(), moved }
+    next.current = { top: plan.top, before: placesNow(), then }
     setFold({ ticket, row, own: ownOf(rows, ticket), hidden: new Set([...plan.hidden].map((index) => rows[index]!.id)) })
+    return true
   }
-  const putBack = () => {
+  const putBack = (by: By) => {
     stopResting()
     if (fold === null) return
-    const moved = stopSlides()
-    next.current = { top: rowOf(fold.row)?.getBoundingClientRect().top ?? 0, before: placesNow(), moved }
+    const then = thenAfter(by)
+    stopSlides()
+    next.current = { top: rowOf(fold.row)?.getBoundingClientRect().top ?? 0, before: placesNow(), then }
     setFold(null)
   }
 
@@ -167,15 +173,23 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
     const own = fold && row?.dataset.of === fold.ticket ? row : isOn ? all.find((each): each is HTMLElement | SVGElement => page.current!.contains(each) && !each.closest("[data-bounce]") && (each as HTMLElement).dataset.of !== undefined) : undefined
     return { ticket: own?.dataset.of ?? null, row: isOnNumber ? number.closest<HTMLElement>("[data-row]")!.dataset.row! : null }
   }
-  const look = () => {
+  const look = (folds = true) => {
     const { ticket, row } = pointedAt()
     setLit(ticket)
     // The rows stay folded for as long as the mouse is on something of their ticket.
-    const to = ticket !== null && (row !== null || ticket === fold?.ticket) ? ticket : null
+    const to = ticket !== null && ((folds && row !== null) || ticket === fold?.ticket) ? ticket : null
     if (to === (fold?.ticket ?? null)) return stopResting()
     if (rest.current && rest.current.to === to && (to === null || rest.current.row === row)) return
     stopResting()
-    rest.current = { to, row, timer: window.setTimeout(() => { rest.current = null; if (to === null) latest.current.putBack(); else latest.current.foldFor(to, row!) }, to === null ? REST_MS.back : REST_MS.fold) }
+    const rested = () => {
+      rest.current = null
+      if (to === null) latest.current.putBack("page")
+      else if (latest.current.foldFor(to, row!, "page")) return
+      // The row went meanwhile, and the mouse is on something else without a move of its own.
+      else if (!slides.current) latest.current.look(false)
+      else if (slides.current.then === "light") slides.current.then = "back"
+    }
+    rest.current = { to, row, timer: window.setTimeout(rested, to === null ? REST_MS.back : REST_MS.fold) }
   }
   // Something else may be under the mouse now, but what was not pointed at folds nothing.
   const lookAgain = () => { if (pointer.current.isMouse && fold === null) setLit(pointedAt().ticket) }
@@ -207,12 +221,12 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
       if (was === undefined) moves.push(each.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE_MS))
       else if (Math.abs(was - top) > 1) moves.push(each.animate([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], { duration: SLIDE_MS, easing: "ease-out" }))
     }
-    const begun = slides.current = { all: moves, moved: to.moved }
+    const begun = slides.current = { all: moves, then: to.then }
     // What is under the mouse says nothing until all are where they go, which on a busy machine takes longer than they were given.
     void Promise.allSettled(moves.map(({ finished }) => finished)).then(() => {
       if (slides.current !== begun) return // Others took their place.
       slides.current = null
-      if (begun.moved) latest.current.look(); else latest.current.lookAgain()
+      if (begun.then === "light") latest.current.lookAgain(); else latest.current.look(begun.then === "look")
     })
   }, [fold]) // eslint-disable-line
 
@@ -249,8 +263,8 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
   const own = fold && ownOf(rows, fold.ticket)
   useLayoutEffect(() => {
     if (!fold || own === fold.own) return
-    if (!rows.some(({ id }) => id === fold.row)) putBack()
-    else if (origin.current) foldFor(fold.ticket, fold.row)
+    if (!rows.some(({ id }) => id === fold.row)) putBack("page")
+    else if (origin.current) foldFor(fold.ticket, fold.row, "page")
   }, [own]) // eslint-disable-line
   // `KeepsPlace` may have moved the page for new rows.
   useLayoutEffect(() => { if (fold) placed.current = scroller(page.current).scrollTop })
@@ -267,13 +281,13 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
       pointer.current = event.type === "pointerleave" ? { x: -1, y: -1, isMouse: true } : { x: event.clientX, y: event.clientY, isMouse: true }
       if (isFirst) { isFirst = false; pointer.current.isMouse = false; return }
       if (x === pointer.current.x && y === pointer.current.y) return // The page moved under it.
-      if (slides.current) slides.current.moved = true; else latest.current.look()
+      if (slides.current) slides.current.then = "look"; else latest.current.look()
     }
     const scrolled = () => {
       if (slides.current || Math.abs(scrolls.scrollTop - placed.current) <= 2) return
       if (latest.current.fold) origin.current = null; else { stopResting(); latest.current.lookAgain() }
     }
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && latest.current.fold) { forgetMove(); latest.current.putBack(); setLit(null) } }
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && latest.current.fold) { latest.current.putBack("press"); setLit(null) } }
     const told = scrolls === document.documentElement ? document : scrolls // The page as a whole says it there.
     for (const each of ["pointerdown", "pointermove", "pointerleave"] as const) own.addEventListener(each, point, { passive: true })
     own.addEventListener("keydown", escape)
@@ -290,9 +304,8 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
   // By touch or key: brings out a ticket, or puts all back where it is the one.
   const toggle = useCallback((ticket: string, row: string) => {
     stopResting()
-    forgetMove()
-    if (latest.current.fold?.ticket === ticket) { setLit(null); latest.current.putBack() }
-    else { setLit(ticket); latest.current.foldFor(ticket, row) }
+    if (latest.current.fold?.ticket === ticket) { setLit(null); latest.current.putBack("press") }
+    else { setLit(ticket); latest.current.foldFor(ticket, row, "press") }
   }, []) // eslint-disable-line
   // A finger on the number of a row presses the link that covers the row. That then does as the number does, and nothing else.
   const isTouch = useRef(false)

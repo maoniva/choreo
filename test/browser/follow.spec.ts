@@ -1,5 +1,6 @@
 // Following one ticket in the project's timeline: what is of others dims, and the rows between its own fold.
 import type { Locator, Page } from "@playwright/test";
+import { REST_MS } from "../../web/src/lib/fold.ts";
 import { fillLongRun } from "./long-run.ts";
 import { addThread, expect, test, type Choreo } from "./stand-in.ts";
 
@@ -382,7 +383,7 @@ test.describe("with a mouse that goes on", () => {
     expect(Math.abs((await boxOf(row)).y - y)).toBeLessThanOrEqual(1);
   });
 
-  test("a ticket that the mouse left while its rows slide is put back, also when the row that it was to bring out is gone by then", async ({ page, choreo }) => {
+  for (const [how, goesOn, restsFirst] of [["goes on while rows slide", true, false], ["stays there while rows slide", false, false], ["stays there until they rest", false, true]] as const) test(`a ticket is put back where the row that the mouse went to is gone before it brings out another, and the mouse ${how}`, async ({ page, choreo }) => {
     test.skip(isPhone(page), "as measured on a wide screen");
     test.slow(); // It waits for what the page reads twice.
     await open(page, choreo, 700);
@@ -391,28 +392,33 @@ test.describe("with a mouse that goes on", () => {
     await pointAt(page, number);
     await expect(number).toHaveAttribute("aria-pressed", "true");
     await settled(page);
-    // How long the mouse has to rest before rows fold, `REST_MS.fold`, is held too.
-    const rest = await page.evaluateHandle(() => {
+    // How long the mouse has to rest before rows fold is held too.
+    const rest = await page.evaluateHandle((fold) => {
       const own = window.setTimeout, held: (() => void)[] = [];
-      window.setTimeout = ((act: () => void, after?: number, ...given: unknown[]) => after === 130 ? (held.push(act), -held.length) : own(act, after, ...given)) as typeof window.setTimeout;
+      window.setTimeout = ((act: () => void, after?: number, ...given: unknown[]) => after === fold ? (held.push(act), -held.length) : own(act, after, ...given)) as typeof window.setTimeout;
       return { held, end: () => { window.setTimeout = own; for (const each of held) each(); } };
-    });
+    }, REST_MS.fold);
     const other = timeline(page).locator('[data-row^="agent build-1224-1 review-opus/2 "]');
     await pointAt(page, numberOf(other));
     await expect.poll(() => rest.evaluate(({ held }) => held.length)).toBe(1);
-    // Meanwhile a new row of the first one starts slides, the mouse goes away, and the row that it was on does too.
+    // Meanwhile a new row of the first one starts slides, and the row that the mouse is on goes.
     const own = await rowsOf(page, AT_FOOT).count();
     const slides = await holdSlides(page);
     begin(choreo, "review-fable/2", "build-1207-1");
     await expect.poll(() => rowsOf(page, AT_FOOT).count()).toBe(own + 1);
     await expect.poll(() => slides.evaluate(({ all }) => all.length)).toBeGreaterThan(0);
-    await page.mouse.move(1, 1);
+    if (goesOn) await page.mouse.move(1, 1);
     // The server reads the steps of a run that ended again only once it ended at another time.
     choreo.db.exec("delete from workflow_steps where run_id = 'build-1224-1' and name = 'review-opus/2'; update workflow_runs set ended_at = strftime('%Y-%m-%dT%H:%M:%fZ', ended_at, '+1 second') where run_id = 'build-1224-1'");
     await expect(other).toHaveCount(0);
+    if (restsFirst) { await slides.evaluate(({ goOn }) => goOn()); await settled(page); }
     await rest.evaluate(({ end }) => end());
-    await slides.evaluate(({ goOn }) => goOn());
+    if (!restsFirst) await slides.evaluate(({ goOn }) => goOn());
     await expect(number).toHaveAttribute("aria-pressed", "false");
+    // What comes under a mouse that stays was not pointed at, so it folds nothing.
+    await settled(page);
+    await page.waitForTimeout(500);
+    await expect(timeline(page).locator("[data-number][aria-pressed=true]")).toHaveCount(0);
   });
 
   test("the curve with which a line comes back to the run's is of its ticket", async ({ page, choreo }) => {
