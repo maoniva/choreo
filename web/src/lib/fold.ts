@@ -1,6 +1,7 @@
 // Following one ticket in the project's timeline. What the mouse is on is `lit`, so that what is of other tickets dims. With the mouse on its number, or
 // after a press on that by touch or key, the rows between its own fold too, as many as it takes for all of its rows to be seen.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react"
+import { flushSync } from "react-dom"
 import { put, scroller, type Staying } from "./screen"
 
 export const FOLDED = 20 // How high the dots are that rows fold into.
@@ -97,7 +98,7 @@ type Places = { page: RefObject<HTMLElement | null>; above: RefObject<HTMLElemen
 // or what it rested for is gone. Something else may have come under it since, which was not pointed at, so then only that row's ticket folds.
 type Moved = { row: string | null; isBefore: boolean }
 // What has rows fold or go back: a press or a key, which counts more than where the mouse went before it, or else the mouse that rests or rows that come and go.
-type By = "press" | "rest"
+type By = "press" | "rest" | "rows"
 // Where the page is, by the `top` of a row, and whether it stays at its foot.
 type Spot = { row: string; top: number; atFoot: boolean }
 
@@ -123,9 +124,12 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
     slides.current = null
     for (const each of was?.all ?? []) each.cancel()
   }
-  const movedBefore = (by: By): Moved | null => (by === "rest" && slides.current?.moved ? { ...slides.current.moved, isBefore: true } : null)
+  const movedBefore = (by: By): Moved | null => (by !== "press" && slides.current?.moved ? { ...slides.current.moved, isBefore: true } : null)
   const placesNow = () => new Map([...page.current!.querySelectorAll<HTMLElement>("[data-slides]")].map((each) => [each.dataset.slides!, each.getBoundingClientRect().top]))
 
+  // Drawn at once, so that what the mouse does next is already told of while the rows slide. Rows that come and go tell of it as the page is drawn, and then
+  // React draws this right after by itself.
+  const change = (to: Fold | null, by: By) => { if (by === "rows") setFold(to); else flushSync(() => setFold(to)) }
   // Says whether it could.
   const foldFor = (ticket: string, row: string, by: By) => {
     const all = scroller(page.current), own = rowOf(row)
@@ -146,7 +150,7 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
     }
     held.current = row
     next.current = { top: plan.top, before: placesNow(), moved }
-    setFold({ ticket, row, own: ownOf(rows, ticket), hidden: new Set([...plan.hidden].map((index) => rows[index]!.id)) })
+    change({ ticket, row, own: ownOf(rows, ticket), hidden: new Set([...plan.hidden].map((index) => rows[index]!.id)) }, by)
     return true
   }
   const putBack = (by: By) => {
@@ -155,7 +159,7 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
     const moved = movedBefore(by)
     stopSlides()
     next.current = { top: rowOf(fold.row)?.getBoundingClientRect().top ?? 0, before: placesNow(), moved }
-    setFold(null)
+    change(null, by)
   }
 
   // What the mouse is on. The link of a row covers the lines in it, so what is under that counts too, and the number lets all presses through to it.
@@ -265,8 +269,8 @@ export function useFold({ page, above, below }: Places, rows: Entry[], { holdsFo
   const own = fold && ownOf(rows, fold.ticket)
   useLayoutEffect(() => {
     if (!fold || own === fold.own) return
-    if (!rows.some(({ id }) => id === fold.row)) putBack("rest")
-    else if (origin.current) foldFor(fold.ticket, fold.row, "rest")
+    if (!rows.some(({ id }) => id === fold.row)) putBack("rows")
+    else if (origin.current) foldFor(fold.ticket, fold.row, "rows")
   }, [own]) // eslint-disable-line
   // `KeepsPlace` may have moved the page for new rows.
   useLayoutEffect(() => { if (fold) placed.current = scroller(page.current).scrollTop })

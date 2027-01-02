@@ -1,16 +1,16 @@
 // Markdown to html for text that agents write. Every character of theirs is escaped, so no html of theirs
 // gets through, and only web addresses become links.
-import { addressIn, LINK_TO } from "../../../src/shared.ts";
+import { addressIn, LINK_TO, MOST_WORDS } from "../../../src/shared.ts";
 import { circleOf, NONE, numbersAt, partsOf, spoken, type Numbers } from "./numbers.ts";
 
 export const esc = (text: unknown) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // A picture first, then code, and so on. A picture shows when `pictures` says under which id it is served.
 const INLINE = new RegExp([
-  String.raw`!\[([^\]\n]*)\]\(${LINK_TO}\)`,
+  String.raw`!\[([^\]\n]{0,${MOST_WORDS}})\]\(${LINK_TO}\)`,
   "`([^`\\n]+)`",
   String.raw`\*\*(\S(?:[^\n]*?\S)?)\*\*`,
-  String.raw`\[([^\]\n]+)\]\(${LINK_TO}\)`,
+  String.raw`\[([^\]\n]{1,${MOST_WORDS}})\]\(${LINK_TO}\)`,
   String.raw`(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])`,
   /(https?:\/\/[^\s<>()\[\]`"]*[^\s<>()\[\]`".,;:!?'*])/.source,
 ].join("|"), "g");

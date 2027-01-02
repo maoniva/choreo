@@ -49,6 +49,19 @@ const holdSlides = (page: Page) => page.evaluateHandle(() => {
   Element.prototype.animate = function (...given) { const each = own.apply(this, given); each.pause(); all.push(each); return each; };
   return { all, goOn: () => { Element.prototype.animate = own; for (const each of all) if (each.playState === "paused") each.play(); } };
 });
+// Has the mouse do something right after the rows were told to fold or to go back, before the page can have drawn that by itself: as on a busy machine, where
+// that takes a while. `at` is where it moves to, or null where it leaves the timeline. The browser's own
+// mouse is elsewhere, and nothing more is heard of it.
+const thenAtOnce = (page: Page, rested: number, at: { x: number; y: number } | null) => page.evaluate(({ rested, at }) => {
+  const own = window.setTimeout;
+  window.setTimeout = ((act: () => void, after?: number, ...given: unknown[]) => own(after !== rested ? act : () => {
+    window.setTimeout = own;
+    act();
+    const event = at ? new PointerEvent("pointermove", { pointerType: "mouse", clientX: at.x, clientY: at.y, bubbles: true }) : new PointerEvent("pointerleave", { pointerType: "mouse" });
+    document.querySelector("[data-timeline]")!.dispatchEvent(event);
+    window.addEventListener("pointermove", (late) => late.stopImmediatePropagation(), { capture: true });
+  }, after, ...given)) as typeof window.setTimeout;
+}, { rested, at });
 // How far the middle of something was from where it is now, at most, in any frame until this is asked.
 const watch = async (page: Page, of: Locator) => {
   const seen = await of.evaluateHandle((own) => {
@@ -184,6 +197,7 @@ test.describe("with a mouse", () => {
   });
 
   test("new rows that come while rows are folded move nothing, and the newest shows once the mouse leaves", async ({ page, choreo }) => {
+    test.slow(); // It waits for what the page reads twice.
     await open(page, choreo);
     const order = AT_FOOT, number = rowsOf(page, order).last().locator("[data-number]");
     await pointAt(page, number);
@@ -330,6 +344,7 @@ test.describe("with a mouse that goes on", () => {
 
   test("a mouse that moves while the rows still slide changes nothing, however long they take", async ({ page, choreo }) => {
     test.skip(isPhone(page), "as measured on a wide screen");
+    test.slow(); // It looks at each moment of the slides, which takes WebKit a while.
     await open(page, choreo, 700);
     const row = rowsOf(page, AT_FOOT).first(), number = numberOf(row);
     await putAt(page, row, 617);
@@ -358,6 +373,60 @@ test.describe("with a mouse that goes on", () => {
     // Once they are there, the mouse is heard again.
     await page.mouse.move(1, 1);
     await expect(number).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("a mouse that moves right after the rows were told to fold does not have them slide anew", async ({ page, choreo }) => {
+    test.skip(isPhone(page), "as measured on a wide screen");
+    await open(page, choreo, 700);
+    const row = rowsOf(page, AT_FOOT).first(), number = numberOf(row);
+    await putAt(page, row, 617);
+    const box = await boxOf(number);
+    const slides = await holdSlides(page);
+    await thenAtOnce(page, REST_MS.fold, { x: box.x + box.width / 2 + 1, y: box.y + box.height / 2 });
+    await pointAt(page, number);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(500);
+    const states = await slides.evaluate(({ all }) => all.map(({ playState }) => playState));
+    expect(states.length).toBeGreaterThan(0);
+    expect(new Set(states)).toEqual(new Set(["paused"]));
+    await slides.evaluate(({ goOn }) => goOn());
+    await settled(page);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a ticket is put back where the mouse leaves right after the rows were told to fold", async ({ page, choreo }) => {
+    test.skip(isPhone(page), "as measured on a wide screen");
+    await open(page, choreo, 700);
+    const row = rowsOf(page, AT_FOOT).first(), number = numberOf(row);
+    await putAt(page, row, 617);
+    const { y } = await boxOf(row), count = await rows(page).count();
+    const slides = await holdSlides(page);
+    await thenAtOnce(page, REST_MS.fold, null);
+    await pointAt(page, number);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    await slides.evaluate(({ goOn }) => goOn());
+    await expect(number).toHaveAttribute("aria-pressed", "false");
+    await expect(dots(page)).toHaveCount(0);
+    await settled(page);
+    expect(await rows(page).count()).toBe(count);
+    expect(Math.abs((await boxOf(row)).y - y)).toBeLessThanOrEqual(1);
+  });
+
+  test("a mouse that comes back to the number right after the rows were told to go back brings the ticket out again", async ({ page, choreo }) => {
+    test.skip(isPhone(page), "as measured on a wide screen");
+    await open(page, choreo, 700);
+    const row = rowsOf(page, AT_FOOT).first(), number = numberOf(row);
+    await putAt(page, row, 617);
+    const box = await boxOf(number);
+    await pointAt(page, number);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    await settled(page);
+    const slides = await holdSlides(page);
+    await thenAtOnce(page, REST_MS.back, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    await page.mouse.move(1, 1);
+    await expect(number).toHaveAttribute("aria-pressed", "false");
+    await slides.evaluate(({ goOn }) => goOn());
+    await expect(number).toHaveAttribute("aria-pressed", "true");
   });
 
   test("a ticket that the mouse left while its rows slide is put back, also when a new row of it comes before they rest", async ({ page, choreo }) => {

@@ -39,9 +39,9 @@ export function TicketDetails({ spec, ticket, tab, onTab }: { spec: Spec; ticket
           {at === "ticket" && <Outside url={ticket.url} />}
         </DetailTabs>
         {at === "pull" && <PullRow of={{ ...of, view: "pull" }} url={ticket.pr!.url} label={ticket.pr!.label} />}
+        <Alarms ticket={ticket} />
       </div>
       <div ref={box} key={at} data-slot="details-scroll" data-scrolls {...on.box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--head) [scrollbar-gutter:stable] scroll-pt-(--head) pb-[calc(env(safe-area-inset-bottom)+1rem)] select-text">
-        <Alarms ticket={ticket} />
         <TabsContent value="timeline"><TicketTimeline spec={spec} ticket={ticket} /></TabsContent>
         <TabsContent value="ticket" className="flex flex-col gap-6 p-4"><Description of={{ ...of, view: "issue" }} url={ticket.url} whole /><Comments of={of} /></TabsContent>
         {ticket.pr && <TabsContent value="pull" className="flex flex-col gap-5 p-4"><PullRequest of={{ ...of, view: "pull" }} url={ticket.pr.url} /></TabsContent>}
@@ -80,8 +80,9 @@ function Working({ agent, ticket }: { agent: Agent; ticket: Ticket }) {
 
 function Alarms({ ticket: { stopped, paused } }: { ticket: Ticket }) {
   const alarm = (title: string, why: string | null) => why && <Alert variant="destructive"><AlertTitle>{title}</AlertTitle><AlertDescription className="wrap-anywhere"><Written>{why}</Written></AlertDescription></Alert>
-  // Also there without any, for what stays at its foot to notice how high it is.
-  return <div className="flex flex-col gap-3 px-4 not-empty:pt-4">{alarm("Stopped", stopped)}{alarm("Paused", paused)}</div>
+  if (!stopped && !paused) return null
+  // In the header, since the timeline opens at its foot. A long reason scrolls by itself, so that it leaves room for what is below.
+  return <div data-slot="alarms" className="flex max-h-[30dvh] flex-col gap-3 overflow-y-auto overscroll-contain border-t px-4 py-3 select-text">{alarm("Stopped", stopped)}{alarm("Paused", paused)}</div>
 }
 
 const SIZES = [16, 15, 14]
@@ -141,10 +142,12 @@ function useSmallHead() {
     turned.current += scrolled.scrollTop - was
   }
   useLayoutEffect(() => {
-    const resized = new ResizeObserver(measure)
+    // In the next frame, or what scrolls would change while sizes are being told of, which WebKit calls an error.
+    let frame = 0
+    const resized = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure) })
     resized.observe(head.current!)
     measure()
-    return () => resized.disconnect()
+    return () => { resized.disconnect(); cancelAnimationFrame(frame) }
   }, [])
   const onScroll = () => {
     const { scrollTop, scrollHeight, clientHeight } = box.current!

@@ -151,6 +151,32 @@ test("failed checks, a stop and another attempt show, and a press says why", asy
   await expect(row(page, "Build")).toHaveCount(1);
 });
 
+test("why a ticket is paused stays in sight above a timeline that opens at its foot, and leaves room for that however long it is", async ({ page, choreo }) => {
+  fillLongRun(choreo);
+  const pause = (why: string) => choreo.db.prepare("update workflow_runs set status = 'paused', detail = ? where run_id = 'build-1207-1'").run(why);
+  pause("The disk is full");
+  await open(page, choreo, 1207);
+  const why = details(page).getByRole("alert");
+  await expect(why).toContainText("The disk is full");
+  await expect(rows(page).last()).toBeInViewport();
+  // So low that there is more than fits.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 });
+  await expect.poll(() => scrolls(page).evaluate((box) => box.scrollTop)).toBeGreaterThan(20);
+  await expect.poll(() => left(page)).toBeLessThanOrEqual(1);
+  // Nothing lies over it once the details are open, and it stays as the header gets smaller.
+  const isInSight = () => why.evaluate((own) => { const { x, y, width, height } = own.getBoundingClientRect(); return [y + 2, y + height - 2].every((at) => own.contains(document.elementFromPoint(x + width / 2, at))); });
+  await expect.poll(isInSight).toBe(true);
+  await scrolls(page).evaluate((box) => box.scrollTo({ top: 0, behavior: "instant" }));
+  // At the top the first row begins below all of the header.
+  await expect.poll(async () => (await boxOf(rows(page).first())).y - (await boxOf(head(page))).y - (await boxOf(head(page))).height).toBeGreaterThanOrEqual(-1);
+  await scrollBy(page, 2000);
+  await expect.poll(isInSight).toBe(true);
+  pause("The disk is full. ".repeat(200));
+  await expect.poll(async () => (await boxOf(why)).height).toBeGreaterThan(500);
+  expect((await boxOf(head(page))).height).toBeLessThan(page.viewportSize()!.height * 0.6);
+  await expect(rows(page).last()).toBeInViewport();
+});
+
 test("the artifacts of a ticket stand where they came in, and open in the viewer", async ({ page, choreo }) => {
   agent(choreo, "review-opus/1", 9, 7);
   agent(choreo, "review-opus/2", 3, null);
