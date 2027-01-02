@@ -2,7 +2,7 @@ import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, u
 import type { Heard } from "./notes-keeper"
 import { grouped, specKeyOf, withOpen, type Groups } from "./posts"
 import { isOwners } from "../../../src/shared.ts"
-import type { ActivityPage, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage, Usage } from "../../../src/shared.ts"
+import type { ActivityPage, Comments, Details, Notes, SavedNotes, SaveName, State, StepParts, Thread, TimelinePage, Usage } from "../../../src/shared.ts"
 export type { Agent, Artifact, Delivery, Icon, Lane, Merge, OpenQuestion, Part, Reply, Row, ShownProject as Project, SpecActivity as Activity, Stage, Step, TimelinePage, TimelineRow, Turn, UsageWindow } from "../../../src/shared.ts"
 
 export type Spec = State["specs"][number]
@@ -146,6 +146,11 @@ export const useTimeline = (spec: string, limit: number, lanes: number) => usePo
 
 export function useDetails({ spec, ticket, view }: { spec: string; ticket: string | null; view: "issue" | "pull" }) {
   const { value, fresh, failure } = usePolled<Details>(`/api/details?${new URLSearchParams({ spec, view, ...(ticket ? { ticket } : {}) })}`)
+  return { value: fresh ? value : null, failure }
+}
+
+export function useComments({ spec, ticket }: { spec: string; ticket: string }) {
+  const { value, fresh, failure } = usePolled<Comments>(`/api/comments?${new URLSearchParams({ spec, ticket })}`)
   return { value: fresh ? value : null, failure }
 }
 
