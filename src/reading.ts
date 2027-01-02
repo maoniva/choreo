@@ -1,7 +1,11 @@
-// How what stands in a tracker is read: Linear with a key, and again only once it is old.
+// How what stands in a tracker is read: GitHub through `gh`, Linear with a key, and again only once it is old.
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import type { issueAt } from "./workspaces.ts";
+
+const run = promisify(execFile);
 
 export type Issue = NonNullable<ReturnType<typeof issueAt>>;
 const FRESH_MS = 45_000;
@@ -21,6 +25,15 @@ export const kept = <A>(read: (url: string) => Promise<A>) => {
     value.catch(() => { if (known.get(url)?.value === value) known.delete(url); });
     return value;
   };
+};
+
+// What `gh` prints when asked this, as `parse` reads it. `what` is what it should be.
+export const askGitHub = async <A>(cli: string, args: string[], what: string, parse: (said: string) => A): Promise<A> => {
+  const { stdout } = await run(cli, args, { timeout: TIMEOUT_MS, maxBuffer: 1 << 26 }).catch((error) => {
+    const why = String(error.stderr ?? "").trim().split("\n")[0]!.slice(0, 120) || (error.killed ? "it took too long" : `gh ended with ${error.code}`);
+    throw new TrackerProblem(`GitHub could not be read: ${why}`);
+  });
+  try { return parse(stdout); } catch { throw new TrackerProblem(`GitHub could not be read: gh gave something else than ${what}`); }
 };
 
 // The issue as `query` asks for it, by its `$id`. Each Linear organisation has a key of its own, in a file named as it is in its addresses. Null without one.

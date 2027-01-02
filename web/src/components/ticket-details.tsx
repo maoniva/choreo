@@ -4,6 +4,7 @@ import { Comments } from "@/components/comments"
 import { Description, Outside, PullRequest } from "@/components/description"
 import { DetailTabs } from "@/components/detail-sheet"
 import { Age, OutLink, agentUrl } from "@/components/links"
+import { PullRow } from "@/components/pull-row"
 import { Title } from "@/components/status"
 import { CloudMark } from "@/components/tickets"
 import { Written } from "@/components/ticket-number"
@@ -36,8 +37,8 @@ export function TicketDetails({ spec, ticket, tab, onTab }: { spec: Spec; ticket
         </div>
         <DetailTabs<TicketTab> tabs={[{ value: "timeline", name: "Timeline" }, { value: "ticket", name: "Ticket" }, ...(ticket.pr ? [{ value: "pull", name: "PR" } as const] : [])]}>
           {at === "ticket" && <Outside url={ticket.url} />}
-          {at === "pull" && <Outside url={ticket.pr!.url} label={ticket.pr!.label} />}
         </DetailTabs>
+        {at === "pull" && <PullRow of={{ ...of, view: "pull" }} url={ticket.pr!.url} label={ticket.pr!.label} />}
       </div>
       <div ref={box} key={at} data-slot="details-scroll" data-scrolls {...on.box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--head) [scrollbar-gutter:stable] scroll-pt-(--head) pb-[calc(env(safe-area-inset-bottom)+1rem)] select-text">
         <Alarms ticket={ticket} />

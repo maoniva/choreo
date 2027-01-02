@@ -3,6 +3,7 @@ import { Notes } from "@/components/activity-feed"
 import { Description, Lines, Outside, PullRequest } from "@/components/description"
 import { DetailFrame, DetailParts, DetailSheet, DetailTabs, Part } from "@/components/detail-sheet"
 import { Age } from "@/components/links"
+import { PullRow } from "@/components/pull-row"
 import { Failed } from "@/components/status"
 import { TicketDetails, type TicketTab } from "@/components/ticket-details"
 import { Agents } from "@/components/tickets"
@@ -70,7 +71,8 @@ function SpecViews({ spec, event, view }: { spec: Spec; event: Activity | null; 
   return (
     <Tabs value={now.view} onValueChange={(to) => setAt(to as View)} className="gap-0">
       <div className="sticky top-0 z-10 border-b bg-popover">
-        <DetailTabs tabs={tabs.map(({ view, name }) => ({ value: view, name }))}>{now.url && <Outside url={now.url} />}</DetailTabs>
+        <DetailTabs tabs={tabs.map(({ view, name }) => ({ value: view, name }))}>{now.view !== "pull" && now.url && <Outside url={now.url} />}</DetailTabs>
+        {now.view === "pull" && spec.pr && <PullRow of={{ ...about, view: "pull" }} url={spec.pr.url} label={spec.pr.label} />}
       </div>
       {tabs.map(({ view, show }) => <TabsContent key={view} value={view} className="flex flex-col gap-5 p-4">{show}</TabsContent>)}
     </Tabs>

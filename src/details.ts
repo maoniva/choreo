@@ -1,18 +1,24 @@
 // The description of an issue and all of a pull request, read through `gh`, or with a key from Linear, once someone opens them.
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { askLinear, kept, TIMEOUT_MS } from "./reading.ts";
+import { askGitHub, askLinear, kept } from "./reading.ts";
 import { issueAt } from "./workspaces.ts";
 import type { Check, CheckState, Details } from "./shared.ts";
-
-const run = promisify(execFile);
 
 // How a check stands, from what `gh` gives of it. One that does not say is pending.
 export const checkStateOf = (node: any): CheckState => {
   const result = String(node?.conclusion || node?.state || "PENDING");
   return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result) ? "passed" : ["PENDING", "EXPECTED"].includes(result) ? "pending" : "failed";
 };
-const checkOf = (node: any): Check => ({ name: String(node?.name ?? node?.context ?? "Check"), state: checkStateOf(node) });
+// `gh` gives the year 1 for a time that there is not.
+const timeOf = (time: unknown) => (Date.parse(String(time)) > 0 ? String(time) : null);
+// GitHub has two kinds: a run, and a status that something else set, which has other names for the same and no end.
+const checkOf = (node: any): Check => {
+  const url = String(node?.detailsUrl || node?.targetUrl || "");
+  const from = timeOf(node?.startedAt);
+  const to = timeOf(node?.completedAt);
+  const runs = node?.status === "IN_PROGRESS" || node?.state === "PENDING";
+  const isTimed = from !== null && (runs || (to !== null && node?.conclusion !== "SKIPPED"));
+  return { name: String(node?.name ?? node?.context ?? "Check"), state: checkStateOf(node), url: /^https?:\/\//.test(url) ? url : null, from: isTimed ? from : null, to: isTimed && !runs ? to : null };
+};
 const ISSUE_FIELDS = "title,body,state,createdAt";
 const PULL_FIELDS = `${ISSUE_FIELDS},isDraft,additions,deletions,changedFiles,headRefName,baseRefName,statusCheckRollup`;
 
@@ -27,8 +33,7 @@ export const openDetails = (folder: string, cli = process.env.GH_CLI ?? "gh") =>
     const pull = pullRequest !== null;
     const [repository, number] = pullRequest ? [pullRequest[1]!, pullRequest[2]!] : issue?.tracker.kind === "GitHub" ? [issue.tracker.at, issue.id] : [];
     if (!repository || !number) return { url, title: "", state: "", body: null, at: "", pull: null };
-    const { stdout } = await run(cli, [pull ? "pr" : "issue", "view", number, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], { timeout: TIMEOUT_MS, maxBuffer: 1 << 24 });
-    const said = JSON.parse(stdout);
+    const said = await askGitHub(cli, [pull ? "pr" : "issue", "view", number, "--repo", repository, "--json", pull ? PULL_FIELDS : ISSUE_FIELDS], "details", JSON.parse);
     return {
       url, title: String(said.title), state: String(said.state), body: String(said.body ?? ""), at: String(said.createdAt),
       pull: pull ? {

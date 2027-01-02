@@ -214,6 +214,21 @@ test("a description comes only for what the board shows", async () => {
   for (const other of ["spec=notebook-940&ticket=7", "spec=notebook-940&ticket=1200&view=pull", "spec=nope", ""]) assert.equal((await read(other))[0], 404, other);
 });
 
+test("a pull request that came since the spec was last read is there at once", async () => {
+  const late = made(gh, 60_000);
+  const at = `http://127.0.0.1:${await listen(late)}/api/details?spec=notebook-940&ticket=1200&view=pull`;
+  try {
+    assert.equal((await fetch(at)).status, 404);
+    db.prepare("insert into workflow_steps values ('ticket', 'open-pr', 'step', 'completed', null, null, ?, ?, ?)").run(new Date().toISOString(), new Date().toISOString(), JSON.stringify("https://github.com/maoniva/notebook/pull/77"));
+    const response = await fetch(at);
+    assert.equal(response.status, 502); // It was looked for, and this `gh` knows none.
+    assert.match((await response.json() as any).error, /^GitHub could not be read/);
+  } finally {
+    db.exec("delete from workflow_steps where name = 'open-pr'");
+    late.closeAllConnections(); late.close();
+  }
+});
+
 test("comments come only for what the board shows, and what went wrong with them is said", async () => {
   const read = async (query: string) => { const { status, body } = await ask("GET", `/api/comments?${query}`); return [status, JSON.parse(body)]; };
   assert.deepEqual(await read("spec=notebook-940&ticket=1200"), [200, { comments: [{ author: "ada", at: "2026-12-30T11:00:00Z", text: "Is **this** it?" }] }]);
