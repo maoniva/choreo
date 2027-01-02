@@ -383,6 +383,35 @@ test.describe("with a mouse that goes on", () => {
     expect(Math.abs((await boxOf(row)).y - y)).toBeLessThanOrEqual(1);
   });
 
+  for (const [which, isStill] of [["that is still under it once the rows rest is brought out", true], ["that slides away from under it folds nothing, nor does what comes there", false]] as const) test(`with two new rows in a row, a number that the mouse went to between them and ${which}`, async ({ page, choreo }) => {
+    test.skip(isPhone(page), "as measured on a wide screen");
+    test.slow(); // It waits for what the page reads twice.
+    await open(page, choreo, 700);
+    const row = rowsOf(page, AT_FOOT).first(), number = numberOf(row);
+    await putAt(page, row, 617);
+    await pointAt(page, number);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    await settled(page);
+    const own = await rowsOf(page, AT_FOOT).count();
+    const slides = await holdSlides(page);
+    begin(choreo, "review-fable/2", "build-1207-1");
+    await expect.poll(() => rowsOf(page, AT_FOOT).count()).toBe(own + 1);
+    await expect.poll(() => slides.evaluate(({ all }) => all.length)).toBeGreaterThan(0);
+    // Held where the rows all but are where they go, or else where they begin.
+    await slides.evaluate(({ all }, isStill) => { for (const each of all) each.currentTime = isStill ? Number(each.effect!.getComputedTiming().endTime) - 1 : 0; }, isStill);
+    const other = numberOf(timeline(page).locator(`[data-row^="agent build-${isStill ? "1224-1 review-opus/2" : "1223-1 review-opus/1"} "]`));
+    const { x, y, width, height } = await boxOf(other), mouse = { x: x + width / 2, y: y + height / 2 };
+    await page.mouse.move(mouse.x, mouse.y);
+    begin(choreo, "fix/3", "build-1207-1");
+    await expect.poll(() => rowsOf(page, AT_FOOT).count()).toBe(own + 2);
+    await slides.evaluate(({ goOn }) => goOn());
+    await expect(number).toHaveAttribute("aria-pressed", "false");
+    if (isStill) return expect(other).toHaveAttribute("aria-pressed", "true");
+    await settled(page);
+    await page.waitForTimeout(500);
+    await expect(timeline(page).locator("[data-number][aria-pressed=true]")).toHaveCount(0);
+  });
+
   for (const [how, goesOn, restsFirst] of [["goes on while rows slide", true, false], ["stays there while rows slide", false, false], ["stays there until they rest", false, true]] as const) test(`a ticket is put back where the row that the mouse went to is gone before it brings out another, and the mouse ${how}`, async ({ page, choreo }) => {
     test.skip(isPhone(page), "as measured on a wide screen");
     test.slow(); // It waits for what the page reads twice.
@@ -401,7 +430,7 @@ test.describe("with a mouse that goes on", () => {
     const other = timeline(page).locator('[data-row^="agent build-1224-1 review-opus/2 "]');
     await pointAt(page, numberOf(other));
     await expect.poll(() => rest.evaluate(({ held }) => held.length)).toBe(1);
-    // Meanwhile a new row of the first one starts slides, and the row that the mouse is on goes.
+    // Meanwhile a new row of the first one starts slides, and the row that the mouse went to goes.
     const own = await rowsOf(page, AT_FOOT).count();
     const slides = await holdSlides(page);
     begin(choreo, "review-fable/2", "build-1207-1");
