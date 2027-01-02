@@ -25,6 +25,9 @@ const shownAs = (page: Page) => rows(page).evaluateAll((all) => {
   const order = (of: Set<number>) => [...of].sort((a, b) => a - b);
   return { lit: order(lit), dim: order(dim) };
 });
+// As a finger does, whatever lies over it there.
+const tap = async (page: Page, of: Locator) => { const { x, y, width, height } = await boxOf(of); await page.touchscreen.tap(x + width / 2, y + height / 2); };
+const numberOf = (row: Locator) => row.locator("[data-number]");
 const orders = async (page: Page) => (await shownAs(page)).lit;
 const dots = (page: Page) => timeline(page).getByRole("button", { name: /^Show \d+ rows? of others$/ }).locator("..");
 const scrolled = (page: Page) => timeline(page).evaluateHandle((own) => own.closest<HTMLElement>("[data-scrolls]") ?? document.documentElement);
@@ -68,9 +71,9 @@ test.describe("with a mouse", () => {
     const passing = row.locator("line[data-line]").first();
     const whose = (await passing.getAttribute("data-line"))!;
     expect(whose).not.toBe(await row.getAttribute("data-of"));
-    const { y } = await boxOf(row), { x } = await boxOf(passing);
-    await page.mouse.move(x, y + 3);
-    await page.mouse.move(x + 1, y + 3);
+    const { y: top, height } = await boxOf(row), { x } = await boxOf(passing), y = top + height - 6; // Below the curve with which the row's own begins.
+    await page.mouse.move(x, y);
+    await page.mouse.move(x + 1, y);
     await expect.poll(async () => (await shownAs(page)).dim).toContain(order);
     expect((await orders(page)).length).toBe(2);
     await expect.poll(() => timeline(page).locator("line[data-line]").evaluateAll((all) => [...new Set(all.filter((each) => getComputedStyle(each).opacity === "1").map((each) => each.getAttribute("data-line")))])).toEqual([whose]);
@@ -131,15 +134,16 @@ test.describe("with a mouse", () => {
     // Its first row is the last one in view.
     await scrollTo(page, rowsOf(page, ABOVE).first());
     await (await scrolled(page)).evaluate((all, by) => all.scrollBy({ top: -by, behavior: "instant" }), isPhone(page) ? 200 : 150);
-    const start = await placeOf(page);
-    await pointAt(page, rowsOf(page, ABOVE).first().locator("[data-number]"));
-    await expect(dots(page).first()).toBeVisible();
+    const start = await placeOf(page), number = numberOf(rowsOf(page, ABOVE).first());
+    await pointAt(page, number);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
     await settled(page);
     await page.waitForTimeout(400);
-    await expect(dots(page).first()).toBeVisible();
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    expect(await page.locator("[data-row]:hover, [data-slides]:hover [data-folded]").first().getAttribute("data-of")).toBe(await rowsOf(page, ABOVE).first().getAttribute("data-of"));
     for (const each of await rowsOf(page, ABOVE).all()) await expect(each).toBeInViewport({ ratio: 1 });
     await page.mouse.move(1, 1);
-    await expect(dots(page)).toHaveCount(0);
+    await expect(number).toHaveAttribute("aria-pressed", "false");
     expect(Math.abs((await placeOf(page)) - start)).toBeLessThanOrEqual(1);
   });
 
@@ -174,20 +178,170 @@ test.describe("with a mouse", () => {
   });
 });
 
+test.describe("with a mouse that goes on", () => {
+  test("from one ticket's number to another's in one step, the other is brought out", async ({ page, choreo }) => {
+    await open(page, choreo);
+    const start = await placeOf(page);
+    await pointAt(page, numberOf(rowsOf(page, 23).last()));
+    await expect.poll(() => orders(page)).toEqual([0, 23]);
+    await page.waitForTimeout(400);
+    const { x, y, width, height } = await boxOf(numberOf(rowsOf(page, AT_FOOT).last()));
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await expect(dots(page).first()).toBeVisible();
+    await expect.poll(() => orders(page)).toEqual([0, AT_FOOT]);
+    for (const each of await rowsOf(page, AT_FOOT).all()) await expect(each).toBeInViewport({ ratio: 1 });
+    await page.mouse.move(1, 1);
+    await expect(dots(page)).toHaveCount(0);
+    expect(Math.abs((await placeOf(page)) - start)).toBeLessThanOrEqual(1);
+  });
+
+  test("the number is the row's link for every press of the mouse", async ({ page, choreo }) => {
+    await open(page, choreo);
+    const number = numberOf(rows(page).last());
+    const { x, y, width, height } = await boxOf(number);
+    const at = [x + width / 2, y + height / 2] as const;
+    // The middle and the right button, which the browser knows what to do with on a link.
+    const seen = await page.evaluateHandle(() => {
+      const seen: string[] = [];
+      for (const each of ["auxclick", "contextmenu"]) document.addEventListener(each, (event) => { seen.push(`${each} ${(event.target as Element).closest("a")?.getAttribute("href")}`); event.preventDefault(); });
+      return seen;
+    });
+    await page.mouse.click(...at, { button: "middle" });
+    await page.mouse.click(...at, { button: "right" });
+    const href = "#/notebook-940/timeline/1209";
+    await expect.poll(async () => [...new Set(await seen.jsonValue())].sort()).toEqual(expect.arrayContaining([`auxclick ${href}`, `contextmenu ${href}`]));
+    // One that drifts along the row before it is let go.
+    await page.mouse.move(...at);
+    await page.mouse.down();
+    await page.mouse.move(at[0] + 150, at[1], { steps: 5 });
+    await page.mouse.up();
+    await expect(page).toHaveURL(/timeline\/1209$/);
+  });
+
+  test("where all rows of a ticket fit once the page moves a little, none fold", async ({ page, choreo }) => {
+    await open(page, choreo, 900);
+    // Its first row is cut off a little at the top.
+    const row = rowsOf(page, ABOVE).first();
+    await scrollTo(page, row);
+    await row.evaluate((own) => {
+      const scrolls = own.closest<HTMLElement>("[data-scrolls]");
+      const top = scrolls ? scrolls.getBoundingClientRect().top : document.querySelector("[role=tablist]")!.getBoundingClientRect().bottom;
+      (scrolls ?? document.documentElement).scrollBy({ top: own.getBoundingClientRect().top - top + 5, behavior: "instant" });
+    });
+    const room = await row.evaluate((own, last) => { const scrolls = own.closest<HTMLElement>("[data-scrolls]"); return (scrolls ? scrolls.getBoundingClientRect().bottom : innerHeight) - last!.getBoundingClientRect().bottom; }, await rowsOf(page, ABOVE).last().elementHandle());
+    test.skip(room < 20, "its rows need more than this screen");
+    const count = await rows(page).count();
+    await pointAt(page, numberOf(row));
+    await expect(numberOf(row)).toHaveAttribute("aria-pressed", "true");
+    await settled(page);
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await expect(dots(page)).toHaveCount(0);
+    expect(await rows(page).count()).toBe(count);
+  });
+
+  for (const how of ["another tab", "a panel over it"]) test(`once the timeline was hidden by ${how}, nothing stays dim or folded`, async ({ page, choreo }) => {
+    test.skip(isPhone(page), "a phone has no dock");
+    if (how === "a panel over it") await page.addInitScript(() => localStorage.clear());
+    await open(page, choreo);
+    const all = await orders(page), count = await rows(page).count();
+    if (how === "a panel over it") {
+      // The chat beside the timeline, and then over all of it.
+      const tab = await boxOf(page.getByRole("tab", { name: "Chat" })), panel = await boxOf(timeline(page));
+      await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(panel.x + panel.width - 30, 400, { steps: 15 });
+      await page.mouse.up();
+      await expect(page.locator("[data-panel=chat]")).toBeVisible();
+      await expect(rows(page).last()).toBeVisible();
+    }
+    await pointAt(page, numberOf(rowsOf(page, AT_FOOT).last()));
+    await expect(dots(page).first()).toBeVisible();
+    if (how === "another tab") await page.keyboard.press("Control+BracketRight");
+    else { await page.locator("[data-panel=chat]").focus(); await page.keyboard.press("`"); }
+    await expect(rows(page).last()).toBeHidden();
+    await page.mouse.move(1, 1);
+    await page.keyboard.press(how === "another tab" ? "Control+BracketLeft" : "`");
+    await expect(rows(page).last()).toBeVisible();
+    await expect(dots(page)).toHaveCount(0);
+    expect(await rows(page).count()).toBe(count);
+    await expect.poll(() => orders(page)).toEqual(all);
+    await expect.poll(() => left(page)).toBeLessThanOrEqual(1);
+  });
+
+  test("the curve with which a line comes back to the run's is of its ticket", async ({ page, choreo }) => {
+    await open(page, choreo);
+    // One that ends in a row of its own ticket, so that the others are dim only if the curve is pointed at, or the row is.
+    const curve = timeline(page).locator("path[data-of]").last();
+    const whose = (await curve.getAttribute("data-of"))!;
+    const at = await curve.evaluate((own) => { own.scrollIntoView({ block: "center" }); const path = own as unknown as SVGPathElement; const { x, y } = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM()!); return { x, y }; });
+    await page.mouse.move(at.x - 1, at.y);
+    await page.mouse.move(at.x, at.y);
+    await expect.poll(() => timeline(page).locator("line[data-line]").evaluateAll((all) => [...new Set(all.filter((each) => getComputedStyle(each).opacity === "1").map((each) => each.getAttribute("data-line")))])).toEqual([whose]);
+  });
+});
+
+test("what an agent reported stays open while its row is folded", async ({ page, choreo }) => {
+  await open(page, choreo);
+  addThread(choreo.db, "looks-on", { title: "Coordinator" });
+  // Between two rows of the ticket, and so old that it is further up.
+  const between = choreo.db.prepare("select started_at as at from workflow_steps where run_id = 'build-1221-1' and name = 'implement'").get() as { at: string };
+  choreo.db.prepare("insert into workflow_steps values ('spec', 'coordinate/3', 'agent', 'completed', null, 'looks-on', ?, ?, ?)").run(new Date(Date.parse(between.at) + 15 * 60_000).toISOString(), between.at, JSON.stringify({ findings: [{ summary: "One thing", blocking: false }] }));
+  const reported = rows(page).filter({ hasText: "Coordinator, turn 3" });
+  await expect(reported).toHaveCount(1);
+  await reported.evaluate((own) => own.scrollIntoView({ block: "center", behavior: "instant" }));
+  const opens = reported.getByRole("button", { name: "What it reported" });
+  await opens.click();
+  await expect(opens).toHaveAttribute("aria-expanded", "true");
+  // A short page, in which all between has to fold.
+  const last = numberOf(rowsOf(page, ABOVE).last());
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: isPhone(page) ? 560 : 420 });
+  await last.evaluate((own) => own.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.mouse.move(1, 1);
+  const top = () => last.evaluate((own) => own.getBoundingClientRect().top);
+  await expect.poll(async () => { const was = await top(); await page.waitForTimeout(150); return (await top()) - was; }).toBe(0); // The window was just made smaller.
+  const before = (await boxOf(last)).y;
+  await last.focus();
+  await page.keyboard.press("Enter");
+  await expect(reported).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(opens).toHaveAttribute("aria-expanded", "true");
+  await settled(page);
+  expect(Math.abs((await boxOf(last)).y - before)).toBeLessThanOrEqual(1);
+});
+
+test("the way to the newest shows as the reader scrolls while rows are folded", async ({ page, choreo }) => {
+  await open(page, choreo);
+  const newest = page.getByRole("button", { name: "To the newest" });
+  await numberOf(rowsOf(page, AT_FOOT).last()).focus();
+  await page.keyboard.press("Enter");
+  await expect(dots(page).first()).toBeVisible();
+  await settled(page);
+  const scrollBy = async (by: number) => (await scrolled(page)).evaluate((all, by) => all.scrollBy({ top: by, behavior: "instant" }), by);
+  await scrollBy(-700);
+  await expect(newest).toBeVisible();
+  await expect(dots(page).first()).toBeAttached();
+  await scrollBy(5000);
+  await expect(newest).toHaveCount(0);
+  await scrollBy(-700);
+  await newest.click();
+  await expect(dots(page)).toHaveCount(0);
+  await expect.poll(() => left(page)).toBeLessThanOrEqual(1);
+});
+
 test.describe("by touch", () => {
   test.beforeEach(({ page }) => test.skip(!isPhone(page), "a phone is touched"));
   for (const again of ["the number", "the dots"]) test(`a tap on the number dims and folds, and one on ${again} puts all back`, async ({ page, choreo }) => {
     await open(page, choreo);
     const all = await orders(page), start = await placeOf(page);
     const number = rowsOf(page, AT_FOOT).last().locator("[data-number]");
-    await number.tap();
+    await tap(page, number);
     await expect(dots(page).first()).toBeVisible();
     await expect.poll(() => orders(page)).toEqual([0, AT_FOOT]);
     await settled(page);
     await expect(number).toBeInViewport({ ratio: 1 });
     await page.waitForTimeout(400);
     await expect(dots(page).first()).toBeVisible();
-    await (again === "the dots" ? dots(page).first() : number).tap();
+    await tap(page, again === "the dots" ? dots(page).first() : number);
     await expect(dots(page)).toHaveCount(0);
     await expect.poll(() => orders(page)).toEqual(all);
     expect(Math.abs((await placeOf(page)) - start)).toBeLessThanOrEqual(1);
@@ -195,10 +349,32 @@ test.describe("by touch", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("a tap on another ticket's number goes on to that one, and opens nothing", async ({ page, choreo }) => {
+    await open(page, choreo);
+    await tap(page, numberOf(rowsOf(page, 23).last()));
+    await expect.poll(() => orders(page)).toEqual([0, 23]);
+    await settled(page);
+    await tap(page, numberOf(rowsOf(page, AT_FOOT).last()));
+    await expect.poll(() => orders(page)).toEqual([0, AT_FOOT]);
+    await expect(dots(page).first()).toBeVisible();
+    await expect(page).toHaveURL(/timeline$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // It stays so as the page scrolls.
+    await settled(page);
+    await (await scrolled(page)).evaluate((all) => all.scrollBy({ top: -500, behavior: "instant" }));
+    await page.waitForTimeout(600);
+    expect(await orders(page)).toEqual([0, AT_FOOT]);
+    await expect(dots(page).first()).toBeAttached();
+    // Elsewhere on a row a tap opens the details, as ever.
+    await (await scrolled(page)).evaluate((all) => all.scrollBy({ top: 5000, behavior: "instant" }));
+    await tap(page, rowsOf(page, AT_FOOT).last().locator("time"));
+    await expect(page).toHaveURL(/timeline\/1207$/);
+  });
+
   test("the newest is a press away while rows are folded", async ({ page, choreo }) => {
     await open(page, choreo);
     await scrollTo(page, rowsOf(page, ABOVE).first());
-    await rowsOf(page, ABOVE).first().locator("[data-number]").tap();
+    await tap(page, numberOf(rowsOf(page, ABOVE).first()));
     await expect(dots(page).first()).toBeVisible();
     await page.getByRole("button", { name: "To the newest" }).tap();
     await expect(dots(page)).toHaveCount(0);

@@ -106,7 +106,8 @@ export function useStaysAtFoot() {
     const toEnd = () => { size = sizeOf(); jump(foot(page.current), page.current) }
     const look = () => {
       const all = scroller(page.current)
-      if (held.current || heightOf(all) === 0) return // Hidden.
+      if (heightOf(all) === 0) return // Hidden.
+      if (held.current) return setAtFoot(isNearFoot(all))
       // It can scroll by itself as its size changes, or have been put at its foot before that, and is told of it before `grown` is. That is not
       // the reader who scrolls up.
       if (stays.current && sizeOf() !== size) return toEnd()

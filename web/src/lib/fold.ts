@@ -1,6 +1,6 @@
 // Following one ticket in the project's timeline. What the mouse is on is `lit`, so that what is of other tickets dims. With the mouse on its number, or
 // after a press on that by touch or key, the rows between its own fold too, as many as it takes for all of its rows to be seen.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react"
 import { put, scroller, type Staying } from "./screen"
 
 export const FOLDED = 20 // How high the dots are that rows fold into.
@@ -9,6 +9,7 @@ const REST_MS = { fold: 130, back: 220 } // How long the mouse rests before rows
 const SLIDE_MS = 160
 const TOUCH_MS = 800 // Some browsers tell of a mouse so soon after a touch.
 const EDGE = 6
+const FINGER = 44 // How large what a finger presses is.
 
 // A row, in order: whose it is, and the day it is under.
 export type Entry = { id: string; ticket: string | null; day: string }
@@ -28,8 +29,8 @@ const wayBetween = (rows: Sized[], hidden: ReadonlySet<number>, from: number, to
   }
   return way
 }
-// Hides rows of others between two rows, always from the middle of the longest stretch that shows, until they are no further apart than `room` or none is left.
-const hideBetween = (rows: Sized[], ticket: string, from: number, to: number, room: number) => {
+// Hides rows of others between two rows, always from the middle of the longest stretch that shows, until it `isEnough` or none is left.
+const hideBetween = (rows: Sized[], ticket: string, from: number, to: number, isEnough: (hidden: ReadonlySet<number>) => boolean) => {
   const gaps: { start: number; length: number; count: number }[] = []
   for (let index = from + 1; index < to; index += 1) {
     if (rows[index]!.ticket === ticket) continue
@@ -38,7 +39,7 @@ const hideBetween = (rows: Sized[], ticket: string, from: number, to: number, ro
   }
   const hiddenNow = () => new Set(gaps.flatMap(({ start, length, count }) => { const first = start + Math.floor((length - count) / 2); return Array.from({ length: count }, (_, index) => first + index) }))
   let hidden = hiddenNow()
-  while (wayBetween(rows, hidden, from, to) > room) {
+  while (!isEnough(hidden)) {
     const longest = gaps.filter(({ length, count }) => count < length).sort((a, b) => b.length - b.count - (a.length - a.count))[0]
     if (!longest) return { hidden, fits: false }
     longest.count += 1
@@ -47,20 +48,30 @@ const hideBetween = (rows: Sized[], ticket: string, from: number, to: number, ro
   return { hidden, fits: true }
 }
 // Which rows to hide, and where on the screen the row at `at`, whose top is at `top`, is to be: there, unless all rows of its ticket fit only elsewhere. Then
-// it is where `pointer` is still on one of them.
+// it is as near as can be, with `pointer` still on a row of the ticket or on dots.
 const planFor = (rows: Sized[], ticket: string, at: number, top: number, view: { top: number; bottom: number }, pointer: number) => {
   const own = rows.flatMap((each, index) => (each.ticket === ticket ? [index] : []))
   const first = own[0]!, last = own.at(-1)!
-  const above = hideBetween(rows, ticket, first, at, top - view.top - EDGE)
-  const below = hideBetween(rows, ticket, at, last, view.bottom - EDGE - top - rows[last]!.height)
+  const [start, end] = [view.top + EDGE, view.bottom - EDGE - rows[last]!.height] // Between which the tops of all its rows are to be.
+  const above = hideBetween(rows, ticket, first, at, (hidden) => wayBetween(rows, hidden, first, at) <= top - start)
+  const below = hideBetween(rows, ticket, at, last, (hidden) => wayBetween(rows, hidden, at, last) <= end - top)
   const plan = { hidden: new Set([...above.hidden, ...below.hidden]), top }
   if (above.fits && below.fits) return plan
-  const all = hideBetween(rows, ticket, first, last, 0).hidden
-  const size = wayBetween(rows, all, first, last) + rows[last]!.height
-  if (size > view.bottom - view.top - 2 * EDGE) return plan
-  const before = wayBetween(rows, all, first, at)
-  const lowest = Math.min(view.bottom - EDGE - size, pointer - 1), highest = Math.max(view.top + EDGE, pointer - size + 1)
-  return { hidden: all, top: Math.max(highest, Math.min(lowest, top - before)) + before }
+  const between = (least: number, to: number, most: number) => Math.max(least, Math.min(most, to))
+  const sizeOf = (hidden: ReadonlySet<number>) => wayBetween(rows, hidden, first, last)
+  const firstTop = (hidden: ReadonlySet<number>) => between(start, top - wayBetween(rows, hidden, first, at), end - sizeOf(hidden))
+  const isOnTicket = (hidden: ReadonlySet<number>) => {
+    const way = pointer - firstTop(hidden)
+    const row = rows.findLastIndex((_, index) => index >= first && index <= last && !hidden.has(index) && wayBetween(rows, hidden, first, index) <= way)
+    return row >= 0 && (rows[row]!.ticket === ticket ? way < sizeOf(hidden) + rows[last]!.height : way >= wayBetween(rows, hidden, first, row) + rows[row]!.height && hidden.has(row + 1))
+  }
+  const { hidden, fits } = hideBetween(rows, ticket, first, last, (hidden) => sizeOf(hidden) <= end - start && isOnTicket(hidden))
+  const before = wayBetween(rows, hidden, first, at)
+  if (fits) return { hidden, top: firstTop(hidden) + before }
+  // With all others hidden, the pointer is on the ticket wherever that stands around it.
+  const size = sizeOf(hidden)
+  if (size > end - start) return plan
+  return { hidden, top: between(Math.max(start, pointer - size - rows[last]!.height + 1), top - before, Math.min(end - size, pointer - 1)) + before }
 }
 
 // The part of the screen that shows the timeline. Where its tabs are in the page that scrolls, they stick over it.
@@ -69,6 +80,8 @@ const viewOf = (scrolls: HTMLElement) => {
   const tabs = scrolls.matches("[data-scrolls]") ? null : document.querySelector("[role=tablist]")
   return { top: Math.max(top, tabs?.getBoundingClientRect().bottom ?? 0), bottom }
 }
+
+const isWithin = ({ left, right, top, bottom }: DOMRect, x: number, y: number) => x >= left && x <= right && y >= top && y <= bottom
 
 // The elements that `timeline.tsx` gives this: each row is `data-row` with its id, in a part that slides, `data-slides`. What is of a ticket is `data-of`, its
 // number `data-number`. `above` and `below` are where the page gets room where it is too short to hold what is pointed at in its place.
@@ -84,7 +97,10 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
   const placed = useRef(0) // How far the page was last scrolled from here, which is not the reader.
   const heights = useRef(new Map<string, number>())
   const pointer = useRef({ x: -1, y: -1, isMouse: false })
-  const rest = useRef<{ timer: number; to: string | null } | null>(null)
+  const swollen = useRef<HTMLElement | null>(null) // The number that the mouse is on.
+  const rest = useRef<{ timer: number; to: string | null; row: string | null } | null>(null)
+  const shownAt = useRef<number | null>(null) // Where the page was put as it came back after it was hidden.
+  const isBack = useRef(false) // It was hidden while rows were folded.
   const slides = useRef<{ timer: number; all: Animation[]; moved: boolean } | null>(null)
 
   const rowOf = (id: string) => page.current!.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
@@ -120,14 +136,19 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     setFold(null)
   }
 
-  // What the mouse is on. The link of a row covers the lines in it, so what is under that counts too.
+  // What the mouse is on. The link of a row covers the lines in it, so what is under that counts too, and the number lets all presses through to it.
   const pointedAt = () => {
     const { x, y } = pointer.current
-    const all = document.elementsFromPoint(x, y)
+    const all = document.elementsFromPoint(x, y).filter((each) => page.current!.contains(each) || !each.contains(page.current))
     const top = all[0]
-    if (!top || !page.current!.contains(top) || top.closest("[data-floats]")) return { ticket: null, row: null }
-    const ticket = all.find((each): each is HTMLElement | SVGElement => page.current!.contains(each) && (each as HTMLElement).dataset.of !== undefined)?.dataset.of ?? null
-    return { ticket, row: top.closest("[data-number]")?.closest<HTMLElement>("[data-row]")?.dataset.row ?? null }
+    const isOn = top !== undefined && page.current!.contains(top) && !top.closest("[data-floats]")
+    const number = (isOn && top.closest("[data-row]")?.querySelector<HTMLElement>("[data-number]")) || null
+    const isOnNumber = number !== null && isWithin(number.getBoundingClientRect(), x, y)
+    swollen.current?.removeAttribute("data-pointed")
+    swollen.current = isOnNumber ? number : null
+    swollen.current?.setAttribute("data-pointed", "")
+    const own = isOn ? all.find((each): each is HTMLElement | SVGElement => page.current!.contains(each) && !each.closest("[data-bounce]") && (each as HTMLElement).dataset.of !== undefined) : undefined
+    return { ticket: own?.dataset.of ?? null, row: isOnNumber ? number.closest<HTMLElement>("[data-row]")!.dataset.row! : null }
   }
   const look = () => {
     const { ticket, row } = pointedAt()
@@ -135,9 +156,9 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     // The rows stay folded for as long as the mouse is on something of their ticket.
     const to = ticket !== null && (row !== null || ticket === fold?.ticket) ? ticket : null
     if (to === (fold?.ticket ?? null)) return stopResting()
-    if (rest.current && rest.current.to === to) return
+    if (rest.current && rest.current.to === to && (to === null || rest.current.row === row)) return
     stopResting()
-    rest.current = { to, timer: window.setTimeout(() => { rest.current = null; if (to === null) latest.current.putBack(); else latest.current.foldFor(to, row!) }, to === null ? REST_MS.back : REST_MS.fold) }
+    rest.current = { to, row, timer: window.setTimeout(() => { rest.current = null; if (to === null) latest.current.putBack(); else latest.current.foldFor(to, row!) }, to === null ? REST_MS.back : REST_MS.fold) }
   }
   // Something else may be under the mouse now, but what was not pointed at folds nothing.
   const lookAgain = () => { if (pointer.current.isMouse && fold === null) setLit(pointedAt().ticket) }
@@ -162,6 +183,8 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     }
     if (fold === null) { letGo(from?.atFoot ?? false); held.current = origin.current = null }
     placed.current = all.scrollTop
+    shownAt.current = isBack.current ? all.scrollTop : null
+    isBack.current = false
     const ended = () => { const { moved } = slides.current!; slides.current = null; if (moved) latest.current.look(); else latest.current.lookAgain() }
     const moves: Animation[] = []
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) for (const each of page.current!.querySelectorAll<HTMLElement>("[data-slides]")) {
@@ -172,6 +195,24 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     }
     slides.current = { all: moves, moved: false, timer: window.setTimeout(ended, moves.length > 0 ? SLIDE_MS : 0) }
   }, [fold]) // eslint-disable-line
+
+  // Hidden, as by another tab, nothing tells where the mouse goes, so it comes back as it was before anything was pointed at. A panel of the dock then goes to
+  // where it was scrolled as it was hidden, and tells of that.
+  useLayoutEffect(() => {
+    const panel = page.current!.closest("[data-scrolls]")
+    const back = () => { if (shownAt.current !== null && latest.current.fold === null) put(scroller(page.current), shownAt.current); shownAt.current = null }
+    panel?.addEventListener("putback", back)
+    return () => {
+      panel?.removeEventListener("putback", back)
+      pointer.current = { x: -1, y: -1, isMouse: false }
+      swollen.current?.removeAttribute("data-pointed")
+      setLit(null)
+      if (latest.current.fold === null) return
+      next.current = { top: 0, before: new Map() }
+      isBack.current = true
+      setFold(null)
+    }
+  }, []) // eslint-disable-line
 
   // Another row of the ticket came or went. Once the reader has scrolled, what is folded stays as it is.
   const own = fold && ownOf(rows, fold.ticket)
@@ -187,17 +228,19 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     const own = page.current!
     const scrolls = scroller(own)
     let touchedAt = -Infinity
+    let isFirst = false // The first that is told of a mouse after a touch only says where it is, as where a browser makes one up.
     const point = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") { touchedAt = event.timeStamp; pointer.current.isMouse = false; return }
+      if (event.pointerType !== "mouse") { touchedAt = event.timeStamp; isFirst = true; pointer.current.isMouse = false; return }
       if (event.timeStamp - touchedAt < TOUCH_MS) return
-      const { x, y, isMouse } = pointer.current
+      const { x, y } = pointer.current
       pointer.current = event.type === "pointerleave" ? { x: -1, y: -1, isMouse: true } : { x: event.clientX, y: event.clientY, isMouse: true }
-      if (isMouse && x === pointer.current.x && y === pointer.current.y) return // The page moved under it.
+      if (isFirst) { isFirst = false; pointer.current.isMouse = false; return }
+      if (x === pointer.current.x && y === pointer.current.y) return // The page moved under it.
       if (slides.current) slides.current.moved = true; else latest.current.look()
     }
     const scrolled = () => {
       if (slides.current || Math.abs(scrolls.scrollTop - placed.current) <= 2) return
-      if (latest.current.fold) origin.current = null; else latest.current.lookAgain()
+      if (latest.current.fold) origin.current = null; else { stopResting(); latest.current.lookAgain() }
     }
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && latest.current.fold) { latest.current.putBack(); setLit(null) } }
     const told = scrolls === document.documentElement ? document : scrolls // The page as a whole says it there.
@@ -219,5 +262,18 @@ export function useFold({ page, above, below }: Parts, rows: Entry[], { holdsFor
     if (latest.current.fold?.ticket === ticket) { setLit(null); latest.current.putBack() }
     else { setLit(ticket); latest.current.foldFor(ticket, row) }
   }, []) // eslint-disable-line
-  return { lit, fold, held, toggle }
+  // A finger on the number of a row presses the link that covers the row. That then does as the number does, and nothing else.
+  const isTouch = useRef(false)
+  const pressOf = (ticket: string, row: string) => ({
+    onPointerDownCapture: ({ pointerType }: { pointerType: string }) => { isTouch.current = pointerType !== "mouse" },
+    onClickCapture: (event: MouseEvent<HTMLElement>) => {
+      if (!isTouch.current || event.detail === 0 || !(event.target as Element).closest("[data-whole]")) return
+      const own = event.currentTarget.getBoundingClientRect(), { left, width } = event.currentTarget.querySelector("[data-number]")!.getBoundingClientRect()
+      if (Math.abs(event.clientX - left - width / 2) > Math.max(FINGER, width) / 2 || event.clientY > own.top + FINGER) return
+      event.preventDefault()
+      event.stopPropagation()
+      toggle(ticket, row)
+    },
+  })
+  return { lit, fold, held, toggle, pressOf }
 }

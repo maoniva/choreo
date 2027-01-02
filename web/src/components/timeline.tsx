@@ -1,5 +1,5 @@
 import { BotIcon, ChevronRightIcon, EllipsisIcon } from "lucide-react"
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { alarmsIn, EventPane, Findings, hasFindings, KIND_ICONS, Notes, useOpened } from "@/components/activity-feed"
 import { ToNewest } from "@/components/foot"
@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow, useTimeline, type Activity, type Lane, type Spec, type Stage, type TicketRow, type TimelinePage, type TimelineRow } from "@/lib/live"
-import { FOLDED, useFold, type Entry } from "@/lib/fold"
+import { FOLDED, HEADING, useFold, type Entry } from "@/lib/fold"
 import { hrefTo } from "@/lib/route"
 import { KeepsPlace, scroller, useStaysAtFoot } from "@/lib/screen"
 import { cn } from "@/lib/utils"
@@ -35,7 +35,9 @@ export const widthOf = (lanes: Lane[]) => x(Math.max(0, ...lanes.map(({ lane }) 
 // The ticket that is brought out, if any: what is of others dims.
 const Lit = createContext<string | null>(null)
 const DIM = "opacity-25"
+const DIM_IN = "*:opacity-25" // What is in it.
 const FADES = "transition-opacity motion-reduce:transition-none"
+const FADES_IN = "*:transition-opacity motion-reduce:*:transition-none"
 const useDims = (ticket: string | null) => { const lit = useContext(Lit); return lit !== null && ticket !== null && ticket !== lit }
 
 // The run as a line, and a line for each ticket that leaves it and comes back, with an icon for each thing that happened. The newest is at the bottom.
@@ -77,8 +79,9 @@ function Shown({ spec, value, loads, limit, setLimit }: { spec: Spec; value: Tim
   const top = useRef<HTMLDivElement>(null)
   const foot = useRef<HTMLDivElement>(null)
   const entries = rows.map((row): Entry => ({ id: row.id, ticket: ticketOf(row)?.id ?? null, day: dayOf(row.at, now) }))
-  const { lit, fold, held, toggle } = useFold({ page, above: top, below: foot }, entries, holds)
+  const { lit, fold, held, toggle, pressOf } = useFold({ page, above: top, below: foot }, entries, holds)
   const place = usePlace(list, rows, spec, fold !== null)
+  const [reported] = useState(() => new Set<string>()) // The rows whose report is open, also while they are folded.
   const tickets = useMemo(() => new Map(spec.tickets.map((each) => [each.id, each])), [spec])
   const waiting = spec.tickets.filter(({ order, runs, stage }) => order === null && runs === 0 && stage !== "landed").length
   const first = comingIn(rows[0]!)
@@ -105,11 +108,11 @@ function Shown({ spec, value, loads, limit, setLimit }: { spec: Spec; value: Tim
     const name = `${ticket ? `${spoken(ticket.label)}: ` : ""}${spoken(said.what)}`
     shown.push(
       <div key={row.id} role="listitem" data-slides={row.id}>
-        {day !== before && between(comingIn(row), <p className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">{day}</p>)}
-        <div data-row={row.id} data-of={ticket?.id} className="group/row relative flex" {...tipsWhereCut(title)}>
+        {day !== before && between(comingIn(row), <p style={{ height: HEADING }} className="px-2 pt-3 text-xs font-medium text-muted-foreground">{day}</p>)}
+        <div data-row={row.id} data-of={ticket?.id} className="group/row relative flex touch-manipulation" {...tipsWhereCut(title)} {...(ticket && pressOf(ticket.id, row.id))}>
           <Graph row={row} />
           <Words said={said} at={row.at} title={title} place={place} folds={row.turn !== null && ticket === null} holdsWhile={holdsWhile}
-            dims={lit !== null && ticket !== null && ticket.id !== lit} number={ticket && <Followed label={ticket.label} beside={title !== ""} isOn={fold?.ticket === ticket.id} onToggle={() => toggle(ticket.id, row.id)} />} />
+            ticket={ticket?.id} wasOpen={reported.has(row.id)} onOpens={(isOpen) => { if (isOpen) reported.add(row.id); else reported.delete(row.id) }} number={ticket && <Followed label={ticket.label} beside={title !== ""} isOn={fold?.ticket === ticket.id} onToggle={() => toggle(ticket.id, row.id)} />} />
           {ticket ? <Whole name={name} href={hrefTo(spec.key, "timeline", ticket.id)} className={WHOLE} />
             : row.turn ? <Whole name={name} href={agentUrl(row.turn.agent)} className={WHOLE} />
             : <Whole name={name} onPress={() => setOpened(row.event)} className={WHOLE} />}
@@ -139,20 +142,13 @@ function Shown({ spec, value, loads, limit, setLimit }: { spec: Spec; value: Tim
   )
 }
 
-// The number of a row's ticket, over the link of the row. A press on it by touch or key brings its ticket out, and one of the mouse, which does that by
-// pointing, opens the details as elsewhere on the row. It swells a little with the mouse on its row, and more with the mouse on itself.
+// The number of a row's ticket, which brings that out: with the mouse on it, by a tap or by key. The link of the row covers it, and takes what is pressed there
+// (`pressOf`), so that it is a link for the mouse. It swells a little with the mouse on its row, and more with the mouse on itself.
 function Followed({ label, beside, isOn, onToggle }: { label: string; beside: boolean; isOn: boolean; onToggle: () => void }) {
   const spoken = useSpoken()
-  const isMouse = useRef(false)
-  const press = (event: MouseEvent<HTMLElement>) => {
-    const byMouse = isMouse.current && event.detail > 0
-    isMouse.current = false
-    if (!byMouse) return onToggle()
-    event.currentTarget.closest("[data-row]")!.querySelector("[data-whole]")!.dispatchEvent(new window.MouseEvent("click", event.nativeEvent))
-  }
   return (
-    <button type="button" data-number aria-pressed={isOn} aria-label={`Follow ${spoken(label)}`} onPointerDown={({ pointerType }) => { isMouse.current = pointerType === "mouse" }} onClick={press}
-      className="relative z-20 flex h-5 shrink-0 touch-manipulation items-center rounded-full outline-none select-none [-webkit-touch-callout:none] transition-transform duration-150 motion-reduce:transition-none group-hover/row:scale-110 hover:scale-130! focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-3">
+    <button type="button" data-number aria-pressed={isOn} aria-label={`Follow ${spoken(label)}`} onClick={onToggle}
+      className="pointer-events-none flex h-5 shrink-0 items-center rounded-full outline-none transition-transform duration-150 motion-reduce:transition-none group-hover/row:scale-110 data-pointed:scale-130! focus-visible:ring-[3px] focus-visible:ring-ring/50">
       <Written beside={beside}>{label}</Written>
     </button>
   )
@@ -193,10 +189,15 @@ export function Straight({ of, y1 = "0", y2 = "100%", cut = false }: { of: Drawn
     </>
   )
 }
-// From one lane to another.
+// From one lane to another. What it can be pointed at in is narrower, since it crosses the lines between.
 function Bend({ of, d }: { of: Lane; d: string }) {
   const dims = useDims(of.ticket)
-  return <path data-stage={of.stage} d={d} className={cn(line, FADES, dims && DIM)} />
+  return (
+    <>
+      <path data-stage={of.stage} d={d} className={cn(line, FADES, dims && DIM)} />
+      <path d={d} data-of={of.ticket} strokeWidth={STEP / 2} strokeLinecap="butt" className="[pointer-events:stroke] stroke-transparent" />
+    </>
+  )
 }
 // As high as what it is beside, whose height it leaves alone.
 export const Drawing = ({ width, children, beside }: { width: number; children: ReactNode; beside?: ReactNode }) => (
@@ -229,7 +230,7 @@ function Icon({ row, left }: { row: TimelineRow; left: number }) {
   const ticket = ticketOf(row)?.id ?? null
   const dims = useDims(ticket)
   // Only what is in it dims, or the line behind it would show.
-  return <OnLine of={ticket ?? undefined} stage={stageOf(row) ?? row.on?.stage ?? null} left={left} alarms={row.event !== null && alarmsIn(row.event)} className={cn("bg-background *:transition-opacity motion-reduce:*:transition-none", dims && "*:opacity-25")}>{kindIcon(row)}</OnLine>
+  return <OnLine of={ticket ?? undefined} stage={stageOf(row) ?? row.on?.stage ?? null} left={left} alarms={row.event !== null && alarmsIn(row.event)} className={cn("bg-background", FADES_IN, dims && DIM_IN)}>{kindIcon(row)}</OnLine>
 }
 export const stageOf = ({ turn, event, merge }: Happened) => (merge?.outcome === "landed" ? "landed" : (turn ?? event).stage)
 // What shows in the place of the stage's own icon, if anything.
@@ -319,10 +320,12 @@ function usePlace(list: RefObject<HTMLElement | null>, rows: TimelineRow[], spec
   return place
 }
 
-// `number`: that of its ticket. `folds`: what an agent without a ticket reported folds out here, since a press opens its thread.
-export function Words({ said, at, title, place, folds, holdsWhile, number = null, dims = false }: { said: Saying; at: string; title: string; number?: ReactNode; dims?: boolean; place: Place; folds: boolean; holdsWhile: (change: () => void) => void }) {
+// `number`: that of its `ticket`. `folds`: what an agent without a ticket reported folds out here, since a press opens its thread. It `wasOpen` when this was
+// last on the page.
+export function Words({ said, at, title, place, folds, holdsWhile, number = null, ticket, wasOpen = false, onOpens }: { said: Saying; at: string; title: string; number?: ReactNode; ticket?: string; wasOpen?: boolean; onOpens?: (isOpen: boolean) => void; place: Place; folds: boolean; holdsWhile: (change: () => void) => void }) {
   const { what, took, asks, more, running, cloud, alarms, notes } = said
-  const [unfolded, setUnfolded] = useState(false)
+  const [unfolded, setUnfolded] = useState(wasOpen)
+  const dims = useDims(ticket ?? null)
   const about = <>{asks && <> <span data-asks className="whitespace-nowrap">· waits for an answer</span></>}{more && <> · <Written>{more}</Written></>}{cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</>
   const did = <span data-did className={cn("whitespace-nowrap", alarms && "font-medium text-destructive")}>{[what, took].filter(Boolean).join(" · ")}</span>
   const isBelow = place === "below"
@@ -353,7 +356,7 @@ export function Words({ said, at, title, place, folds, holdsWhile, number = null
         )}
       </div>
       {folds && notes.length > 0 && (
-        <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("z-20 -ml-2.5 w-fit text-xs text-muted-foreground", FINGER_BELOW)} onClick={() => holdsWhile(() => setUnfolded(!unfolded))}>
+        <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("z-20 -ml-2.5 w-fit text-xs text-muted-foreground", FINGER_BELOW)} onClick={() => { onOpens?.(!unfolded); holdsWhile(() => setUnfolded(!unfolded)) }}>
           What it reported<ChevronRightIcon className={cn("transition-transform", unfolded && "rotate-90")} />
         </Button>
       )}
