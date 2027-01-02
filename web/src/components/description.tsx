@@ -14,21 +14,22 @@ import { plural } from "@/lib/words"
 import { siteIn } from "@/lib/workspace"
 
 export type Shown = { spec: string; ticket: string | null; view: "issue" | "pull" }
-export function Outside({ url }: { url: string }) {
+// `label`: what it is called there, in place of the site's name.
+export function Outside({ url, label }: { url: string; label?: string }) {
   const site = siteIn(useLive().state.workspaces, url)
-  return <ButtonLink variant="ghost" className="-mr-2 text-muted-foreground" aria-label={`Open in ${site}`} href={url}>{site}<ExternalLinkIcon /></ButtonLink>
+  return <ButtonLink variant="ghost" className="-mr-2 text-muted-foreground" aria-label={`Open ${label ? `${label} ` : ""}in ${site}`} href={url}>{label ?? site}<ExternalLinkIcon /></ButtonLink>
 }
 
 // In the place of text on its way.
 export const Lines = () => <div className="flex flex-col gap-2" aria-label="Loading">{["w-full", "w-11/12", "w-2/3"].map((width) => <Skeleton key={width} className={cn("h-4", width)} />)}</div>
 
-// What a ticket, a spec or a pull request says of itself, read once it is on screen.
-export function Description({ of, url }: { of: Shown; url: string }) {
+// What a ticket, a spec or a pull request says of itself, read once it is on screen. A long one is folded, unless it is shown `whole`.
+export function Description({ of, url, whole = false }: { of: Shown; url: string; whole?: boolean }) {
   const { state } = useLive()
   const { value, failure } = useDetails(of)
   if (!value) return failure?.lasting ? <Failed of={failure} /> : <Lines />
   if (value.body === null) return <p className="text-muted-foreground">Choreo cannot read descriptions in {siteIn(state.workspaces, url)}.</p>
-  return value.body.trim() === "" ? <p className="text-muted-foreground">It has no description.</p> : <Folded text={value.body} />
+  return value.body.trim() === "" ? <p className="text-muted-foreground">It has no description.</p> : <Words text={value.body} whole={whole} />
 }
 
 // The pane of what an address names, where Choreo has one.
@@ -44,14 +45,14 @@ function usePaneOf() {
   }
 }
 
-function Folded({ text }: { text: string }) {
+function Words({ text, whole }: { text: string; whole: boolean }) {
   const words = useRef<HTMLDivElement>(null)
   const paneOf = usePaneOf()
   const follow = (event: MouseEvent) => {
     const pane = paneOf((event.target as Element).closest("a")?.href ?? "")
     if (pane) { event.preventDefault(); location.hash = pane }
   }
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(whole)
   const [more, setMore] = useState(false)
   useLayoutEffect(() => { const { current } = words; if (current && !open) setMore(current.scrollHeight > current.clientHeight + 4) }, [text, open])
   return (

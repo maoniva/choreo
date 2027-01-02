@@ -8,25 +8,29 @@ import { useThreadRoute } from "@/lib/route"
 
 // Details beside the page, and on a phone from its foot, where a swipe closes them. They make way for a thread that is
 // opened from them, and are there again after it.
-export function DetailSheet({ open: isOpen, onClose, title, about, children }: { open: boolean; onClose: () => void; title: ReactNode; about?: ReactNode; children: ReactNode }) {
+export function DetailFrame({ open: isOpen, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const mobile = useIsMobile()
   const open = useThreadRoute() === null && isOpen
   const onOpenChange = (to: boolean) => { if (!to && !isViewing()) onClose() }
-  const inside = (
-    <>
-      <SheetHeader className="gap-1 pr-12 max-md:pr-4">
-        <SheetTitle className="leading-snug wrap-anywhere">{title}</SheetTitle>
-        {about && <SheetDescription className="flex flex-wrap items-center gap-x-1.5">{about}</SheetDescription>}
-      </SheetHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pb-[calc(var(--keyboard,0px)+1rem)] pb-[calc(max(env(safe-area-inset-bottom),var(--keyboard,0px))+1rem)] select-text">{children}</div>
-    </>
-  )
-  if (!mobile) return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="gap-0 data-[side=right]:sm:max-w-lg">{inside}</SheetContent></Sheet>
+  if (!mobile) return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="gap-0 data-[side=right]:sm:max-w-lg">{children}</SheetContent></Sheet>
   return (
     <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
       <DrawerPrimitive.VirtualKeyboardProvider>
-        <DrawerContent className="data-[swipe-axis=y]:[--drawer-content-height:90dvh] data-[swipe-axis=y]:[--drawer-content-max-height:90dvh]">{inside}</DrawerContent>
+        <DrawerContent className="data-[swipe-axis=y]:[--drawer-content-height:90dvh] data-[swipe-axis=y]:[--drawer-content-max-height:90dvh]">{children}</DrawerContent>
       </DrawerPrimitive.VirtualKeyboardProvider>
     </Drawer>
   )
 }
+
+type Parts = { title: ReactNode; about?: ReactNode; children: ReactNode }
+// What is in them: a title, and below it what scrolls.
+export const DetailParts = ({ title, about, children }: Parts) => (
+  <>
+    <SheetHeader className="gap-1 pr-12 max-md:pr-4">
+      <SheetTitle className="leading-snug wrap-anywhere">{title}</SheetTitle>
+      {about && <SheetDescription className="flex flex-wrap items-center gap-x-1.5">{about}</SheetDescription>}
+    </SheetHeader>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pb-[calc(var(--keyboard,0px)+1rem)] pb-[calc(max(env(safe-area-inset-bottom),var(--keyboard,0px))+1rem)] select-text">{children}</div>
+  </>
+)
+export const DetailSheet = ({ open, onClose, ...parts }: Parts & { open: boolean; onClose: () => void }) => <DetailFrame open={open} onClose={onClose}><DetailParts {...parts} /></DetailFrame>
