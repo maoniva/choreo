@@ -124,6 +124,8 @@ write in a project without a run goes to its lead thread, which the first messag
   In a browser on a phone a project's page scrolls as a whole, so that Safari shrinks its bar, and nothing
   of ours follows the keyboard: Safari moves the message box itself. In the iPhone app a part of the page scrolls below
   the header and `lib/keyboard.ts` follows the keyboard (`docs/app.md`); `scroller()` in `lib/screen.ts` is whichever scrolls.
+  In the timeline, what the mouse is on dims the rows and lines of other tickets, and on a ticket's number the rows between its own fold (`lib/fold.ts`). By touch or key a press on the number does both.
+  While rows are folded, the row that was pointed at is what the page holds in its place, and not its foot.
   The chat, the timeline and every thread open at their newest and follow it until the reader scrolls up (`useStaysAtFoot` there). The message box floats outside of what scrolls,
   so that it does not bounce with it (`components/foot.tsx`). A message's time and Reply are below it (`components/said.tsx`): with a mouse on hover or focus, and by touch
   after a tap, and always on the last message before a pause and on the agents' newest. Where the tabs are in one row, the top part above them makes room as the reader scrolls, and comes back at the start
