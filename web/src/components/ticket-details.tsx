@@ -32,7 +32,7 @@ export function TicketDetails({ spec, ticket, tab, onTab }: { spec: Spec; ticket
             <div className="min-h-0 overflow-hidden"><WhoWorks ticket={ticket} /></div>
           </div>
         </div>
-        <DetailTabs tabs={[{ value: "timeline", name: "Timeline" }, { value: "ticket", name: "Ticket" }, ...(ticket.pr ? [{ value: "pull", name: "PR" }] : [])]}>
+        <DetailTabs<TicketTab> tabs={[{ value: "timeline", name: "Timeline" }, { value: "ticket", name: "Ticket" }, ...(ticket.pr ? [{ value: "pull", name: "PR" } as const] : [])]}>
           {at === "ticket" && <Outside url={ticket.url} />}
           {at === "pull" && <Outside url={ticket.pr!.url} label={ticket.pr!.label} />}
         </DetailTabs>
@@ -126,20 +126,21 @@ function useSmallHead() {
   const [isSmall, setIsSmall] = useState(false)
   const small = useRef(false)
   const turned = useRef(0) // As far up as it was scrolled while the header is whole, and as far down while it is small.
-  const room = useRef(0) // The `--head` that was last set.
+  const whole = useRef(0) // The `--head` that was last set.
   const set = (to: boolean) => { small.current = to; setIsSmall(to) }
   // Not while it is small or on its way, when its height says nothing of the whole.
   const measure = () => {
     const at = head.current
     if (!at || small.current || at.getAnimations({ subtree: true }).some((each) => each instanceof CSSTransition)) return
-    const { current: scrolled } = box
-    const taller = at.offsetHeight - room.current
-    room.current = at.offsetHeight
+    const scrolled = box.current!
+    const was = scrolled.scrollTop // Before the room changes, with which the browser moves what is near the end.
+    const taller = at.offsetHeight - whole.current
+    whole.current = at.offsetHeight
     at.parentElement!.style.setProperty("--head", `${at.offsetHeight}px`)
     // What is read stays where it is, unless that is the start, which stays below the header.
-    if (taller === 0 || !scrolled || scrolled.scrollTop <= 0) return
-    scrolled.scrollTop += taller
-    turned.current += taller
+    if (taller === 0 || was <= 0) return
+    scrolled.scrollTop = was + taller
+    turned.current += scrolled.scrollTop - was
   }
   useLayoutEffect(() => {
     const resized = new ResizeObserver(measure)

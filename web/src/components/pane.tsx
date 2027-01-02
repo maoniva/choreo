@@ -14,17 +14,18 @@ import { clock, stateOf } from "@/lib/words"
 export type View = "update" | "issue" | "pull"
 // A ticket, or without one the spec itself, and what happened to it if that was opened.
 export type Subject = { ticket: Ticket | null; event: Activity | null; view: View }
+const keyOf = ({ ticket, event, view }: Subject) => `${ticket?.id} ${event?.id} ${view}`
 
 type Waiting = { title: string; failure: Failure | null }
 export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: Spec | null; subject: Subject | null; waiting?: Waiting | null; onClose: () => void }) {
   // What it showed stays while it slides away.
   const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
   // The tab of a ticket that the reader chose. Kept here, since what is in the details goes while a thread is read over them.
-  const [chosen, setChosen] = useState<{ key: string; tab: TicketTab } | null>(null)
-  // What is opened anew starts at its own tab. Forgotten only then, so that no tab changes while the details slide away.
-  const isOpen = subject !== null
-  const [wasOpen, setWasOpen] = useState(isOpen)
-  if (isOpen !== wasOpen) { setWasOpen(isOpen); if (isOpen) setChosen(null) }
+  const [chosen, setChosen] = useState<TicketTab | null>(null)
+  // Whatever is opened starts at its own tab. Closing forgets nothing yet, so that no tab changes while the details slide away.
+  const opened = subject && keyOf(subject)
+  const [wasOpened, setWasOpened] = useState(opened)
+  if (opened !== wasOpened) { setWasOpened(opened); if (opened !== null) setChosen(null) }
   if (given && subject) last.current = { spec: given, subject }
   if (waiting) return (
     <DetailSheet open onClose={onClose} title={<Written>{waiting.title}</Written>}>
@@ -34,12 +35,12 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   if (!last.current) return null
   const { spec, subject: shown } = last.current
   const { ticket } = shown
-  const key = `${ticket?.id} ${shown.event?.id} ${shown.view}`
+  const key = keyOf(shown)
   // What happened to a ticket is in its timeline, so what was opened of that leads there.
-  const tab = chosen?.key === key ? chosen.tab : shown.view === "pull" ? "pull" : "timeline"
+  const tab = chosen ?? (shown.view === "pull" ? "pull" : "timeline")
   return (
-    <DetailFrame open={isOpen} onClose={onClose}>
-      {ticket ? <TicketDetails key={key} spec={spec} ticket={ticket} tab={tab} onTab={(tab) => setChosen({ key, tab })} />
+    <DetailFrame open={subject !== null} onClose={onClose}>
+      {ticket ? <TicketDetails key={key} spec={spec} ticket={ticket} tab={tab} onTab={setChosen} />
         : <SpecDetails key={key} spec={spec} event={shown.event} view={shown.view} />}
     </DetailFrame>
   )

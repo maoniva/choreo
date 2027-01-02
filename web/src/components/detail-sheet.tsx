@@ -37,7 +37,7 @@ export const DetailParts = ({ title, about, children }: Parts) => (
 export const DetailSheet = ({ open, onClose, ...parts }: Parts & { open: boolean; onClose: () => void }) => <DetailFrame open={open} onClose={onClose}><DetailParts {...parts} /></DetailFrame>
 
 // The row of their tabs, with what belongs to the open one at its right.
-export const DetailTabs = ({ tabs, children }: { tabs: { value: string; name: string }[]; children?: ReactNode }) => (
+export const DetailTabs = <Value extends string>({ tabs, children }: { tabs: { value: Value; name: string }[]; children?: ReactNode }) => (
   <div className="flex h-9 items-center justify-between gap-3 px-4">
     <TabsList variant="line" className="gap-7 p-0 group-data-horizontal/tabs:h-9">
       {tabs.map(({ value, name }) => <TabsTrigger key={value} value={value} className="h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]">{name}</TabsTrigger>)}

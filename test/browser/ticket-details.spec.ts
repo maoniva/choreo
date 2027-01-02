@@ -33,6 +33,9 @@ const withWords = (page: Page) => page.route("**/api/details?*", async (route) =
   await route.fulfill({ response, json: { ...(await response.json()), body: LINES } });
 });
 
+// The page reads on until it closes, and a read that is changed on its way may be cut off by that.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 test("a ticket has the tabs Timeline and Ticket, and PR once there is a pull request", async ({ page, choreo }) => {
   await open(page, choreo);
   await expect(details(page).getByRole("tab")).toHaveText(["Timeline", "Ticket"]);
@@ -81,6 +84,17 @@ test("an address opens its own tab again, whatever tab was chosen before", async
     await expect(tab(page, own)).toHaveAttribute("aria-selected", "true");
     await page.goBack();
     await expect(details(page)).toHaveCount(0);
+  }
+});
+
+test("going from one address straight to another opens the tab of each", async ({ page, choreo }) => {
+  addPull(choreo);
+  await open(page, choreo);
+  await tab(page, "Ticket").click();
+  await expect(tab(page, "Ticket")).toHaveAttribute("aria-selected", "true");
+  for (const [address, own] of [[`${TICKET}/pull`, "PR"], [TICKET, "Timeline"]] as const) {
+    await page.evaluate((to) => { location.hash = to; }, address);
+    await expect(tab(page, own)).toHaveAttribute("aria-selected", "true");
   }
 });
 
@@ -189,9 +203,10 @@ test("scrolling down leaves one line of the title and the tabs, scrolling up bri
   expect(await scrolls(page).evaluate((box) => box.scrollTop)).toBe(0);
 });
 
-test("the text stays where it is when the header got taller while it was small", async ({ page, choreo }) => {
+// Scrolled to 500, or to the end, while the header is small. Then back up, which shows the whole of it again.
+for (const [name, from, to, end, up] of [["taller", 1, 10, false, 40], ["shorter", 10, 1, false, 40], ["taller", 1, 10, true, 14], ["shorter", 10, 1, true, 14]] as const) test(`the text stays where it is when the header got ${name} while it was small${end ? ", also near the end" : ""}`, async ({ page, choreo }) => {
   await withWords(page);
-  let count = 1;
+  let count: number = from;
   await page.route("**/api/state", async (route) => {
     const state = await (await route.fetch(AGAIN)).json();
     for (const spec of state.specs) for (const ticket of spec.tickets) if (ticket.id === "1200") {
@@ -202,23 +217,27 @@ test("the text stays where it is when the header got taller while it was small",
   await open(page, choreo);
   await tab(page, "Ticket").click();
   const head = details(page).locator("[data-slot=details-head]");
-  const line = details(page).getByText("Line 20", { exact: true });
+  const badges = head.locator("a[data-stage]");
+  const line = details(page).getByText(end ? "Line 115" : "Line 20", { exact: true });
   await expect(line).toBeAttached();
+  await expect(badges).toHaveCount(from);
   const room = () => scrolls(page).evaluate((box) => parseFloat(getComputedStyle(box).paddingTop));
-  await expect.poll(async () => (await boxOf(head)).height).toBeCloseTo(await room(), 0);
+  const isWhole = () => expect.poll(async () => (await boxOf(head)).height - (await room())).toBeCloseTo(0, 0);
+  await isWhole();
   const before = await room();
-  await scrollTo(page, 500);
-  await expect(head.getByRole("link").first()).not.toBeInViewport();
+  const start = end ? await scrolls(page).evaluate((box) => box.scrollHeight - box.clientHeight) : 500;
+  await scrollTo(page, start);
+  await expect(badges.first()).not.toBeInViewport();
   const at = (await boxOf(line)).y;
-  count = 10;
-  await expect(head.locator("a[data-stage]")).toHaveCount(10);
+  count = to;
+  await expect(badges).toHaveCount(to);
   expect((await boxOf(line)).y).toBeCloseTo(at, 0);
-  await scrollTo(page, 460);
-  await expect.poll(room).toBeGreaterThan(before + 20);
-  await expect.poll(async () => (await boxOf(head)).height).toBeCloseTo(await room(), 0);
-  expect((await boxOf(line)).y).toBeCloseTo(at + 40, 0);
+  await scrollTo(page, start - up);
+  await expect.poll(async () => Math.abs((await room()) - before)).toBeGreaterThan(20);
+  await isWhole();
+  expect((await boxOf(line)).y).toBeCloseTo(at + up, 0);
   // It stays whole.
-  await expect(head.getByRole("link").first()).toBeInViewport();
+  await expect(badges.first()).toBeInViewport();
 });
 
 for (const [name, status, ended] of [["Stopped", "failed", ago(2)], ["Paused", "paused", null]] as const) test(`that a ticket is ${name.toLowerCase()}, and why, shows on every tab`, async ({ page, choreo }) => {
