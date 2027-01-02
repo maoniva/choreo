@@ -1,5 +1,5 @@
 import { BotIcon, ChevronRightIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { alarmsIn, EventPane, Findings, hasFindings, KIND_ICONS, Notes, useOpened } from "@/components/activity-feed"
 import { ToNewest } from "@/components/foot"
@@ -61,10 +61,10 @@ function useKept(value: TimelinePage, stays: RefObject<boolean>, setLimit: (to: 
 function Shown({ spec, value, loads, limit, setLimit }: { spec: Spec; value: TimelinePage; loads: boolean; limit: number; setLimit: (to: number) => void }) {
   const now = useNow()
   const spoken = useSpoken()
-  const { page, atFoot, toFoot, holds, stays } = useStaysAtFoot()
+  const { page, atFoot, toFoot, holdsWhile, stays } = useStaysAtFoot()
   const { rows, total } = useKept(value, stays, setLimit)
   const older = total - rows.length
-  const [opened, setOpened] = useOpened<Activity>()
+  const [opened, setOpened] = useOpened()
   const list = useRef<HTMLDivElement>(null)
   const place = usePlace(list, rows, spec)
   const tickets = useMemo(() => new Map(spec.tickets.map((each) => [each.id, each])), [spec])
@@ -92,7 +92,7 @@ function Shown({ spec, value, loads, limit, setLimit }: { spec: Spec; value: Tim
                 {(!before || dayOf(before.at, now) !== day) && between(comingIn(row), <p className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">{day}</p>)}
                 <div data-row className="group/row relative flex">
                   <Graph row={row} />
-                  <Words said={said} at={row.at} label={ticket?.label ?? null} title={ticket ? (tickets.get(ticket.id)?.title ?? "") : ""} place={place} folds={row.turn !== null && ticket === null} onFold={holds} />
+                  <Words said={said} at={row.at} label={ticket?.label ?? null} title={ticket ? (tickets.get(ticket.id)?.title ?? "") : ""} place={place} folds={row.turn !== null && ticket === null} holdsWhile={holdsWhile} />
                   {ticket ? <Whole name={name} href={hrefTo(spec.key, "timeline", ticket.id)} className={WHOLE} />
                     : row.turn ? <Whole name={name} href={agentUrl(row.turn.agent)} className={WHOLE} />
                     : <Whole name={name} onPress={() => setOpened(row.event)} className={WHOLE} />}
@@ -232,11 +232,11 @@ function usePlace(list: RefObject<HTMLElement | null>, rows: TimelineRow[], spec
   return place
 }
 
-// `folds`: what an agent without a ticket reported folds out here, since a press opens its thread. `onFold` hears of it before it does.
-function Words({ said, at, label, title, place, folds, onFold }: { said: Saying; at: string; label: string | null; title: string; place: Place; folds: boolean; onFold: (event: MouseEvent) => void }) {
+// `folds`: what an agent without a ticket reported folds out here, since a press opens its thread.
+function Words({ said, at, label, title, place, folds, holdsWhile }: { said: Saying; at: string; label: string | null; title: string; place: Place; folds: boolean; holdsWhile: (change: () => void) => void }) {
   const { what, took, asks, more, running, cloud, alarms, notes } = said
   const [unfolded, setUnfolded] = useState(false)
-  const about = <>{asks && <span data-asks className="whitespace-nowrap"> · waits for an answer</span>}{more && <> · <Written>{more}</Written></>}{cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</>
+  const about = <>{asks && <> <span data-asks className="whitespace-nowrap">· waits for an answer</span></>}{more && <> · <Written>{more}</Written></>}{cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</>
   const did = <span data-did className={cn("whitespace-nowrap", alarms && "font-medium text-destructive")}>{[what, took].filter(Boolean).join(" · ")}</span>
   const isBelow = place === "below"
   return (
@@ -266,7 +266,7 @@ function Words({ said, at, label, title, place, folds, onFold }: { said: Saying;
         )}
       </div>
       {folds && notes.length > 0 && (
-        <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("z-20 -ml-2.5 w-fit text-xs text-muted-foreground", FINGER_BELOW)} onClick={(event) => { onFold(event); setUnfolded(!unfolded) }}>
+        <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("z-20 -ml-2.5 w-fit text-xs text-muted-foreground", FINGER_BELOW)} onClick={() => holdsWhile(() => setUnfolded(!unfolded))}>
           What it reported<ChevronRightIcon className={cn("transition-transform", unfolded && "rotate-90")} />
         </Button>
       )}

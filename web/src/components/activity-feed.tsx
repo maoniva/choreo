@@ -25,7 +25,7 @@ export function ActivityFeed({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
   const [limit, setLimit] = useState(PAGE)
   const now = useNow()
   const { value, fresh, failure } = useActivity({ spec: spec.key, ticket: ticket.id }, limit)
-  const [opened, setOpened] = useOpened<Activity>()
+  const [opened, setOpened] = useOpened()
   if (!value) return failure?.lasting ? <div className="text-sm"><Failed of={failure} /></div> : <div className="flex flex-col gap-3" aria-label="Loading">{[0, 1, 2, 3].map((each) => <Skeleton key={each} className="h-12" />)}</div>
   if (value.events.length === 0) return <Empty><EmptyHeader><EmptyTitle>Nothing yet</EmptyTitle><EmptyDescription>Each step of the work shows here.</EmptyDescription></EmptyHeader></Empty>
   return (
@@ -106,8 +106,8 @@ export const Notes = ({ of }: { of: Activity["notes"] }) => (
 )
 
 // What is opened over the page. The back gesture closes it, as it does a ticket, but not one that closes a thread read over it.
-export function useOpened<Of>() {
-  const [opened, setOpened] = useState<Of | null>(null)
+export function useOpened() {
+  const [opened, setOpened] = useState<Activity | null>(null)
   const place = useRef(0)
   useEffect(() => {
     if (!opened) return
@@ -115,5 +115,5 @@ export function useOpened<Of>() {
     window.addEventListener("popstate", close)
     return () => window.removeEventListener("popstate", close)
   }, [opened])
-  return [opened, (of: Of) => { place.current = Date.now(); history.pushState({ opened: place.current }, ""); setOpened(of) }] as const
+  return [opened, (of: Activity) => { place.current = Date.now(); history.pushState({ opened: place.current }, ""); setOpened(of) }] as const
 }

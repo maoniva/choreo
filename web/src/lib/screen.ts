@@ -159,7 +159,16 @@ export function useStaysAtFoot() {
     stopGlide(scroller(page.current))
     stays.current = false
   }, [])
-  return { page, box: setBox, atFoot, toFoot, holds, stays }
+  // The same for what opens at once. Where the page had room for it and is as long as before, nothing else tells that it is still at its foot.
+  const holdsWhile = useCallback((change: () => void) => {
+    const all = scroller(page.current)
+    stopGlide(all)
+    stays.current = false
+    const before = all.scrollHeight
+    flushSync(change)
+    if (all.scrollHeight === before) setAtFoot(stays.current = isNearFoot(all))
+  }, [])
+  return { page, box: setBox, atFoot, toFoot, holds, holdsWhile, stays }
 }
 
 // Leaves what is read where it is as its rows (`data-row`) come and go above it, which Safari does not by itself. A class, since only that hears of a
@@ -172,7 +181,7 @@ export class KeepsPlace extends Component<{ stays: RefObject<boolean>; children:
     const all = scroller(this.#own.current)
     const start = all === document.documentElement ? 0 : all.getBoundingClientRect().top
     const end = start + heightOf(all)
-    // The first ones are enough, and more than one, since a row that is the oldest can go.
+    // The first ones are enough, and more than one, since a row can be gone in what is read next.
     const seen: Seen = []
     for (const row of this.#own.current!.querySelectorAll("[data-row]")) {
       const { top, bottom } = row.getBoundingClientRect()

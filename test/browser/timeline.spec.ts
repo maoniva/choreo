@@ -18,9 +18,9 @@ const open = async (page: Page, { url }: Choreo) => { await page.goto(`${url}/${
 // What scrolls the timeline: the panel of the dock, or on a phone the page.
 const scrolled = (page: Page) => timeline(page).evaluateHandle((own) => own.closest<HTMLElement>("[data-scrolls]") ?? document.documentElement);
 const left = async (page: Page) => (await scrolled(page)).evaluate((all) => Math.round(all.scrollHeight - all.scrollTop - (all === document.documentElement ? innerHeight : all.clientHeight)));
-const isAtNewest = async (page: Page) => {
+const isAtNewest = async (page: Page, above = 500) => {
   await expect.poll(() => left(page)).toBeLessThanOrEqual(1);
-  expect(await (await scrolled(page)).evaluate((all) => all.scrollTop)).toBeGreaterThan(500);
+  expect(await (await scrolled(page)).evaluate((all) => all.scrollTop)).toBeGreaterThan(above);
 };
 const scrollBy = async (page: Page, by: number) => (await scrolled(page)).evaluate((all, by) => all.scrollBy({ top: by, behavior: "instant" }), by);
 // An agent of a ticket that has just begun.
@@ -124,6 +124,33 @@ test("what an agent reported opens where it is, also at the foot", async ({ page
   begin(choreo, "review-opus/1"); // It goes on to follow what comes.
   await expect(rows(page).last()).toContainText("Review 1");
   await isAtNewest(page);
+});
+
+for (const presses of [1, 2]) test(`a run that is shorter than the screen is followed after ${presses === 1 ? "opening" : "opening and folding"} what an agent reported`, async ({ page, choreo }) => {
+  addThread(choreo.db, "looks-on", { title: "Coordinator" });
+  const step = choreo.db.prepare("insert into workflow_steps values ('spec', ?, 'agent', 'completed', null, 'looks-on', ?, ?, ?)");
+  step.run("coordinate/1", ago(5), ago(4), JSON.stringify({ findings: [{ summary: "One thing", blocking: false }] }));
+  await open(page, choreo);
+  const reported = rows(page).getByRole("button", { name: "What it reported" });
+  for (let press = 0; press < presses; press += 1) await reported.click();
+  await expect(page.getByText("One thing")).toHaveCount(presses === 1 ? 1 : 0);
+  for (let turn = 2; turn <= 26; turn += 1) step.run(`coordinate/${turn}`, ago(3), ago(2), null);
+  await expect(rows(page).filter({ hasText: "Coordinator, turn 26" })).toHaveCount(1);
+  await isAtNewest(page, 50);
+});
+
+test("that an agent waits for an answer goes on a line of its own before it runs over the time", async ({ page, choreo }) => {
+  fillLongRun(choreo);
+  begin(choreo, "checks-fix/1");
+  addOpenQuestion(choreo.db, "new-checks-fix/1", 1);
+  if (!isPhone(page)) await page.setViewportSize({ width: 768, height: 900 });
+  await open(page, choreo);
+  const row = rows(page).filter({ hasText: "waits for an answer" });
+  for (const width of isPhone(page) ? [393, 375, 320] : [768]) {
+    await page.setViewportSize({ width, height: 659 });
+    const room = () => row.evaluate((own) => own.querySelector("time")!.getBoundingClientRect().left - own.querySelector("[data-asks]")!.getBoundingClientRect().right);
+    await expect.poll(room, `${width}`).toBeGreaterThanOrEqual(0);
+  }
 });
 
 test("a row says which ticket it is, what was done and for how long, and whether it started again", async ({ page, choreo }) => {
