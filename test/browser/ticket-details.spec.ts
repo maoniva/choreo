@@ -206,7 +206,8 @@ test("scrolling down leaves one line of the title and the tabs, scrolling up bri
 });
 
 // Scrolled to 500, or to the end, while the header is small. Then back up, which shows the whole of it again.
-for (const [name, from, to, end, up] of [["taller", 1, 10, false, 40], ["shorter", 10, 1, false, 40], ["taller", 1, 10, true, 14], ["shorter", 10, 1, true, 14]] as const) test(`the text stays where it is when the header got ${name} while it was small${end ? ", also near the end" : ""}`, async ({ page, choreo }) => {
+// From the end that is by 14, just over the `TURN` of `useSmallHead`, so that the text is still near the end.
+for (const [name, from, to] of [["taller", 1, 10], ["shorter", 10, 1]] as const) for (const [end, up] of [[false, 40], [true, 14]] as const) test(`the text stays where it is when the header got ${name} while it was small${end ? ", also near the end" : ""}`, async ({ page, choreo }) => {
   await withWords(page);
   let count: number = from;
   await page.route("**/api/state", async (route) => {
@@ -224,8 +225,8 @@ for (const [name, from, to, end, up] of [["taller", 1, 10, false, 40], ["shorter
   await expect(line).toBeAttached();
   await expect(badges).toHaveCount(from);
   const room = () => scrolls(page).evaluate((box) => parseFloat(getComputedStyle(box).paddingTop));
-  const isWhole = () => expect.poll(async () => (await boxOf(head)).height - (await room())).toBeCloseTo(0, 0);
-  await isWhole();
+  const becomesWhole = () => expect.poll(async () => (await boxOf(head)).height - (await room())).toBeCloseTo(0, 0);
+  await becomesWhole();
   const before = await room();
   const start = end ? await scrolls(page).evaluate((box) => box.scrollHeight - box.clientHeight) : 500;
   await scrollTo(page, start);
@@ -236,7 +237,7 @@ for (const [name, from, to, end, up] of [["taller", 1, 10, false, 40], ["shorter
   expect((await boxOf(line)).y).toBeCloseTo(at, 0);
   await scrollTo(page, start - up);
   await expect.poll(async () => Math.abs((await room()) - before)).toBeGreaterThan(20);
-  await isWhole();
+  await becomesWhole();
   expect((await boxOf(line)).y).toBeCloseTo(at + up, 0);
   // It stays whole.
   await expect(badges.first()).toBeInViewport();

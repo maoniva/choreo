@@ -1,5 +1,4 @@
-// What the page reads: the state of all or of one spec, its timeline and activity, one thread, and a description with its comments.
-import { activity } from "./activity.ts";
+// What the page reads: the state of all or of one spec, its timeline and that of a ticket, one thread, and a description with its comments.
 import type { Answering } from "./answer.ts";
 import { newestBuilds } from "./apps.ts";
 import { openComments } from "./comments.ts";
@@ -15,12 +14,13 @@ import { keepsTitle, type Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
 import type { Comments, Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, postName, type Store } from "./store.ts";
+import { ticketTimeline } from "./ticket-timeline.ts";
 import { timeline } from "./timeline.ts";
 import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
 
 const LANES = 4; // How many tickets the timeline draws beside each other, unless asked for another number.
-const ACTIVITY_SHOWN = 60;
-const ACTIVITY_LIMIT = 5000;
+const ROWS_SHOWN = 60;
+const ROWS_LIMIT = 5000;
 
 type ReadsFrom = {
   runner: Runner; store: Store; github: GitHub; page: Page; problems: Problems; answering: Pick<Answering, "postNow" | "replyNow">; messages: Pick<Messages, "settle" | "unsent">;
@@ -162,7 +162,6 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
   };
   const state = (only?: string) => cached(stateKey(only), () => stateNow(only));
 
-  const limitIn = (query: URLSearchParams) => Math.min(ACTIVITY_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ACTIVITY_SHOWN));
 
   const derived = new Map<string, { version: string; rows: Row[] }>();
   const threadIn = (query: URLSearchParams) => {
@@ -213,15 +212,14 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
     },
     timeline: (query: URLSearchParams) => {
       const spec = query.get("spec") ?? "";
-      const limit = limitIn(query);
+      const limit = Math.min(ROWS_LIMIT, Math.max(1, Math.trunc(Number(query.get("limit"))) || ROWS_SHOWN));
       const lanes = Math.max(1, Math.trunc(Number(query.get("lanes"))) || LANES);
       return cached(JSON.stringify(["timeline", spec, limit, lanes]), () => timeline(runner.snapshot(), spec, limit, lanes));
     },
-    activity: (query: URLSearchParams) => {
+    ticket: (query: URLSearchParams) => {
       const spec = query.get("spec") ?? "";
-      const ticket = query.get("ticket");
-      const limit = limitIn(query);
-      return cached(JSON.stringify(["activity", spec, ticket, limit]), () => activity(runner.snapshot(), spec, ticket, limit));
+      const ticket = query.get("ticket") ?? "";
+      return cached(JSON.stringify(["ticket", spec, ticket]), () => ticketTimeline(runner.snapshot(), spec, ticket));
     },
     thread: (query: URLSearchParams): string | null => {
       const { thread } = JSON.parse(cached(JSON.stringify(["thread", query.get("thread")]), () => ({ thread: threadNow(query) })));

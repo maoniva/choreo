@@ -1,16 +1,16 @@
 // A spec's run as a graph, oldest first: the run on one line, and each ticket on a line of its own that leaves that one
 // when work on it starts and comes back to it when it lands. What an agent's row says is not said twice.
-import { answerNotes, agentResult, findingNotes, groupActivity, note, type From } from "./activity.ts";
+import { AGAIN, answerNotes, agentResult, findingNotes, groupActivity, note, type From } from "./activity.ts";
 import { layOut } from "./lanes.ts";
 import { mergesOf } from "./merges.ts";
 import { cloudUrl, groupRuns, isLive, modelOf, parse, roleOf, stageOfStep, type Group, type RunRow, type Sources, type StepRow } from "./model.ts";
 import { kindOf } from "./workspaces.ts";
 import type { Merge, Note, SpecActivity, Stage, TimelinePage, TimelineRow, Turn } from "./shared.ts";
 
-type Reads = From & Pick<Sources, "thread">;
-type Began = Omit<Turn, "notes"> & { notes: () => Note[] };
+export type Reads = From & Pick<Sources, "thread">;
+// `run` and `name`: of its step, without what it was asked on.
+export type Began = Omit<Turn, "notes"> & { run: string; name: string; notes: () => Note[] };
 
-const AGAIN = /(\/(continue|answer)\/\d+)+$/;
 const reported = (run: RunRow, steps: StepRow[], name: string, from: From): Note[] => {
   const said = agentResult(run, steps, name, from);
   const list = (of: unknown) => (Array.isArray(of) ? of : []);
@@ -49,7 +49,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
   const turns = new Map<string, Began>();
   for (const step of steps) {
     if (step.kind !== "agent" || step.thread_id === null) continue;
-    // Asked to go on, or given an answer, it is still at the same.
+    // Asked to go on, given an answer, or once the Mac is there, it is still at the same.
     const name = step.name.replace(AGAIN, "");
     const key = `${run.run_id} ${name} ${step.thread_id}`;
     const running = live && step.status === "running";
@@ -57,7 +57,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
     const known = turns.get(key);
     if (known) { known.agent.running = running; known.agent.endedAt = endedAt; continue; }
     turns.set(key, {
-      id: `agent ${key}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
+      run: run.run_id, name, id: `agent ${key}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
       agent: { role: role(name), cloud: false, running, threadId: step.thread_id, url: null, model: modelOf(name, null), startedAt: step.started_at, endedAt, lastActivity: null, asking: false },
     });
   }
@@ -67,12 +67,12 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
     if (turn.agent.running) turn.agent.asking = thread?.asking ?? false;
   }
   return [...turns.values(), ...cloudTurnsOf(run, steps).map(({ name, ...agent }): Began => ({
-    id: `agent ${run.run_id} ${name} ${agent.url}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
+    run: run.run_id, name, id: `agent ${run.run_id} ${name} ${agent.url}`, ticket, stage: stageOfAgent(run, name), notes: () => reported(run, steps, name, from),
     agent: { ...agent, role: role(name), cloud: true, threadId: null, model: null, lastActivity: null, asking: false },
   }))];
 };
 
-type Row = { at: string } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Began });
+export type Row = { id: string; at: string } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Began });
 type Line = { endedAt: string | null; dots: number[] }; // `dots` are the indexes of its rows.
 // Which line each row is on, if not on the run's. A ticket that lands in parts has a line for each.
 const linesOf = (rows: Row[], group: Group): Map<Row, Line> => {
@@ -97,30 +97,37 @@ const linesOf = (rows: Row[], group: Group): Map<Row, Line> => {
   return lines;
 };
 
+// All that happened, without the lines, oldest first.
+export const rowsOf = (from: Reads, group: Group): Row[] => {
+  const turns = [...group.specRuns, ...group.ticketRuns, ...group.others].flatMap((run) => turnsOf(run, group, from));
+  // A stage that starts with an agent is that agent's line, which then also says which checks had failed.
+  const agentsAt = Map.groupBy(turns, ({ run, agent }) => `${run} ${agent.startedAt}`);
+  const happened = groupActivity(from, group);
+  const ofTickets = [...Map.groupBy(happened.filter(({ ticket }) => ticket !== null), ({ ticket }) => ticket!.id).values()]
+    .map((events) => mergesOf(events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))));
+  const merged = new Set(ofTickets.flatMap(({ told }) => told));
+  const events = happened.filter((event) => {
+    if (merged.has(event)) return false;
+    const agents = ["stage", "run"].includes(event.kind) ? agentsAt.get(`${event.id.split(" ")[0]} ${event.at}`) : undefined;
+    const failed = event.notes.filter(({ label }) => label === "Failed");
+    if (failed.length > 0) for (const turn of agents ?? []) { const { notes } = turn; turn.notes = () => [...failed, ...notes()]; }
+    return agents === undefined;
+  });
+  const plain = (event: SpecActivity) => ({ id: event.id, at: event.at, event, merge: null, turn: null });
+  return [
+    // At the same moment, what happened comes before the agents it started, and a stop after the one that it stopped.
+    ...events.filter(({ kind }) => kind !== "stopped").map(plain),
+    ...ofTickets.flatMap(({ merges }) => merges).map(({ merge, ...event }) => ({ id: event.id, at: event.at, event, merge, turn: null })),
+    ...turns.map((turn) => ({ id: turn.id, at: turn.agent.startedAt, event: null, merge: null, turn })),
+    ...events.filter(({ kind }) => kind === "stopped").map(plain),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+};
+export const told = ({ run: _, name: __, notes, ...turn }: Began): Turn => ({ ...turn, notes: notes() });
+
 export const timeline = (from: Reads, spec: string, limit: number, most = Infinity): TimelinePage => {
   const group = groupRuns(from.runs).find((each) => each.key === spec);
   if (!group) return { total: 0, width: 0, rows: [] };
-  const turns = [...group.specRuns, ...group.ticketRuns, ...group.others].flatMap((run) => turnsOf(run, group, from).map((turn) => ({ run: run.run_id, turn })));
-  // A stage that starts with an agent is that agent's line, which then also says which checks had failed.
-  const agentsAt = Map.groupBy(turns, ({ run, turn }) => `${run} ${turn.agent.startedAt}`);
-  const happened = groupActivity(from, group, null);
-  const ofTickets = [...Map.groupBy(happened.filter(({ ticket }) => ticket !== null), ({ ticket }) => ticket!.id).values()]
-    .map((events) => mergesOf(events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))));
-  const told = new Set(ofTickets.flatMap(({ told }) => told));
-  const events = happened.filter((event) => {
-    if (told.has(event)) return false;
-    const agents = ["stage", "run"].includes(event.kind) ? agentsAt.get(`${event.id.split(" ")[0]} ${event.at}`) : undefined;
-    const failed = event.notes.filter(({ label }) => label === "Failed");
-    if (failed.length > 0) for (const { turn } of agents ?? []) { const { notes } = turn; turn.notes = () => [...failed, ...notes()]; }
-    return agents === undefined;
-  });
-  const all: (Row & { id: string })[] = [
-    // At the same moment, what happened comes before the agents it started.
-    ...events.map((event) => ({ id: event.id, at: event.at, event, merge: null, turn: null })),
-    ...ofTickets.flatMap(({ merges }) => merges).map(({ merge, ...event }) => ({ id: event.id, at: event.at, event, merge, turn: null })),
-    ...turns.map(({ turn }) => ({ id: turn.id, at: turn.agent.startedAt, event: null, merge: null, turn })),
-  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-
+  const all = rowsOf(from, group);
   const lines = linesOf(all, group);
   const stageAt = (index: number) => (all[index]!.turn ?? all[index]!.event)!.stage;
   const drawn = [...new Set(lines.values())].map(({ endedAt, dots }) => {
@@ -150,5 +157,5 @@ export const timeline = (from: Reads, spec: string, limit: number, most = Infini
     }
   }
   const rows = all.map((row, index) => ({ ...row, ...lanes[index]! })).slice(-limit);
-  return { total: all.length, width, rows: rows.map((row): TimelineRow => (row.turn ? { ...row, turn: { ...row.turn, notes: row.turn.notes() } } : row)) };
+  return { total: all.length, width, rows: rows.map((row): TimelineRow => (row.turn ? { ...row, turn: told(row.turn) } : row)) };
 };

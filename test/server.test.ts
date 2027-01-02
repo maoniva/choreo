@@ -191,13 +191,12 @@ test("the built page is served, its assets for good, and nothing else beside it"
   for (const other of ["/secret.json", "/assets/../secret.json", "/assets/%2e%2e/secret.json", "/assets/gone.js"]) assert.equal((await ask("GET", other)).status, 404, other);
 });
 
-test("the activity of a spec or of one ticket comes by its key", async () => {
-  const read = async (query: string) => JSON.parse(Buffer.from((await ask("GET", `/api/activity?${query}`)).body, "latin1").toString("utf8"));
-  const all = await read("spec=notebook-940");
-  assert.deepEqual(all.events.map((each: any) => each.title), ["Question asked", "Building", "Run started"]);
-  assert.equal(all.events[0].notes[0].text, "The menu can open above or below the word. Which should it be?");
-  assert.equal((await read("spec=notebook-940&ticket=1200&limit=1")).events.length, 1);
-  assert.deepEqual(await read("spec=nope&limit=x"), { total: 0, events: [] });
+test("the timeline of one ticket comes by its spec and its own number", async () => {
+  const read = async (query: string) => JSON.parse(Buffer.from((await ask("GET", `/api/ticket?${query}`)).body, "latin1").toString("utf8"));
+  const { rows } = await read("spec=notebook-940&ticket=1200");
+  assert.deepEqual(rows.map((each: any) => each.turn?.agent.role ?? each.event.title), ["Question asked", "Build"]);
+  assert.equal(rows[0].event.notes[0].text, "The menu can open above or below the word. Which should it be?");
+  for (const other of ["spec=notebook-940&ticket=1201", "spec=notebook-940", "spec=nope&ticket=1200"]) assert.deepEqual(await read(other), { rows: [] }, other);
 });
 
 test("the timeline of a spec comes by its key", async () => {

@@ -86,6 +86,7 @@ export const modelName = (model: string | null) =>
 const COUNTED: Record<string, (count: number) => string> = {
   Fixed: (count) => `${count} fixed`, "Not changed": (count) => `${count} not changed`,
 }
+export const isFinding = ({ label }: { label: string }) => label === "Blocking" || label === "Suggestion"
 export const findingsIn = (notes: { label: string }[]) => ({ blocking: notes.filter(({ label }) => label === "Blocking").length, suggestions: notes.filter(({ label }) => label === "Suggestion").length })
 export const inShort = (notes: { label: string; text: string }[], onlyCounts = false) => {
   const counts = Object.entries(COUNTED).flatMap(([label, say]) => { const count = notes.filter((note) => note.label === label).length; return count > 0 ? [say(count)] : [] })

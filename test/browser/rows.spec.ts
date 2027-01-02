@@ -68,7 +68,7 @@ for (const [at, width] of [["the board", 1440], ["the list", 1000], ["a narrow p
   // Long titles wrap, and what is beside them stays in the row.
   expect((await boxOf(page.getByRole("link", { name: LONG }).last())).height).toBeGreaterThan(30);
   await page.getByRole("link", { name: MENUS }).click();
-  await expect(page.getByRole("dialog").getByRole("link", { name: /Build/ })).toHaveCount(2);
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Build", exact: true })).toBeVisible();
 });
 
 test("a tickets panel under 40rem goes from edge to edge, and a wider one does not", async ({ page, choreo }) => {
@@ -132,18 +132,20 @@ const cover = (item: Locator, of: "::before" | "::after") => item.evaluate((elem
 }, of);
 test("a row with the focus keeps the ring behind its background while it is pressed", async ({ page, choreo }) => {
   fill(choreo);
-  await open(page, choreo, 1000, "tickets/1200");
-  const asked = page.getByRole("button", { name: "Question asked" });
-  await expect(asked).toBeVisible();
-  const row = page.getByRole("dialog").locator("[data-slot=item]").filter({ has: asked });
-  await asked.focus();
+  await open(page, choreo, 1000);
+  const ticket = page.getByRole("link", { name: MENUS });
+  const row = itemOf(rowOf(page, MENUS));
+  await ticket.focus();
   const before = await row.evaluate((element) => getComputedStyle(element, "::after").backgroundColor);
-  await page.keyboard.down("Space");
+  const { x, y, width } = await boxOf(row);
+  await page.mouse.move(x + width / 2, y + 6);
+  await page.mouse.down();
   await expect.poll(() => row.evaluate((element) => element.querySelector("[data-whole]")!.matches(":active"))).toBe(true);
   expect(await cover(row, "::before")).toBe(1);
   expect(await cover(row, "::after")).toBe(1);
   expect(await row.evaluate((element) => getComputedStyle(element, "::after").backgroundColor)).not.toBe(before);
-  await page.keyboard.up("Space");
+  await page.mouse.move(1, 1); // Let go elsewhere, it opens nothing.
+  await page.mouse.up();
 });
 
 for (const width of [1440, 1000]) test(`at ${width} pixels the time of a row says more on hover, and a press on it opens the ticket`, async ({ page, choreo }) => {

@@ -19,6 +19,8 @@ const spotOf = (all: HTMLElement): Spot => {
   return { top, length: all.scrollHeight, atFoot: last - top < 2 }
 }
 const put = (all: HTMLElement, top: number) => { all.scrollTo({ top, behavior: "instant" }); spots.set(all, spotOf(all)) }
+// Whether it is still where we last put it, so that a scroll that says so is not the reader's.
+export const isWherePut = (all: HTMLElement) => { const spot = spots.get(all); return spot !== undefined && Math.abs(spotOf(all).top - spot.top) <= 1 }
 const isMovedByReader = (all: HTMLElement) => {
   const [before, now] = [spots.get(all), spotOf(all)]
   spots.set(all, now)
@@ -117,7 +119,7 @@ export function useStaysAtFoot() {
     // Made lower, a panel shows less of what was at its foot, and one that was moved or hidden is put back at where it was then.
     const putBack = () => { if (stays.current) toEnd() }
     const open = () => { stays.current = true; setAtFoot(true); toEnd() }
-    if (own) grown.observe(own)
+    if (own) for (const each of [own, ...own.children]) grown.observe(each) // What is above it there grows too.
     own?.addEventListener("putback", putBack)
     own?.addEventListener("opened", open)
     document.addEventListener("scroll", look, { passive: true, capture: true })

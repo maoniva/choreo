@@ -16,7 +16,7 @@ import { clock, dayOf, playingTime } from "@/lib/words"
 import { useLabel } from "@/lib/workspace"
 import type { Link, Shape } from "../../../src/shared.ts"
 
-type Entry = { id: string; ratio: number } & ({ link: Link; file: null } | { link: null; file: Artifact })
+export type Entry = { id: string; ratio: number } & ({ link: Link; file: null } | { link: null; file: Artifact })
 
 // A pull request is how the work got in, not something made for the owner. The spec's own is in its pane.
 const isPull = ({ url }: Link) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url)
@@ -27,7 +27,7 @@ const ratioOf = (file: Artifact) => {
   if (file.shown === "video") return 16 / 9
   return file.shown === "image" || file.type.startsWith("text/html") ? LYING : STANDING
 }
-const entriesOf = (post: Post): Entry[] => [
+export const entriesOf = (post: Post): Entry[] => [
   ...post.links.filter((link) => !isPull(link)).map((link, index) => ({ id: `link ${index}`, ratio: LYING, link, file: null })),
   ...post.artifacts.map((file) => ({ id: file.id, ratio: ratioOf(file), link: null, file })),
 ]
@@ -48,16 +48,7 @@ function Wall({ posts }: { posts: Shown[] }) {
   const now = useNow()
   const labelOf = useLabel()
   const spoken = useSpoken()
-  const ruler = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
-  useLayoutEffect(() => {
-    // Hidden, it has no width, and the wall stays as it was.
-    const look = () => { const { width } = ruler.current!.getBoundingClientRect(); if (width > 0) setWidth(width) }
-    look()
-    const resized = new ResizeObserver(look)
-    resized.observe(ruler.current!)
-    return () => resized.disconnect()
-  }, [])
+  const { ruler, width } = useWidth()
   const dayAt = (index: number) => (posts[index] ? dayOf(posts[index].post.postedAt, now) : null)
   return (
     <div data-pictures data-wall className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] text-sm">
@@ -69,11 +60,32 @@ function Wall({ posts }: { posts: Shown[] }) {
             {post.title && <h2 className="min-w-0 font-semibold wrap-anywhere"><Written>{post.title}</Written></h2>}
             <p className="shrink-0 text-xs text-muted-foreground tabular-nums">{post.ticket && <><Written>{labelOf(post.workspace, post.ticket)}</Written> · </>}<time dateTime={post.postedAt} title={new Date(post.postedAt).toLocaleString()}>{clock(post.postedAt)}</time></p>
           </div>
-          <div className="flex flex-wrap gap-y-4" style={{ columnGap: GAP }}>{inRows(entries, width).map((each) => <Tile key={each.of.id} placed={each} />)}</div>
+          <Tiles of={entries} width={width} />
         </section>
       ))}
     </div>
   )
+}
+
+// How wide what it measures is.
+function useWidth() {
+  const ruler = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    // Hidden, it has no width, and the wall stays as it was.
+    const look = () => { const { width } = ruler.current!.getBoundingClientRect(); if (width > 0) setWidth(width) }
+    look()
+    const resized = new ResizeObserver(look)
+    resized.observe(ruler.current!)
+    return () => resized.disconnect()
+  }, [])
+  return { ruler, width }
+}
+const Tiles = ({ of, width }: { of: Entry[]; width: number }) => <div className="flex flex-wrap gap-y-4" style={{ columnGap: GAP }}>{inRows(of, width).map((each) => <Tile key={each.of.id} placed={each} />)}</div>
+// What came in one post, wherever that shows by itself.
+export function PostTiles({ of }: { of: Entry[] }) {
+  const { ruler, width } = useWidth()
+  return <div data-pictures className="text-sm"><div ref={ruler} />{width > 0 && <Tiles of={of} width={width} />}</div>
 }
 
 function Tile({ placed: { of: { link, file }, width, rowHeight, height } }: { placed: Placed<Entry> }) {
