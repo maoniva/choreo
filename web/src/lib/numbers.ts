@@ -19,11 +19,11 @@ export const numbersFrom = (tickets: Pick<Ticket, "label" | "order" | "title" | 
 export const NONE = numbersFrom([])
 
 // Those that the words of a link can name. Where it leads to an issue or a pull request that is no ticket here, its number is not that of ours.
-const ISSUE = /\/(?:issues?|pulls?|discussions|merge_requests)\/([A-Z]+-\d+|\d+)(?=[/?#]|$)/
+const ISSUE = /\/(?:issues?|pulls?|discussions|merge_requests)\/([A-Z]+-\d+|\d+)(?=[/?#>]|$)/
 export const numbersAt = (url: string, numbers: Numbers): Numbers => {
   const id = ISSUE.exec(url)?.[1]
   const own = id === undefined ? undefined : numbers.all.find(({ label }) => label.replace("#", "") === id)
-  if (!own || (url.startsWith(own.url) && /^([/?#]|$)/.test(url.slice(own.url.length)))) return numbers
+  if (!own || (url.startsWith(own.url) && /^([/?#>]|$)/.test(url.slice(own.url.length)))) return numbers
   return numbersFrom(numbers.all.filter((each) => each !== own))
 }
 

@@ -24,7 +24,7 @@ const numbered = (text: string, numbers: Numbers, before = "") => partsOf(text, 
 }).join("");
 
 type Pictures = Record<string, string>;
-// `words` is what the reader sees of it, with a space for a picture, so that a number can start right after it.
+// `words` is what the reader sees of it, with a space for a picture that is shown, so that a number can start right after it.
 type Shown = { html: string; words: string };
 const shownPicture = (alt: string, source: string, links: boolean, pictures: Pictures, numbers: Numbers): Shown => {
   const id = Object.hasOwn(pictures, source) ? pictures[source]! : null;

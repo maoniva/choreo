@@ -113,7 +113,7 @@ test("numbers that are joined are each that of their order, but not one in a pat
 test("in a link a ticket's number is that of its order, unless the address says that it is of another issue or a pull request", () => {
   const words = (label: string, url: string) => /^<p><(a|span) [^>]*>(.*)<\/\1><\/p>$/.exec(shown(`[${label}](${url})`))![2];
   const notebook = "https://github.com/maoniva/notebook";
-  for (const url of [`${notebook}/issues/1200`, `${notebook}/issues/1200#issuecomment-1`, `${notebook}/pull/7`, "https://x.test/plan", "https://x.test/1200", "/tmp/plan.md"]) assert.equal(words("Plan for #1200", url), "Plan for (6|#1200)", url);
+  for (const url of [`${notebook}/issues/1200`, `${notebook}/issues/1200>`, `${notebook}/issues/1200#issuecomment-1`, `${notebook}/pull/7`, "https://x.test/plan", "https://x.test/1200", "/tmp/plan.md"]) assert.equal(words("Plan for #1200", url), "Plan for (6|#1200)", url);
   for (const url of ["https://github.com/other/notebook/issues/1200", "https://github.com/other/notebook/pull/1200/files", "https://github.com/other/notebook/issues/1200#issuecomment-1"]) assert.equal(words("#1200 after #120", url), "#1200 after (2|#120)", url);
 });
 
@@ -141,7 +141,7 @@ test("a number right after another repository's name stays as it is, also where 
 
 test("a link that is written out keeps its number too where it has a title or is cut off", () => {
   const url = "https://github.com/other/repo/issues/1200";
-  for (const text of [`[#1200](${url} "Plan")`, `[#1200](<${url}>)`, `[#1200](${url} )`, `[#1200](${url} "Plan" )`, `[#1200]( ${url} )`, `[#1200](${url.slice(0, 30)}`, `[#1200](${url} `, `[#1200](${url} "Pl`]) assert.equal(spoken(text, known), text);
+  for (const text of [`[#1200](${url} "Plan")`, `[#1200](<${url}>)`, `[#1200](${url}>)`, `[#1200](${url} )`, `[#1200](${url} "Plan" )`, `[#1200]( ${url} )`, `[#1200](${url.slice(0, 30)}`, `[#1200](${url} `, `[#1200](${url} "Pl`]) assert.equal(spoken(text, known), text);
   assert.equal(spoken('[#1200](https://x.test "Plan") it', known), '[ticket 6, Title <1200>](https://x.test "Plan") it');
 });
 
