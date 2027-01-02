@@ -129,7 +129,7 @@ test("what was written for a question under its key alone is still there", async
 
 test("a ticket opens with its description, and going back closes it", async ({ page, choreo }) => {
   await page.goto(`${choreo.url}/${SPEC}/tickets`);
-  await page.getByRole("link", { name: /The iPhone's menus once more/ }).first().click();
+  await page.getByRole("link", { name: /^ticket 1 The iPhone's menus once more/ }).click();
   await expect(page).toHaveURL(/tickets\/1200/);
   await expect(page.getByText("Do this first")).toBeVisible();
   await expect(page.getByLabel("Open in GitHub")).toBeVisible();
