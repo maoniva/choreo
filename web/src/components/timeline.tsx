@@ -1,10 +1,10 @@
-import { BotIcon, ChevronRightIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
+import { BotIcon, ChevronRightIcon, EllipsisIcon } from "lucide-react"
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { alarmsIn, EventPane, Findings, hasFindings, KIND_ICONS, Notes, useOpened } from "@/components/activity-feed"
 import { ToNewest } from "@/components/foot"
 import { agentUrl } from "@/components/links"
-import { FINGER_BELOW, Whole } from "@/components/section"
+import { FINGER_BELOW, tipsWhereCut, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
 import { useSpoken, Written } from "@/components/ticket-number"
@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow, useTimeline, type Activity, type Lane, type Spec, type Stage, type TicketRow, type TimelinePage, type TimelineRow } from "@/lib/live"
+import { FOLDED, useFold, type Entry } from "@/lib/fold"
 import { hrefTo } from "@/lib/route"
 import { KeepsPlace, scroller, useStaysAtFoot } from "@/lib/screen"
 import { cn } from "@/lib/utils"
@@ -30,6 +31,12 @@ const BEND = 16
 const HALF = 9
 const x = (lane: number) => HALF + 2 + lane * STEP
 export const widthOf = (lanes: Lane[]) => x(Math.max(0, ...lanes.map(({ lane }) => lane))) + HALF + 2
+
+// The ticket that is brought out, if any: what is of others dims.
+const Lit = createContext<string | null>(null)
+const DIM = "opacity-25"
+const FADES = "transition-opacity motion-reduce:transition-none"
+const useDims = (ticket: string | null) => { const lit = useContext(Lit); return lit !== null && ticket !== null && ticket !== lit }
 
 // The run as a line, and a line for each ticket that leaves it and comes back, with an icon for each thing that happened. The newest is at the bottom.
 export function Timeline({ spec }: { spec: Spec }) {
@@ -62,51 +69,107 @@ function useKept(value: TimelinePage, stays: RefObject<boolean>, setLimit: (to: 
 function Shown({ spec, value, loads, limit, setLimit }: { spec: Spec; value: TimelinePage; loads: boolean; limit: number; setLimit: (to: number) => void }) {
   const now = useNow()
   const spoken = useSpoken()
-  const { page, atFoot, toFoot, holdsWhile, stays } = useStaysAtFoot()
+  const { page, atFoot, toFoot, holdsWhile, stays, ...holds } = useStaysAtFoot()
   const { rows, total } = useKept(value, stays, setLimit)
   const older = total - rows.length
   const [opened, setOpened] = useOpened()
   const list = useRef<HTMLDivElement>(null)
-  const place = usePlace(list, rows, spec)
+  const top = useRef<HTMLDivElement>(null)
+  const foot = useRef<HTMLDivElement>(null)
+  const entries = rows.map((row): Entry => ({ id: row.id, ticket: ticketOf(row)?.id ?? null, day: dayOf(row.at, now) }))
+  const { lit, fold, held, toggle } = useFold({ page, above: top, below: foot }, entries, holds)
+  const place = usePlace(list, rows, spec, fold !== null)
   const tickets = useMemo(() => new Map(spec.tickets.map((each) => [each.id, each])), [spec])
   const waiting = spec.tickets.filter(({ order, runs, stage }) => order === null && runs === 0 && stage !== "landed").length
   const first = comingIn(rows[0]!)
   const last = goingOut(rows.at(-1)!)
   // What stands between two rows, or before the first or after the last: only the lines go on through it.
   const between = (lanes: Lane[], shown: ReactNode, className = "") => <div className={cn("flex", className)}><Lines lanes={lanes} />{shown}</div>
+  const shown: ReactNode[] = []
+  let before: string | null = null // The day of the row that shows before.
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!
+    if (fold?.hidden.has(row.id)) {
+      const start = index
+      while (index + 1 < rows.length && fold.hidden.has(rows[index + 1]!.id)) index += 1
+      shown.push(<Folded key={`folded ${row.id}`} id={row.id} ticket={fold.ticket} count={index - start + 1} above={comingIn(row)} below={goingOut(rows[index]!)} onPress={() => {
+        page.current!.querySelector<HTMLElement>(`[data-row="${CSS.escape(fold.row)}"] [data-number]`)?.focus({ preventScroll: true })
+        toggle(fold.ticket, fold.row)
+      }} />)
+      continue
+    }
+    const { day } = entries[index]!
+    const ticket = ticketOf(row)
+    const title = ticket ? (tickets.get(ticket.id)?.title ?? "") : ""
+    const said = sayingOf(row, spec, now)
+    const name = `${ticket ? `${spoken(ticket.label)}: ` : ""}${spoken(said.what)}`
+    shown.push(
+      <div key={row.id} role="listitem" data-slides={row.id}>
+        {day !== before && between(comingIn(row), <p className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">{day}</p>)}
+        <div data-row={row.id} data-of={ticket?.id} className="group/row relative flex" {...tipsWhereCut(title)}>
+          <Graph row={row} />
+          <Words said={said} at={row.at} title={title} place={place} folds={row.turn !== null && ticket === null} holdsWhile={holdsWhile}
+            dims={lit !== null && ticket !== null && ticket.id !== lit} number={ticket && <Followed label={ticket.label} beside={title !== ""} isOn={fold?.ticket === ticket.id} onToggle={() => toggle(ticket.id, row.id)} />} />
+          {ticket ? <Whole name={name} href={hrefTo(spec.key, "timeline", ticket.id)} className={WHOLE} />
+            : row.turn ? <Whole name={name} href={agentUrl(row.turn.agent)} className={WHOLE} />
+            : <Whole name={name} onPress={() => setOpened(row.event)} className={WHOLE} />}
+        </div>
+      </div>,
+    )
+    before = day
+  }
   return (
-    // As opaque as the page, or what is behind it for the bounce would show.
+    <Lit value={lit}>
+    {/* As opaque as the page, or what is behind it for the bounce would show. */}
     <div ref={page} data-timeline className="relative flex flex-1 flex-col bg-background pl-3 [overflow-anchor:none]">
       <EventPane opened={opened} />
       <Bounce above={first} below={last} />
-      <KeepsPlace stays={stays}>
+      <div ref={top} className="flex shrink-0"><Lines lanes={first} /></div>
+      <KeepsPlace stays={stays} held={held}>
         {older > 0 && between(first, <Button variant="outline" className={cn("mx-2 mt-4 mb-2", FINGER_BELOW)} disabled={loads} onClick={() => setLimit(limit + PAGE)}>{loads && <Spinner />}Show older ({older})</Button>)}
-        <div ref={list} role="list">
-          {rows.map((row, index) => {
-            const day = dayOf(row.at, now)
-            const before = rows[index - 1]
-            const ticket = ticketOf(row)
-            const said = sayingOf(row, spec, now)
-            const name = `${ticket ? `${spoken(ticket.label)}: ` : ""}${spoken(said.what)}`
-            return (
-              <div key={row.id} role="listitem">
-                {(!before || dayOf(before.at, now) !== day) && between(comingIn(row), <p className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">{day}</p>)}
-                <div data-row className="group/row relative flex">
-                  <Graph row={row} />
-                  <Words said={said} at={row.at} label={ticket?.label ?? null} title={ticket ? (tickets.get(ticket.id)?.title ?? "") : ""} place={place} folds={row.turn !== null && ticket === null} holdsWhile={holdsWhile} />
-                  {ticket ? <Whole name={name} href={hrefTo(spec.key, "timeline", ticket.id)} className={WHOLE} />
-                    : row.turn ? <Whole name={name} href={agentUrl(row.turn.agent)} className={WHOLE} />
-                    : <Whole name={name} onPress={() => setOpened(row.event)} className={WHOLE} />}
-                </div>
-              </div>
-            )
-          })}
-        </div>
+        {/* What slides in it makes the page no longer. */}
+        <div ref={list} role="list" className="overflow-clip">{shown}</div>
       </KeepsPlace>
-      <div data-last-lines className="flex min-h-16 flex-1 pb-[env(safe-area-inset-bottom)]"><Lines lanes={last} />{waiting > 0 && <p className="px-2 py-3 text-xs text-muted-foreground">{waiting} more {waiting === 1 ? "has" : "have"} not started</p>}</div>
-      <div className="pointer-events-none sticky bottom-0 z-20 flex h-0 justify-end *:pointer-events-auto">
+      <div ref={foot} data-last-lines className="flex min-h-16 flex-1 pb-[env(safe-area-inset-bottom)]"><Lines lanes={last} />{waiting > 0 && <p className="px-2 py-3 text-xs text-muted-foreground">{waiting} more {waiting === 1 ? "has" : "have"} not started</p>}</div>
+      <div data-floats className="pointer-events-none sticky bottom-0 z-20 flex h-0 justify-end *:pointer-events-auto">
         {!atFoot && <ToNewest onPress={toFoot} />}
       </div>
+    </div>
+    </Lit>
+  )
+}
+
+// The number of a row's ticket, over the link of the row. A press on it by touch or key brings its ticket out, and one of the mouse, which does that by
+// pointing, opens the details as elsewhere on the row. It swells a little with the mouse on its row, and more with the mouse on itself.
+function Followed({ label, beside, isOn, onToggle }: { label: string; beside: boolean; isOn: boolean; onToggle: () => void }) {
+  const spoken = useSpoken()
+  const isMouse = useRef(false)
+  const press = (event: MouseEvent<HTMLElement>) => {
+    const byMouse = isMouse.current && event.detail > 0
+    isMouse.current = false
+    if (!byMouse) return onToggle()
+    event.currentTarget.closest("[data-row]")!.querySelector("[data-whole]")!.dispatchEvent(new window.MouseEvent("click", event.nativeEvent))
+  }
+  return (
+    <button type="button" data-number aria-pressed={isOn} aria-label={`Follow ${spoken(label)}`} onPointerDown={({ pointerType }) => { isMouse.current = pointerType === "mouse" }} onClick={press}
+      className="relative z-20 flex h-5 shrink-0 touch-manipulation items-center rounded-full outline-none select-none [-webkit-touch-callout:none] transition-transform duration-150 motion-reduce:transition-none group-hover/row:scale-110 hover:scale-130! focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-3">
+      <Written beside={beside}>{label}</Written>
+    </button>
+  )
+}
+
+// The rows that fold for a ticket: three dots and how many they are. The mouse is still on the ticket there.
+function Folded({ id, ticket, count, above, below, onPress }: { id: string; ticket: string; count: number; above: Lane[]; below: Lane[]; onPress: () => void }) {
+  const isIn = (each: Lane, lanes: Lane[]) => lanes.some(({ lane, ticket }) => lane === each.lane && ticket === each.ticket)
+  return (
+    <div role="listitem" data-slides={`folded ${id}`} className="relative flex" style={{ height: FOLDED }}>
+      <Drawing width={widthOf([...above, ...below])}>
+        <Trunk cut />
+        {above.map((each) => <Straight key={`above ${each.lane}`} of={each} y2={isIn(each, below) ? "100%" : "50%"} cut />)}
+        {below.filter((each) => !isIn(each, above)).map((each) => <Straight key={`below ${each.lane}`} of={each} y1="50%" cut />)}
+      </Drawing>
+      <p aria-hidden className="flex items-center gap-1.5 pl-2 text-xs text-muted-foreground tabular-nums"><EllipsisIcon className="size-4" />{count}</p>
+      <button type="button" data-folded data-of={ticket} aria-label={`Show ${count} ${count === 1 ? "row" : "rows"} of others`} onClick={onPress} className={cn("absolute inset-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0", WHOLE)} />
     </div>
   )
 }
@@ -117,9 +180,23 @@ export const WHOLE = "z-10 focus-visible:ring-[3px] focus-visible:ring-ring/50 f
 // A few dots, for a line that goes on further away.
 const CUT = "0 5"
 const line = "stroke-(--stage,var(--muted-foreground))"
-const Trunk = () => <line x1={x(0)} x2={x(0)} y1="0" y2="100%" className="stroke-muted-foreground/50" />
-export function Straight({ of, y1 = "0", y2 = "100%", cut = false }: { of: Lane; y1?: string | number; y2?: string | number; cut?: boolean }) {
-  return <line data-stage={of.stage} x1={x(of.lane)} x2={x(of.lane)} y1={y1} y2={y2} strokeDasharray={cut ? CUT : undefined} className={line} />
+const Trunk = ({ cut = false }: { cut?: boolean }) => <line x1={x(0)} x2={x(0)} y1="0" y2="100%" strokeDasharray={cut ? CUT : undefined} className="stroke-muted-foreground/50" />
+type Drawn = Omit<Lane, "ticket"> & { ticket?: string }
+// A line, and for one of a ticket the room around it in which it can be pointed at.
+export function Straight({ of, y1 = "0", y2 = "100%", cut = false }: { of: Drawn; y1?: string | number; y2?: string | number; cut?: boolean }) {
+  const dims = useDims(of.ticket ?? null)
+  const at = { x1: x(of.lane), x2: x(of.lane), y1, y2 }
+  return (
+    <>
+      <line {...at} data-stage={of.stage} data-line={of.ticket} strokeDasharray={cut ? CUT : undefined} className={cn(line, FADES, dims && DIM)} />
+      {of.ticket !== undefined && <line {...at} data-of={of.ticket} strokeWidth={STEP - 1} strokeLinecap="butt" className="[pointer-events:stroke] stroke-transparent" />}
+    </>
+  )
+}
+// From one lane to another.
+function Bend({ of, d }: { of: Lane; d: string }) {
+  const dims = useDims(of.ticket)
+  return <path data-stage={of.stage} d={d} className={cn(line, FADES, dims && DIM)} />
 }
 // As high as what it is beside, whose height it leaves alone.
 export const Drawing = ({ width, children, beside }: { width: number; children: ReactNode; beside?: ReactNode }) => (
@@ -139,16 +216,21 @@ function Graph({ row }: { row: TimelineRow }) {
       {ending.map((each) => (
         <g key={each.lane}>
           {each.lane !== on?.lane && <Straight of={each} y2={ICON} />}
-          <path data-stage={each.stage} d={curve(x(each.lane), ICON, x(0), ICON + BEND)} className={line} />
+          <Bend of={each} d={curve(x(each.lane), ICON, x(0), ICON + BEND)} />
         </g>
       ))}
-      {on && (on.before ? <Straight of={on.before} y1={on.cut.before ? ICON - BEND : 0} y2={ICON} cut={on.cut.before} /> : <path data-stage={on.stage} d={curve(x(0), ICON - BEND, at, ICON)} className={line} />)}
+      {on && (on.before ? <Straight of={on.before} y1={on.cut.before ? ICON - BEND : 0} y2={ICON} cut={on.cut.before} /> : <Bend of={on} d={curve(x(0), ICON - BEND, at, ICON)} />)}
       {on && !ending.some(({ lane }) => lane === on.lane) && <Straight of={on} y1={ICON} y2={on.cut.after ? ICON + BEND : "100%"} cut={on.cut.after} />}
     </Drawing>
   )
 }
 
-const Icon = ({ row, left }: { row: TimelineRow; left: number }) => <OnLine stage={stageOf(row) ?? row.on?.stage ?? null} left={left} alarms={row.event !== null && alarmsIn(row.event)}>{kindIcon(row)}</OnLine>
+function Icon({ row, left }: { row: TimelineRow; left: number }) {
+  const ticket = ticketOf(row)?.id ?? null
+  const dims = useDims(ticket)
+  // Only what is in it dims, or the line behind it would show.
+  return <OnLine of={ticket ?? undefined} stage={stageOf(row) ?? row.on?.stage ?? null} left={left} alarms={row.event !== null && alarmsIn(row.event)} className={cn("bg-background *:transition-opacity motion-reduce:*:transition-none", dims && "*:opacity-25")}>{kindIcon(row)}</OnLine>
+}
 export const stageOf = ({ turn, event, merge }: Happened) => (merge?.outcome === "landed" ? "landed" : (turn ?? event).stage)
 // What shows in the place of the stage's own icon, if anything.
 export const kindIcon = ({ event }: Happened) => {
@@ -156,8 +238,8 @@ export const kindIcon = ({ event }: Happened) => {
   return Shown && <Shown aria-hidden />
 }
 // An icon on the line, which makes way for it. As opaque as what the line is on.
-export const OnLine = ({ stage, left = x(0), alarms = false, className = "bg-background", children }: { stage: Stage | null; left?: number; alarms?: boolean; className?: string; children?: ReactNode }) => (
-  <span data-icon data-stage={stage} className={cn("absolute flex -translate-1/2 items-center justify-center text-(--stage,var(--muted-foreground)) *:size-3.5", className, alarms && "text-destructive")} style={{ left, top: ICON, width: HALF * 2, height: HALF * 2 }}>
+export const OnLine = ({ of, stage, left = x(0), alarms = false, className = "bg-background", children }: { of?: string; stage: Stage | null; left?: number; alarms?: boolean; className?: string; children?: ReactNode }) => (
+  <span data-icon data-of={of} data-stage={stage} className={cn("absolute flex -translate-1/2 items-center justify-center text-(--stage,var(--muted-foreground)) *:size-3.5", className, alarms && "text-destructive")} style={{ left, top: ICON, width: HALF * 2, height: HALF * 2 }}>
     {children ?? (stage ? <StageIcon stage={stage} /> : <BotIcon aria-hidden />)}
   </span>
 )
@@ -218,10 +300,11 @@ type Place = "line" | "beside" | "below"
 const ONE_LINE = 480 // With less than this there is no room for what else is said.
 const TIME = 60 // What the time takes, with the space before it.
 const GAP = 8
-// The same for all rows, by the one with the least room.
-function usePlace(list: RefObject<HTMLElement | null>, rows: TimelineRow[], spec: Spec) {
+// The same for all rows, by the one with the least room. While some are folded it stays as it was with all of them.
+function usePlace(list: RefObject<HTMLElement | null>, rows: TimelineRow[], spec: Spec, isFolded: boolean) {
   const [place, setPlace] = useState<Place>("beside")
   useLayoutEffect(() => {
+    if (isFolded) return
     const look = () => {
       const wide = (of: Element | null) => of?.getBoundingClientRect().width ?? 0
       const all = [...list.current!.querySelectorAll<HTMLElement>("[data-room]")].map((each) => ({ room: each.clientWidth - TIME, title: wide(each.querySelector("[data-title] > *")), did: wide(each.querySelector("[data-did]")) + wide(each.querySelector("[data-asks]")) }))
@@ -232,21 +315,21 @@ function usePlace(list: RefObject<HTMLElement | null>, rows: TimelineRow[], spec
     const resized = new ResizeObserver(look)
     resized.observe(list.current!)
     return () => resized.disconnect()
-  }, [list, rows, spec])
+  }, [list, rows, spec, isFolded])
   return place
 }
 
-// `folds`: what an agent without a ticket reported folds out here, since a press opens its thread.
-export function Words({ said, at, label, title, place, folds, holdsWhile }: { said: Saying; at: string; label: string | null; title: string; place: Place; folds: boolean; holdsWhile: (change: () => void) => void }) {
+// `number`: that of its ticket. `folds`: what an agent without a ticket reported folds out here, since a press opens its thread.
+export function Words({ said, at, title, place, folds, holdsWhile, number = null, dims = false }: { said: Saying; at: string; title: string; number?: ReactNode; dims?: boolean; place: Place; folds: boolean; holdsWhile: (change: () => void) => void }) {
   const { what, took, asks, more, running, cloud, alarms, notes } = said
   const [unfolded, setUnfolded] = useState(false)
   const about = <>{asks && <> <span data-asks className="whitespace-nowrap">· waits for an answer</span></>}{more && <> · <Written>{more}</Written></>}{cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</>
   const did = <span data-did className={cn("whitespace-nowrap", alarms && "font-medium text-destructive")}>{[what, took].filter(Boolean).join(" · ")}</span>
   const isBelow = place === "below"
   return (
-    <div className="min-w-0 flex-1 py-1.5 pr-4 pl-1.5 text-sm leading-5 group-has-[[data-whole]:active]/row:bg-muted max-md:min-h-11 pointer-coarse:min-h-11">
+    <div className={cn("min-w-0 flex-1 py-1.5 pr-4 pl-1.5 text-sm leading-5 group-has-[[data-whole]:active]/row:bg-muted max-md:min-h-11 pointer-coarse:min-h-11", FADES, dims && DIM)}>
       <div className="flex items-start gap-2">
-        {label && <span className="shrink-0"><Written beside={title !== ""}>{label}</Written></span>}
+        {number}
         {title ? (
           <div data-room className={cn("flex min-w-0 flex-1", place === "line" ? "gap-2" : "flex-col")}>
             {place === "line" ? (

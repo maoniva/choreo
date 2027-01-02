@@ -148,8 +148,8 @@ export type Merge = {
   // `failed` has the names of what failed, once for each time the checks did. `endedAt` is null while they run.
   checks: { startedAt: string; endedAt: string | null; passed: boolean; failed: string[] } | null;
 };
-// Lane 0 is the run's own line, so tickets have those from 1 up. The stage is what the ticket is at there.
-export type Lane = { lane: number; stage: Stage | null };
+// Lane 0 is the run's own line, so tickets have those from 1 up. The stage is what the `ticket` is at there.
+export type Lane = { lane: number; ticket: string; stage: Stage | null };
 // What an agent did from one start to its end. The same thread can work more than once.
 export type Turn = { id: string; ticket: { id: string; label: string } | null; stage: Stage | null; agent: Agent; notes: Note[] };
 export type TimelineRow = {

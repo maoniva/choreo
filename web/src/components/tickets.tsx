@@ -1,6 +1,6 @@
 import { BotIcon, CloudIcon, GitPullRequestIcon, HourglassIcon } from "lucide-react"
 import { Age, ButtonLink, OutLink, agentUrl } from "@/components/links"
-import { FINGER, Row, Rows, Section, SOFT, StageSection } from "@/components/section"
+import { FINGER, Row, Rows, Section, SOFT, StageSection, tipsWhereCut } from "@/components/section"
 import { Title } from "@/components/status"
 import { Written } from "@/components/ticket-number"
 import { StageIcon } from "@/components/stage-icon"
@@ -87,7 +87,7 @@ function TicketRow({ spec, ticket, short = false }: { spec: Spec; ticket: Ticket
   const href = hrefTo(spec.key, "tickets", ticket.id)
   // A short row is a link itself, so that what the time says on hover can be reached. The other has a second one in it.
   return (
-    <Row size={short ? "xs" : "default"} className="flex-nowrap items-stretch" render={short ? <a href={href} /> : undefined}>
+    <Row size={short ? "xs" : "default"} className="flex-nowrap items-stretch" {...tipsWhereCut(ticket.title)} render={short ? <a href={href} /> : undefined}>
       <ItemContent className="min-w-0 justify-center">
         <ItemTitle className={cn("wrap-anywhere", short && "font-normal", isLanded ? "line-clamp-2" : "line-clamp-none block", !short && "leading-6")}>
           {short ? <><span className={ticket.order === null ? "text-muted-foreground" : undefined}><Written beside>{ticket.label}</Written></span> <Written>{ticket.title}</Written></> : (

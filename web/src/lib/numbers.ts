@@ -64,7 +64,7 @@ export const partsOf = (text: string, numbers: Numbers, { before = "", hidesAddr
 export const heardAs = ({ order, title }: Numbered) => `ticket ${order}${title && `, ${title}`}`
 // For where words are only heard.
 export const spoken = (text: string, numbers: Numbers) => partsOf(text, numbers).map((part) => (typeof part === "string" ? part : heardAs(part))).join("")
-// What the circle of a number has, beside its class, here and in `markdown.ts`. `beside`: the title is next to it, so that it is not heard twice.
+// What the circle of a number has, beside its class, here and in `markdown.ts`. `beside`: the title is next to it, so that it is not heard twice and needs no tooltip.
 export const circleOf = (of: Numbered, beside = false) => ({
-  role: "img", "aria-label": beside ? `ticket ${of.order}` : heardAs(of), title: beside ? of.label : `${of.label} ${of.title}`, "data-order": of.order,
+  role: "img", "aria-label": beside ? `ticket ${of.order}` : heardAs(of), ...(beside ? {} : { title: `${of.label} ${of.title}` }), "data-order": of.order,
 })
