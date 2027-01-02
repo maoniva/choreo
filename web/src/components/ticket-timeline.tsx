@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useLive, useNow, useTicketTimeline, type Agent, type Post, type Spec, type Stage, type Ticket, type TicketRow } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
 import { KeepsPlace, useStaysAtFoot } from "@/lib/screen"
-import { clock, dayOf, findingsIn, inShort, lasting, modelName, plural } from "@/lib/words"
+import { clock, dayOf, findingsIn, inShort, isFinding, lasting, modelName, plural } from "@/lib/words"
 import type { Note, Round } from "../../../src/shared.ts"
 
 type Came = { id: string; at: string; post: Post; entries: Entry[] }
@@ -114,7 +114,7 @@ function Reviewed({ round, at, now, onOpen }: { round: Round; at: string; now: n
       {notes.length > 0 && (
         <div className="mt-1.5 mb-1 divide-y overflow-hidden rounded-lg border">
           {count === 0 || isSettled ? <Opens onPress={open} icon={<ListChecksIcon aria-hidden className="text-muted-foreground" />}>{count === 0 ? "What it reported" : plural(count, "finding")}</Opens>
-            : notes.slice(0, count).map(({ label, text }, index) => <Opens key={index} onPress={open} icon={label === "Blocking" ? <BanIcon role="img" aria-label="Blocking" className="text-destructive" /> : <TriangleAlertIcon role="img" aria-label="Suggestion" className="text-muted-foreground" />}><Written>{text}</Written></Opens>)}
+            : notes.filter(isFinding).map(({ label, text }, index) => <Opens key={index} onPress={open} icon={label === "Blocking" ? <BanIcon role="img" aria-label="Blocking" className="text-destructive" /> : <TriangleAlertIcon role="img" aria-label="Suggestion" className="text-muted-foreground" />}><Written>{text}</Written></Opens>)}
         </div>
       )}
     </div>

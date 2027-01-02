@@ -63,6 +63,35 @@ test("another attempt has rounds of its own, and says so", () => {
   assert.deepEqual(names(rows), ["Build", "Review 1", "Stopped", "Build again", "Review 1"]);
   assert.deepEqual(rows[2]!.event!.notes, [{ label: "", text: "Three findings" }]);
   assert.deepEqual(roundsIn(rows).map(({ notes }) => notes.length), [2, 0]);
+  // What was found in the first one is no longer open.
+  assert.deepEqual(roundsIn(rows).map(({ isSettled }) => isSettled), [true, false]);
+});
+
+test("a turn that went on once the Mac was there is of its round, with what it found or answered", () => {
+  const mac = (name: string, from: number, to: number) => agent(`${name}/mac/1`, from, to, { thread_id: name });
+  const t = [agent("implement", 1, 2), mac("implement", 3, 5), agent("review-opus/1", 5, 7), mac("review-opus/1", 8, 9), agent("fix/1", 9, 11), mac("fix/1", 12, 13)];
+  const rows = read([build("t")], { t }, { "t review-opus/1": { findings: [], needsMac: true }, "t review-opus/1/mac/1": { findings: [{ summary: "A bug", blocking: true }] }, "t fix/1": { answers: [], needsMac: true }, "t fix/1/mac/1": { answers: [{ finding: "A bug", accepted: true, reason: "Mended" }] } });
+  assert.deepEqual(names(rows), ["Build", "Review 1 and its fixes"]);
+  const [round] = roundsIn(rows);
+  assert.deepEqual([round!.agents.length, round!.endedAt, round!.isSettled, round!.notes], [2, at(13), true, [{ label: "Blocking", text: "A bug" }, { label: "Fixed", text: "Mended" }]]);
+  // In the cloud too.
+  const cloud = [step("cloud-session", 1, 1, { result_json: '"cse_abc"' }), step("implement/cloud/wait/1", 1, 5), ...REVIEWS, step("fix/1/cloud/wait/1", 9, 11), step("fix/1/mac/1/cloud/send", 12, 12), step("fix/1/mac/1/cloud/wait/1", 12, 13), step("push", 13, 14)];
+  const far = read([build("t")], { t: cloud }, { ...FOUND, "t fix/1": null, "t fix/1/mac/1/cloud/wait/1": FOUND["t fix/1"] });
+  assert.deepEqual([names(far), roundsIn(far)[0]!.isSettled], [["Build", "Review 1 and its fixes", "Merge"], true]);
+});
+
+test("fixes that are asked to go on keep the answers that they gave before", () => {
+  const t = [...REVIEWS, agent("fix/1", 9, 10), agent("fix/1/continue/1", 11, 12, { thread_id: "fix/1" }), step("push", 12, 13)];
+  const first = { answers: [{ finding: "A bug", accepted: false, reason: "No" }, { finding: "A name", accepted: true, reason: "Renamed" }], left: "More" };
+  const answers = (more: object[]) => { const [round] = roundsIn(read([build("t")], { t }, { ...FOUND, "t fix/1": first, "t fix/1/continue/1": { answers: more, left: "" } })); return [round!.isSettled, round!.notes.slice(2).map(({ label, text }) => `${label}: ${text}`)]; };
+  assert.deepEqual(answers([]), [true, ["Not changed: No", "Fixed: Renamed"]]);
+  // What it says later of the same finding counts.
+  assert.deepEqual(answers([{ finding: "A bug ", accepted: true, reason: "Mended" }]), [true, ["Fixed: Mended", "Fixed: Renamed"]]);
+});
+
+test("a step of a review before its agents is no row of its own", () => {
+  const rows = read([build("t")], { t: [agent("implement", 1, 4), step("review/1/start", 4, 5), ...REVIEWS, step("fix/1/start", 9, 10), agent("fix/1", 10, null)] }, FOUND);
+  assert.deepEqual(names(rows), ["Build", "Review 1 and its fixes"]);
 });
 
 test("a pause comes after the step that it is in", () => {

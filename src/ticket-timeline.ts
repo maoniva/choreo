@@ -1,12 +1,14 @@
 // What happened to one ticket, oldest first: the rows that the run's timeline has of it, with each review and its fixes as one step.
-import { groupRuns } from "./model.ts";
+import { groupRuns, parse } from "./model.ts";
 import { rowsOf, told, type Began, type Reads } from "./timeline.ts";
+import { kindOf } from "./workspaces.ts";
 import type { Round, Stage, TicketPage, TicketRow } from "./shared.ts";
 
+const keyOf = (run: string, number: string) => `${run} round ${number}`;
 // Of one run, since another attempt counts its reviews anew.
 const roundOf = ({ run, name }: Began) => {
   const number = /^(?:review(?:-\w+)?|fix)\/(\d+)$/.exec(name)?.[1];
-  return number === undefined ? null : { key: `${run} round ${number}`, run, number: Number(number) };
+  return number === undefined ? null : { key: keyOf(run, number), run, number: Number(number) };
 };
 const FOUND = ["Blocking", "Suggestion"];
 const stepOf = (number: number, turns: Began[], isLast: boolean): Round => {
@@ -30,14 +32,19 @@ export const ticketTimeline = (from: Reads, spec: string, ticket: string): Ticke
   if (!group) return { rows: [] };
   const own = rowsOf(from, group).filter((row) => (row.turn ?? row.event).ticket?.id === ticket);
   const turnsIn = Map.groupBy(own.flatMap(({ turn }) => (turn && roundOf(turn) ? [turn] : [])), (turn) => roundOf(turn)!.key);
-  const last = new Map<string, number>(); // The last round of each run.
-  for (const { turn } of own) { const round = turn && roundOf(turn); if (round) last.set(round.run, Math.max(last.get(round.run) ?? 0, round.number)); }
+  // What an earlier attempt left open, the next one started from.
+  const attempt = group.ticketRuns.findLast((run) => kindOf(run) === "implement-ticket" && String(parse(run.input_json)?.ticket) === ticket)?.run_id;
+  const last = Math.max(0, ...own.flatMap(({ turn }) => { const round = turn && roundOf(turn); return round?.run === attempt ? [round!.number] : []; }));
   return { rows: own.flatMap((row): TicketRow[] => {
-    if (!row.turn) return [{ ...row, round: null }];
+    if (!row.turn) {
+      // That a round began is said by the round, also where a step comes before its agents.
+      const began = row.event.kind === "stage" ? /^(?:Review|Fixes) (\d+)$/.exec(row.event.title)?.[1] : undefined;
+      return began !== undefined && turnsIn.has(keyOf(row.event.id.split(" ")[0]!, began)) ? [] : [{ ...row, round: null }];
+    }
     const round = roundOf(row.turn);
     if (!round) return [{ ...row, turn: told(row.turn), round: null }];
     const turns = turnsIn.get(round.key)!;
     // It stands where its first agent began.
-    return turns[0] === row.turn ? [{ id: round.key, at: row.at, event: null, merge: null, turn: null, round: stepOf(round.number, turns, last.get(round.run) === round.number) }] : [];
+    return turns[0] === row.turn ? [{ id: round.key, at: row.at, event: null, merge: null, turn: null, round: stepOf(round.number, turns, round.run === attempt && round.number === last) }] : [];
   }) };
 };

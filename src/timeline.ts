@@ -1,6 +1,6 @@
 // A spec's run as a graph, oldest first: the run on one line, and each ticket on a line of its own that leaves that one
 // when work on it starts and comes back to it when it lands. What an agent's row says is not said twice.
-import { answerNotes, agentResult, findingNotes, groupActivity, note, type From } from "./activity.ts";
+import { AGAIN, answerNotes, agentResult, findingNotes, groupActivity, note, type From } from "./activity.ts";
 import { layOut } from "./lanes.ts";
 import { mergesOf } from "./merges.ts";
 import { cloudUrl, groupRuns, isLive, modelOf, parse, roleOf, stageOfStep, type Group, type RunRow, type Sources, type StepRow } from "./model.ts";
@@ -11,7 +11,6 @@ export type Reads = From & Pick<Sources, "thread">;
 // `run` and `name`: of its step, without what it was asked on.
 export type Began = Omit<Turn, "notes"> & { run: string; name: string; notes: () => Note[] };
 
-const AGAIN = /(\/(continue|answer)\/\d+)+$/;
 const reported = (run: RunRow, steps: StepRow[], name: string, from: From): Note[] => {
   const said = agentResult(run, steps, name, from);
   const list = (of: unknown) => (Array.isArray(of) ? of : []);
@@ -50,7 +49,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
   const turns = new Map<string, Began>();
   for (const step of steps) {
     if (step.kind !== "agent" || step.thread_id === null) continue;
-    // Asked to go on, or given an answer, it is still at the same.
+    // Asked to go on, given an answer, or once the Mac is there, it is still at the same.
     const name = step.name.replace(AGAIN, "");
     const key = `${run.run_id} ${name} ${step.thread_id}`;
     const running = live && step.status === "running";

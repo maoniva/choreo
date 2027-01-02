@@ -79,7 +79,6 @@ export const stageOfRun = (run: RunRow, steps: StepRow[]): At & { since: string 
   const merging = kindOf(run) === "merge-ticket";
   let at: At = { stage: merging ? "merging" : "queued", note: merging ? "Merging" : "Starting", round: 0 };
   let since = run.started_at;
-  let rounds = 0;
   for (const step of steps) {
     let next = stageOfStep(merging, step.name);
     if (next === null) {
@@ -89,11 +88,10 @@ export const stageOfRun = (run: RunRow, steps: StepRow[]): At & { since: string 
       } else if (/^(notify|@pool)/.test(step.name)) continue;
       else next = { ...at, note: step.name }; // A step this app has not met: show its own name.
     }
-    rounds = Math.max(rounds, next.round);
     if (next.stage !== at.stage || next.round !== at.round) since = step.started_at;
     at = next;
   }
-  return { ...at, round: rounds, since };
+  return { ...at, since };
 };
 
 // The tickets a run split its own into.
@@ -259,7 +257,6 @@ const ticketOf = (
     order: null, // Choreo's own file has it, since these runs can be gone one day.
     id, label: workspace.label(id), title: title || issue?.title || "", url: workspace.url(id), stage, note, since, stopped,
     questions: openQuestions(runs, from), paused: pausedReason(runs), cloud, blockedBy: blockedBy.map(workspace.label), pr,
-    round: latestBuild ? stageOfRun(latestBuild, buildSteps).round : 0,
     failedChecks: buildSteps.filter((step) => step.kind !== "queue" && /^(checks-fix|gate\/fix)\/\d+(\/cloud\/send)?$/.test(step.name)).length,
     agents: agentsOf(runs, from), runs: runs.filter((run) => kindOf(run) === "implement-ticket").length, took,
   };

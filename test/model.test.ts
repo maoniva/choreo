@@ -40,7 +40,7 @@ test("a running step gives the stage, the round and since when", () => {
     step("implement", 2, { kind: "agent", thread_id: "a" }), step("review-fable/1", 5, { kind: "agent", thread_id: "b" }),
     step("fix/1", 9, { kind: "agent", thread_id: "a" }), step("review-fable/2", 12, { kind: "agent", thread_id: "c", status: "running" }),
     step("review-opus/2", 13, { kind: "agent", thread_id: "d", status: "running" })] }));
-  assert.deepEqual([ticket.stage, ticket.round, ticket.since], ["review", 2, at(12)]);
+  assert.deepEqual([ticket.stage, ticket.note, ticket.since], ["review", "Review 2", at(12)]);
   assert.deepEqual(ticket.agents.filter((agent) => agent.running).map((agent) => [agent.role, agent.model]), [["Review 2", "opus"], ["Review 2", "fable"]]);
   assert.equal(ticket.agents.length, 4);
 });

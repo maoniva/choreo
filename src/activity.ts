@@ -20,12 +20,23 @@ export const note = (text: unknown, label = ""): Note[] => {
 };
 const passed = (from: string, to: string) => Date.parse(to) - Date.parse(from);
 
-// The last result of an agent's turn, wherever it ran and however often it was asked on.
+// How a step is named in which an agent goes on with its turn: asked to, given an answer, or once the Mac is there.
+const ON = String.raw`(?:\/(?:continue|answer|mac)\/\d+)`;
+export const AGAIN = new RegExp(`${ON}+$`);
+const OF_TURN = new RegExp(`^${ON}*(?:\\/cloud\\/wait\\/\\d+)?$`);
+// The last result of an agent's turn, wherever it ran and however often it went on. One that is asked to continue answers only what is new, so what
+// it answered before counts too, as in the workflow.
 export const agentResult = (run: RunRow, steps: StepRow[], turn: string, from: From) => {
-  const last = steps.filter((step) => step.status === "completed" && step.name.startsWith(turn)
-    && /^(\/(continue|answer)\/\d+)*(\/cloud\/wait\/\d+)?$/.test(step.name.slice(turn.length))
-    && (step.kind === "agent" || step.name.includes("/cloud/wait/"))).at(-1);
-  return last ? from.result(run.run_id, last.name) : null;
+  const own = steps.filter((step) => step.status === "completed" && step.name.startsWith(turn)
+    && OF_TURN.test(step.name.slice(turn.length))
+    && (step.kind === "agent" || step.name.includes("/cloud/wait/")));
+  // The last one before each time that it was asked to continue, and the last of all.
+  const ends = new Map(own.map((step) => [/\/continue\/\d+/.exec(step.name)?.[0], from.result(run.run_id, step.name)]));
+  const last = [...ends.values()].at(-1) ?? null;
+  if (ends.size < 2 || typeof last !== "object" || last === null) return last;
+  const answers = new Map<unknown, unknown>();
+  for (const result of ends.values()) for (const each of Array.isArray(result?.answers) ? result.answers : []) answers.set(typeof each?.finding === "string" ? each.finding.trim() : each, each);
+  return answers.size > 0 ? { ...last, answers: [...answers.values()] } : last;
 };
 const findingsOf = (run: RunRow, steps: StepRow[], turns: string[], from: From): Note[] =>
   findingNotes(turns.flatMap((turn) => (agentResult(run, steps, turn, from)?.findings ?? []) as any[]));

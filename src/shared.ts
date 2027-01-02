@@ -74,7 +74,7 @@ export type Agent = {
 export type Ticket = {
   order: number | null; // The number of the order in which the tickets of its spec started, which it keeps. Null before it starts, and while no number can be kept for it.
   id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
-  stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
+  stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; failedChecks: number;
   blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
   agents: Agent[]; runs: number;
   // From the start of its first run to the end of its merge, once it landed.
@@ -162,7 +162,7 @@ export type TimelineRow = {
 } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
 export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }; // The newest of them, the oldest first.
 // A review with the fixes of what it found, which is one step of a ticket. `notes`: the findings, what blocks first, and then what was done about them.
-// `endedAt` is null while an agent works on it. It `isSettled` once its fixes are reported, or a later review went on from them.
+// `endedAt` is null while an agent works on it. It `isSettled` once its fixes are reported, or a later review or attempt went on from them.
 export type Round = { title: string; stage: Stage; agents: Agent[]; endedAt: string | null; isSettled: boolean; notes: Note[] };
 export type TicketRow = { id: string; at: string } & (
   | { event: SpecActivity; merge: Merge | null; turn: null; round: null }
