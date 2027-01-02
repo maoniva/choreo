@@ -1,6 +1,6 @@
 // Markdown to html for text that agents write. Every character of theirs is escaped, so no html of theirs
 // gets through, and only web addresses become links.
-import { LINK_TO } from "../../../src/shared.ts";
+import { addressIn, LINK_TO } from "../../../src/shared.ts";
 import { circleOf, NONE, numbersAt, partsOf, spoken, type Numbers } from "./numbers.ts";
 
 export const esc = (text: unknown) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -24,7 +24,7 @@ const numbered = (text: string, numbers: Numbers, before = "") => partsOf(text, 
 }).join("");
 
 type Pictures = Record<string, string>;
-// `words` is what the reader sees of it.
+// `words` is what the reader sees of it, with a space for a picture, so that a number can start right after it.
 type Shown = { html: string; words: string };
 const shownPicture = (alt: string, source: string, links: boolean, pictures: Pictures, numbers: Numbers): Shown => {
   const id = Object.hasOwn(pictures, source) ? pictures[source]! : null;
@@ -46,18 +46,19 @@ const inline = (text: string, links: boolean, pictures: Pictures, numbers: Numbe
     at = found.index + whole.length;
     const within = (words: string, links: boolean, numbers: Numbers) => inline(words, links, pictures, numbers, seen);
     let shown: Shown;
-    if (source !== undefined) { shown = shownPicture(alt!, source, links, pictures, numbers); out += shown.html; }
+    if (source !== undefined) { shown = shownPicture(alt!, addressIn(source), links, pictures, numbers); out += shown.html; }
     else if (code !== undefined) { shown = { html: esc(code), words: code }; out += `<code>${shown.html}</code>`; }
     else if (bold !== undefined) { shown = within(bold, links, numbers); out += `<strong>${shown.html}</strong>`; }
     else if (italic !== undefined) { shown = within(italic, links, numbers); out += `<em>${shown.html}</em>`; }
     else {
-      const to = (url ?? bare)!;
+      const to = url === undefined ? bare! : addressIn(url);
       shown = bare === undefined ? within(label!, false, numbersAt(to, numbers)) : { html: esc(bare), words: bare };
       const inner = shown.html;
       if (links && isWebAddress(to)) out += `<a class="link" href="${esc(to)}" target="_blank" rel="noopener">${inner}</a>`;
       // A file on the computer of the one who wrote it.
       else if (/^(\/(?!\/)|file:\/\/\/)/.test(to)) out += `<span title="${esc(to)}">${inner}</span>`;
-      else out += links && bare === undefined ? esc(whole) : inner;
+      else if (links) { shown = { html: esc(whole), words: whole }; out += shown.html; }
+      else out += inner;
     }
     seen += shown.words;
   }

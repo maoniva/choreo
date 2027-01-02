@@ -141,14 +141,14 @@ test("a number right after another repository's name stays as it is, also where 
 
 test("a link that is written out keeps its number too where it has a title or is cut off", () => {
   const url = "https://github.com/other/repo/issues/1200";
-  for (const text of [`[#1200](${url} "Plan")`, `[#1200](<${url}>)`, `[#1200](${url.slice(0, 30)}`]) assert.equal(spoken(text, known), text);
+  for (const text of [`[#1200](${url} "Plan")`, `[#1200](<${url}>)`, `[#1200](${url} )`, `[#1200](${url} "Plan" )`, `[#1200]( ${url} )`, `[#1200](${url.slice(0, 30)}`, `[#1200](${url} `, `[#1200](${url} "Pl`]) assert.equal(spoken(text, known), text);
   assert.equal(spoken('[#1200](https://x.test "Plan") it', known), '[ticket 6, Title <1200>](https://x.test "Plan") it');
 });
 
 test("a link with a title to another repository keeps its number in a message", () => {
   const url = "https://github.com/other/repo/issues/1200";
-  for (const title of [' "Plan"', " 'Plan'", ' "Plan (2)"']) assert.equal(shown(`[#1200](${url}${title})`), `<p><a class="link" href="${url}" target="_blank" rel="noopener">#1200</a></p>`, title);
-  assert.equal(shown(`[#1200](<${url}>)`), `<p><a class="link" href="${url}" target="_blank" rel="noopener">#1200</a></p>`);
+  for (const title of [' "Plan"', " 'Plan'", ' "Plan (2)"', " ", ' "Plan" ']) assert.equal(shown(`[#1200](${url}${title})`), `<p><a class="link" href="${url}" target="_blank" rel="noopener">#1200</a></p>`, title);
+  for (const to of [`<${url}>`, ` ${url} `, `<${url}> "Plan" `]) assert.equal(shown(`[#1200](${to})`), `<p><a class="link" href="${url}" target="_blank" rel="noopener">#1200</a></p>`);
   assert.equal(shown('[#1200](https://x.test "Plan")'), '<p><a class="link" href="https://x.test" target="_blank" rel="noopener">(6|#1200)</a></p>');
 });
 
@@ -171,10 +171,11 @@ test("a thought's link to another repository keeps its number, however its addre
   assert.equal(bare(thoughtLine("I read [#1200]( https://x.test/a ) first. T")), "I read ticket 6, Title <1200> first.");
 });
 
-test("a number right after a picture is replaced, as the picture's words are not seen", () => {
+test("a number right after a picture or an address that is shown is replaced, as it is not right after their words", () => {
   const after = (text: string) => markdown(text, { "s.png": "a".repeat(32) }, known);
   for (const text of ["![shot](s.png)#120", "a![shot](s.png)#120", "**![other/repo](s.png)**#120"]) assert.match(after(text), /data-order="2"/, text);
   assert.equal(shown("![shot](s.png)#120"), "<p>shot#120</p>");
+  assert.equal(shown("[done](notes.md)#120"), "<p>[done](notes.md)(2|#120)</p>");
 });
 
 test("words that are only heard name the ticket by its number and its title", () => {
