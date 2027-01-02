@@ -199,6 +199,16 @@ test("the timeline of one ticket comes by its spec and its own number", async ()
   for (const other of ["spec=notebook-940&ticket=1201", "spec=notebook-940", "spec=nope&ticket=1200"]) assert.deepEqual(await read(other), { rows: [] }, other);
 });
 
+test("what a review found comes whole with its ticket, and not with the state", async () => {
+  const text = `It loses the place. ${"Some words. ".repeat(400)}The end`;
+  const add = db.prepare("insert into workflow_steps values ('ticket', ?, 'agent', 'completed', null, ?, ?, ?, ?)");
+  add.run("review-opus/1", "a-reviewer", "2026-12-30T10:20:00.000Z", "2026-12-30T10:25:00.000Z", JSON.stringify({ findings: [{ summary: text, place: "src/place.ts:40", blocking: true }] }));
+  const { rows } = JSON.parse(Buffer.from((await ask("GET", "/api/ticket?spec=notebook-940&ticket=1200")).body, "latin1").toString("utf8"));
+  assert.deepEqual(rows.find((each: any) => each.round).round.findings, [{ id: "review-opus/1 0", blocking: true, text, place: "src/place.ts:40", answer: null }]);
+  for (const path of ["/api/state", "/api/state?spec=notebook-940"]) assert.ok(!(await ask("GET", path)).body.includes("It loses the place"), path);
+  db.prepare("delete from workflow_steps where name = 'review-opus/1'").run();
+});
+
 test("the timeline of a spec comes by its key", async () => {
   const read = async (query: string) => JSON.parse(Buffer.from((await ask("GET", `/api/timeline?${query}`)).body, "latin1").toString("utf8"));
   const page = await read("spec=notebook-940");

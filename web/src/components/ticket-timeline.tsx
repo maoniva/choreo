@@ -3,6 +3,7 @@ import { useMemo, type ReactNode } from "react"
 import { alarmsIn, Notes, useOpened } from "@/components/activity-feed"
 import { entriesOf, PostTiles, type Entry } from "@/components/artifacts-tab"
 import { DetailSheet } from "@/components/detail-sheet"
+import { FindingsDrawer } from "@/components/findings"
 import { ToNewest } from "@/components/foot"
 import { agentUrl, ButtonLink } from "@/components/links"
 import { FINGER, Whole } from "@/components/section"
@@ -14,12 +15,13 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useLive, useNow, useTicketTimeline, type Agent, type Post, type Spec, type Stage, type Ticket, type TicketRow } from "@/lib/live"
 import { postsOf } from "@/lib/posts"
 import { KeepsPlace, useStaysAtFoot } from "@/lib/screen"
-import { clock, dayOf, findingsIn, inShort, isFinding, lasting, modelName, plural } from "@/lib/words"
+import { answersInShort, clock, dayOf, isBeingFixed, lasting, modelName, plural } from "@/lib/words"
 import type { Note, Round } from "../../../src/shared.ts"
 
 type Came = { id: string; at: string; post: Post; entries: Entry[] }
 type Shown = (TicketRow & { post?: undefined }) | Came
-type Opened = { title: string; at: string; notes: Note[] }
+// What came with a step, or the findings of a round, by the id of its row, from one of them on.
+type Opened = { title: string; at: string; notes: Note[]; round?: undefined } | { round: string; finding: string | null }
 
 // What happened to one ticket, as a line with an icon for each step and the newest at the bottom.
 export function TicketTimeline({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
@@ -42,10 +44,15 @@ function Steps({ spec, rows, waits }: { spec: Spec; rows: Shown[]; waits: string
   const now = useNow()
   const { page, atFoot, toFoot, holdsWhile, stays } = useStaysAtFoot()
   const [opened, setOpened] = useOpened<Opened>()
+  const event = opened && opened.round === undefined ? opened : null
+  // As it now is, since its answers can come while it is read.
+  const reviewed = opened && opened.round !== undefined ? opened : null
+  const round = reviewed && (rows.find(({ id }) => id === reviewed.round) as TicketRow | undefined)?.round
   let stage: Stage | null = null
   return (
     <div ref={page} data-ticket-timeline className="relative flex flex-col pl-3 [overflow-anchor:none]">
-      <DetailSheet open={opened !== null} onClose={() => history.back()} title={opened && <Written>{opened.title}</Written>} about={opened && clock(opened.at)}><div className="p-4 pt-0">{opened && <Notes of={opened.notes} />}</div></DetailSheet>
+      <DetailSheet open={event !== null} onClose={() => history.back()} title={event && <Written>{event.title}</Written>} about={event && clock(event.at)}><div className="p-4 pt-0">{event && <Notes of={event.notes} />}</div></DetailSheet>
+      <FindingsDrawer opened={reviewed && round ? { id: reviewed.round, round, start: reviewed.finding } : null} onClose={() => history.back()} />
       <KeepsPlace stays={stays}>
         <div role="list" className="py-2">
           {rows.map((row, index) => {
@@ -61,7 +68,7 @@ function Steps({ spec, rows, waits }: { spec: Spec; rows: Shown[]; waits: string
                     {before && <Straight of={{ lane: 0, stage: from }} y2={ICON} />}
                     {index < rows.length - 1 && <Straight of={{ lane: 0, stage }} y1={ICON} />}
                   </Drawing>
-                  {row.post ? <Arrived of={row} /> : row.round ? <Reviewed round={row.round} at={row.at} now={now} onOpen={setOpened} /> : <Step row={row} spec={spec} now={now} holdsWhile={holdsWhile} onOpen={setOpened} />}
+                  {row.post ? <Arrived of={row} /> : row.round ? <Reviewed round={row.round} at={row.at} now={now} onOpen={(finding) => setOpened({ round: row.id, finding })} /> : <Step row={row} spec={spec} now={now} holdsWhile={holdsWhile} onOpen={setOpened} />}
                 </div>
               </div>
             )
@@ -97,13 +104,11 @@ function Step({ row, spec, now, holdsWhile, onOpen }: { row: Extract<TicketRow, 
 const BODY = "min-w-0 flex-1 py-1.5 pr-4 pl-1.5 text-sm leading-5"
 
 // A review with its fixes: who did it, and what was found. Once that is settled, only how much it was.
-function Reviewed({ round, at, now, onOpen }: { round: Round; at: string; now: number; onOpen: (of: Opened) => void }) {
-  const { title, agents, endedAt, isSettled, notes, stage } = round
-  const { blocking, suggestions } = findingsIn(notes)
-  const count = blocking + suggestions
+function Reviewed({ round, at, now, onOpen }: { round: Round; at: string; now: number; onOpen: (finding: string | null) => void }) {
+  const { title, agents, endedAt, isSettled, findings, notes } = round
+  const count = findings.length
   const isRunning = agents.some(({ running }) => running)
-  const more = isRunning ? (stage === "fixing" ? "being fixed" : "") : count === 0 ? "no findings" : inShort(notes, true)
-  const open = () => onOpen({ title, at, notes })
+  const more = isRunning ? (isBeingFixed(round) ? "being fixed" : "") : count === 0 ? "no findings" : answersInShort(round)
   return (
     <div className={BODY}>
       <div className="flex items-end gap-2">
@@ -111,10 +116,10 @@ function Reviewed({ round, at, now, onOpen }: { round: Round; at: string; now: n
         <Time at={at} />
       </div>
       <div className="flex flex-wrap gap-x-1.5 gap-y-2 pt-1.5 pb-1">{agents.map((agent) => <Worker key={`${agent.role} ${agent.threadId ?? agent.url}`} agent={agent} />)}</div>
-      {notes.length > 0 && (
+      {count + notes.length > 0 && (
         <div className="mt-1.5 mb-1 divide-y overflow-hidden rounded-lg border">
-          {count === 0 || isSettled ? <Opens onPress={open} icon={<ListChecksIcon aria-hidden className="text-muted-foreground" />}>{count === 0 ? "What it reported" : plural(count, "finding")}</Opens>
-            : notes.filter(isFinding).map(({ label, text }, index) => <Opens key={index} onPress={open} icon={label === "Blocking" ? <BanIcon role="img" aria-label="Blocking" className="text-destructive" /> : <TriangleAlertIcon role="img" aria-label="Suggestion" className="text-muted-foreground" />}><Written>{text}</Written></Opens>)}
+          {count === 0 || isSettled ? <Opens onPress={() => onOpen(null)} icon={<ListChecksIcon aria-hidden className="text-muted-foreground" />}>{count === 0 ? "What it reported" : plural(count, "finding")}</Opens>
+            : findings.map(({ id, blocking, text, place }) => <Opens key={id} onPress={() => onOpen(id)} icon={blocking ? <BanIcon role="img" aria-label="Blocking" className="text-destructive" /> : <TriangleAlertIcon role="img" aria-label="Suggestion" className="text-muted-foreground" />}><Written>{text || place || "A finding without a text"}</Written></Opens>)}
         </div>
       )}
     </div>
