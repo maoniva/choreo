@@ -1,14 +1,15 @@
 import { BotIcon, CloudIcon } from "lucide-react"
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { ActivityFeed } from "@/components/activity-feed"
 import { Description, Outside, PullRequest } from "@/components/description"
+import { DetailTabs, Part } from "@/components/detail-sheet"
 import { Age, OutLink, agentUrl } from "@/components/links"
 import { Title } from "@/components/status"
 import { Agents, CloudMark } from "@/components/tickets"
 import { Written } from "@/components/ticket-number"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import type { Agent, Spec, Ticket } from "@/lib/live"
 import { cn } from "@/lib/utils"
 import { checksText, modelName, plural, STAGES, stageText, times } from "@/lib/words"
@@ -28,18 +29,13 @@ export function TicketDetails({ spec, ticket, tab, onTab }: { spec: Spec; ticket
         <div className="px-4 pt-2 md:pt-3.5">
           <SheetTitle ref={title} className={cn("leading-snug wrap-anywhere md:mr-8", isSmall && "truncate")}><span><span className={ticket.order === null ? "text-muted-foreground" : undefined}><Written beside>{ticket.label}</Written></span> <Written>{ticket.title}</Written></span></SheetTitle>
           <div inert={isSmall} className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 group-data-small/head:grid-rows-[0fr] group-data-small/head:opacity-0 motion-reduce:transition-none">
-            <div className="min-h-0 overflow-hidden"><Standing ticket={ticket} /></div>
+            <div className="min-h-0 overflow-hidden"><WhoWorks ticket={ticket} /></div>
           </div>
         </div>
-        <div className="flex h-9 items-center justify-between gap-3 px-4">
-          <TabsList variant="line" className="gap-7 p-0 group-data-horizontal/tabs:h-9">
-            <Tab value="timeline">Timeline</Tab>
-            <Tab value="ticket">Ticket</Tab>
-            {ticket.pr && <Tab value="pull">PR</Tab>}
-          </TabsList>
+        <DetailTabs tabs={[{ value: "timeline", name: "Timeline" }, { value: "ticket", name: "Ticket" }, ...(ticket.pr ? [{ value: "pull", name: "PR" }] : [])]}>
           {at === "ticket" && <Outside url={ticket.url} />}
           {at === "pull" && <Outside url={ticket.pr!.url} label={ticket.pr!.label} />}
-        </div>
+        </DetailTabs>
       </div>
       <div ref={box} key={at} data-slot="details-scroll" {...on.box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--head) scroll-pt-(--head) pb-[calc(env(safe-area-inset-bottom)+1rem)] select-text">
         <Alarms ticket={ticket} />
@@ -50,10 +46,9 @@ export function TicketDetails({ spec, ticket, tab, onTab }: { spec: Spec; ticket
     </Tabs>
   )
 }
-const Tab = ({ value, children }: { value: TicketTab; children: string }) => <TabsTrigger value={value} className="h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]">{children}</TabsTrigger>
 
 // Who works on it, or without anyone its stage, and at the right how long it has been in that stage.
-function Standing({ ticket }: { ticket: Ticket }) {
+function WhoWorks({ ticket }: { ticket: Ticket }) {
   const working = ticket.agents.filter((agent) => agent.running)
   return (
     <div className="flex items-start justify-between gap-3 pt-1 text-muted-foreground">
@@ -96,7 +91,6 @@ function Work({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
     </>
   )
 }
-export const Part = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-2"><h3 className="font-medium">{title}</h3>{children}</section>
 
 const SIZES = [16, 15, 14]
 // A title that gets a little smaller to stay on one line, and wraps only where even the smallest is too wide.
@@ -132,12 +126,20 @@ function useSmallHead() {
   const [isSmall, setIsSmall] = useState(false)
   const small = useRef(false)
   const turned = useRef(0) // As far up as it was scrolled while the header is whole, and as far down while it is small.
+  const room = useRef(0) // The `--head` that was last set.
   const set = (to: boolean) => { small.current = to; setIsSmall(to) }
   // Not while it is small or on its way, when its height says nothing of the whole.
   const measure = () => {
     const at = head.current
     if (!at || small.current || at.getAnimations({ subtree: true }).some((each) => each instanceof CSSTransition)) return
+    const { current: scrolled } = box
+    const taller = at.offsetHeight - room.current
+    room.current = at.offsetHeight
     at.parentElement!.style.setProperty("--head", `${at.offsetHeight}px`)
+    // What is read stays where it is, unless that is the start, which stays below the header.
+    if (taller === 0 || !scrolled || scrolled.scrollTop <= 0) return
+    scrolled.scrollTop += taller
+    turned.current += taller
   }
   useLayoutEffect(() => {
     const resized = new ResizeObserver(measure)

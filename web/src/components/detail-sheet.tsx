@@ -1,6 +1,7 @@
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { useState, type ReactNode } from "react"
 import { Drawer, DrawerContent } from "@/components/ui/drawer"
+import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { isViewing } from "@/components/viewer"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -34,3 +35,14 @@ export const DetailParts = ({ title, about, children }: Parts) => (
   </>
 )
 export const DetailSheet = ({ open, onClose, ...parts }: Parts & { open: boolean; onClose: () => void }) => <DetailFrame open={open} onClose={onClose}><DetailParts {...parts} /></DetailFrame>
+
+// The row of their tabs, with what belongs to the open one at its right.
+export const DetailTabs = ({ tabs, children }: { tabs: { value: string; name: string }[]; children?: ReactNode }) => (
+  <div className="flex h-9 items-center justify-between gap-3 px-4">
+    <TabsList variant="line" className="gap-7 p-0 group-data-horizontal/tabs:h-9">
+      {tabs.map(({ value, name }) => <TabsTrigger key={value} value={value} className="h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]">{name}</TabsTrigger>)}
+    </TabsList>
+    {children}
+  </div>
+)
+export const Part = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-2"><h3 className="font-medium">{title}</h3>{children}</section>

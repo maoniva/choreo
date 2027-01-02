@@ -5,7 +5,6 @@ import { AGAIN, addItem, addThread, checkPost, expect, overflow, test, type Chor
 const SPEC = "#/notebook-940";
 const TICKET = `${SPEC}/tickets/1200`;
 const PULL = "https://github.com/maoniva/notebook/pull/77";
-const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const details = (page: Page) => page.getByRole("dialog");
 const heading = (page: Page) => details(page).getByRole("heading", { level: 2 });
@@ -64,6 +63,25 @@ test("the address of a ticket and that of its pull request open it, and Back clo
   await page.goBack();
   await expect(details(page)).toHaveCount(0);
   await expect(page).toHaveURL(/tickets$/);
+});
+
+test("an address opens its own tab again, whatever tab was chosen before", async ({ page, choreo }) => {
+  addPull(choreo);
+  await open(page, choreo, `${SPEC}/tickets`);
+  await expect(page.getByRole("link", { name: /^ticket 1 / })).toBeVisible();
+  const go = (to: string) => page.evaluate((to) => { location.hash = to; }, to);
+  for (const [address, own, other] of [[`${TICKET}/pull`, "PR", "Timeline"], [TICKET, "Timeline", "Ticket"]] as const) {
+    await go(address);
+    await expect(tab(page, own)).toHaveAttribute("aria-selected", "true");
+    await tab(page, other).click();
+    await expect(tab(page, other)).toHaveAttribute("aria-selected", "true");
+    await page.goBack();
+    await expect(details(page)).toHaveCount(0);
+    await go(address);
+    await expect(tab(page, own)).toHaveAttribute("aria-selected", "true");
+    await page.goBack();
+    await expect(details(page)).toHaveCount(0);
+  }
 });
 
 test("each running agent has a badge with its stage that opens its thread, and the tab is still open after it", async ({ page, choreo }) => {
@@ -169,6 +187,38 @@ test("scrolling down leaves one line of the title and the tabs, scrolling up bri
   await tab(page, "Timeline").click();
   await expect(badge).toBeInViewport();
   expect(await scrolls(page).evaluate((box) => box.scrollTop)).toBe(0);
+});
+
+test("the text stays where it is when the header got taller while it was small", async ({ page, choreo }) => {
+  await withWords(page);
+  let count = 1;
+  await page.route("**/api/state", async (route) => {
+    const state = await (await route.fetch(AGAIN)).json();
+    for (const spec of state.specs) for (const ticket of spec.tickets) if (ticket.id === "1200") {
+      ticket.agents = Array.from({ length: count }, (_, at) => ({ ...ticket.agents[0], threadId: `agent-${at}`, running: true }));
+    }
+    await route.fulfill({ json: state });
+  });
+  await open(page, choreo);
+  await tab(page, "Ticket").click();
+  const head = details(page).locator("[data-slot=details-head]");
+  const line = details(page).getByText("Line 20", { exact: true });
+  await expect(line).toBeAttached();
+  const room = () => scrolls(page).evaluate((box) => parseFloat(getComputedStyle(box).paddingTop));
+  await expect.poll(async () => (await boxOf(head)).height).toBeCloseTo(await room(), 0);
+  const before = await room();
+  await scrollTo(page, 500);
+  await expect(head.getByRole("link").first()).not.toBeInViewport();
+  const at = (await boxOf(line)).y;
+  count = 10;
+  await expect(head.locator("a[data-stage]")).toHaveCount(10);
+  expect((await boxOf(line)).y).toBeCloseTo(at, 0);
+  await scrollTo(page, 460);
+  await expect.poll(room).toBeGreaterThan(before + 20);
+  await expect.poll(async () => (await boxOf(head)).height).toBeCloseTo(await room(), 0);
+  expect((await boxOf(line)).y).toBeCloseTo(at + 40, 0);
+  // It stays whole.
+  await expect(head.getByRole("link").first()).toBeInViewport();
 });
 
 for (const [name, status, ended] of [["Stopped", "failed", ago(2)], ["Paused", "paused", null]] as const) test(`that a ticket is ${name.toLowerCase()}, and why, shows on every tab`, async ({ page, choreo }) => {

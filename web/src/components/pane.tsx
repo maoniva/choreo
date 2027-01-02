@@ -1,13 +1,13 @@
 import { useRef, useState, type ReactNode } from "react"
 import { Notes } from "@/components/activity-feed"
 import { Description, Lines, Outside, PullRequest } from "@/components/description"
-import { DetailFrame, DetailParts, DetailSheet } from "@/components/detail-sheet"
+import { DetailFrame, DetailParts, DetailSheet, DetailTabs, Part } from "@/components/detail-sheet"
 import { Age } from "@/components/links"
 import { Failed } from "@/components/status"
-import { Part, TicketDetails, type TicketTab } from "@/components/ticket-details"
+import { TicketDetails, type TicketTab } from "@/components/ticket-details"
 import { Agents } from "@/components/tickets"
 import { Written } from "@/components/ticket-number"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { projectOf, useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
 import { clock, stateOf } from "@/lib/words"
 
@@ -21,6 +21,10 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
   // The tab of a ticket that the reader chose. Kept here, since what is in the details goes while a thread is read over them.
   const [chosen, setChosen] = useState<{ key: string; tab: TicketTab } | null>(null)
+  // What is opened anew starts at its own tab. Forgotten only then, so that no tab changes while the details slide away.
+  const isOpen = subject !== null
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) { setWasOpen(isOpen); if (isOpen) setChosen(null) }
   if (given && subject) last.current = { spec: given, subject }
   if (waiting) return (
     <DetailSheet open onClose={onClose} title={<Written>{waiting.title}</Written>}>
@@ -34,7 +38,7 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   // What happened to a ticket is in its timeline, so what was opened of that leads there.
   const tab = chosen?.key === key ? chosen.tab : shown.view === "pull" ? "pull" : "timeline"
   return (
-    <DetailFrame open={subject !== null} onClose={onClose}>
+    <DetailFrame open={isOpen} onClose={onClose}>
       {ticket ? <TicketDetails key={key} spec={spec} ticket={ticket} tab={tab} onTab={(tab) => setChosen({ key, tab })} />
         : <SpecDetails key={key} spec={spec} event={shown.event} view={shown.view} />}
     </DetailFrame>
@@ -64,11 +68,8 @@ function SpecViews({ spec, event, view }: { spec: Spec; event: Activity | null; 
   if (!now) return null
   return (
     <Tabs value={now.view} onValueChange={(to) => setAt(to as View)} className="gap-0">
-      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-popover px-4">
-        <TabsList variant="line" className="gap-7 p-0 group-data-horizontal/tabs:h-9">
-          {tabs.map(({ view, name }) => <TabsTrigger key={view} value={view} className="h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]">{name}</TabsTrigger>)}
-        </TabsList>
-        {now.url && <Outside url={now.url} />}
+      <div className="sticky top-0 z-10 border-b bg-popover">
+        <DetailTabs tabs={tabs.map(({ view, name }) => ({ value: view, name }))}>{now.url && <Outside url={now.url} />}</DetailTabs>
       </div>
       {tabs.map(({ view, show }) => <TabsContent key={view} value={view} className="flex flex-col gap-5 p-4">{show}</TabsContent>)}
     </Tabs>
