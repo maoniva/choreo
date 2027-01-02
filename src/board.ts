@@ -1,5 +1,4 @@
-// What the page reads: the state of all or of one spec, its timeline and activity, one thread, and a description.
-import { activity } from "./activity.ts";
+// What the page reads: the state of all or of one spec, its timeline and that of a ticket, one thread, and a description.
 import type { Answering } from "./answer.ts";
 import { newestBuilds } from "./apps.ts";
 import { openDetails } from "./details.ts";
@@ -14,6 +13,7 @@ import { keepsTitle, type Seen } from "./projects.ts";
 import { RunnerProblem, type Runner } from "./runner/runner.ts";
 import type { Post, Project, Reply, Row, ShownPost, ShownProject, ShownSpec, Spec, State, StepParts, Thread } from "./shared.ts";
 import { heardBy, postName, type Store } from "./store.ts";
+import { ticketTimeline } from "./ticket-timeline.ts";
 import { timeline } from "./timeline.ts";
 import { shownWorkspaces, workspaceNamed } from "./workspaces.ts";
 
@@ -208,11 +208,10 @@ export const openBoard = ({ runner, store, github, page, problems, answering, me
       const lanes = Math.max(1, Math.trunc(Number(query.get("lanes"))) || LANES);
       return cached(JSON.stringify(["timeline", spec, limit, lanes]), () => timeline(runner.snapshot(), spec, limit, lanes));
     },
-    activity: (query: URLSearchParams) => {
+    ticket: (query: URLSearchParams) => {
       const spec = query.get("spec") ?? "";
-      const ticket = query.get("ticket");
-      const limit = limitIn(query);
-      return cached(JSON.stringify(["activity", spec, ticket, limit]), () => activity(runner.snapshot(), spec, ticket, limit));
+      const ticket = query.get("ticket") ?? "";
+      return cached(JSON.stringify(["ticket", spec, ticket]), () => ticketTimeline(runner.snapshot(), spec, ticket));
     },
     thread: (query: URLSearchParams): string | null => {
       const { thread } = JSON.parse(cached(JSON.stringify(["thread", query.get("thread")]), () => ({ thread: threadNow(query) })));

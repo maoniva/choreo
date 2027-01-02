@@ -138,7 +138,6 @@ export type Activity = {
 };
 // Each event says which spec it is of.
 export type SpecActivity = Activity & { spec: string };
-export type ActivityPage = { total: number; events: SpecActivity[] };
 export type Merge = {
   endedAt: string | null; // Null while it goes on.
   outcome: "landed" | "part" | "stopped" | "waiting" | "nothing" | null;
@@ -158,6 +157,15 @@ export type TimelineRow = {
   on: (Lane & { before: Lane | null; cut: { before: boolean; after: boolean } }) | null;
 } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
 export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }; // The newest of them, the oldest first.
+// A review with the fixes of what it found, which is one step of a ticket. `notes`: the findings, what blocks first, and then what was done about them.
+// `endedAt` is null while an agent works on it. It `isSettled` once its fixes are reported, or a later review went on from them.
+export type Round = { title: string; stage: Stage; agents: Agent[]; endedAt: string | null; isSettled: boolean; notes: Note[] };
+export type TicketRow = { id: string; at: string } & (
+  | { event: SpecActivity; merge: Merge | null; turn: null; round: null }
+  | { event: null; merge: null; turn: Turn; round: null }
+  | { event: null; merge: null; turn: null; round: Round }
+);
+export type TicketPage = { rows: TicketRow[] }; // The oldest first.
 
 // --- One thread
 

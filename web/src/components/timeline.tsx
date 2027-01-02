@@ -14,7 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useNow, useTimeline, type Activity, type Lane, type Spec, type TimelinePage, type TimelineRow } from "@/lib/live"
+import { useNow, useTimeline, type Activity, type Lane, type Spec, type Stage, type TicketRow, type TimelinePage, type TimelineRow } from "@/lib/live"
 import { hrefTo } from "@/lib/route"
 import { KeepsPlace, scroller, useStaysAtFoot } from "@/lib/screen"
 import { cn } from "@/lib/utils"
@@ -25,11 +25,11 @@ const PAGE = 60
 const LANES = { phone: 4, desktop: 6 }
 // How far apart the lines are, how far down a row its icon is, how far a line takes to reach another lane, and half of the room an icon takes.
 const STEP = 16
-const ICON = 16
+export const ICON = 16
 const BEND = 16
 const HALF = 9
 const x = (lane: number) => HALF + 2 + lane * STEP
-const widthOf = (lanes: Lane[]) => x(Math.max(0, ...lanes.map(({ lane }) => lane))) + HALF + 2
+export const widthOf = (lanes: Lane[]) => x(Math.max(0, ...lanes.map(({ lane }) => lane))) + HALF + 2
 
 // The run as a line, and a line for each ticket that leaves it and comes back, with an icon for each thing that happened. The newest is at the bottom.
 export function Timeline({ spec }: { spec: Spec }) {
@@ -41,6 +41,7 @@ export function Timeline({ spec }: { spec: Spec }) {
   return <Shown spec={spec} value={value} loads={!fresh && !failure} limit={limit} setLimit={setLimit} />
 }
 
+export type Happened = TimelineRow | Extract<TicketRow, { round: null }>
 const ticketOf = (row: TimelineRow) => (row.turn ?? row.event).ticket
 const lanesOf = ({ passing, ending, on }: TimelineRow) => [...passing, ...ending, ...(on ? [on] : [])]
 // The lanes that come into a row from the one before, and those that go out to the next.
@@ -109,7 +110,7 @@ function Shown({ spec, value, loads, limit, setLimit }: { spec: Spec; value: Tim
     </div>
   )
 }
-const WHOLE = "z-10 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+export const WHOLE = "z-10 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
 
 // --- The lines
 
@@ -117,11 +118,11 @@ const WHOLE = "z-10 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-vi
 const CUT = "0 5"
 const line = "stroke-(--stage,var(--muted-foreground))"
 const Trunk = () => <line x1={x(0)} x2={x(0)} y1="0" y2="100%" className="stroke-muted-foreground/50" />
-function Straight({ of, y1 = "0", y2 = "100%", cut = false }: { of: Lane; y1?: string | number; y2?: string | number; cut?: boolean }) {
+export function Straight({ of, y1 = "0", y2 = "100%", cut = false }: { of: Lane; y1?: string | number; y2?: string | number; cut?: boolean }) {
   return <line data-stage={of.stage} x1={x(of.lane)} x2={x(of.lane)} y1={y1} y2={y2} strokeDasharray={cut ? CUT : undefined} className={line} />
 }
 // As high as what it is beside, whose height it leaves alone.
-const Drawing = ({ width, children, beside }: { width: number; children: ReactNode; beside?: ReactNode }) => (
+export const Drawing = ({ width, children, beside }: { width: number; children: ReactNode; beside?: ReactNode }) => (
   <div className="relative shrink-0" style={{ width }}><svg aria-hidden width={width} className="pointer-events-none absolute inset-0 h-full" fill="none" strokeWidth={2} strokeLinecap="round">{children}</svg>{beside}</div>
 )
 const Lines = ({ lanes }: { lanes: Lane[] }) => <Drawing width={widthOf(lanes)}><Trunk />{lanes.map((each) => <Straight key={each.lane} of={each} />)}</Drawing>
@@ -147,16 +148,19 @@ function Graph({ row }: { row: TimelineRow }) {
   )
 }
 
-// On the line, which makes way for it.
-function Icon({ row: { turn, event, merge, on }, left }: { row: TimelineRow; left: number }) {
-  const stage = merge?.outcome === "landed" ? "landed" : ((turn ?? event).stage ?? on?.stage ?? null)
-  const Kind = event && event.kind !== "stage" ? KIND_ICONS[event.kind] : null
-  return (
-    <span data-icon data-stage={stage} className={cn("absolute flex -translate-1/2 items-center justify-center bg-background text-(--stage,var(--muted-foreground)) *:size-3.5", event && alarmsIn(event) && "text-destructive")} style={{ left, top: ICON, width: HALF * 2, height: HALF * 2 }}>
-      {Kind ? <Kind aria-hidden /> : stage ? <StageIcon stage={stage} /> : <BotIcon aria-hidden />}
-    </span>
-  )
+const Icon = ({ row, left }: { row: TimelineRow; left: number }) => <OnLine stage={stageOf(row) ?? row.on?.stage ?? null} left={left} alarms={row.event !== null && alarmsIn(row.event)}><Kind of={row} /></OnLine>
+export const stageOf = ({ turn, event, merge }: Happened) => (merge?.outcome === "landed" ? "landed" : (turn ?? event).stage)
+// What an icon shows in the place of its stage's own, if anything.
+export function Kind({ of: { event } }: { of: Happened }) {
+  const Shown = event && event.kind !== "stage" ? KIND_ICONS[event.kind] : null
+  return Shown && <Shown aria-hidden />
 }
+// An icon on the line, which makes way for it. As opaque as what the line is on.
+export const OnLine = ({ stage, left = x(0), alarms = false, className = "bg-background", children }: { stage: Stage | null; left?: number; alarms?: boolean; className?: string; children?: ReactNode }) => (
+  <span data-icon data-stage={stage} className={cn("absolute flex -translate-1/2 items-center justify-center text-(--stage,var(--muted-foreground)) *:size-3.5", className, alarms && "text-destructive")} style={{ left, top: ICON, width: HALF * 2, height: HALF * 2 }}>
+    {children ?? (stage ? <StageIcon stage={stage} /> : <BotIcon aria-hidden />)}
+  </span>
+)
 
 // Where the page is pulled beyond its end, as Safari and Chrome do, nothing of it is drawn. Behind it the same lines stand still, and show there.
 function Bounce({ above, below }: { above: Lane[]; below: Lane[] }) {
@@ -188,8 +192,8 @@ function Bounce({ above, below }: { above: Lane[]; below: Lane[] }) {
 // --- The words
 
 // `what` was done and for how long it `took`, whether its agent `asks` something, and `more` of it, in words.
-type Saying = { what: string; took: string; asks: boolean; more: string; running: boolean; cloud: boolean; alarms: boolean; notes: Activity["notes"] }
-const sayingOf = ({ turn, event, merge }: TimelineRow, spec: Spec, now: number): Saying => {
+export type Saying = { what: string; took: string; asks: boolean; more: string; running: boolean; cloud: boolean; alarms: boolean; notes: Activity["notes"] }
+export const sayingOf = ({ turn, event, merge }: Happened, spec: Spec, now: number): Saying => {
   const tookFrom = (from: string, to: string | null) => lasting({ from, to: to ?? new Date(now).toISOString() })
   if (turn) {
     const { agent, notes } = turn
@@ -203,7 +207,7 @@ const sayingOf = ({ turn, event, merge }: TimelineRow, spec: Spec, now: number):
 }
 
 // Its am or pm is very small, where the reader's clock has one.
-function Time({ at, small = false }: { at: string; small?: boolean }) {
+export function Time({ at, small = false }: { at: string; small?: boolean }) {
   const { time, half } = clockParts(at)
   return <time dateTime={at} className={cn("ml-auto shrink-0 whitespace-nowrap text-muted-foreground tabular-nums", small ? "text-[0.625rem] leading-4" : "text-xs leading-5")}>{time}{half && <span className={cn("ml-px", small ? "text-[0.4375rem]" : "text-[0.5625rem]")}>{half}</span>}</time>
 }
@@ -233,7 +237,7 @@ function usePlace(list: RefObject<HTMLElement | null>, rows: TimelineRow[], spec
 }
 
 // `folds`: what an agent without a ticket reported folds out here, since a press opens its thread.
-function Words({ said, at, label, title, place, folds, holdsWhile }: { said: Saying; at: string; label: string | null; title: string; place: Place; folds: boolean; holdsWhile: (change: () => void) => void }) {
+export function Words({ said, at, label, title, place, folds, holdsWhile }: { said: Saying; at: string; label: string | null; title: string; place: Place; folds: boolean; holdsWhile: (change: () => void) => void }) {
   const { what, took, asks, more, running, cloud, alarms, notes } = said
   const [unfolded, setUnfolded] = useState(false)
   const about = <>{asks && <> <span data-asks className="whitespace-nowrap">· waits for an answer</span></>}{more && <> · <Written>{more}</Written></>}{cloud && <CloudMark className="ml-1.5 inline size-3.5 align-[-0.1875em]" />}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</>

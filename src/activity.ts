@@ -1,10 +1,10 @@
-// What happened on a spec, newest first: each change of a ticket's stage with what brought it about.
+// What happened on a spec: each change of a ticket's stage with what brought it about.
 // All of it is read back from the steps T3 Code keeps.
 import {
   groupRuns, isLive, offTrackIn, parse, pullRequestIn, slicesOf, stageOfStep, waitedFor, type RunRow, type Sources, type StepRow,
 } from "./model.ts";
 import { kindOf, type Workspace } from "./workspaces.ts";
-import type { Activity, ActivityPage, Note, SpecActivity, Stage } from "./shared.ts";
+import type { Activity, Note, SpecActivity, Stage } from "./shared.ts";
 
 export type From = Pick<Sources, "runs" | "stepsOf"> & {
   // What a step returned, or null: a text, or an object that some agents hand back as text.
@@ -79,7 +79,7 @@ const ticketActivity = (run: RunRow, attempt: number, runs: RunRow[], workspace:
       : before?.stage === "review" ? reviewed
       : before?.stage === "fixing" && before.round > 0 ? answersOf(run, steps, before.round, from)
       : before?.stage === "building" ? note(agentResult(run, steps, "implement", from)?.left, "Left") : [];
-    const title = at.stage === "building" && attempt > 1 ? `Building, attempt ${attempt}`
+    const title = at.stage === "building" && attempt > 1 ? "Build again"
       : at.stage === "checks" && before?.stage === "review" ? "Review passed, running checks" : at.note;
     push(step.name, step.started_at, at.stage, title, notes, { link: ["checks", "merging"].includes(at.stage) ? pull : null });
     before = at;
@@ -137,23 +137,13 @@ const specActivity = (run: RunRow, attempt: number, workspace: Workspace, from: 
 };
 
 type Group = ReturnType<typeof groupRuns>[number];
-const newestFirst = <Of extends Activity>(events: Of[], limit: number) => {
-  // Of two at the same moment, the later one in its run comes first.
-  const order = new Map(events.map((each, index) => [each, index]));
-  events.sort((a, b) => (a.at === b.at ? order.get(b)! - order.get(a)! : a.at < b.at ? 1 : -1));
-  return { total: events.length, events: events.slice(0, limit) };
-};
-export const groupActivity = (from: From, group: Group, ticket: string | null): SpecActivity[] => {
+export const groupActivity = (from: From, group: Group): SpecActivity[] => {
   const attempts = new Map<string, number>();
-  const ofSpec = group.specRuns.flatMap((run, index) => specActivity(run, index + 1, group.workspace, from)).filter((each) => ticket === null || each.ticket?.id === ticket);
+  const ofSpec = group.specRuns.flatMap((run, index) => specActivity(run, index + 1, group.workspace, from));
   const ofTickets = group.ticketRuns.flatMap((run) => {
     const id = String(parse(run.input_json).ticket);
-    if (ticket !== null && id !== ticket) return [];
     if (kindOf(run) === "implement-ticket") attempts.set(id, (attempts.get(id) ?? 0) + 1);
     return ticketActivity(run, attempts.get(id) ?? 1, group.ticketRuns, group.workspace, from);
   });
   return [...ofSpec, ...ofTickets].map((each) => ({ ...each, spec: group.key }));
 };
-
-export const activity = (from: From, spec: string, ticket: string | null, limit: number): ActivityPage =>
-  newestFirst(groupRuns(from.runs).filter((each) => each.key === spec).flatMap((group) => groupActivity(from, group, ticket)), limit);

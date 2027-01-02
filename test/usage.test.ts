@@ -127,7 +127,7 @@ test("the page gets it, and no answer has the email, the plan or the id of an ac
   await serving(cli, async ({ get }) => {
     const usage = JSON.parse(await get("/api/usage")) as Usage;
     assert.deepEqual([usage.week!.used, usage.fable!.used], [38, 71]);
-    for (const path of ["/api/usage", "/api/state", "/api/state?spec=notebook-940", "/api/activity?spec=notebook-940", "/api/timeline?spec=notebook-940", "/api/thread?thread=agent-1"]) {
+    for (const path of ["/api/usage", "/api/state", "/api/state?spec=notebook-940", "/api/ticket?spec=notebook-940&ticket=1200", "/api/timeline?spec=notebook-940", "/api/thread?thread=agent-1"]) {
       const said = await get(path);
       for (const secret of [EMAIL, PLAN, ACCOUNT]) assert.ok(!said.includes(secret), `${path} has ${secret}`);
     }

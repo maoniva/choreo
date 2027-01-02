@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activity } from "../src/activity.ts";
+import { groupActivity } from "../src/activity.ts";
 import { hearersIn } from "../src/delivery.ts";
 import { withQuestionsLeft } from "../src/feed.ts";
-import { build, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
+import { build, groupRuns, stageOfStep, type RunRow, type Sources, type StepRow } from "../src/model.ts";
 import type { Workspace } from "../src/workspaces.ts";
 import { barOf } from "../web/src/lib/words.ts";
 
@@ -204,7 +204,8 @@ test("Ecos's own gate is the checks stage", () => {
 // --- Activity
 
 const happened = (runs: RunRow[], steps: Record<string, StepRow[]>, results: Record<string, unknown> = {}, ticket: string | null = null) =>
-  activity({ ...sources(runs, steps), result: (id, name) => results[`${id} ${name}`] ?? null, asked: () => "Which one?" }, "notebook-9", ticket, 100).events.reverse();
+  groupRuns(runs).filter(({ key }) => key === "notebook-9").flatMap((group) => groupActivity({ ...sources(runs, steps), result: (id, name) => results[`${id} ${name}`] ?? null, asked: () => "Which one?" }, group))
+    .filter((each) => ticket === null || each.ticket?.id === ticket).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 const told = (events: ReturnType<typeof happened>) => events.map((each) => [each.ticket?.label ?? "", each.title, each.notes.map((note) => `${note.label}: ${note.text}`)]);
 const agent = (name: string, minute: number, more: Partial<StepRow> = {}) => step(name, minute, { kind: "agent", thread_id: name, ...more });
 
@@ -254,13 +255,6 @@ test("a spec is off track until its coordinator step finds all well", () => {
   const after = (count: number) => build(sources([spec], { s: [agent("coordinate/1", 4), agent("coordinate/2", 6)].slice(0, count) }, { result: (id, name) => turns[`${id} ${name}`] ?? null }), NOW).specs[0]!.offTrack;
   assert.equal(after(1)!.text, "It drifts");
   assert.equal(after(2), null);
-});
-
-test("only the newest of the activity comes, with how much there is", () => {
-  const from = { ...sources([spec, ticketRun()], { t: [agent("implement", 1), agent("review-fable/1", 5)] }), result: () => null, asked: () => "" };
-  const page = activity(from, "notebook-9", null, 1);
-  assert.deepEqual([page.total, page.events.map((each) => each.title)], [3, ["Review 1"]]);
-  assert.deepEqual(activity(from, "notebook-404", null, 1), { total: 0, events: [] });
 });
 
 test("a run that waits for another spec says for which, and needs nobody", () => {

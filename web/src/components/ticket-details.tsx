@@ -1,18 +1,19 @@
 import { BotIcon, CloudIcon } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
-import { ActivityFeed } from "@/components/activity-feed"
 import { Description, Outside, PullRequest } from "@/components/description"
-import { DetailTabs, Part } from "@/components/detail-sheet"
+import { DetailTabs } from "@/components/detail-sheet"
 import { Age, OutLink, agentUrl } from "@/components/links"
 import { Title } from "@/components/status"
-import { Agents, CloudMark } from "@/components/tickets"
+import { CloudMark } from "@/components/tickets"
 import { Written } from "@/components/ticket-number"
+import { TicketTimeline } from "@/components/ticket-timeline"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import type { Agent, Spec, Ticket } from "@/lib/live"
+import { isWherePut } from "@/lib/screen"
 import { cn } from "@/lib/utils"
-import { checksText, modelName, plural, STAGES, stageText, times } from "@/lib/words"
+import { modelName, STAGES, stageText } from "@/lib/words"
 
 export type TicketTab = "timeline" | "ticket" | "pull"
 
@@ -37,9 +38,9 @@ export function TicketDetails({ spec, ticket, tab, onTab }: { spec: Spec; ticket
           {at === "pull" && <Outside url={ticket.pr!.url} label={ticket.pr!.label} />}
         </DetailTabs>
       </div>
-      <div ref={box} key={at} data-slot="details-scroll" {...on.box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--head) scroll-pt-(--head) pb-[calc(env(safe-area-inset-bottom)+1rem)] select-text">
+      <div ref={box} key={at} data-slot="details-scroll" data-scrolls {...on.box} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--head) [scrollbar-gutter:stable] scroll-pt-(--head) pb-[calc(env(safe-area-inset-bottom)+1rem)] select-text">
         <Alarms ticket={ticket} />
-        <TabsContent value="timeline" className="flex flex-col gap-5 p-4"><Work spec={spec} ticket={ticket} /></TabsContent>
+        <TabsContent value="timeline"><TicketTimeline spec={spec} ticket={ticket} /></TabsContent>
         <TabsContent value="ticket" className="p-4"><Description of={{ ...of, view: "issue" }} url={ticket.url} whole /></TabsContent>
         {ticket.pr && <TabsContent value="pull" className="flex flex-col gap-5 p-4"><PullRequest of={{ ...of, view: "pull" }} url={ticket.pr.url} /></TabsContent>}
       </div>
@@ -77,19 +78,8 @@ function Working({ agent, ticket }: { agent: Agent; ticket: Ticket }) {
 
 function Alarms({ ticket: { stopped, paused } }: { ticket: Ticket }) {
   const alarm = (title: string, why: string | null) => why && <Alert variant="destructive"><AlertTitle>{title}</AlertTitle><AlertDescription className="wrap-anywhere"><Written>{why}</Written></AlertDescription></Alert>
-  return (stopped || paused) && <div className="flex flex-col gap-3 p-4 pb-0">{alarm("Stopped", stopped)}{alarm("Paused", paused)}</div>
-}
-
-function Work({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
-  const checks = checksText(ticket.pr)
-  const facts = [ticket.round > 0 && plural(ticket.round, "review round"), ticket.runs > 1 && `attempt ${ticket.runs}`, ticket.failedChecks > 0 && `checks failed ${times(ticket.failedChecks)}`, checks && `checks: ${checks}`].filter(Boolean).join(" · ")
-  return (
-    <>
-      {facts && <p className="text-muted-foreground">{facts}</p>}
-      <Part title="Agents">{ticket.agents.length > 0 ? <Agents of={ticket.agents} /> : <p className="text-muted-foreground">No agent has started on this ticket.</p>}</Part>
-      <Part title="Activity"><ActivityFeed spec={spec} ticket={ticket} /></Part>
-    </>
-  )
+  // Also there without any, for what stays at its foot to notice how high it is.
+  return <div className="flex flex-col gap-3 px-4 not-empty:pt-4">{alarm("Stopped", stopped)}{alarm("Paused", paused)}</div>
 }
 
 const SIZES = [16, 15, 14]
@@ -119,7 +109,7 @@ function useFittedTitle(text: string) {
 
 const TURN = 12 // How far the reader scrolls one way before the header follows.
 const ROOM = 48 // About what it gives up. Nearer to the top than this, there would be a gap below it.
-// A header that gets smaller as the reader scrolls down, and is whole again on the way up. `--head` is the height of the whole one.
+// A header that gets smaller as the reader scrolls down, and is whole again on the way up. A scroll of ours, such as to the newest, leaves it as it is. `--head` is the height of the whole one.
 function useSmallHead() {
   const head = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -151,6 +141,7 @@ function useSmallHead() {
   const onScroll = () => {
     const { scrollTop, scrollHeight, clientHeight } = box.current!
     const top = Math.max(0, Math.min(scrollTop, scrollHeight - clientHeight)) // Without the bounce at either end.
+    if (isWherePut(box.current!)) { turned.current = top; return }
     turned.current = small.current ? Math.max(turned.current, top) : Math.min(turned.current, top)
     const turns = small.current ? top < ROOM || turned.current - top > TURN : top >= ROOM && top - turned.current > TURN
     if (turns) { turned.current = top; set(!small.current) }
