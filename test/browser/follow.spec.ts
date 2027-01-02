@@ -62,6 +62,7 @@ const putChatBeside = async (page: Page) => {
   await page.mouse.up();
   await expect(page.locator("[data-panel=chat]")).toBeVisible();
   await expect(rows(page).last()).toBeVisible();
+  await expect.poll(() => left(page)).toBeLessThanOrEqual(1); // Made narrower, the timeline goes back to its foot.
 };
 // Puts a row so far down the screen.
 const putAt = async (page: Page, row: Locator, y: number) => { const at = (await boxOf(row)).y; await (await scrolled(page)).evaluate((all, by) => all.scrollBy({ top: by, behavior: "instant" }), at - y); await expect.poll(async () => Math.abs((await boxOf(row)).y - y)).toBeLessThanOrEqual(1); };
@@ -317,6 +318,42 @@ test.describe("with a mouse that goes on", () => {
     await page.mouse.move(mouse.x + 1, mouse.y);
     await page.waitForTimeout(500);
     await expect(number).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a mouse that moves while the rows still slide changes nothing, however long they take", async ({ page, choreo }) => {
+    test.skip(isPhone(page), "as measured on a wide screen");
+    await open(page, choreo, 700);
+    const row = rowsOf(page, AT_FOOT).first(), number = numberOf(row);
+    await putAt(page, row, 617);
+    const box = await boxOf(number), mouse = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // The slides are held as they begin, as on a busy machine.
+    const slides = await page.evaluateHandle(() => {
+      const all: Animation[] = [], own = Element.prototype.animate;
+      Element.prototype.animate = function (...given) { const each = own.apply(this, given); each.pause(); all.push(each); return each; };
+      return { all, goOn: () => { Element.prototype.animate = own; for (const each of all) each.play(); } };
+    });
+    await pointAt(page, number);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    // On their way they leave the mouse on nothing of the ticket, such as the room between two rows.
+    const isOff = await slides.evaluate(({ all }, { x, y, ticket }) => {
+      for (let at = 0; at < 160; at += 1) {
+        for (const each of all) each.currentTime = at;
+        const under = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-row], [data-folded]");
+        if (under?.dataset.of !== ticket) return true;
+      }
+      return false;
+    }, { ...mouse, ticket: (await row.getAttribute("data-of"))! });
+    expect(isOff).toBe(true);
+    await page.mouse.move(mouse.x + 1, mouse.y);
+    await page.waitForTimeout(600);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    await slides.evaluate(({ goOn }) => goOn());
+    await settled(page);
+    await page.waitForTimeout(500);
+    await expect(number).toHaveAttribute("aria-pressed", "true");
+    // Once they are there, the mouse is heard again.
+    await page.mouse.move(1, 1);
+    await expect(number).toHaveAttribute("aria-pressed", "false");
   });
 
   test("the curve with which a line comes back to the run's is of its ticket", async ({ page, choreo }) => {
