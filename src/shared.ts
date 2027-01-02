@@ -68,6 +68,7 @@ export type Agent = {
   model: string | null; startedAt: string; endedAt: string | null; lastActivity: string | null; asking: boolean;
 };
 export type Ticket = {
+  order: number | null; // The number of the order in which the tickets of its spec started, which it keeps. Null before it starts, and while no number can be kept for it.
   id: string; label: string; title: string; url: string; stage: Stage; note: string; since: string | null;
   stopped: string | null; questions: OpenQuestion[]; paused: string | null; cloud: boolean; round: number; failedChecks: number;
   blockedBy: string[]; pr: { url: string; label: string; info: PrInfo | null } | null;
@@ -160,14 +161,18 @@ export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }
 
 // --- One thread
 
+// What is between the round brackets of a Markdown link: where it leads, which can have brackets of its own or be in angle ones, and its title.
+export const LINK_TO = String.raw`<?([^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s[^)]*)?`;
 export type Icon = "command" | "read" | "edit" | "web" | "search" | "browser" | "device" | "t3" | "pull" | "tool" | "mixed" | "thought" | "agent" | "list" | "question" | "alert" | "check";
-export type Step = { id: string; at: string; label: string; icon: Icon; failed: boolean; running: boolean; opens: boolean };
+// `isWords`: the label is words, and not a command, a file or what was searched for.
+export type Step = { id: string; at: string; label: string; isWords: boolean; icon: Icon; failed: boolean; running: boolean; opens: boolean };
 export type Subagent = { id: string; title: string; status: string; thread: string | null; startedAt: string | null; endedAt: string | null };
+// `thought` is one line of it without Markdown but for its links, as `[words](address)`: the address can say what a number in the words is of.
 // `pictures` has the id under which each picture the text names is served. One that is `held` has not reached the agent, and goes with the next message.
 export type Row = { id: string; at: string; in: string | null } & (
   | { kind: "message"; from: "user" | "agent"; by: string | null; text: string; pictures: Record<string, string>; attached: { id: string; name: string }[]; last: boolean; held: boolean }
   | { kind: "fold"; label: string }
-  | { kind: "group"; label: string; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
+  | { kind: "group"; label: string; isWords: boolean; icon: Icon; failed: boolean; live: boolean; thought: string; steps: Step[] }
   | { kind: "step"; step: Step }
   | { kind: "agents"; agents: Subagent[] }
   | { kind: "mark"; label: string }

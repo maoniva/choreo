@@ -206,7 +206,7 @@ test("while the projects' file cannot be read, all that needs only its own file 
   const { folder, t3 } = makeOld(at);
   writeFileSync(join(folder, "choreo.sqlite"), "no database at all, but text that is long enough to be looked at as one".repeat(20));
   const { store, url, state } = await serve(at);
-  const before = oldState().all;
+  const before = oldState(false).all;
   const now = await state();
   assert.match(now.projectsProblem, /^The projects could not be read: .*not a database/);
   assert.deepEqual([now.runnerProblem, now.projects, withoutActivity(now.specs), withoutActivity(now.past)], [null, [], before.specs, before.past]);

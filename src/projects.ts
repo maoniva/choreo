@@ -25,6 +25,8 @@ const CHANGES: Change[] = [
   (db) => db.exec("create table notes (project text primary key, text text not null, version integer not null, saved_at text not null, saved_by text, save_number integer) strict"),
   // What the spec is called by itself, beside a title of the owner's. Of one that has such a title already, the next read of the runs says it.
   (db) => db.exec("alter table projects add column spec_title text; update projects set spec_title = title where spec is not null and title_from is null"),
+  // The number that each ticket got as it started, by the key of its spec. None is ever changed or given again.
+  (db) => db.exec("create table ticket_numbers (spec text not null, ticket text not null, number integer not null, primary key (spec, ticket), unique (spec, number)) strict"),
 ];
 const BUSY_MS = { read: 250, write: 1000 }; // How long each waits for another process. The server does nothing else meanwhile.
 const AGAIN_MS = 1000; // After it failed the file is left alone for so long, since each try can take as long as another keeps it busy.
@@ -61,6 +63,8 @@ const open = (folder: string, changes: Change[], timeout: number) => {
   } catch (error) { db.close(); throw error; }
 };
 
+// The numbers of the tickets of each spec, by its key.
+export type Numbers = Map<string, Map<string, number>>;
 export type Projects = ReturnType<typeof openProjects>;
 // `later`: what a newer version changes, for the tests.
 export const openProjects = (folder: string, later: Change[] = []) => {
@@ -101,6 +105,16 @@ export const openProjects = (folder: string, later: Change[] = []) => {
   const isStarting = (db: DatabaseSync, project: string, but: string) => db.prepare("select 1 from messages where project = ? and id <> ? and delivery <> 'failed'").get(project, but) !== undefined;
   // What is read is empty while the file cannot be, since posts, replies and answers have to go on without it. `problem` says why.
   const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using("read", work); } catch { return otherwise; } };
+  let numbers: Numbers = new Map(); // As they were last read, for while they cannot be.
+  const numbersIn = (db: DatabaseSync): Numbers => {
+    const found: Numbers = new Map();
+    for (const { spec, ticket, number } of db.prepare("select spec, ticket, number from ticket_numbers order by spec, number").all()) {
+      if (!found.has(String(spec))) found.set(String(spec), new Map());
+      found.get(String(spec))!.set(String(ticket), Number(number));
+    }
+    return (numbers = found);
+  };
+  const numbersOf = (): Numbers => read(numbersIn, numbers);
   const one = (where: string, ...values: string[]) =>
     read((db) => { const row = db.prepare(`select ${COLUMNS} from projects where ${where}`).get(...values); return row ? projectIn(row) : null; }, null);
 
@@ -172,6 +186,19 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     // When the owner last wrote in each, a message or in its notes. One where they never did is not in it.
     writtenAt: (): Map<string, string> => read((db) => new Map(db.prepare("select project, max(at) as at from (select project, at from messages union all select project, saved_at from notes) group by project").all()
       .map((row) => [String(row.project), String(row.at)])), new Map()),
+    numbersOf,
+    // Gives each ticket that has none the next number of its spec, in the order of the list, which has those that started.
+    number: (started: Map<string, string[]>) => {
+      const lacks = (known: Numbers) => [...started].flatMap(([spec, tickets]) => tickets.filter((ticket) => !known.get(spec)?.has(ticket)).map((ticket) => ({ spec, ticket })));
+      if (lacks(numbersOf()).length === 0) return;
+      using("write", (db) => {
+        atOnce(db, () => {
+          const add = db.prepare("insert into ticket_numbers (spec, ticket, number) select ?1, ?2, coalesce(max(number), 0) + 1 from ticket_numbers where spec = ?1");
+          for (const { spec, ticket } of lacks(numbersIn(db))) add.run(spec, ticket);
+        });
+        numbersIn(db);
+      });
+    },
     // Both give null where there is no such project, and throw while the file cannot be read, which must not look like empty notes.
     notes: (id: string) => using("read", (db) => notesOf(db, id)),
     // `from` is the version that the text was made from. When another was saved since, nothing changes, and what is there comes back, unless that is

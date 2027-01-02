@@ -5,6 +5,7 @@ import { Pane, type View } from "@/components/pane"
 import { FINGER, FINGER_BELOW, SOFT, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
 import { StageIcon } from "@/components/stage-icon"
+import { useSpoken, Written } from "@/components/ticket-number"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -29,7 +30,7 @@ export function ActivityFeed({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
   if (value.events.length === 0) return <Empty><EmptyHeader><EmptyTitle>Nothing yet</EmptyTitle><EmptyDescription>Each step of the work shows here.</EmptyDescription></EmptyHeader></Empty>
   return (
     <div className="flex flex-col gap-2">
-      <DetailSheet open={opened !== null} onClose={() => history.back()} title={opened?.event.title} about={opened && clock(opened.event.at)}><div className="p-4 pt-0">{opened && <Notes of={opened.event.notes} />}</div></DetailSheet>
+      <DetailSheet open={opened !== null} onClose={() => history.back()} title={opened && <Written>{opened.event.title}</Written>} about={opened && clock(opened.event.at)}><div className="p-4 pt-0">{opened && <Notes of={opened.event.notes} />}</div></DetailSheet>
       <ItemGroup className="gap-0">
         {value.events.map((event, index) => {
           const day = dayOf(event.at, now)
@@ -64,14 +65,15 @@ export function EventPane({ opened }: { opened: Opened | null }) {
 export function EventRow({ event, inTicket = false, onOpen, beside = false }: { event: Activity; inTicket?: boolean; beside?: boolean; onOpen: ((view: View) => void) | null }) {
   const alarms = event.kind === "stopped" || event.kind === "warning"
   const Icon = KIND_ICONS[event.kind]
-  const name = `${!inTicket && event.ticket ? `${event.ticket.label} ` : ""}${event.title}`
+  const spoken = useSpoken()
+  const label = inTicket ? null : event.ticket?.label
   return (
     <Item size="sm" className={cn("relative items-start", onOpen && SOFT, inTicket ? "px-0 [--from-edge:-0.5rem]" : "px-3", beside && "flex-nowrap")}>
-      {onOpen && <Whole name={name} onPress={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
+      {onOpen && <Whole name={spoken(`${label ? `${label}: ` : ""}${event.title}`)} onPress={() => onOpen(event.notes.length > 0 ? "update" : "issue")} />}
       <ItemMedia variant="icon" className={cn("pt-0.5 text-muted-foreground", alarms && "text-destructive")}>{event.stage && event.kind === "stage" ? <StageIcon stage={event.stage} /> : <Icon aria-hidden />}</ItemMedia>
       <ItemContent className={cn("min-w-0", beside && "flex-initial")}>
-        <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}><Title running={event.now}>{name}</Title></ItemTitle>
-        {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{hasFindings(event.notes) ? <Findings of={event.notes} /> : inShort(event.notes)}</ItemDescription>}
+        <ItemTitle className={cn("line-clamp-none", alarms && "text-destructive")}>{label && <><Written>{label}</Written> </>}<Title running={event.now}><Written>{event.title}</Written></Title></ItemTitle>
+        {event.notes.length > 0 && <ItemDescription className="wrap-anywhere">{hasFindings(event.notes) ? <Findings of={event.notes} /> : <Written>{inShort(event.notes)}</Written>}</ItemDescription>}
       </ItemContent>
       <ItemActions className="self-start">
         {event.link && !inTicket && onOpen && <Button variant="outline" size="xs" className={FINGER} onClick={() => onOpen("pull")}>{event.link.label}</Button>}
@@ -102,7 +104,7 @@ export const Notes = ({ of }: { of: Activity["notes"] }) => (
     {of.map((note, index) => (
       <li key={index} className="flex flex-col items-start gap-1.5 py-3 first:pt-0">
         {note.label && <Badge variant={note.label === "Blocking" ? "destructive" : "secondary"}>{note.label}</Badge>}
-        <p className="whitespace-pre-line wrap-anywhere">{note.text}</p>
+        <p className="whitespace-pre-line wrap-anywhere"><Written>{note.text}</Written></p>
       </li>
     ))}
   </ul>

@@ -4,6 +4,7 @@ import { addItem, addThread, expect, test, type Choreo } from "./stand-in.ts";
 const SPEC = "#/notebook-940";
 const LONG = "A title that is long enough to need more than one line wherever a row of it can show, on a phone as on a wide screen, and in a column of the board all the more";
 const FINGER = 44;
+const MENUS = /^ticket \d The iPhone's menus once more/;
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -36,7 +37,7 @@ const open = async (page: Page, choreo: Choreo, width: number, tab = "tickets") 
   await page.goto(`${choreo.url}/${SPEC}/${tab}`);
 };
 const unfold = async (page: Page) => {
-  await expect(page.getByRole("link", { name: "The iPhone's menus once more" })).toBeVisible();
+  await expect(page.getByRole("link", { name: MENUS })).toBeVisible();
   const landed = page.getByRole("button", { name: /^Landed/ });
   if (await landed.count()) { await landed.click(); await expect(page.getByRole("link", { name: "Short" })).toBeVisible(); await page.waitForTimeout(300); } // It opens gradually.
 };
@@ -46,7 +47,7 @@ for (const [at, width] of [["the board", 1440], ["the list", 1000], ["a narrow p
   fill(choreo);
   await open(page, choreo, width);
   await unfold(page);
-  for (const [title, time] of [["The iPhone's menus once more", "time"], [/Landed: /, "[title='From its start to its landing']"], ["Short", "[title='From its start to its landing']"]] as const) {
+  for (const [title, time] of [[MENUS, "time"], [/Landed: /, "[title='From its start to its landing']"], ["Short", "[title='From its start to its landing']"]] as const) {
     const item = itemOf(rowOf(page, title));
     const row = await boxOf(item);
     const last = await boxOf(item.locator(time));
@@ -66,7 +67,7 @@ for (const [at, width] of [["the board", 1440], ["the list", 1000], ["a narrow p
   }
   // Long titles wrap, and what is beside them stays in the row.
   expect((await boxOf(page.getByRole("link", { name: LONG }).last())).height).toBeGreaterThan(30);
-  await page.getByRole("link", { name: "The iPhone's menus once more" }).click();
+  await page.getByRole("link", { name: MENUS }).click();
   await expect(page.getByRole("dialog").getByRole("link", { name: /Build/ })).toHaveCount(2);
 });
 
@@ -75,8 +76,8 @@ test("a tickets panel under 40rem goes from edge to edge, and a wider one does n
   const edges = async () => {
     const panel = await boxOf(page.locator("[data-panel=tickets]:visible").last());
     const of = async (each: Locator) => { const { x, width } = await boxOf(each); return [x - panel.x, panel.x + panel.width - x - width]; };
-    return { panel: panel.width, band: await of(page.getByRole("button", { name: /^Building|^Waiting/ }).first()), row: await of(itemOf(rowOf(page, "The iPhone's menus once more"))),
-      title: (await boxOf(page.getByRole("link", { name: "The iPhone's menus once more" }))).x - panel.x };
+    return { panel: panel.width, band: await of(page.getByRole("button", { name: /^Building|^Waiting/ }).first()), row: await of(itemOf(rowOf(page, MENUS))),
+      title: (await boxOf(page.getByRole("link", { name: MENUS }))).x - panel.x };
   };
   await open(page, choreo, 800);
   await unfold(page);
@@ -99,7 +100,7 @@ const shape = (item: Locator, of: "::before" | "::after") => item.evaluate((elem
 for (const tab of ["tickets", "timeline"]) test(`a row of the ${tab} that is hovered, pressed or has the focus shows it in a shape with round corners, away from its edges`, async ({ page, choreo }) => {
   fill(choreo);
   await open(page, choreo, 1000, tab);
-  const rows = tab === "tickets" ? [page.getByRole("link", { name: "The iPhone's menus once more" })] : [page.getByRole("link", { name: "Coordinator, turn 1" }), page.getByRole("button", { name: /^#1200 Build/ }).first(), page.getByRole("button", { name: /Run started/ })];
+  const rows = tab === "tickets" ? [page.getByRole("link", { name: MENUS })] : [page.getByRole("link", { name: "Coordinator, turn 1" }), page.getByRole("button", { name: /^ticket \d, The iPhone's .*: Build/ }).first(), page.getByRole("button", { name: /Run started/ })];
   // Before the mouse is used, after which the browser would not show the focus that a script gives.
   for (const whole of rows) {
     const item = page.locator("[data-slot=item]").filter({ has: whole });
@@ -132,7 +133,7 @@ const cover = (item: Locator, of: "::before" | "::after") => item.evaluate((elem
 test("a row with the focus keeps the ring behind its background while it is pressed", async ({ page, choreo }) => {
   fill(choreo);
   await open(page, choreo, 1000, "timeline");
-  const build = page.getByRole("button", { name: /^#1200 Build/ }).first();
+  const build = page.getByRole("button", { name: /^ticket \d, The iPhone's .*: Build/ }).first();
   const row = page.locator("[data-slot=item]").filter({ has: build });
   await build.focus();
   const before = await row.evaluate((element) => getComputedStyle(element, "::after").backgroundColor);
@@ -153,9 +154,9 @@ for (const width of [1440, 1000]) test(`at ${width} pixels the time of a row say
     const { x, y, width, height } = await boxOf(of);
     return page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("[title]")?.getAttribute("title") ?? null, [x + width / 2, y + height / 2]);
   };
-  const took = itemOf(rowOf(page, "Short")).locator("[title]");
+  const took = itemOf(rowOf(page, "Short")).locator("[title^=From]");
   expect(await titleAt(took)).toBe("From its start to its landing");
-  if (width === 1440) expect(await titleAt(itemOf(rowOf(page, "The iPhone's menus once more")).locator("time"))).toMatch(/\d{4}/);
+  if (width === 1440) expect(await titleAt(itemOf(rowOf(page, MENUS)).locator("time"))).toMatch(/\d{4}/);
   const { x, y } = await boxOf(took);
   await page.mouse.click(x + 3, y + 3);
   await expect(page).toHaveURL(/tickets\/1203/);
@@ -171,7 +172,7 @@ test("in the timeline an agent without a ticket opens its thread or cloud sessio
   await expect(page.getByText("I looked at all tickets")).toBeVisible();
   await page.goBack();
   await expect(page.getByText("I looked at all tickets")).toBeHidden();
-  await page.getByRole("button", { name: /^#1200 Build/ }).first().click();
+  await page.getByRole("button", { name: /^ticket \d, The iPhone's .*: Build/ }).first().click();
   await expect(page.getByRole("dialog").getByText("Started", { exact: true })).toBeVisible();
 });
 
@@ -214,7 +215,7 @@ test("what can be pressed in a row has room for a finger", async ({ page, choreo
   const reported = page.getByRole("button", { name: "What it reported" });
   await expect(reported).toBeVisible();
   expect(await room(reported)).toBeGreaterThanOrEqual(FINGER);
-  await page.getByRole("button", { name: /^#1200 Build/ }).first().click();
+  await page.getByRole("button", { name: /^ticket \d, The iPhone's .*: Build/ }).first().click();
   const thread = page.getByRole("button", { name: "Open thread" });
   await expect(thread).toBeVisible();
   await expect.poll(() => room(thread)).toBeGreaterThanOrEqual(FINGER); // Once it has slid in.

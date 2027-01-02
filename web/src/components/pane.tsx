@@ -6,6 +6,7 @@ import { Age } from "@/components/links"
 import { SaidList } from "@/components/said"
 import { Failed } from "@/components/status"
 import { Agents, CloudMark } from "@/components/tickets"
+import { Written } from "@/components/ticket-number"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { projectOf, useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
@@ -23,7 +24,7 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
   if (given && subject) last.current = { spec: given, subject }
   if (waiting) return (
-    <DetailSheet open onClose={onClose} title={waiting.title}>
+    <DetailSheet open onClose={onClose} title={<Written>{waiting.title}</Written>}>
       <div className="p-4 pt-0 text-sm">{waiting.failure?.lasting ? <Failed of={waiting.failure} /> : <Lines />}</div>
     </DetailSheet>
   )
@@ -31,14 +32,14 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   const { spec, subject: shown } = last.current
   const { ticket, event } = shown
   const about = ticket
-    ? <>{stageText(ticket)}{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
+    ? <>{ticket.order !== null && `${ticket.label} · `}<Written>{stageText(ticket)}</Written>{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
     : <>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>
   const { label } = ticket ?? spec
   // The spec's own, and never the owner's in its place: where it is not known, only the number shows.
   const project = projectOf(state, spec.key)
   const title = ticket ? ticket.title : project ? project.specTitle : spec.title
   return (
-    <DetailSheet open={subject !== null} onClose={onClose} title={<><span className="text-muted-foreground">{label}</span> {title}</>} about={about}>
+    <DetailSheet open={subject !== null} onClose={onClose} title={<><span className={ticket?.order ? undefined : "text-muted-foreground"}><Written beside>{label}</Written></span>{title && <> <Written>{title}</Written></>}</>} about={about}>
       <Views key={`${ticket?.id} ${event?.id} ${shown.view}`} spec={spec} subject={shown} />
     </DetailSheet>
   )
@@ -49,7 +50,7 @@ function Views({ spec, subject: { ticket, event, view } }: { spec: Spec; subject
   const of = ticket ?? spec
   const about = { spec: spec.key, ticket: ticket?.id ?? null }
   const tabs: { view: View; name: string; url: string | null; show: ReactNode }[] = [
-    ...(event && event.notes.length > 0 ? [{ view: "update" as const, name: "Update", url: of.url, show: <><p className="font-medium">{event.title}<span className="font-normal text-muted-foreground"> · {clock(event.at)}</span></p><Notes of={event.notes} /></> }] : []),
+    ...(event && event.notes.length > 0 ? [{ view: "update" as const, name: "Update", url: of.url, show: <><p className="font-medium"><Written>{event.title}</Written><span className="font-normal text-muted-foreground"> · {clock(event.at)}</span></p><Notes of={event.notes} /></> }] : []),
     ...(of.url ? [{ view: "issue" as const, name: ticket ? "Ticket" : "Spec", url: of.url, show: <><Description of={{ ...about, view: "issue" }} url={of.url} />{ticket ? <TicketBody spec={spec} ticket={ticket} /> : <SpecBody spec={spec} />}</> }] : []),
     ...(of.pr ? [{ view: "pull" as const, name: of.pr.label, url: of.pr.url, show: <PullRequest of={{ ...about, view: "pull" }} url={of.pr.url} /> }] : []),
   ]
@@ -76,8 +77,8 @@ function TicketBody({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
   return (
     <>
       {facts && <p className="text-muted-foreground">{facts}</p>}
-      {ticket.stopped && <Alert variant="destructive"><AlertTitle>Stopped</AlertTitle><AlertDescription className="wrap-anywhere">{ticket.stopped}</AlertDescription></Alert>}
-      {ticket.paused && <Alert variant="destructive"><AlertTitle>Paused</AlertTitle><AlertDescription className="wrap-anywhere">{ticket.paused}</AlertDescription></Alert>}
+      {ticket.stopped && <Alert variant="destructive"><AlertTitle>Stopped</AlertTitle><AlertDescription className="wrap-anywhere"><Written>{ticket.stopped}</Written></AlertDescription></Alert>}
+      {ticket.paused && <Alert variant="destructive"><AlertTitle>Paused</AlertTitle><AlertDescription className="wrap-anywhere"><Written>{ticket.paused}</Written></AlertDescription></Alert>}
       <Part title="Agents">{ticket.agents.length > 0 ? <Agents of={ticket.agents} /> : <p className="text-muted-foreground">No agent has started on this ticket.</p>}</Part>
       {said.length > 0 && <Part title="Messages"><div className="-mx-4"><SaidList said={said} spec={spec} className="px-4 [--gutter:1rem]" /></div></Part>}
       <Part title="Activity"><ActivityFeed spec={spec} ticket={ticket} /></Part>

@@ -5,6 +5,7 @@ import { DetailSheet } from "@/components/detail-sheet"
 import { ButtonLink, agentUrl } from "@/components/links"
 import { FINGER, FINGER_BELOW, SOFT, Whole } from "@/components/section"
 import { Failed, Title } from "@/components/status"
+import { useSpoken, Written } from "@/components/ticket-number"
 import { CloudMark } from "@/components/tickets"
 import { StageIcon } from "@/components/stage-icon"
 import { Button } from "@/components/ui/button"
@@ -31,6 +32,7 @@ const RADIUS = 4
 export function Timeline({ spec }: { spec: Spec }) {
   const [limit, setLimit] = useState(PAGE)
   const now = useNow()
+  const spoken = useSpoken()
   const mobile = useIsMobile()
   const { value, fresh, failure } = useTimeline(spec.key, limit, mobile ? LANES.phone : LANES.desktop)
   const [opened, setOpened] = useOpened<{ event: Opened; turn: null } | { event: null; turn: Turn }>()
@@ -51,7 +53,7 @@ export function Timeline({ spec }: { spec: Spec }) {
         {rows.map((row, index) => {
           const day = dayOf(row.at, now)
           const above = rows[index - 1]
-          const name = row.turn ? `${row.turn.ticket ? `${row.turn.ticket.label} ` : ""}${row.turn.agent.role}` : ""
+          const name = row.turn ? `${row.turn.ticket ? `${spoken(row.turn.ticket.label)}: ` : ""}${row.turn.agent.role}` : ""
           return (
             <div key={row.id} role="listitem">
               {(!above || dayOf(above.at, now) !== day) && between(goingUp(row), <p className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">{day}</p>)}
@@ -139,7 +141,7 @@ function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () 
       {turn.ticket ? <Whole name={name} onPress={onOpen} /> : <Whole name={name} href={agentUrl(agent)} />}
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage,var(--muted-foreground))">{turn.stage ? <StageIcon stage={turn.stage} /> : <BotIcon aria-hidden />}</ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none font-normal"><Title running={agent.running}>{name}</Title></ItemTitle>
+        <ItemTitle className="line-clamp-none font-normal">{turn.ticket && <><Written>{turn.ticket.label}</Written> </>}<Title running={agent.running}>{agent.role}</Title></ItemTitle>
         <ItemDescription className="text-xs">{agent.cloud && <CloudMark className="mr-1.5 inline size-3.5 align-[-0.1875em]" />}{[!agent.cloud && modelOf(turn), lasted(turn, now), agent.asking && "waits for an answer", inShort(notes, true)].filter(Boolean).join(" · ")}{hasFindings(notes) && <span className="ml-2"><Findings of={notes} /></span>}</ItemDescription>
         {!turn.ticket && notes.length > 0 && (
           <Button variant="ghost" size="sm" aria-expanded={unfolded} className={cn("-ml-2.5 w-fit text-xs text-muted-foreground", FINGER_BELOW)} onClick={() => setUnfolded(!unfolded)}>
@@ -155,14 +157,14 @@ function TurnRow({ turn, name, onOpen }: { turn: Turn; name: string; onOpen: () 
 // From its checks to its landing.
 function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity; merge: Merge; onOpen: () => void }) {
   const now = useNow()
-  const name = `${event.ticket!.label} ${event.title}`
+  const spoken = useSpoken()
   const checks = checksText(spec.tickets.find((each) => each.id === event.ticket!.id)?.pr ?? null)
   return (
     <Item size="sm" data-stage={event.stage} className={cn(SOFT, "flex-nowrap items-start")}>
-      <Whole name={name} onPress={onOpen} />
+      <Whole name={spoken(`${event.ticket!.label}: ${event.title}`)} onPress={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage)"><StageIcon stage="merging" /></ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none font-normal"><Title running={event.now}>{name}</Title>{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}</ItemTitle>
+        <ItemTitle className="line-clamp-none font-normal"><Written>{event.ticket!.label}</Written> <Title running={event.now}><Written>{event.title}</Written></Title>{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}</ItemTitle>
         <ItemDescription className="text-xs wrap-anywhere">{[lasting({ from: event.at, to: merge.endedAt ?? new Date(now).toISOString() }), mergeText(merge, checks)].filter(Boolean).join(" · ")}</ItemDescription>
       </ItemContent>
     </Item>
@@ -180,13 +182,13 @@ function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
   const { agent, ticket, notes } = shown
   const title = spec.tickets.find((each) => each.id === ticket.id)?.title
   return (
-    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<><span className="text-muted-foreground">{ticket.label} </span>{agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
+    <DetailSheet open={turn !== null} onClose={() => history.back()} title={<><Written>{ticket.label}</Written> {agent.role}</>} about={[modelOf(shown), lasted(shown, now)].filter(Boolean).join(" · ")}>
       <div className="flex flex-col gap-5 p-4 pt-2 text-sm">
         <div className="flex flex-wrap gap-2">
           <ButtonLink className={FINGER} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&_dt]:text-muted-foreground">
-          <dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}>{ticket.label}{title && ` ${title}`}</a></dd>
+          <dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}><Written beside={title !== undefined}>{ticket.label}</Written>{title && <> <Written>{title}</Written></>}</a></dd>
           <dt>Started</dt><dd>{dayOf(agent.startedAt, now)}, {clock(agent.startedAt)}</dd>
           <dt>Ended</dt><dd>{agent.endedAt ? `${dayOf(agent.endedAt, now)}, ${clock(agent.endedAt)}` : agent.asking ? "Waits for an answer" : "Still running"}</dd>
         </dl>

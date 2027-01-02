@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from "react"
 import { Age, ButtonLink } from "@/components/links"
 import { Prose } from "@/components/prose"
 import { Failed } from "@/components/status"
+import { Written } from "@/components/ticket-number"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -72,7 +73,7 @@ export function PullRequest({ of, url }: { of: Shown; url: string }) {
     <>
       {value && pull && (
         <div className="flex flex-col gap-2">
-          <p className="font-medium wrap-anywhere">{value.title}</p>
+          <p className="font-medium wrap-anywhere"><Written>{value.title}</Written></p>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
             <Badge variant="secondary">{pull.draft && value.state === "OPEN" ? "Draft" : (STATES[value.state] ?? value.state)}</Badge>
             <span className="tabular-nums">+{pull.added} −{pull.removed} in {plural(pull.files, "file")}</span>

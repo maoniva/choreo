@@ -4,6 +4,7 @@ import "photoswipe/style.css"
 import { useEffect, useState, type MouseEvent } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Button } from "@/components/ui/button"
+import { Written } from "@/components/ticket-number"
 import { Slide, saves } from "@/components/slide"
 import { app } from "@/lib/app"
 import { kindOf, type Kind } from "@/lib/artifact"
@@ -174,7 +175,7 @@ function Tools({ viewer, all }: { viewer: PhotoSwipe; all: Shown[] }) {
       </div>
       <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
         {canShare && kind === "image" && <Button variant="ghost" size="icon-lg" className={round} aria-label="Share" disabled={!file} onClick={() => { if (file) void navigator.share({ files: [file] }).catch(() => {}) }}><ShareIcon className="size-5" /></Button>}
-        <p role="status" className="flex min-w-0 flex-1 justify-center text-sm">{told && <span className={cn("rounded-[1.125rem] px-3.5 py-2 text-center wrap-anywhere", solid)}>{told}</span>}</p>
+        <p role="status" className="flex min-w-0 flex-1 justify-center text-sm">{told && <span className={cn("rounded-[1.125rem] px-3.5 py-2 text-center wrap-anywhere", solid)}><Written>{told}</Written></span>}</p>
         {kind === "image" || kind === "video"
           ? <Button nativeButton={false} variant="ghost" size="icon-lg" className={round} aria-label={saved === "saved" ? "Saved" : toPhotos ? "Save to Photos" : "Save"} render={<a {...(toPhotos ? { href: `choreo:save/${id}` } : saves(src, name))} />}>{saved === "saved" ? <CheckIcon className="size-5" /> : <DownloadIcon className="size-5" />}</Button>
           : kind !== "download" && <Button nativeButton={false} variant="ghost" size="icon-lg" className={round} aria-label="Open by itself" render={<a href={src} target="_blank" rel="noopener" />}><ExternalLinkIcon className="size-5" /></Button>}

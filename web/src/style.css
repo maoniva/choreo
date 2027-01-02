@@ -257,6 +257,7 @@
   & ol > li::marker { font-variant-numeric: tabular-nums; }
   & li + li { @apply mt-1; }
   & a { @apply text-link hover:underline; }
+  & .ticket-number { color: var(--foreground); }
   & a[data-picture] { @apply my-1 block w-fit; -webkit-touch-callout: none; }
   & img { @apply max-h-96 max-w-full rounded-lg; }
   & code { @apply rounded-sm bg-foreground/10 font-mono; padding: 0.1em 0.35em; font-size: 0.85em; color: var(--strong, inherit); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
@@ -305,6 +306,26 @@
   & li[data-checked=true] > div > p { color: var(--muted-foreground); text-decoration: line-through; }
 }
 @keyframes notes-cursor { to { visibility: hidden; } }
+
+/* A ticket's number by the order in which it started, in a circle as high as a line of the text around it has room for. The tracker's is the text in
+   it, which takes no room but is there to be selected and copied: `Written` and `markdown.ts` make it. */
+@utility ticket-number {
+  display: inline-block;
+  min-width: 1.7em;
+  height: 1.7em;
+  padding-inline: 0.4em;
+  border-radius: 9999px;
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  font-size: 0.79em;
+  font-weight: 600;
+  line-height: 1.7em;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  &::before { content: attr(data-order); }
+  & > span { font-size: 0; }
+}
 
 /* Corners that bend as gradually as Apple's, which border-radius cannot draw everywhere. `--r` is their size; without it they
    are those of a bubble, and smaller in one too low for them. */

@@ -1,6 +1,7 @@
 import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react"
 import { MessageBox } from "@/components/message-box"
+import { useSpoken, Written } from "@/components/ticket-number"
 import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { send, type Thread } from "@/lib/live"
@@ -113,7 +114,7 @@ export function Asked({ project, question, refresh, onFailed, beside }: { projec
       above={
         <div className="flex w-full flex-col gap-1 px-4.5 pt-3 text-sm leading-relaxed">
           <div className="flex min-h-6 items-center text-[13px] text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">{part.header}</span>
+            <span className="min-w-0 flex-1 truncate"><Written>{part.header}</Written></span>
             {parts.length > 1 && <>
               <Button type="button" variant="ghost" size="icon-xs" aria-label="The part before" disabled={at === 0} onClick={() => setAt(at - 1)}><ChevronLeftIcon /></Button>
               <span className="min-w-12 text-center tabular-nums" aria-live="polite">{at + 1} of {parts.length}</span>
@@ -122,7 +123,7 @@ export function Asked({ project, question, refresh, onFailed, beside }: { projec
           </div>
           {/* So low on a phone that the field below it still shows over the keyboard. */}
           <div key={part.id} className="-mx-1.5 flex max-h-[min(26svh,15rem)] flex-col gap-1 overflow-y-auto overscroll-contain px-1.5 md:max-h-[45svh]">
-            <p className="font-medium wrap-anywhere whitespace-pre-line">{part.text}</p>
+            <p className="font-medium wrap-anywhere whitespace-pre-line"><Written>{part.text}</Written></p>
             <Options part={part} picked={draft.picked} disabled={sending} onPick={(picked) => change({ picked })} />
           </div>
         </div>
@@ -132,6 +133,7 @@ export function Asked({ project, question, refresh, onFailed, beside }: { projec
 
 function Options({ part: { options, several, text }, picked, disabled, onPick }: { part: QuestionPart; picked: string[]; disabled: boolean; onPick: (picked: string[]) => void }) {
   const field = useId()
+  const spoken = useSpoken()
   if (options.length === 0) return null
   const rows = options.map(({ value, label, description }, index) => {
     const isPicked = picked.includes(value)
@@ -142,10 +144,10 @@ function Options({ part: { options, several, text }, picked, disabled, onPick }:
         {several
           ? <input type="checkbox" id={`${field}-${index}`} checked={isPicked} disabled={disabled} onChange={() => onPick(isPicked ? picked.filter((each) => each !== value) : [...picked, value])} className="mt-0.5 size-4 shrink-0 accent-blue-600" />
           : <RadioGroupItem value={value} id={`${field}-${index}`} className="mt-0.5 border-foreground/25" />}
-        <span className="min-w-0 flex-1 wrap-anywhere">{label}{description && <span className="block text-[13px] text-muted-foreground">{description}</span>}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere"><Written>{label}</Written>{description && <span className="block text-[13px] text-muted-foreground"><Written>{description}</Written></span>}</span>
       </label>
     )
   })
-  return several ? <div role="group" aria-label={text} className="flex flex-col">{rows}</div>
-    : <RadioGroup aria-label={text} className="gap-0" disabled={disabled} value={picked[0] ?? null} onValueChange={(value) => onPick([String(value)])}>{rows}</RadioGroup>
+  return several ? <div role="group" aria-label={spoken(text)} className="flex flex-col">{rows}</div>
+    : <RadioGroup aria-label={spoken(text)} className="gap-0" disabled={disabled} value={picked[0] ?? null} onValueChange={(value) => onPick([String(value)])}>{rows}</RadioGroup>
 }
