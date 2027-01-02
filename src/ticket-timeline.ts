@@ -13,8 +13,7 @@ const roundOf = ({ run, name }: Began) => {
   return number === undefined ? null : { key: keyOf(run, number), run, number: Number(number) };
 };
 const stepOf = (from: Reads, runs: RunRow[], number: number, turns: Began[], isLast: boolean): Round => {
-  const agents = turns.map(({ agent }) => agent);
-  const isOver = agents.every(({ running }) => !running);
+  const isOver = turns.every(({ agent }) => !agent.running);
   const isFix = ({ stage }: Began) => stage === "fixing";
   const run = runs.find((each) => each.run_id === turns[0]!.run)!;
   const steps = from.stepsOf(run.run_id);
@@ -23,6 +22,12 @@ const stepOf = (from: Reads, runs: RunRow[], number: number, turns: Began[], isL
   const fixed = results.find(({ isFixer }) => isFixer)?.said;
   const { findings, left } = answered(results.filter(({ isFixer }) => !isFixer).map(({ name, said }) => ({ name, findings: said?.findings })), fixed?.answers);
   const unfixed = leftIn(fixed);
+  const foundBy = (turn: Began) => {
+    const said = results.find(({ name }) => name === turn.name)!.said;
+    const isLastOfName = turns.findLast(({ name }) => name === turn.name) === turn;
+    return !isFix(turn) && !turn.agent.running && isLastOfName && Array.isArray(said?.findings) ? findings.filter(({ id }) => id.startsWith(`${turn.name} `)).length : null;
+  };
+  const agents = turns.map((turn) => ({ ...turn.agent, isFixer: isFix(turn), found: foundBy(turn) }));
   const title = turns.every(isFix) ? `Fix ${number}` : turns.some(isFix) ? `Review ${number} and its fixes` : `Review ${number}`;
   const stage: Stage = !isOver && isFix(turns.at(-1)!) ? "fixing" : "review";
   const isAnswered = left.length > 0 || findings.some(({ answer }) => answer !== null);

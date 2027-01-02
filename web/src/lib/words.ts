@@ -1,4 +1,4 @@
-import type { AgentState, FinalStep, Round } from "../../../src/shared.ts"
+import type { AgentState, FinalStep, Round, RoundAgent, TicketRow } from "../../../src/shared.ts"
 import type { Agent, Merge, Project, Spec, Stage, Ticket } from "./live"
 
 export const STAGES: Record<Stage, string> = {
@@ -98,6 +98,18 @@ export const answersInShort = ({ findings, notes }: Round) => inShort([...findin
 export const roundInShort = (round: Round) => {
   const blocking = round.findings.filter((each) => each.blocking).length, suggestions = round.findings.length - blocking
   return [[blocking > 0 && `${blocking} blocking`, suggestions > 0 && plural(suggestions, "suggestion")].filter(Boolean).join(", "), answersInShort(round)].filter(Boolean).join(" · ")
+}
+// The same for one agent of it: what a reviewer found, or how much of the round one who fixes has fixed. What is not known is left out.
+const findingsOfAgent = ({ findings, agents }: Round, agent: RoundAgent) => {
+  if (!agent.isFixer) return agent.found === null ? "" : agent.found === 0 ? "no findings" : plural(agent.found, "finding")
+  if (findings.length === 0) return ""
+  const isAnswered = !agent.running && agents.findLast(({ isFixer }) => isFixer) === agent && findings.every(({ answer }) => answer !== null)
+  return `${isAnswered ? `${findings.filter(({ answer }) => answer!.accepted).length} of ` : ""}${plural(findings.length, "finding")}${isAnswered ? " fixed" : ""}`
+}
+// What a thread does now for its ticket or did last, with its findings in words, or null where none of the ticket's steps are its own.
+export const workIn = (rows: TicketRow[], thread: string): { agent: Agent; findings: string } | null => {
+  const works = rows.flatMap(({ turn, round }) => (round ? round.agents.map((agent) => ({ agent, findings: findingsOfAgent(round, agent) })) : turn ? [{ agent: turn.agent, findings: "" }] : []))
+  return works.filter(({ agent }) => agent.threadId === thread).reduce<(typeof works)[number] | null>((last, each) => (last && last.agent.startedAt > each.agent.startedAt ? last : each), null)
 }
 export const isBeingFixed = ({ stage, agents }: Round) => stage === "fixing" && agents.some(({ running }) => running)
 
