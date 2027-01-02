@@ -1,6 +1,6 @@
 // Markdown to html for text that agents write. Every character of theirs is escaped, so no html of theirs
 // gets through, and only web addresses become links.
-import { heardAs, NONE, numbersAt, partsOf, type Numbers } from "./numbers.ts";
+import { circleOf, NONE, numbersAt, partsOf, spoken, type Numbers } from "./numbers.ts";
 
 export const esc = (text: unknown) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -8,16 +8,20 @@ export const esc = (text: unknown) => String(text ?? "").replace(/[&<>"']/g, (c)
 const INLINE = /!\[([^\]\n]*)\]\(<?([^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+"[^"\n]*")?\)|`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]+)\]\(([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(https?:\/\/[^\s<>()\[\]`"]*[^\s<>()\[\]`".,;:!?'*])/g;
 const isWebAddress = (url: string) => { try { return ["https:", "http:"].includes(new URL(url).protocol); } catch { return false; } };
 
+const numbered = (text: string, numbers: Numbers) => partsOf(text, numbers).map((part) => {
+  if (typeof part === "string") return esc(part);
+  const has = Object.entries(circleOf(part)).map(([name, value]) => `${name}="${esc(value)}"`).join(" ");
+  return `<span class="ticket-number" ${has}><span>${esc(part.label)}</span></span>`;
+}).join("");
+
 type Pictures = Record<string, string>;
-const shownPicture = (alt: string, source: string, links: boolean, pictures: Pictures) => {
+const shownPicture = (alt: string, source: string, links: boolean, pictures: Pictures, numbers: Numbers) => {
   const id = Object.hasOwn(pictures, source) ? pictures[source]! : null;
   const name = source.split(/[/\\]/).at(-1)!;
-  if (id && /^[0-9a-f]{32}$/.test(id)) return `<a data-picture="${id}" data-name="${esc(name)}" data-caption="${esc(alt)}" href="/media/${id}" target="_blank" rel="noopener"><img src="/media/${id}" alt="${esc(alt || name)}"></a>`;
-  return links && isWebAddress(source) ? `<a class="link" href="${esc(source)}" target="_blank" rel="noopener">${esc(alt || source)}</a>` : esc(alt || name);
+  if (id && /^[0-9a-f]{32}$/.test(id)) return `<a data-picture="${id}" data-name="${esc(name)}" data-caption="${esc(alt)}" href="/media/${id}" target="_blank" rel="noopener"><img src="/media/${id}" alt="${esc(alt ? spoken(alt, numbers) : name)}"></a>`;
+  const words = alt && numbered(alt, numbersAt(source, numbers));
+  return links && isWebAddress(source) ? `<a class="link" href="${esc(source)}" target="_blank" rel="noopener">${words || esc(source)}</a>` : words || esc(name);
 };
-// As `Written` has it.
-const numbered = (text: string, numbers: Numbers) => partsOf(text, numbers).map((part) => (typeof part === "string" ? esc(part)
-  : `<span class="ticket-number" role="img" aria-label="${esc(heardAs(part))}" title="${esc(`${part.label} ${part.title}`)}" data-order="${part.order}"><span>${esc(part.label)}</span></span>`)).join("");
 const inline = (text: string, links: boolean, pictures: Pictures, numbers: Numbers): string => {
   let out = "";
   let at = 0;
@@ -25,7 +29,7 @@ const inline = (text: string, links: boolean, pictures: Pictures, numbers: Numbe
     const [whole, alt, source, code, bold, label, url, italic, bare] = [...found] as [string, ...(string | undefined)[]];
     out += numbered(text.slice(at, found.index), numbers);
     at = found.index + whole.length;
-    if (source !== undefined) out += shownPicture(alt!, source, links, pictures);
+    if (source !== undefined) out += shownPicture(alt!, source, links, pictures, numbers);
     else if (code !== undefined) out += `<code>${esc(code)}</code>`;
     else if (bold !== undefined) out += `<strong>${inline(bold, links, pictures, numbers)}</strong>`;
     else if (italic !== undefined) out += `<em>${inline(italic, links, pictures, numbers)}</em>`;

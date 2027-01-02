@@ -87,7 +87,7 @@ function Tile({ placed: { of: { link, file }, width, rowHeight, height } }: { pl
           {link ? <Site url={link.url} /> : <Small of={file} width={width} height={height} />}
         </span>
       </span>
-      <span className="line-clamp-2 wrap-anywhere" title={name}><Written>{name}</Written></span>
+      <span className="line-clamp-2 wrap-anywhere" title={name}><Written to={link?.url}>{name}</Written></span>
     </>,
   }
   if (link) return <OutLink href={link.url} {...own} />

@@ -107,12 +107,12 @@ export const openProjects = (folder: string, later: Change[] = []) => {
   const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using("read", work); } catch { return otherwise; } };
   let numbers: Numbers = new Map(); // As they were last read, for while they cannot be.
   const numbersIn = (db: DatabaseSync): Numbers => {
-    numbers = new Map();
+    const read: Numbers = new Map();
     for (const { spec, ticket, number } of db.prepare("select spec, ticket, number from ticket_numbers order by spec, number").all()) {
-      if (!numbers.has(String(spec))) numbers.set(String(spec), new Map());
-      numbers.get(String(spec))!.set(String(ticket), Number(number));
+      if (!read.has(String(spec))) read.set(String(spec), new Map());
+      read.get(String(spec))!.set(String(ticket), Number(number));
     }
-    return numbers;
+    return (numbers = read);
   };
   const numbersOf = (): Numbers => read(numbersIn, numbers);
   const one = (where: string, ...values: string[]) =>
@@ -191,10 +191,13 @@ export const openProjects = (folder: string, later: Change[] = []) => {
     number: (started: Map<string, string[]>) => {
       const lacks = (known: Numbers) => [...started].flatMap(([spec, tickets]) => tickets.filter((ticket) => !known.get(spec)?.has(ticket)).map((ticket) => ({ spec, ticket })));
       if (lacks(numbersOf()).length === 0) return;
-      using("write", (db) => atOnce(db, () => {
-        const add = db.prepare("insert into ticket_numbers (spec, ticket, number) select ?1, ?2, coalesce(max(number), 0) + 1 from ticket_numbers where spec = ?1");
-        for (const { spec, ticket } of lacks(numbersIn(db))) add.run(spec, ticket);
-      }));
+      using("write", (db) => {
+        atOnce(db, () => {
+          const add = db.prepare("insert into ticket_numbers (spec, ticket, number) select ?1, ?2, coalesce(max(number), 0) + 1 from ticket_numbers where spec = ?1");
+          for (const { spec, ticket } of lacks(numbersIn(db))) add.run(spec, ticket);
+        });
+        numbersIn(db);
+      });
     },
     // Both give null where there is no such project, and throw while the file cannot be read, which must not look like empty notes.
     notes: (id: string) => using("read", (db) => notesOf(db, id)),

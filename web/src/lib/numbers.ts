@@ -5,10 +5,16 @@ export type Numbered = { label: string; order: number; title: string; url: strin
 export type Numbers = { all: Numbered[]; label: RegExp | null }
 
 const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")
+// Where a number can start: not within a word, a path or an address, nor after another repository's name, as in `owner/name#12`. It can follow others that it
+// is joined to, as in `#12/#13`, and where it has a sign of its own also one word, as in `PR/#12`.
+const JOINED = String.raw`(?:(?:#\d+|[A-Z]+-\d+)[/-])*`
+const BEFORE = String.raw`(?<=(?<![\w/#&-])${JOINED})`
+const BEFORE_SIGN = String.raw`(?<=(?<![\w/#&-])(?:(?<![.:~@])[A-Za-z]+[/-])?${JOINED})`
+const AFTER = String.raw`(?!\w|-(?![A-Z]+-\d)\w)`
 export const numbersFrom = (tickets: Pick<Ticket, "label" | "order" | "title" | "url">[]): Numbers => {
   const all = tickets.flatMap(({ label, order, title, url }) => (order === null ? [] : [{ label, order, title, url }]))
-  // Not where it is only a part of a word, a path or an address, such as another repository's `owner/name#12`.
-  return { all, label: all.length === 0 ? null : new RegExp(`(?<![\\w/#&-])(?:${all.map(({ label }) => escaped(label)).join("|")})(?!\\w|-\\w)`, "g") }
+  const labels = all.map(({ label }) => `${label.startsWith("#") ? BEFORE_SIGN : BEFORE}${escaped(label)}`)
+  return { all, label: all.length === 0 ? null : new RegExp(`(?:${labels.join("|")})${AFTER}`, "g") }
 }
 export const NONE = numbersFrom([])
 
@@ -23,12 +29,19 @@ export const partsOf = (text: string, { all, label }: Numbers): (string | Number
   }
   return [...parts, text.slice(at)].filter((part) => part !== "")
 }
-// Those that the words of a link can name, which are of where it leads.
-export const numbersAt = (url: string, { all }: Numbers): Numbers => {
-  const is = all.find((each) => url.startsWith(each.url) && /^([/?#]|$)/.test(url.slice(each.url.length)))
-  return is ? numbersFrom([is]) : NONE
+// Those that the words of a link can name. Where it leads to an issue or a pull request that is no ticket here, its number is not that of ours.
+const ISSUE = /\/(?:issues?|pulls?|discussions|merge_requests)\/([A-Z]+-\d+|\d+)(?=[/?#]|$)/
+export const numbersAt = (url: string, numbers: Numbers): Numbers => {
+  const id = ISSUE.exec(url)?.[1]
+  const own = id === undefined ? undefined : numbers.all.find(({ label }) => label.replace("#", "") === id)
+  if (!own || (url.startsWith(own.url) && /^([/?#]|$)/.test(url.slice(own.url.length)))) return numbers
+  return numbersFrom(numbers.all.filter((each) => each !== own))
 }
 
 export const heardAs = ({ order, title }: Numbered) => `ticket ${order}${title && `, ${title}`}`
 // For where words are only heard.
 export const spoken = (text: string, numbers: Numbers) => partsOf(text, numbers).map((part) => (typeof part === "string" ? part : heardAs(part))).join("")
+// What the circle of a number has, beside its class, here and in `markdown.ts`. `beside`: the title is next to it, so that it is not heard twice.
+export const circleOf = (of: Numbered, beside = false) => ({
+  role: "img", "aria-label": beside ? `ticket ${of.order}` : heardAs(of), title: beside ? of.label : `${of.label} ${of.title}`, "data-order": of.order,
+})

@@ -75,6 +75,14 @@ test("while the numbers cannot be kept, those that are kept still show and no ot
   try { assert.deepEqual(await numbers(SPEC), { 1200: null, 1201: null, 1202: null, 1203: 1 }); } finally { other.exec("rollback"); other.close(); }
 });
 
+test("numbers that were read stay for as long as the file cannot be read", () => {
+  const projects = openProjects(join(root, "t3"));
+  projects.number(new Map([[SPEC, ["1203"]]]));
+  const other = new DatabaseSync(join(root, "t3/choreo.sqlite"));
+  other.exec("pragma locking_mode = exclusive; begin exclusive");
+  try { for (let time = 0; time < 3; time += 1) assert.equal(projects.numbersOf().get(SPEC)?.get("1203"), 1, String(time)); } finally { other.exec("rollback"); other.close(); }
+});
+
 test("two servers that read at once give no number twice", () => {
   const [one, other] = [openProjects(join(root, "t3")), openProjects(join(root, "t3"))];
   one.number(new Map([[SPEC, ["1203", "1200"]]]));
@@ -94,17 +102,30 @@ test("a ticket's number in what an agent writes is that of its order, and any ot
   assert.equal(shown("See https://x.test/a#1200"), markdown("See https://x.test/a#1200"));
 });
 
-test("in a link a ticket's number is that of its order only where it leads to the ticket", () => {
-  const words = (url: string) => /<a [^>]*>(.*)<\/a>/.exec(shown(`[#1200](${url})`))![1];
-  assert.equal(words("https://github.com/maoniva/notebook/issues/1200"), "(6|#1200)");
-  assert.equal(words("https://github.com/maoniva/notebook/issues/1200#issuecomment-1"), "(6|#1200)");
-  assert.equal(words("https://github.com/other/notebook/issues/1200"), "#1200");
-  assert.equal(words("https://github.com/maoniva/notebook/issues/12001"), "#1200");
+test("numbers that are joined are each that of their order, but not one in a path, an address or another repository's name", () => {
+  assert.equal(shown("#1200/#120, #1200-#120, #1201/#120/#1200"), "<p>(6|#1200)/(2|#120), (6|#1200)-(2|#120), #1201/(2|#120)/(6|#1200)</p>");
+  assert.equal(shown("PR/#1200 and pre-#120"), "<p>PR/(6|#1200) and pre-(2|#120)</p>");
+  for (const text of ["other/repo#7/#1200", "docs/plan/#1200", "/tmp/#1200", "./docs/#1200", "x.test/#1200"]) assert.equal(shown(text), markdown(text), text);
+  assert.equal(spoken("https://x.test/#1200 and https://x.test/a-#1200", known), "https://x.test/#1200 and https://x.test/a-#1200");
+});
+
+test("in a link a ticket's number is that of its order, unless the address says that it is of another issue or a pull request", () => {
+  const words = (label: string, url: string) => /^<p><(a|span) [^>]*>(.*)<\/\1><\/p>$/.exec(shown(`[${label}](${url})`))![2];
+  const notebook = "https://github.com/maoniva/notebook";
+  for (const url of [`${notebook}/issues/1200`, `${notebook}/issues/1200#issuecomment-1`, `${notebook}/pull/7`, "https://x.test/plan", "https://x.test/1200", "/tmp/plan.md"]) assert.equal(words("Plan for #1200", url), "Plan for (6|#1200)", url);
+  for (const url of ["https://github.com/other/notebook/issues/1200", "https://github.com/other/notebook/pull/1200/files", "https://github.com/other/notebook/issues/1200#issuecomment-1"]) assert.equal(words("#1200 after #120", url), "#1200 after (2|#120)", url);
+});
+
+test("the words of a picture have the numbers, and those that are only heard have them in words", () => {
+  assert.equal(shown("![#1200 before](missing.png)"), "<p>(6|#1200) before</p>");
+  assert.match(markdown("![#120 before](a.png)", { "a.png": "a".repeat(32) }, known), /data-caption="#120 before".* alt="ticket 2, Title &#60;120&#62; before"/);
 });
 
 test("a workspace whose numbers have letters has them replaced too", () => {
   const ecos = numbersFrom([ticket(26, 3, "AVH-26")]);
   assert.equal(shown("AVH-26 before AVH-261, on feature/AVH-26 and avh-26", ecos), "<p>(3|AVH-26) before AVH-261, on feature/AVH-26 and avh-26</p>");
+  const two = numbersFrom([ticket(26, 3, "AVH-26"), ticket(27, 4, "AVH-27")]);
+  assert.equal(shown("AVH-26/AVH-27, AVH-26-AVH-27, AVH-26-menus", two), "<p>(3|AVH-26)/(4|AVH-27), (3|AVH-26)-(4|AVH-27), AVH-26-menus</p>");
 });
 
 test("words that are only heard name the ticket by its number and its title", () => {

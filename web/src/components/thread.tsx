@@ -135,15 +135,15 @@ function OneRow({ thread, row, now, open, toggle }: { thread: string; row: Row; 
     )
     case "group": return (
       <TraceCollapsible>
-        <TraceCollapsibleTrigger><TraceLine status={row.live ? "running" : row.failed ? "error" : undefined}><IconOf icon={row.icon} /><TraceTitle>{row.label}</TraceTitle></TraceLine></TraceCollapsibleTrigger>
-        {row.thought && <p className="mt-1 line-clamp-2 pl-6 text-sm text-muted-foreground">{row.thought}</p>}
+        <TraceCollapsibleTrigger><TraceLine status={row.live ? "running" : row.failed ? "error" : undefined}><IconOf icon={row.icon} /><TraceTitle><Label of={row} /></TraceTitle></TraceLine></TraceCollapsibleTrigger>
+        {row.thought && <p className="mt-1 line-clamp-2 pl-6 text-sm text-muted-foreground"><Written>{row.thought}</Written></p>}
         <TraceCollapsibleContent className="flex flex-col gap-2">{row.steps.map((step) => <OneStep key={step.id} thread={thread} step={step} />)}</TraceCollapsibleContent>
       </TraceCollapsible>
     )
     case "step": return <OneStep thread={thread} step={row.step} />
     case "agents": return <Subagents row={row} now={now} />
-    case "mark": return <Marker variant="separator" className="text-xs"><MarkerContent>{row.label}</MarkerContent></Marker>
-    case "failure": return <Alert variant={row.mild ? "default" : "destructive"}><CircleAlertIcon /><AlertTitle>{row.label}</AlertTitle>{row.text && <AlertDescription className="wrap-anywhere whitespace-pre-line">{row.text}</AlertDescription>}</Alert>
+    case "mark": return <Marker variant="separator" className="text-xs"><MarkerContent><Written>{row.label}</Written></MarkerContent></Marker>
+    case "failure": return <Alert variant={row.mild ? "default" : "destructive"}><CircleAlertIcon /><AlertTitle><Written>{row.label}</Written></AlertTitle>{row.text && <AlertDescription className="wrap-anywhere whitespace-pre-line"><Written>{row.text}</Written></AlertDescription>}</Alert>
     case "working": return <p className="border-b pb-2 text-sm text-muted-foreground">{row.at && age(row.at, now) !== "now" ? `Working for ${age(row.at, now)}` : "Working"}</p>
     case "thinking": return <TraceLine status="running"><IconOf icon="thought" /><TraceTitle>Thinking</TraceTitle></TraceLine>
   }
@@ -199,8 +199,12 @@ function Subagents({ row: { agents }, now }: { row: Of<"agents">; now: number })
   )
 }
 
+// Commands, files and what was searched for stay as they are. The rest is words.
+const AS_IT_IS: ReadonlySet<Icon> = new Set(["command", "read", "edit", "search", "web"])
+const Label = ({ of: { icon, label } }: { of: Pick<Step, "icon" | "label"> }) => (AS_IT_IS.has(icon) ? label : <Written>{label}</Written>)
+
 function OneStep({ thread, step }: { thread: string; step: Step }) {
-  const line = <TraceLine status={step.running ? "running" : step.failed ? "error" : undefined}><IconOf icon={step.icon} /><TraceTitle>{step.label}</TraceTitle></TraceLine>
+  const line = <TraceLine status={step.running ? "running" : step.failed ? "error" : undefined}><IconOf icon={step.icon} /><TraceTitle><Label of={step} /></TraceTitle></TraceLine>
   if (!step.opens) return <div className="min-w-0">{line}</div>
   return (
     <TraceCollapsible>

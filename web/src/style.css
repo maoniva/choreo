@@ -307,8 +307,6 @@
 }
 @keyframes notes-cursor { to { visibility: hidden; } }
 
-/* Corners that bend as gradually as Apple's, which border-radius cannot draw everywhere. `--r` is their size; without it they
-   are those of a bubble, and smaller in one too low for them. */
 /* A ticket's number by the order in which it started, in a circle as high as a line of the text around it has room for. The tracker's is the text in
    it, which takes no room but is there to be selected and copied: `Written` and `markdown.ts` make it. */
 @utility ticket-number {
@@ -329,6 +327,8 @@
   & > span { font-size: 0; }
 }
 
+/* Corners that bend as gradually as Apple's, which border-radius cannot draw everywhere. `--r` is their size; without it they
+   are those of a bubble, and smaller in one too low for them. */
 @utility squircle {
   --corner: var(--r, min(1rem, 32.7%));
   @supports (clip-path: shape(from 0 0, line to 1px 1px)) {

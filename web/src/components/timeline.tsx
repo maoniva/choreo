@@ -164,7 +164,7 @@ function MergeRow({ spec, event, merge, onOpen }: { spec: Spec; event: Activity;
       <Whole name={spoken(`${event.ticket!.label}: ${event.title}`)} onPress={onOpen} />
       <ItemMedia variant="icon" className="pt-0.5 text-(--stage)"><StageIcon stage="merging" /></ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none font-normal"><Written>{event.ticket!.label}</Written> <Title running={event.now}>{event.title}</Title>{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}</ItemTitle>
+        <ItemTitle className="line-clamp-none font-normal"><Written>{event.ticket!.label}</Written> <Title running={event.now}><Written>{event.title}</Written></Title>{event.link && <span className="text-muted-foreground"> {event.link.label}</span>}</ItemTitle>
         <ItemDescription className="text-xs wrap-anywhere">{[lasting({ from: event.at, to: merge.endedAt ?? new Date(now).toISOString() }), mergeText(merge, checks)].filter(Boolean).join(" · ")}</ItemDescription>
       </ItemContent>
     </Item>
@@ -188,7 +188,7 @@ function TurnPane({ spec, turn }: { spec: Spec; turn: Turn | null }) {
           <ButtonLink className={FINGER} href={agentUrl(agent)}>{agent.cloud ? <CloudIcon /> : <BotIcon />}{agent.cloud ? "Open cloud session" : "Open thread"}</ButtonLink>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&_dt]:text-muted-foreground">
-          <dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}><Written beside={title !== undefined}>{ticket.label}</Written>{title && ` ${title}`}</a></dd>
+          <dt>Ticket</dt><dd><a className="font-medium underline underline-offset-4" href={hrefTo(spec.key, "timeline", ticket.id)}><Written beside={title !== undefined}>{ticket.label}</Written>{title && <> <Written>{title}</Written></>}</a></dd>
           <dt>Started</dt><dd>{dayOf(agent.startedAt, now)}, {clock(agent.startedAt)}</dd>
           <dt>Ended</dt><dd>{agent.endedAt ? `${dayOf(agent.endedAt, now)}, ${clock(agent.endedAt)}` : agent.asking ? "Waits for an answer" : "Still running"}</dd>
         </dl>

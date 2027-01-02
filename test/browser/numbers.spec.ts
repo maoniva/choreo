@@ -96,3 +96,36 @@ test("the artifacts and a thread have the number", async ({ page, choreo }) => {
   await expect(thread.getByText("I build")).toBeVisible();
   expect(await circles(thread)).toEqual([MENUS_IS, MENUS_IS, ["2", "ticket 2, Rounder"]]);
 });
+
+test("a link of a post has the number too, unless it leads to another repository's issue of that number", async ({ page, choreo }) => {
+  fill(choreo);
+  const links = [{ label: "#1200", url: "https://github.com/other/repo/issues/1200" }, { label: "Plan for #1200", url: "https://www.plan.test/" }];
+  choreo.store.post(checkPost({ key: "links", workspace: "notebook", spec: "940", kind: "message", title: "Links", links }));
+  await page.goto(`${choreo.url}/${SPEC}`);
+  await expect(page.getByRole("log").getByRole("link", { name: "#1200", exact: true })).toBeVisible();
+  await expect(page.getByRole("log").getByRole("link", { name: `Plan for ticket 1, ${MENUS}` })).toBeVisible();
+  await page.goto(`${choreo.url}/${SPEC}/artifacts`);
+  const wall = page.locator("[data-wall]");
+  await expect(wall.getByRole("link", { name: `Plan for ticket 1, ${MENUS}` })).toBeVisible();
+  await expect(wall.getByTitle("#1200", { exact: true })).toBeVisible();
+  await expect(wall.getByTitle("#1200", { exact: true }).locator(".ticket-number")).toHaveCount(0);
+});
+
+test("what an agent thinks, does and shows in a thread has the number, and its commands stay as they are", async ({ page, choreo }) => {
+  const { db } = choreo;
+  db.prepare("insert into orchestration_v2_projection_runs values ('turn', 'agent-1', 'running', 1, ?, null, '{}')").run(ago(9));
+  const add = (ordinal: number, item: object) => addItem(db, "agent-1", ordinal, { runId: "turn", startedAt: ago(9), ...item });
+  add(1, { type: "user_message", inputIntent: "turn_start", createdBy: "user", text: "Go" });
+  add(2, { type: "dynamic_tool", toolName: "mcp__t3-code__html_render", input: { title: "Plan of #1202" } });
+  add(3, { type: "todo_list", steps: [{ status: "running", text: "Look at #1203" }] });
+  add(4, { type: "assistant_message", text: "So" });
+  add(5, { type: "reasoning", text: "I will fix #1200 first. Then the rest." });
+  add(6, { type: "command_execution", input: "echo #1200", status: "running" });
+  await open(page, choreo, "?thread=agent-1");
+  const thread = page.getByRole("dialog");
+  await expect(thread.locator("p", { hasText: "I will fix" }).locator(".ticket-number")).toHaveAttribute("data-order", "1");
+  await thread.getByRole("button", { name: "Running echo" }).click();
+  await expect(thread.locator("[data-slot=trace-title]", { hasText: /^I will fix/ }).locator(".ticket-number")).toHaveCount(1);
+  await expect(thread.locator("[data-slot=trace-title]", { hasText: "echo #1200" }).locator(".ticket-number")).toHaveCount(0);
+  await expect(thread.locator("[data-slot=trace-title]", { hasText: "Look at" }).locator(".ticket-number")).toHaveCount(1);
+});

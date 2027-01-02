@@ -1,6 +1,6 @@
 import { Fragment, useSyncExternalStore } from "react"
 import type { Ticket } from "@/lib/live"
-import { heardAs, NONE, numbersFrom, partsOf, spoken, type Numbers } from "@/lib/numbers"
+import { circleOf, NONE, numbersAt, numbersFrom, partsOf, spoken, type Numbers } from "@/lib/numbers"
 
 // The numbers of the open spec, for all that shows on the page. Not a context, since the viewer is outside of it.
 let numbers = NONE
@@ -17,11 +17,11 @@ export const useNumbers = (): Numbers => useSyncExternalStore(subscribe, () => n
 export const useSpoken = () => { const now = useNumbers(); return (text: string) => spoken(text, now) }
 
 // A text with the tracker's number of each ticket that started as the number of its order, in a circle (`ticket-number` in style.css). The text in the
-// page stays the tracker's, for what is copied. `beside`: the title is next to it, so that it is not heard twice.
-export function Written({ children, beside = false }: { children: string; beside?: boolean }) {
-  return partsOf(children, useNumbers()).map((part, index) => (typeof part === "string" ? <Fragment key={index}>{part}</Fragment> : (
-    <span key={index} className="ticket-number" role="img" aria-label={beside ? `ticket ${part.order}` : heardAs(part)} title={beside ? part.label : `${part.label} ${part.title}`} data-order={part.order}><span>{part.label}</span></span>
-  )))
+// page stays the tracker's, for what is copied. `beside`: the title of the ticket is next to it. `to`: where a link with these words leads.
+export function Written({ children, beside = false, to }: { children: string; beside?: boolean; to?: string }) {
+  const all = useNumbers()
+  return partsOf(children, to === undefined ? all : numbersAt(to, all)).map((part, index) => (typeof part === "string" ? <Fragment key={index}>{part}</Fragment>
+    : <span key={index} className="ticket-number" {...circleOf(part, beside)}><span>{part.label}</span></span>))
 }
 
 // What is copied has the tracker's numbers as plain text, also where the look goes along.

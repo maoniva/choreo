@@ -121,7 +121,7 @@ function PostRow({ post, starts, name, onReply }: { post: Post; starts: boolean;
         )}
         {post.links.map((each, index) => (
           <Bubble key={index} variant="ghost" className="sm:max-w-[80%]"><BubbleContent className="border-0">
-            <OutLink className="text-link hover:underline wrap-anywhere" href={each.url}><Written>{each.label}</Written></OutLink>
+            <OutLink className="text-link hover:underline wrap-anywhere" href={each.url}><Written to={each.url}>{each.label}</Written></OutLink>
           </BubbleContent></Bubble>
         ))}
         <Artifacts of={post.artifacts} />
