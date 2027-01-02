@@ -107,12 +107,12 @@ export const openProjects = (folder: string, later: Change[] = []) => {
   const read = <A>(work: (db: DatabaseSync) => A, otherwise: A): A => { try { return using("read", work); } catch { return otherwise; } };
   let numbers: Numbers = new Map(); // As they were last read, for while they cannot be.
   const numbersIn = (db: DatabaseSync): Numbers => {
-    const read: Numbers = new Map();
+    const found: Numbers = new Map();
     for (const { spec, ticket, number } of db.prepare("select spec, ticket, number from ticket_numbers order by spec, number").all()) {
-      if (!read.has(String(spec))) read.set(String(spec), new Map());
-      read.get(String(spec))!.set(String(ticket), Number(number));
+      if (!found.has(String(spec))) found.set(String(spec), new Map());
+      found.get(String(spec))!.set(String(ticket), Number(number));
     }
-    return (numbers = read);
+    return (numbers = found);
   };
   const numbersOf = (): Numbers => read(numbersIn, numbers);
   const one = (where: string, ...values: string[]) =>

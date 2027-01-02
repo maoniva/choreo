@@ -131,4 +131,6 @@ test("a workspace whose numbers have letters has them replaced too", () => {
 test("words that are only heard name the ticket by its number and its title", () => {
   assert.equal(spoken("#1200: Build, before #1201", known), "ticket 6, Title <1200>: Build, before #1201");
   assert.equal(spoken("#1200", numbersFrom([])), "#1200");
+  assert.equal(spoken("https://x.test/?q=a/#1200 and https://x.test/a,b/#1200", known), "https://x.test/?q=a/#1200 and https://x.test/a,b/#1200");
+  assert.equal(spoken("[#1200](https://github.com/other/repo/issues/1200) and [#1200](https://x.test/#1200)", known), "[#1200](https://github.com/other/repo/issues/1200) and [ticket 6, Title <1200>](https://x.test/#1200)");
 });

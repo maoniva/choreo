@@ -6,10 +6,10 @@ export type Numbers = { all: Numbered[]; label: RegExp | null }
 
 const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")
 // Where a number can start: not within a word, a path or an address, nor after another repository's name, as in `owner/name#12`. It can follow others that it
-// is joined to, as in `#12/#13`, and where it has a sign of its own also one word, as in `PR/#12`.
+// is joined to, as in `#12/#13`, and where it has a sign of its own also one word, as in `PR/#12`, which is taken for a word also where it is a folder.
 const JOINED = String.raw`(?:(?:#\d+|[A-Z]+-\d+)[/-])*`
 const BEFORE = String.raw`(?<=(?<![\w/#&-])${JOINED})`
-const BEFORE_SIGN = String.raw`(?<=(?<![\w/#&-])(?:(?<![.:~@])[A-Za-z]+[/-])?${JOINED})`
+const BEFORE_SIGN = String.raw`(?<=(?<![\w/#&-])(?:(?<![.:~@=,?%])[A-Za-z]+[/-])?${JOINED})`
 const AFTER = String.raw`(?!\w|-(?![A-Z]+-\d)\w)`
 export const numbersFrom = (tickets: Pick<Ticket, "label" | "order" | "title" | "url">[]): Numbers => {
   const all = tickets.flatMap(({ label, order, title, url }) => (order === null ? [] : [{ label, order, title, url }]))
@@ -18,17 +18,6 @@ export const numbersFrom = (tickets: Pick<Ticket, "label" | "order" | "title" | 
 }
 export const NONE = numbersFrom([])
 
-// A text, with each tracker's number of a ticket that started as that ticket.
-export const partsOf = (text: string, { all, label }: Numbers): (string | Numbered)[] => {
-  if (label === null) return [text]
-  const parts: (string | Numbered)[] = []
-  let at = 0
-  for (const found of text.matchAll(label)) {
-    parts.push(text.slice(at, found.index), all.find((each) => each.label === found[0])!)
-    at = found.index + found[0].length
-  }
-  return [...parts, text.slice(at)].filter((part) => part !== "")
-}
 // Those that the words of a link can name. Where it leads to an issue or a pull request that is no ticket here, its number is not that of ours.
 const ISSUE = /\/(?:issues?|pulls?|discussions|merge_requests)\/([A-Z]+-\d+|\d+)(?=[/?#]|$)/
 export const numbersAt = (url: string, numbers: Numbers): Numbers => {
@@ -37,6 +26,32 @@ export const numbersAt = (url: string, numbers: Numbers): Numbers => {
   if (!own || (url.startsWith(own.url) && /^([/?#]|$)/.test(url.slice(own.url.length)))) return numbers
   return numbersFrom(numbers.all.filter((each) => each !== own))
 }
+
+// A text with links in it as Markdown writes them, in its parts: the words of each link with where it leads, and what is between them.
+const LINK = /\[([^\]\n]+)\]\(([^\s)]*)\)/g
+export const linksIn = (text: string): { text: string; to: string | null }[] => {
+  const parts: { text: string; to: string | null }[] = []
+  let at = 0
+  for (const found of text.matchAll(LINK)) {
+    parts.push({ text: text.slice(at, found.index), to: null }, { text: found[1]!, to: found[2]! })
+    at = found.index + found[0].length
+  }
+  return [...parts, { text: text.slice(at), to: null }].filter((part) => part.text !== "")
+}
+
+const split = (text: string, { all, label }: Numbers): (string | Numbered)[] => {
+  if (label === null) return [text]
+  const parts: (string | Numbered)[] = []
+  let at = 0
+  for (const found of text.matchAll(label)) {
+    parts.push(text.slice(at, found.index), all.find((each) => each.label === found[0])!)
+    at = found.index + found[0].length
+  }
+  return [...parts, text.slice(at)]
+}
+// A text, with each tracker's number of a ticket that started as that ticket. A link that is written out stays so.
+export const partsOf = (text: string, numbers: Numbers): (string | Numbered)[] =>
+  linksIn(text).flatMap(({ text, to }) => (to === null ? split(text, numbers) : ["[", ...split(text, numbersAt(to, numbers)), `](${to})`])).filter((part) => part !== "")
 
 export const heardAs = ({ order, title }: Numbered) => `ticket ${order}${title && `, ${title}`}`
 // For where words are only heard.
