@@ -219,6 +219,7 @@ test("a row is on one line where there is room, and otherwise on two", async ({ 
 });
 
 test("a press anywhere on a row opens the ticket's details, and Back closes them", async ({ page, choreo }) => {
+  test.slow(); // It goes through a long run more than once, and with a trace WebKit takes about twice as long.
   fillLongRun(choreo);
   await open(page, choreo);
   await isAtNewest(page);
