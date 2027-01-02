@@ -3,7 +3,7 @@ import type { MouseEvent, ReactNode } from "react"
 import { Title } from "@/components/status"
 import { Written } from "@/components/ticket-number"
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
-import { projectOf, useLive, useTicketTimeline, type Agent, type Spec, type Thread, type Ticket } from "@/lib/live"
+import { specTitleOf, useLive, useTicketTimeline, type Agent, type Spec, type Thread, type Ticket } from "@/lib/live"
 import { goFromThread, hrefTo, SPEC, useRoute } from "@/lib/route"
 import { modelName, workIn } from "@/lib/words"
 
@@ -28,19 +28,18 @@ function OfTicket({ thread, value, spec, ticket }: { thread: string; value: Thre
   const { value: page } = useTicketTimeline(spec.key, ticket.id)
   const work = page && workIn(page.rows, thread)
   return (
-    <Leads to={ticket.id} spec={spec} agent={work?.agent ?? null} model={value?.model ?? work?.agent.model ?? null} findings={work?.findings ?? ""}>
+    <HeadingLink to={ticket.id} spec={spec} agent={work?.agent ?? null} model={value?.model ?? work?.agent.model ?? null} findings={work?.findings ?? ""}>
       <Written beside>{ticket.label}</Written> <Written>{ticket.title}</Written>
-    </Leads>
+    </HeadingLink>
   )
 }
 
 function OfSpec({ agent, value, spec }: { agent: Agent; value: Thread | null; spec: Spec }) {
-  const project = projectOf(useLive().state, spec.key)
-  const title = project ? project.specTitle : spec.title // As the spec's details have it.
-  return <Leads to={SPEC} spec={spec} agent={agent} model={value?.model ?? agent.model} findings="">{spec.label}{title && <> <Written>{title}</Written></>}</Leads>
+  const title = specTitleOf(useLive().state, spec)
+  return <HeadingLink to={SPEC} spec={spec} agent={agent} model={value?.model ?? agent.model} findings="">{spec.label}{title && <> <Written>{title}</Written></>}</HeadingLink>
 }
 
-function Leads({ to, spec, agent, model, findings, children }: { to: string; spec: Spec; agent: Agent | null; model: string | null; findings: string; children: ReactNode }) {
+function HeadingLink({ to, spec, agent, model, findings, children }: { to: string; spec: Spec; agent: Agent | null; model: string | null; findings: string; children: ReactNode }) {
   const { tab } = useRoute()
   const href = hrefTo(spec.key, tab, to)
   const press = (event: MouseEvent) => {

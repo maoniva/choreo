@@ -111,6 +111,9 @@ export const projectsIn = (state: State) => state.projects.filter((each) => each
 // The one that a spec builds, by the spec's key, which is known before the spec itself is read.
 export const projectOf = (state: State, key: string | null) => state.projects.find((each) => each.spec !== null && specKeyOf(each) === key) ?? null
 
+// The spec's own title, and never the owner's in its place. Empty where it is not known.
+export const specTitleOf = (state: State, spec: Spec) => { const project = projectOf(state, spec.key); return project ? project.specTitle : spec.title }
+
 // One that a chain has yet to start has nothing to show, except where it is the owner's project, with its thread and notes.
 export const hasPage = (state: State, spec: Spec) => { const project = projectOf(state, spec.key); return spec.status !== "next" || !spec.url || (project !== null && isOwners(project)) }
 

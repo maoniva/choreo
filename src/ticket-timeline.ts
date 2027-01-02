@@ -20,14 +20,15 @@ const stepOf = (from: Reads, runs: RunRow[], number: number, turns: Began[], isL
   // An agent that was started anew has the name of the one before, and one result.
   const results = [...new Map(turns.map((turn) => [turn.name, isFix(turn)]))].map(([name, isFixer]) => ({ name, isFixer, said: agentResult(run, steps, name, from) }));
   const fixed = results.find(({ isFixer }) => isFixer)?.said;
-  const { findings, left } = answered(results.filter(({ isFixer }) => !isFixer).map(({ name, said }) => ({ name, findings: said?.findings })), fixed?.answers);
+  const { findings, left, found } = answered(results.filter(({ isFixer }) => !isFixer).map(({ name, said }) => ({ name, findings: said?.findings })), fixed?.answers);
   const unfixed = leftIn(fixed);
-  const foundBy = (turn: Began) => {
-    const said = results.find(({ name }) => name === turn.name)!.said;
-    const isLastOfName = turns.findLast(({ name }) => name === turn.name) === turn;
-    return !isFix(turn) && !turn.agent.running && isLastOfName && Array.isArray(said?.findings) ? findings.filter(({ id }) => id.startsWith(`${turn.name} `)).length : null;
-  };
-  const agents = turns.map((turn) => ({ ...turn.agent, isFixer: isFix(turn), found: foundBy(turn) }));
+  const given = [...found.values()].includes(null) ? null : findings.length;
+  const accepted = given !== null && findings.every(({ answer }) => answer !== null) ? findings.filter(({ answer }) => answer!.accepted).length : null;
+  const agents = turns.map((turn) => {
+    const isFixer = isFix(turn);
+    const hasReported = !turn.agent.running && turns.findLast(({ name }) => name === turn.name) === turn;
+    return { ...turn.agent, isFixer, found: isFixer ? given : hasReported ? (found.get(turn.name) ?? null) : null, fixed: isFixer && hasReported ? accepted : null };
+  });
   const title = turns.every(isFix) ? `Fix ${number}` : turns.some(isFix) ? `Review ${number} and its fixes` : `Review ${number}`;
   const stage: Stage = !isOver && isFix(turns.at(-1)!) ? "fixing" : "review";
   const isAnswered = left.length > 0 || findings.some(({ answer }) => answer !== null);

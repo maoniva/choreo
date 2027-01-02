@@ -218,7 +218,7 @@ test("a thread says what it did last, of the rounds and the other steps it worke
 test("a count that is not known is left out, which none found is not", () => {
   const review = (result: unknown, to: number | null = 8) => workOf(read([build("t")], { t: [agent("review-opus/1", 5, to)] }, { "t review-opus/1": result }), "review-opus/1")![2];
   assert.equal(review({ findings: [] }), "no findings");
-  for (const odd of [null, {}, { findings: "None" }]) assert.equal(review(odd), "");
+  for (const odd of [null, {}, { findings: "None" }, { findings: [{}] }, { findings: [{ summary: "A bug" }, {}] }]) assert.equal(review(odd), "");
   const t = [agent("review-opus/1", 5, 8), agent("fix/1", 9, 12)];
   const found = { "t review-opus/1": { findings: [{ summary: "A bug" }, { summary: "A name" }] } };
   const fix = (answers: unknown, steps = t) => workOf(read([build("t")], { t: steps }, { ...found, "t fix/1": { answers } }), "fix/1")![2];
@@ -232,6 +232,15 @@ test("a count that is not known is left out, which none found is not", () => {
   assert.equal(fix([mended, { finding: "A name", accepted: true, reason: "Named" }], goesOn), "2 findings");
   const reads = read([build("t")], { t: [agent("review-opus/1", 5, 8), agent("review-opus/1/mac/1", 9, null, { thread_id: "review-opus/1" })] }, { "t review-opus/1": { findings: [] } });
   assert.deepEqual(workOf(reads, "review-opus/1"), ["Review 1", true, ""]);
+});
+
+test("where the findings of one reviewer are not known, neither is how many a fix was given", () => {
+  const t = [agent("review-opus/1", 5, 8), agent("review-sonnet/1", 5, 8), agent("fix/1", 9, 12)];
+  const answers = ["A", "B", "C"].map((finding) => ({ finding, accepted: true, reason: "Mended" }));
+  for (const odd of [null, { findings: [{}] }]) {
+    const rows = read([build("t")], { t }, { "t review-opus/1": { findings: [{ summary: "A" }, { summary: "B" }] }, "t review-sonnet/1": odd, "t fix/1": { answers } });
+    assert.deepEqual(["review-opus/1", "review-sonnet/1", "fix/1"].map((thread) => workOf(rows, thread)![2]), ["2 findings", "", ""]);
+  }
 });
 
 test("of an agent that was started anew, what was reported is the last one's", () => {

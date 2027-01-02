@@ -163,8 +163,9 @@ export type TimelineRow = {
 export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }; // The newest of them, the oldest first.
 // What a review found, in full. `text` and `place` are empty where the review did not say them, and `answer` is null until it is known what was done about it.
 export type Finding = { id: string; blocking: boolean; text: string; place: string; answer: { accepted: boolean; reason: string } | null };
-// `found`: how many of the findings are this reviewer's, or null where that is not known: it still works, gave none that can be read, or another did its work anew.
-export type RoundAgent = Agent & { isFixer: boolean; found: number | null };
+// `found`: how many findings a reviewer gave, or how many one who fixes was given. Null where that is not known: a reviewer still works, not all it gave can be read, or another did its work anew.
+// `fixed`: how many of them it fixed, or null for a reviewer and until each has its answer.
+export type RoundAgent = Agent & { isFixer: boolean; found: number | null; fixed: number | null };
 // A review with the fixes of what it found, which is one step of a ticket. `findings`: what blocks first. `notes`: the answers that are of no finding for sure, and what the fixes left.
 // `endedAt` is null while an agent works on it. It `isSettled` once its fixes are reported, or a later review or attempt went on from them.
 export type Round = { title: string; stage: Stage; agents: RoundAgent[]; endedAt: string | null; isSettled: boolean; findings: Finding[]; notes: Note[] };

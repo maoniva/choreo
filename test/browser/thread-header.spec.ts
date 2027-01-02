@@ -9,7 +9,7 @@ const boxOf = async (of: Locator) => (await of.boundingBox())!;
 const details = (page: Page) => page.getByRole("dialog").filter({ has: page.locator("[data-slot=details-head]") });
 const thread = (page: Page) => page.getByRole("dialog").filter({ has: page.getByLabel("Open in T3 Code") });
 const title = (page: Page) => thread(page).getByRole("heading", { level: 2 });
-const lead = (page: Page) => thread(page).locator("header a[href^='#']");
+const link = (page: Page) => thread(page).locator("header a[href^='#']");
 const agent = ({ db }: Choreo, name: string, from: number, to: number | null, result: object | null = null, { run = "ticket", id = name.replaceAll("/", "-") } = {}) => {
   if (!db.prepare("select 1 from orchestration_v2_projection_threads where thread_id = ?").get(id)) {
     addThread(db, id, { title: `Thread of ${name}`, payload: { modelSelection: { model: "claude-opus-5-6" } } });
@@ -27,8 +27,8 @@ test("it says what the agent did, its model and its findings, and the ticket wit
   round(choreo);
   await page.goto(`${choreo.url}/${SPEC}?thread=fix-1`);
   await expect(title(page)).toHaveText("Fix 1 · Opus 5.6 · 2 of 3 findings fixed");
-  await expect(lead(page)).toContainText(MENUS);
-  await expect(lead(page).locator(".ticket-number")).toHaveAttribute("data-order", "1");
+  await expect(link(page)).toContainText(MENUS);
+  await expect(link(page).locator(".ticket-number")).toHaveAttribute("data-order", "1");
   await page.goto(`${choreo.url}/${SPEC}?thread=review-opus-1`);
   await expect(title(page)).toHaveText("Review 1 · Opus 5.6 · 3 findings");
 });
@@ -51,7 +51,7 @@ for (const [where, at, isOpen] of [["the ticket itself", "/tickets/1200", true],
     else await page.evaluate(() => { history.pushState({ threads: 1 }, "", `${location.hash}?thread=fix-1`); dispatchEvent(new Event("hashchange")); });
     for (const back of [() => page.goBack(), () => page.keyboard.press("Escape")]) {
       await expect(page.getByText("I do fix/1")).toBeVisible();
-      await lead(page).click();
+      await link(page).click();
       await expect(details(page).getByRole("heading", { level: 2 })).toContainText(MENUS);
       await expect(thread(page)).toHaveCount(0);
       await back();
@@ -68,7 +68,7 @@ for (const [where, at, isOpen] of [["the ticket itself", "/tickets/1200", true],
 test("a thread opened by its address leads to the ticket too, also after a reload there", async ({ page, choreo }) => {
   round(choreo);
   await page.goto(`${choreo.url}/${SPEC}/tickets/1200?thread=fix-1`);
-  await lead(page).click();
+  await link(page).click();
   await expect(details(page)).toBeVisible();
   await page.reload();
   await expect(details(page)).toBeVisible();
@@ -82,14 +82,14 @@ test("an agent of the spec leads to the spec, and any other thread has its title
   choreo.db.prepare("update orchestration_v2_projection_threads set payload_json = ? where thread_id = 'helper'").run(JSON.stringify({ modelSelection: { model: "claude-opus-5-6" }, lineage: { parentThreadId: "agent-1" } }));
   await page.goto(`${choreo.url}/${SPEC}?thread=coordinate-1`);
   await expect(title(page)).toHaveText("Coordinator, turn 1 · Opus 5.6");
-  await expect(lead(page)).toContainText("#940");
-  await lead(page).click();
+  await expect(link(page)).toContainText("#940");
+  await link(page).click();
   await expect(page.getByRole("dialog").getByRole("tab", { name: "Spec" })).toBeVisible();
   await page.goBack();
   await expect(title(page)).toContainText("Coordinator");
   await page.goto(`${choreo.url}/${SPEC}?thread=helper`);
   await expect(title(page)).toHaveText("Looks for the menus");
-  await expect(lead(page)).toHaveCount(0);
+  await expect(link(page)).toHaveCount(0);
 });
 
 test("what was opened below the thread makes way for the spec that it leads to", async ({ page, choreo }) => {
@@ -97,12 +97,25 @@ test("what was opened below the thread makes way for the spec that it leads to",
   await page.goto(`${choreo.url}/${SPEC}/timeline`);
   await page.getByRole("button", { name: "Run started" }).click();
   await page.getByRole("dialog").locator("a[href*='thread=coordinate-1']").click();
-  await lead(page).click();
+  await link(page).click();
   await expect(thread(page)).toHaveCount(0);
   await expect(page.getByRole("dialog").getByRole("tab", { name: "Spec" })).toHaveCount(1);
   await expect(page).toHaveURL(/timeline\/spec$/);
   await page.goBack();
   await expect(title(page)).toContainText("Coordinator");
+  // And back to what the thread was opened from, which one more step closes.
+  await page.goBack();
+  await expect(thread(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog").locator("a[href*='thread=coordinate-1']")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("the review of the final fixes says that it is one", async ({ page, choreo }) => {
+  agent(choreo, "final-fix", 9, 8, null, { run: "spec" });
+  agent(choreo, "final-fix/review/1", 7, 6, null, { run: "spec" });
+  await page.goto(`${choreo.url}/${SPEC}?thread=final-fix-review-1`);
+  await expect(title(page)).toHaveText("Review of the final fixes 1 · Opus 5.6");
 });
 
 test("a long title is cut off on its line, and all buttons stay", async ({ page, choreo }) => {
@@ -118,7 +131,7 @@ test("a long title is cut off on its line, and all buttons stay", async ({ page,
     expect(x).toBeGreaterThanOrEqual(head.x);
     expect(x + wide).toBeLessThanOrEqual(width);
   }
-  const own = await boxOf(lead(page));
+  const own = await boxOf(link(page));
   expect(own.height).toBeLessThanOrEqual(head.height);
   expect(own.height).toBeGreaterThanOrEqual(40);
 });
