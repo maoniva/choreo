@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { openProjects } from "../src/projects.ts";
+import { thoughtLine } from "../src/runner/thread.ts";
 import { markdown } from "../web/src/lib/markdown.ts";
 import { heardAs, numbersFrom, partsOf, spoken } from "../web/src/lib/numbers.ts";
 import { emptyT3 } from "./fixture.ts";
@@ -128,11 +129,13 @@ test("a workspace whose numbers have letters has them replaced too", () => {
   assert.equal(shown("AVH-26/AVH-27, AVH-26-AVH-27, AVH-26-menus", two), "<p>(3|AVH-26)/(4|AVH-27), (3|AVH-26)-(4|AVH-27), AVH-26-menus</p>");
 });
 
+// A text whose links show only their words, as a thought's do.
+const bare = (text: string) => partsOf(text, known, { hidesAddresses: true }).map((part) => (typeof part === "string" ? part : heardAs(part))).join("");
+
 test("a number right after another repository's name stays as it is, also where that name is a link or bold", () => {
-  const bare = (text: string) => partsOf(text, known, { hidesAddresses: true }).map((part) => (typeof part === "string" ? part : heardAs(part))).join("");
   assert.equal(bare("Look at [other/repo](https://github.com/other/repo)#1200 now, and [the plan](https://x.test/a_(b)) of #120."), "Look at other/repo#1200 now, and the plan of ticket 2, Title <120>.");
   assert.equal(bare("other/[repo](https://x.test)#1200, other/repo[#1200](https://x.test)"), "other/repo#1200, other/repo#1200");
-  for (const text of ["[other/repo](https://github.com/other/repo)#1200", "**other/repo**#1200", "other/repo**#1200**", "*other/repo*[#1200](https://x.test)"]) assert.equal(shown(text), markdown(text), text);
+  for (const text of ["[other/repo](https://github.com/other/repo)#1200", "**other/repo**#1200", "other/repo**#1200**", "*other/repo*[#1200](https://x.test)", "**[other/repo](https://x.test)**#1200", "[**other/repo**](https://x.test)#1200", "*[other/repo](https://x.test)*#1200", "![other/repo](missing.png)#1200"]) assert.equal(shown(text), markdown(text), text);
   assert.equal(shown("**Left:** #1200, *#120*"), "<p><strong>Left:</strong> (6|#1200), <em>(2|#120)</em></p>");
 });
 
@@ -140,6 +143,38 @@ test("a link that is written out keeps its number too where it has a title or is
   const url = "https://github.com/other/repo/issues/1200";
   for (const text of [`[#1200](${url} "Plan")`, `[#1200](<${url}>)`, `[#1200](${url.slice(0, 30)}`]) assert.equal(spoken(text, known), text);
   assert.equal(spoken('[#1200](https://x.test "Plan") it', known), '[ticket 6, Title <1200>](https://x.test "Plan") it');
+});
+
+test("a link with a title to another repository keeps its number in a message", () => {
+  const url = "https://github.com/other/repo/issues/1200";
+  for (const title of [' "Plan"', " 'Plan'", ' "Plan (2)"']) assert.equal(shown(`[#1200](${url}${title})`), `<p><a class="link" href="${url}" target="_blank" rel="noopener">#1200</a></p>`, title);
+  assert.equal(shown(`[#1200](<${url}>)`), `<p><a class="link" href="${url}" target="_blank" rel="noopener">#1200</a></p>`);
+  assert.equal(shown('[#1200](https://x.test "Plan")'), '<p><a class="link" href="https://x.test" target="_blank" rel="noopener">(6|#1200)</a></p>');
+});
+
+test("words in brackets after others in square ones are no address, so their numbers are replaced", () => {
+  assert.equal(shown("[done](see #120)"), "<p>[done](see (2|#120))</p>");
+  assert.equal(shown("[checks](ran for #120 and #1200) ok"), "<p>[checks](ran for (2|#120) and (6|#1200)) ok</p>");
+  const heard = "ticket 2, Title <120>";
+  assert.equal(spoken("[done](see #120)", known), `[done](see ${heard})`);
+  assert.equal(spoken("See [x](y and\nthen #120 and #120", known), `See [x](y and\nthen ${heard} and ${heard}`);
+  assert.equal(spoken('[#1200](https://x.test "Plan for #120', known), '[#1200](https://x.test "Plan for #120');
+});
+
+test("a thought's link to another repository keeps its number, however its address is written", () => {
+  const url = "https://github.com/other/repo/issues/1200";
+  for (const to of [url, ` ${url} `, `${url}#a(b`, `${url}?q=((b`, `${url} (Plan`, `<${url}> Plan`, `< ${url} >`]) {
+    assert.equal(bare(thoughtLine(`I read [#1200](${to}) first. T`)), "I read #1200 first.", to);
+    assert.equal(bare(thoughtLine(`I read [#1200](${to})`)), "I read #1200", to);
+  }
+  assert.equal(bare(thoughtLine(`I read [#1200](${url}?q=((b))) first. T`)), "I read #1200)) first.");
+  assert.equal(bare(thoughtLine("I read [#1200]( https://x.test/a ) first. T")), "I read ticket 6, Title <1200> first.");
+});
+
+test("a number right after a picture is replaced, as the picture's words are not seen", () => {
+  const after = (text: string) => markdown(text, { "s.png": "a".repeat(32) }, known);
+  for (const text of ["![shot](s.png)#120", "a![shot](s.png)#120", "**![other/repo](s.png)**#120"]) assert.match(after(text), /data-order="2"/, text);
+  assert.equal(shown("![shot](s.png)#120"), "<p>shot#120</p>");
 });
 
 test("words that are only heard name the ticket by its number and its title", () => {

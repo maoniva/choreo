@@ -38,8 +38,8 @@ function* segments(text: string, pattern: RegExp, from = 0): Generator<string | 
   }
   yield text.slice(at)
 }
-// A link as Markdown writes it, which has no end where the text was cut in it.
-const LINK = new RegExp(String.raw`\[([^\]\n]+)\]\(${LINK_TO}(\)|$)`, "g")
+// A link as Markdown writes it, which has no end where the text was cut in its address or its title.
+const LINK = new RegExp(String.raw`\[([^\]\n]+)\]\(${LINK_TO}(?:(\))|(?:\s+(?:"[^"\n]*|'[^'\n]*)?)?$)`, "g")
 const SEEN = 200 // So much of what is before a text tells whether a number at its start can be one.
 const split = (text: string, { all, label }: Numbers, before: string): (string | Numbered)[] => {
   if (label === null) return [text]

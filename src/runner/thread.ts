@@ -165,11 +165,13 @@ const liveLabel = (item: Item, folder: string | null): string => {
 };
 // The first sentence of a thought, or its heading, without Markdown but for its links. Their addresses are put aside meanwhile, as they count for
 // nothing where it is cut, and two signs that no text has stand around the words of each.
-const LINK = new RegExp(String.raw`!?\[([^\]]*)\]\((?:${LINK_TO}|[^)]*)\)`, "g");
+const LINK = new RegExp(String.raw`!?\[([^\]]*)\]\((?:${LINK_TO}|([^)]*))\)`, "g");
+// The address in what is between the brackets of a link that is not written as it should be, without a sign that would end it too early for the page.
+const looseAddress = (to: string) => to.replace(/^[\s<]+/, "").split(/[\s>]/)[0]!.replace(/[()]/g, (sign) => (sign === "(" ? "%28" : "%29"));
 const [OPENS, CLOSES] = ["\uE000", "\uE001"];
 export const thoughtLine = (text: string): string => {
   const addresses: string[] = [];
-  const marked = text.replace(/[\uE000\uE001]/g, "").replace(LINK, (_, said: string, to = "") => { addresses.push(to); return `${OPENS}${said}${CLOSES}`; });
+  const marked = text.replace(/[\uE000\uE001]/g, "").replace(LINK, (_, said: string, to: string | undefined, loose = "") => { addresses.push(to ?? looseAddress(loose)); return `${OPENS}${said}${CLOSES}`; });
   const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(marked)?.[1];
   const plain = (heading ?? marked).replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "").replace(/`+|\*\*|~~/g, "").replace(/\s+/g, " ").trim();
   const end = heading === undefined ? /[.?!]["'”’)]?\uE001?["'”’)]?(?=\s)/.exec(plain) : null;

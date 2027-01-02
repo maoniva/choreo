@@ -1,11 +1,19 @@
 // Markdown to html for text that agents write. Every character of theirs is escaped, so no html of theirs
 // gets through, and only web addresses become links.
+import { LINK_TO } from "../../../src/shared.ts";
 import { circleOf, NONE, numbersAt, partsOf, spoken, type Numbers } from "./numbers.ts";
 
 export const esc = (text: unknown) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // A picture first, then code, and so on. A picture shows when `pictures` says under which id it is served.
-const INLINE = /!\[([^\]\n]*)\]\(<?([^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+"[^"\n]*")?\)|`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]+)\]\(([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(https?:\/\/[^\s<>()\[\]`"]*[^\s<>()\[\]`".,;:!?'*])/g;
+const INLINE = new RegExp([
+  String.raw`!\[([^\]\n]*)\]\(${LINK_TO}\)`,
+  "`([^`\\n]+)`",
+  String.raw`\*\*(\S(?:[^\n]*?\S)?)\*\*`,
+  String.raw`\[([^\]\n]+)\]\(${LINK_TO}\)`,
+  String.raw`(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])`,
+  /(https?:\/\/[^\s<>()\[\]`"]*[^\s<>()\[\]`".,;:!?'*])/.source,
+].join("|"), "g");
 const isWebAddress = (url: string) => { try { return ["https:", "http:"].includes(new URL(url).protocol); } catch { return false; } };
 
 // `before` is what the reader sees before the text.
@@ -16,14 +24,18 @@ const numbered = (text: string, numbers: Numbers, before = "") => partsOf(text, 
 }).join("");
 
 type Pictures = Record<string, string>;
-const shownPicture = (alt: string, source: string, links: boolean, pictures: Pictures, numbers: Numbers) => {
+// `words` is what the reader sees of it.
+type Shown = { html: string; words: string };
+const shownPicture = (alt: string, source: string, links: boolean, pictures: Pictures, numbers: Numbers): Shown => {
   const id = Object.hasOwn(pictures, source) ? pictures[source]! : null;
   const name = source.split(/[/\\]/).at(-1)!;
-  if (id && /^[0-9a-f]{32}$/.test(id)) return `<a data-picture="${id}" data-name="${esc(name)}" data-caption="${esc(alt)}" href="/media/${id}" target="_blank" rel="noopener"><img src="/media/${id}" alt="${esc(alt ? spoken(alt, numbers) : name)}"></a>`;
-  const words = alt && numbered(alt, numbersAt(source, numbers));
-  return links && isWebAddress(source) ? `<a class="link" href="${esc(source)}" target="_blank" rel="noopener">${words || esc(source)}</a>` : words || esc(name);
+  if (id && /^[0-9a-f]{32}$/.test(id)) return { words: " ", html: `<a data-picture="${id}" data-name="${esc(name)}" data-caption="${esc(alt)}" href="/media/${id}" target="_blank" rel="noopener"><img src="/media/${id}" alt="${esc(alt ? spoken(alt, numbers) : name)}"></a>` };
+  const isLink = links && isWebAddress(source);
+  const words = alt || (isLink ? source : name);
+  const inner = alt ? numbered(alt, numbersAt(source, numbers)) : esc(words);
+  return { words, html: isLink ? `<a class="link" href="${esc(source)}" target="_blank" rel="noopener">${inner}</a>` : inner };
 };
-const inline = (text: string, links: boolean, pictures: Pictures, numbers: Numbers, before = ""): string => {
+const inline = (text: string, links: boolean, pictures: Pictures, numbers: Numbers, before = ""): Shown => {
   let out = "";
   let seen = before;
   let at = 0;
@@ -32,21 +44,24 @@ const inline = (text: string, links: boolean, pictures: Pictures, numbers: Numbe
     out += numbered(text.slice(at, found.index), numbers, seen);
     seen += text.slice(at, found.index);
     at = found.index + whole.length;
-    if (source !== undefined) out += shownPicture(alt!, source, links, pictures, numbers);
-    else if (code !== undefined) out += `<code>${esc(code)}</code>`;
-    else if (bold !== undefined) out += `<strong>${inline(bold, links, pictures, numbers, seen)}</strong>`;
-    else if (italic !== undefined) out += `<em>${inline(italic, links, pictures, numbers, seen)}</em>`;
+    const within = (words: string, links: boolean, numbers: Numbers) => inline(words, links, pictures, numbers, seen);
+    let shown: Shown;
+    if (source !== undefined) { shown = shownPicture(alt!, source, links, pictures, numbers); out += shown.html; }
+    else if (code !== undefined) { shown = { html: esc(code), words: code }; out += `<code>${shown.html}</code>`; }
+    else if (bold !== undefined) { shown = within(bold, links, numbers); out += `<strong>${shown.html}</strong>`; }
+    else if (italic !== undefined) { shown = within(italic, links, numbers); out += `<em>${shown.html}</em>`; }
     else {
       const to = (url ?? bare)!;
-      const inner = bare === undefined ? inline(label!, false, pictures, numbersAt(to, numbers), seen) : esc(bare);
+      shown = bare === undefined ? within(label!, false, numbersAt(to, numbers)) : { html: esc(bare), words: bare };
+      const inner = shown.html;
       if (links && isWebAddress(to)) out += `<a class="link" href="${esc(to)}" target="_blank" rel="noopener">${inner}</a>`;
       // A file on the computer of the one who wrote it.
       else if (/^(\/(?!\/)|file:\/\/\/)/.test(to)) out += `<span title="${esc(to)}">${inner}</span>`;
       else out += links && bare === undefined ? esc(whole) : inner;
     }
-    seen += alt ?? code ?? bold ?? italic ?? label ?? bare ?? "";
+    seen += shown.words;
   }
-  return out + numbered(text.slice(at), numbers, seen);
+  return { html: out + numbered(text.slice(at), numbers, seen), words: seen.slice(before.length) + text.slice(at) };
 };
 
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
@@ -56,7 +71,7 @@ const depthOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, "    ").l
 
 export const markdown = (source: string, pictures: Pictures = {}, numbers: Numbers = NONE) => {
   const lines = String(source ?? "").replace(/\r\n?/g, "\n").replace(/^<!--[^]*?-->$/gm, "").split("\n");
-  const say = (text: string) => inline(text, true, pictures, numbers);
+  const say = (text: string) => inline(text, true, pictures, numbers).html;
   let at = 0;
 
   const list = (): string => {
