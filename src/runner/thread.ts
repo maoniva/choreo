@@ -2,7 +2,7 @@
 // (its session-logic.ts, MessagesTimeline.logic.ts and work-log/presentation.ts). Left out is what no workflow's thread has: an attempt that
 // another took the place of. An item's output is not in a row, since most are never opened: `partsOf` gives it.
 import { t3Tool } from "./t3-tools.ts";
-import { LINK_TO, type Icon, type Part, type Row, type Step, type Subagent } from "../shared.ts";
+import { addressIn, LINK_TO, type Icon, type Part, type Row, type Step, type Subagent } from "../shared.ts";
 
 export type Item = { id: string; type: string; status: string; runId: string | null; startedAt: string | null; completedAt: string | null; updatedAt: string; title: string | null; [more: string]: any };
 export type Run = { id: string; status: string; startedAt: string | null; completedAt: string | null };
@@ -165,11 +165,17 @@ const liveLabel = (item: Item, folder: string | null): string => {
 };
 // The first sentence of a thought, or its heading, without Markdown but for its links. Their addresses are put aside meanwhile, as they count for
 // nothing where it is cut, and two signs that no text has stand around the words of each.
-const LINK = new RegExp(String.raw`!?\[([^\]]*)\]\((?:${LINK_TO}|[^)]*)\)`, "g");
+const LINK = new RegExp(String.raw`!?\[([^\]]*)\]\((?:${LINK_TO}|([^)]*))\)`, "g");
+// The address in what is between the brackets of a link that is not written as it should be, without a sign that would end it too early for the page.
+const looseAddress = (to: string) => {
+  const inner = to.trim();
+  const address = inner.startsWith("<") ? inner.slice(1).trim().split(/[\s>]/)[0]! : inner.split(/\s/)[0]!;
+  return address.replace(/[()]/g, (sign) => (sign === "(" ? "%28" : "%29"));
+};
 const [OPENS, CLOSES] = ["\uE000", "\uE001"];
 export const thoughtLine = (text: string): string => {
   const addresses: string[] = [];
-  const marked = text.replace(/[\uE000\uE001]/g, "").replace(LINK, (_, said: string, to = "") => { addresses.push(to); return `${OPENS}${said}${CLOSES}`; });
+  const marked = text.replace(/[\uE000\uE001]/g, "").replace(LINK, (_, said: string, to: string | undefined, loose = "") => { addresses.push(to === undefined ? looseAddress(loose) : addressIn(to)); return `${OPENS}${said}${CLOSES}`; });
   const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(marked)?.[1];
   const plain = (heading ?? marked).replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "").replace(/`+|\*\*|~~/g, "").replace(/\s+/g, " ").trim();
   const end = heading === undefined ? /[.?!]["'”’)]?\uE001?["'”’)]?(?=\s)/.exec(plain) : null;
