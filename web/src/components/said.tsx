@@ -21,13 +21,13 @@ import { useLabel } from "@/lib/workspace"
 const PLACE = "scroll-mt-[calc(var(--top)+4.5rem+var(--pinned,0px))]"
 type OnReply = (post: Post) => void
 // Only a message can be replied to: a question is answered.
-const replyTo = (said: Asked, onReply?: OnReply) => (onReply && said.kind === "post" && said.post.kind === "message" ? () => onReply(said.post) : undefined)
+const replyTo = (said: Asked, onReply: OnReply) => (said.kind === "post" && said.post.kind === "message" ? () => onReply(said.post) : undefined)
 
 // What was said, as in any messaging app: an agent's on the left and the owner's in bubbles on the right, closer together where one goes
 // on. Below each is its time, and Reply where one can. With a mouse they show while it is hovered or has the focus. By touch they show below the last one
 // before a pause and the agent's last, and a press on any other shows them, until it or another is pressed.
 // `className` gives the margins at its sides, and `--gutter` says how wide they are.
-export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply?: OnReply; className?: string; children?: ReactNode }) {
+export function SaidList({ said, spec, onReply, className, children }: { said: Said[]; spec: Spec; onReply: OnReply; className?: string; children?: ReactNode }) {
   const now = useNow()
   const [pressed, setPressed] = useState<string | null>(null)
   return (

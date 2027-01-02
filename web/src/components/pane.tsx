@@ -1,27 +1,31 @@
 import { useRef, useState, type ReactNode } from "react"
-import { ActivityFeed, Notes } from "@/components/activity-feed"
+import { Notes } from "@/components/activity-feed"
 import { Description, Lines, Outside, PullRequest } from "@/components/description"
-import { DetailSheet } from "@/components/detail-sheet"
+import { DetailFrame, DetailParts, DetailSheet, DetailTabs, Part } from "@/components/detail-sheet"
 import { Age } from "@/components/links"
-import { SaidList } from "@/components/said"
 import { Failed } from "@/components/status"
-import { Agents, CloudMark } from "@/components/tickets"
+import { TicketDetails, type TicketTab } from "@/components/ticket-details"
+import { Agents } from "@/components/tickets"
 import { Written } from "@/components/ticket-number"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { projectOf, useLive, type Activity, type Failure, type Spec, type Ticket } from "@/lib/live"
-import { conversation } from "@/lib/posts"
-import { checksText, clock, plural, stageText, stateOf, times } from "@/lib/words"
+import { clock, stateOf } from "@/lib/words"
 
 export type View = "update" | "issue" | "pull"
 // A ticket, or without one the spec itself, and what happened to it if that was opened.
 export type Subject = { ticket: Ticket | null; event: Activity | null; view: View }
+const keyOf = ({ ticket, event, view }: Subject) => `${ticket?.id} ${event?.id} ${view}`
 
 type Waiting = { title: string; failure: Failure | null }
 export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: Spec | null; subject: Subject | null; waiting?: Waiting | null; onClose: () => void }) {
-  const { state } = useLive()
   // What it showed stays while it slides away.
   const last = useRef<{ spec: Spec; subject: Subject } | null>(null)
+  // The tab of a ticket that the reader chose. Kept here, since what is in the details goes while a thread is read over them.
+  const [chosen, setChosen] = useState<TicketTab | null>(null)
+  // Whatever is opened starts at its own tab. Closing forgets nothing yet, so that no tab changes while the details slide away.
+  const opened = subject && keyOf(subject)
+  const [wasOpened, setWasOpened] = useState(opened)
+  if (opened !== wasOpened) { setWasOpened(opened); if (opened !== null) setChosen(null) }
   if (given && subject) last.current = { spec: given, subject }
   if (waiting) return (
     <DetailSheet open onClose={onClose} title={<Written>{waiting.title}</Written>}>
@@ -30,60 +34,47 @@ export function Pane({ spec: given, subject, waiting = null, onClose }: { spec: 
   )
   if (!last.current) return null
   const { spec, subject: shown } = last.current
-  const { ticket, event } = shown
-  const about = ticket
-    ? <>{ticket.order !== null && `${ticket.label} · `}<Written>{stageText(ticket)}</Written>{ticket.since && <> · <Age since={ticket.since} /></>}{ticket.cloud && <CloudMark />}</>
-    : <>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>
-  const { label } = ticket ?? spec
-  // The spec's own, and never the owner's in its place: where it is not known, only the number shows.
-  const project = projectOf(state, spec.key)
-  const title = ticket ? ticket.title : project ? project.specTitle : spec.title
+  const { ticket } = shown
+  const key = keyOf(shown)
+  // What happened to a ticket is in its timeline, so what was opened of that leads there.
+  const tab = chosen ?? (shown.view === "pull" ? "pull" : "timeline")
   return (
-    <DetailSheet open={subject !== null} onClose={onClose} title={<><span className={ticket?.order ? undefined : "text-muted-foreground"}><Written beside>{label}</Written></span>{title && <> <Written>{title}</Written></>}</>} about={about}>
-      <Views key={`${ticket?.id} ${event?.id} ${shown.view}`} spec={spec} subject={shown} />
-    </DetailSheet>
+    <DetailFrame open={subject !== null} onClose={onClose}>
+      {ticket ? <TicketDetails key={key} spec={spec} ticket={ticket} tab={tab} onTab={setChosen} />
+        : <SpecDetails key={key} spec={spec} event={shown.event} view={shown.view} />}
+    </DetailFrame>
   )
 }
 
-function Views({ spec, subject: { ticket, event, view } }: { spec: Spec; subject: Subject }) {
+function SpecDetails({ spec, event, view }: { spec: Spec; event: Activity | null; view: View }) {
+  const project = projectOf(useLive().state, spec.key)
+  // The spec's own, and never the owner's in its place: where it is not known, only the number shows.
+  const title = project ? project.specTitle : spec.title
+  return (
+    <DetailParts title={<><span className="text-muted-foreground">{spec.label}</span>{title && <> <Written>{title}</Written></>}</>} about={<>{stateOf(spec)} · started <Age since={spec.startedAt} past /></>}>
+      <SpecViews spec={spec} event={event} view={view} />
+    </DetailParts>
+  )
+}
+
+function SpecViews({ spec, event, view }: { spec: Spec; event: Activity | null; view: View }) {
   const [at, setAt] = useState<View>(view)
-  const of = ticket ?? spec
-  const about = { spec: spec.key, ticket: ticket?.id ?? null }
+  const about = { spec: spec.key, ticket: null }
   const tabs: { view: View; name: string; url: string | null; show: ReactNode }[] = [
-    ...(event && event.notes.length > 0 ? [{ view: "update" as const, name: "Update", url: of.url, show: <><p className="font-medium"><Written>{event.title}</Written><span className="font-normal text-muted-foreground"> · {clock(event.at)}</span></p><Notes of={event.notes} /></> }] : []),
-    ...(of.url ? [{ view: "issue" as const, name: ticket ? "Ticket" : "Spec", url: of.url, show: <><Description of={{ ...about, view: "issue" }} url={of.url} />{ticket ? <TicketBody spec={spec} ticket={ticket} /> : <SpecBody spec={spec} />}</> }] : []),
-    ...(of.pr ? [{ view: "pull" as const, name: of.pr.label, url: of.pr.url, show: <PullRequest of={{ ...about, view: "pull" }} url={of.pr.url} /> }] : []),
+    ...(event && event.notes.length > 0 ? [{ view: "update" as const, name: "Update", url: spec.url, show: <><p className="font-medium"><Written>{event.title}</Written><span className="font-normal text-muted-foreground"> · {clock(event.at)}</span></p><Notes of={event.notes} /></> }] : []),
+    ...(spec.url ? [{ view: "issue" as const, name: "Spec", url: spec.url, show: <><Description of={{ ...about, view: "issue" }} url={spec.url} /><SpecAgents spec={spec} /></> }] : []),
+    ...(spec.pr ? [{ view: "pull" as const, name: spec.pr.label, url: spec.pr.url, show: <PullRequest of={{ ...about, view: "pull" }} url={spec.pr.url} /> }] : []),
   ]
   const now = tabs.find((each) => each.view === at) ?? tabs[0]
   if (!now) return null
   return (
     <Tabs value={now.view} onValueChange={(to) => setAt(to as View)} className="gap-0">
-      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-popover px-4">
-        <TabsList variant="line" className="gap-7 p-0 group-data-horizontal/tabs:h-9">
-          {tabs.map(({ view, name }) => <TabsTrigger key={view} value={view} className="h-full flex-none px-0 group-data-horizontal/tabs:after:bottom-[-1px]">{name}</TabsTrigger>)}
-        </TabsList>
-        {now.url && <Outside url={now.url} />}
+      <div className="sticky top-0 z-10 border-b bg-popover">
+        <DetailTabs tabs={tabs.map(({ view, name }) => ({ value: view, name }))}>{now.url && <Outside url={now.url} />}</DetailTabs>
       </div>
       {tabs.map(({ view, show }) => <TabsContent key={view} value={view} className="flex flex-col gap-5 p-4">{show}</TabsContent>)}
     </Tabs>
   )
 }
 
-function TicketBody({ spec, ticket }: { spec: Spec; ticket: Ticket }) {
-  const { groups } = useLive()
-  const said = conversation(groups, spec).filter((each) => (each.kind === "post" ? each.post.ticket : each.kind === "reply" ? each.to?.ticket : each.ticket?.id) === ticket.id)
-  const checks = checksText(ticket.pr)
-  const facts = [ticket.round > 0 && plural(ticket.round, "review round"), ticket.runs > 1 && `attempt ${ticket.runs}`, ticket.failedChecks > 0 && `checks failed ${times(ticket.failedChecks)}`, checks && `checks: ${checks}`].filter(Boolean).join(" · ")
-  return (
-    <>
-      {facts && <p className="text-muted-foreground">{facts}</p>}
-      {ticket.stopped && <Alert variant="destructive"><AlertTitle>Stopped</AlertTitle><AlertDescription className="wrap-anywhere"><Written>{ticket.stopped}</Written></AlertDescription></Alert>}
-      {ticket.paused && <Alert variant="destructive"><AlertTitle>Paused</AlertTitle><AlertDescription className="wrap-anywhere"><Written>{ticket.paused}</Written></AlertDescription></Alert>}
-      <Part title="Agents">{ticket.agents.length > 0 ? <Agents of={ticket.agents} /> : <p className="text-muted-foreground">No agent has started on this ticket.</p>}</Part>
-      {said.length > 0 && <Part title="Messages"><div className="-mx-4"><SaidList said={said} spec={spec} className="px-4 [--gutter:1rem]" /></div></Part>}
-      <Part title="Activity"><ActivityFeed spec={spec} ticket={ticket} /></Part>
-    </>
-  )
-}
-const SpecBody = ({ spec }: { spec: Spec }) => spec.agents.length > 0 && <Part title="Agents on the spec itself"><Agents of={spec.agents.slice(0, 5)} /></Part>
-const Part = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-2"><h3 className="font-medium">{title}</h3>{children}</section>
+const SpecAgents = ({ spec }: { spec: Spec }) => spec.agents.length > 0 && <Part title="Agents on the spec itself"><Agents of={spec.agents.slice(0, 5)} /></Part>
