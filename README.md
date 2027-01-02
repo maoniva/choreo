@@ -111,7 +111,7 @@ write in a project without a run goes to its lead thread, which the first messag
 - `src/activity.ts` reads what happened on a spec back from T3's steps: each change of a ticket's stage with what
   brought it about (review findings, what a fix answered, which checks failed).
 - `src/apps.ts` gives out the Mac and iPhone apps, which show this same page (`src-tauri/`, `tools/app.ts`, `docs/app.md`).
-- `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab.
+- `src/timeline.ts` puts that on one line, and each ticket's agents and merges (`src/merges.ts`) on a line of its own beside it, for the Timeline tab. The oldest row comes first.
 - `src/runner/thread.ts` turns one thread into the rows that the page shows, by T3 Code's own rules for what to fold and group. `src/runner/t3-tools.ts` has what
   T3 Code calls its own tools, and `src/pictures.ts` serves the pictures that a thread names, but only from the
   folder it works in (its worktree or its workspace's checkout), T3 Code's attachments and the temporary folders (`/var/tmp` too), wherever links lead. Only threads of the board are read: a workflow's agents,
@@ -122,10 +122,10 @@ write in a project without a run goes to its lead thread, which the first messag
   In a browser on a phone a project's page scrolls as a whole, so that Safari shrinks its bar, and nothing
   of ours follows the keyboard: Safari moves the message box itself. In the iPhone app a part of the page scrolls below
   the header and `lib/keyboard.ts` follows the keyboard (`docs/app.md`); `scroller()` in `lib/screen.ts` is whichever scrolls.
-  The chat and every thread open at their newest and follow it until the reader scrolls up (`useStaysAtFoot` there). The message box floats outside of what scrolls,
+  The chat, the timeline and every thread open at their newest and follow it until the reader scrolls up (`useStaysAtFoot` there). The message box floats outside of what scrolls,
   so that it does not bounce with it (`components/foot.tsx`). A message's time and Reply are below it (`components/said.tsx`): with a mouse on hover or focus, and by touch
   after a tap, and always on the last message before a pause and on the agents' newest. Where the tabs are in one row, the top part above them makes room as the reader scrolls, and comes back at the start
-  and with a press on the title in the header or on an empty part of it (`components/tabbed.tsx`, `useTopPart`). For a spec with tickets the header has the progress bar, whose counts open with a press (`components/progress.tsx`). Where the top part is scrolled away, the header has the title of any project. Where there is room for the board, the top part stays on all tabs but Chat and Thread. On a wide screen the page as a whole neither scrolls nor bounces.
+  and with a press on the title in the header or on an empty part of it (`components/tabbed.tsx`, `useTopPart`). For a spec with tickets the header has the progress bar, whose counts open with a press (`components/progress.tsx`). Where the top part is scrolled away, the header has the title of any project. Where there is room for the board, the top part stays on all tabs but Chat, Timeline and Thread. On a wide screen the page as a whole neither scrolls nor bounces.
   On a wide screen, except in the iPad's app, a project's page does not scroll, with a spec or without: its tabs are in a dock (`components/dock.tsx`, on `react-resizable-panels`), where each can be
   dragged beside, above or below another, and each panel scrolls by itself. The browser keeps the arrangement (`lib/layout.ts`), one for all specs and one
   for all projects without a spec. A tab that is new since joins the group of the first one.
@@ -162,7 +162,7 @@ The database is T3 Code's own and undocumented, so an update can change it: `cho
 ## Working on it
 
 - `npm run check` checks types, builds and runs the tests (`npm test`), on a stand-in for T3's database and command. Never test on a real question.
-- `npm run test:browser` runs the page in WebKit and Chromium, on a phone's and a wide screen, over the same stand-in (`test/browser`).
+- `npm run test:browser` runs the page in WebKit and Chromium, on a phone's and a wide screen, over the same stand-in (`test/browser`). `long-run.ts` there gives it a run of thirty tickets.
   Once before: `npx playwright install chromium webkit`.
 - `node tools/check-public.ts` looks for what must not be in a public repository, in the files and in the commits since `origin/main`.
   It never says what it found, only where. Names that only the owner's machine knows are in `~/.config/choreo/private-names`.

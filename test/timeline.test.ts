@@ -17,7 +17,7 @@ const runs = [run("s", "implement-spec", { spec: 9, branch: "spec-x" }), run("t"
 const read = (steps: StepRow[], results: Record<string, unknown> = {}, limit = 100) =>
   timeline({ runs, stepsOf: (id) => (id === "t" ? steps : []), thread: () => undefined, result: (_, name) => results[name] ?? null, asked: () => "" }, "notebook-9", limit);
 const lanes = (of: { lane: number }[]) => of.map(({ lane }) => lane).sort();
-const drawn = (page: ReturnType<typeof read>) => page.rows.toReversed().map((row) => [row.turn?.agent.role ?? row.event!.title, row.on?.lane ?? 0, lanes(row.passing), lanes(row.ending)]);
+const drawn = (page: ReturnType<typeof read>) => page.rows.map((row) => [row.turn?.agent.role ?? row.event!.title, row.on?.lane ?? 0, lanes(row.passing), lanes(row.ending)]);
 
 test("a ticket has one line, from its first agent on, for as long as it is worked on", () => {
   assert.deepEqual(drawn(read([agent("implement", 1, 5), agent("review-fable/1", 5, 9), agent("review-opus/1", 5, 8), agent("fix/1", 9, null, "implement")])), [
@@ -30,7 +30,7 @@ test("a ticket has one line, from its first agent on, for as long as it is worke
 test("a stage that starts with an agent is told once, by the agent, with the checks that had failed", () => {
   const check = { ...agent("pr-checks/1", 5, 6), kind: "step", thread_id: null };
   const page = read([agent("implement", 1, 5), check, agent("checks-fix/1", 6, 8)], { "pr-checks/1": "### test (https://x)" });
-  assert.deepEqual(page.rows.toReversed().map((row) => [row.turn?.agent.role ?? row.event!.title, (row.turn ?? row.event)!.notes]), [
+  assert.deepEqual(page.rows.map((row) => [row.turn?.agent.role ?? row.event!.title, (row.turn ?? row.event)!.notes]), [
     ["Run started", []], ["Build", []], ["Merge", []], ["Fix failed checks", [{ label: "Failed", text: "test" }]],
   ]);
 });
@@ -60,12 +60,20 @@ test("tickets at the same time have a line each, a line that landed frees its la
   };
   ticket(1, 1, 10, true); ticket(2, 2, 5); ticket(3, 6, 20); ticket(1, 12, 15);
   const page = timeline({ runs: all, stepsOf: (id) => steps[id] ?? [], thread: () => undefined, result: () => null, asked: () => "" }, "notebook-9", 100);
-  const shown = page.rows.toReversed().filter((row) => row.on).map((row) => [`${(row.turn ?? row.event)!.ticket!.label} ${row.turn ? "build" : "merge"}`, row.on!.lane, row.on!.before?.stage ?? null, lanes(row.ending)]);
+  const shown = page.rows.filter((row) => row.on).map((row) => [`${(row.turn ?? row.event)!.ticket!.label} ${row.turn ? "build" : "merge"}`, row.on!.lane, row.on!.before?.stage ?? null, lanes(row.ending)]);
   assert.deepEqual(shown, [
     ["#1 build", 1, null, []], ["#2 build", 2, null, []], ["#2 merge", 2, "building", [2]], ["#3 build", 2, null, []],
     ["#1 merge", 1, "building", [1]], ["#1 build", 1, null, []], ["#1 merge", 1, "building", [1]], ["#3 merge", 2, "building", [2]],
   ]);
   assert.equal(page.width, 2);
+});
+
+test("the oldest row comes first, and a build that started again says so", () => {
+  const attempt = (id: string, from: number, to: number | null) => run(id, "implement-ticket", { ticket: 1, base: "spec-x" }, { parent_run_id: "s", started_at: at(from), ...(to === null ? {} : { ended_at: at(to), status: "completed" }) });
+  const steps: Record<string, StepRow[]> = { a: [agent("implement", 1, 5, "a")], b: [agent("implement", 7, 9, "b")], c: [agent("implement", 11, null, "c"), agent("review-opus/1", 12, 13)] };
+  const page = timeline({ runs: [runs[0]!, attempt("a", 1, 5), attempt("b", 7, 9), attempt("c", 11, null)], stepsOf: (id) => steps[id] ?? [], thread: () => undefined, result: () => null, asked: () => "" }, "notebook-9", 100);
+  assert.equal(page.rows[0]!.event!.title, "Run started");
+  assert.deepEqual(page.rows.flatMap(({ turn }) => turn?.agent.role ?? []), ["Build", "Build again", "Build again", "Review 1"]);
 });
 
 test("where too many tickets go on at once, the quietest are cut between their dots, and what is close together stays connected", () => {
@@ -85,8 +93,8 @@ test("a cut line says so on both sides, keeps its stage, and still lands", () =>
     steps[`m${id}`] = [{ ...agent("merge-pr", to, to + 1), kind: "step", thread_id: null }];
   }
   const page = timeline({ runs: all, stepsOf: (id) => steps[id] ?? [], thread: () => undefined, result: () => null, asked: () => "" }, "notebook-9", 100, 2);
-  const first = page.rows.toReversed().filter((row) => (row.turn ?? row.event)!.ticket?.label === "#1").map(({ on, ending }) => [on!.before?.stage ?? null, on!.cut, lanes(ending)]);
-  assert.deepEqual(first, [[null, { above: true, below: false }, []], ["building", { above: false, below: true }, [1]]]);
+  const first = page.rows.filter((row) => (row.turn ?? row.event)!.ticket?.label === "#1").map(({ on, ending }) => [on!.before?.stage ?? null, on!.cut, lanes(ending)]);
+  assert.deepEqual(first, [[null, { before: false, after: true }, []], ["building", { before: true, after: false }, [1]]]);
   assert.ok(page.rows.every(({ passing, ending, on }) => new Set([...passing, ...ending, ...(on ? [on] : [])].map(({ lane }) => lane)).size <= 2));
 });
 
@@ -95,7 +103,7 @@ test("a cloud session shows as the turns it took, and works on between the steps
   const page = read([
     cloud("cloud-session", 1, 1, '"cse_abc"'), cloud("implement/cloud/send", 1, 2), cloud("implement/cloud/wait/1", 3, 5), agent("review-fable/1", 6, 8), cloud("fix/1/cloud/send", 8, 9),
   ], { "implement/cloud/wait/1": { left: "Nothing" } });
-  assert.deepEqual(page.rows.toReversed().map(({ turn, event }) => (turn ? [turn.agent.role, turn.agent.startedAt, turn.agent.endedAt, turn.agent.running, turn.notes.length] : event!.title)), [
+  assert.deepEqual(page.rows.map(({ turn, event }) => (turn ? [turn.agent.role, turn.agent.startedAt, turn.agent.endedAt, turn.agent.running, turn.notes.length] : event!.title)), [
     "Run started", ["Build", at(1), at(5), false, 1], ["Review 1", at(6), at(8), false, 0], ["Fix 1", at(8), null, true, 0],
   ]);
 });
@@ -105,7 +113,7 @@ test("lanes stay the same when only the newest rows are shown", () => {
   const all = read(steps);
   const some = read(steps, {}, 1);
   assert.equal(some.total, all.total);
-  assert.deepEqual(some.rows, all.rows.slice(0, 1));
+  assert.deepEqual(some.rows, all.rows.slice(-1));
 });
 
 test("an agent that is asked to go on stays one agent, and tells what it found", () => {

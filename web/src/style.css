@@ -175,6 +175,7 @@
   --below: max(env(safe-area-inset-bottom), 0.75rem);
   --lift: max(0px, var(--keyboard, 0px) - var(--below) + 0.5rem);
   & [data-slot=sidebar-wrapper] { height: 100lvh; }
+  & [data-slot=sidebar-inset] { isolation: isolate; } /* So that what is behind the page is over its background. */
   /* Isolated, all that sticks in it is in its own layer, over which iOS draws the scrollbar. */
   & [data-slot=page-scroll] { min-height: 0; overflow: hidden auto; touch-action: pan-y; isolation: isolate; }
   /* Also a page that fits the screen bounces. */

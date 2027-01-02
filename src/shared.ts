@@ -151,13 +151,13 @@ export type Lane = { lane: number; stage: Stage | null };
 export type Turn = { id: string; ticket: { id: string; label: string } | null; stage: Stage | null; agent: Agent; notes: Note[] };
 export type TimelineRow = {
   id: string; at: string;
-  passing: Lane[]; // The lines of other tickets, from the row below to the row above.
-  ending: Lane[]; // From the row below, or from this row's own dot, back to the run's line.
+  passing: Lane[]; // The lines of other tickets, from the row before to the one after.
+  ending: Lane[]; // From the row before, or from this row's own dot, back to the run's line.
   // The line this is on, unless it is the run's: what its ticket is at from here on, and was `before`, or null where the line starts.
-  // It is `cut` where it goes on but is not drawn until its next dot, because too many others are.
-  on: (Lane & { before: Lane | null; cut: { above: boolean; below: boolean } }) | null;
+  // It is `cut` where it goes on but is not drawn from its last dot or until its next one, because too many others are.
+  on: (Lane & { before: Lane | null; cut: { before: boolean; after: boolean } }) | null;
 } & ({ event: SpecActivity; merge: Merge | null; turn: null } | { event: null; merge: null; turn: Turn });
-export type TimelinePage = { total: number; width: number; rows: TimelineRow[] };
+export type TimelinePage = { total: number; width: number; rows: TimelineRow[] }; // The newest of them, the oldest first.
 
 // --- One thread
 

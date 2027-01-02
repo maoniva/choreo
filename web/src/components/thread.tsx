@@ -1,6 +1,7 @@
-import { AppWindowIcon, ArrowDownIcon, BlocksIcon, BotIcon, BrainIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, EyeIcon, GitPullRequestIcon, GlobeIcon, LayersIcon, ListTodoIcon, MessageCircleQuestionMarkIcon, SearchIcon, SmartphoneIcon, SquareArrowOutUpRightIcon, SquarePenIcon, SquareTerminalIcon, WrenchIcon, XIcon, type LucideIcon } from "lucide-react"
+import { AppWindowIcon, BlocksIcon, BotIcon, BrainIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, EyeIcon, GitPullRequestIcon, GlobeIcon, LayersIcon, ListTodoIcon, MessageCircleQuestionMarkIcon, SearchIcon, SmartphoneIcon, SquareArrowOutUpRightIcon, SquarePenIcon, SquareTerminalIcon, WrenchIcon, XIcon, type LucideIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Lines } from "@/components/description"
+import { ToNewest } from "@/components/foot"
 import { ButtonLink, OutLink, useThreadUrl } from "@/components/links"
 import { Prose } from "@/components/prose"
 import { Failed } from "@/components/status"
@@ -92,7 +93,7 @@ function Thread({ thread }: { thread: string }) {
             {value?.asking && <div className="mt-5"><AsksInT3 thread={thread} /></div>}
           </div>
         </div>
-        {!atFoot && value && <Button variant="outline" size="icon" className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] rounded-full shadow-sm dark:bg-secondary" aria-label="To the newest" onClick={toFoot}><ArrowDownIcon /></Button>}
+        {!atFoot && value && <ToNewest onPress={toFoot} />}
       </div>
     </>
   )

@@ -40,10 +40,11 @@ export function Section({ title, count, stage, folded = false, children }: {
 }
 // For an item that can be pressed as a whole, by itself or by what is `data-whole` in it: see `soft-row` in style.css, which takes the place of the item's own.
 export const SOFT = "soft-row focus-visible:border-transparent focus-visible:ring-0 [a]:hover:bg-transparent"
-// What covers such an item and takes its press: a link with `href`, else a button.
-export const Whole = ({ name, href, onPress }: { name: string } & ({ href: string; onPress?: never } | { href?: never; onPress: () => void })) => {
-  const own = { "data-whole": true, "aria-label": name, className: "absolute inset-0 outline-none" }
-  return href === undefined ? <button type="button" {...own} onClick={onPress} /> : <OutLink {...own} href={href} />
+// What covers such an item and takes its press: a link with `href`, else a button. The link cannot be dragged, or a press that drifts a little would
+// open nothing.
+export const Whole = ({ name, href, onPress, className }: { name: string; className?: string } & ({ href: string; onPress?: never } | { href?: never; onPress: () => void })) => {
+  const own = { "data-whole": true, "aria-label": name, className: cn("absolute inset-0 outline-none", className) }
+  return href === undefined ? <button type="button" {...own} onClick={onPress} /> : <OutLink {...own} href={href} draggable={false} />
 }
 // Makes the room of a button large enough for a finger, counted from inside its border: 44 pixels for the size `xs`, the smallest. The
 // second, from the size `sm` on, takes less above, where something else is near.

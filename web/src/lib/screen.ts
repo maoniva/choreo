@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { Component, createElement, createRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import type { Tab } from "./route"
 
@@ -73,7 +73,7 @@ const isForInside = (target: Element, box: Element, by: number) => {
 const ONE_MOVEMENT_MS = 150 // Wheel events that are closer than this are of one movement.
 const LINE = 16 // How far a wheel goes that counts in lines.
 
-// Has the chat or the thread that is in the scroller of `of` go to its newest, as a press on its open tab does.
+// Has the chat, the timeline or the thread that is in the scroller of `of` go to its newest, as a press on its open tab does.
 export const goToNewest = (of?: Element | null) => scroller(of).dispatchEvent(new Event("tonewest"))
 
 // Opens a page, or a part that scrolls by itself, at its foot, and stays there as it grows until the reader scrolls up.
@@ -159,7 +159,44 @@ export function useStaysAtFoot() {
     stopGlide(scroller(page.current))
     stays.current = false
   }, [])
-  return { page, box: setBox, atFoot, toFoot, holds }
+  // The same for what opens at once. Where the page had room for it and is as long as before, nothing else tells that it is still at its foot.
+  const holdsWhile = useCallback((change: () => void) => {
+    const all = scroller(page.current)
+    stopGlide(all)
+    stays.current = false
+    const before = all.scrollHeight
+    flushSync(change)
+    if (all.scrollHeight === before) setAtFoot(stays.current = isNearFoot(all))
+  }, [])
+  return { page, box: setBox, atFoot, toFoot, holds, holdsWhile, stays }
+}
+
+// Leaves what is read where it is as its rows (`data-row`) come and go above it, which Safari does not by itself. A class, since only that hears of a
+// change before it is in the page. While it `stays` at its foot that is left to `useStaysAtFoot`. What is around it turns off the browser's own way, with `overflow-anchor: none`.
+type Seen = { row: Element; top: number }[]
+export class KeepsPlace extends Component<{ stays: RefObject<boolean>; children: ReactNode }, object, Seen> {
+  #own = createRef<HTMLDivElement>()
+  override getSnapshotBeforeUpdate(): Seen {
+    if (this.props.stays.current) return []
+    const all = scroller(this.#own.current)
+    const start = all === document.documentElement ? 0 : all.getBoundingClientRect().top
+    const end = start + heightOf(all)
+    // The first ones are enough, and more than one, since a row can be gone in what is read next.
+    const seen: Seen = []
+    for (const row of this.#own.current!.querySelectorAll("[data-row]")) {
+      const { top, bottom } = row.getBoundingClientRect()
+      if (top >= end || seen.length === 10) break
+      if (bottom > start) seen.push({ row, top })
+    }
+    return seen
+  }
+  override componentDidUpdate(_: unknown, __: unknown, seen: Seen) {
+    const held = seen.find(({ row }) => row.isConnected)
+    const moved = held ? held.row.getBoundingClientRect().top - held.top : 0
+    const all = scroller(this.#own.current)
+    if (moved !== 0) put(all, all.scrollTop + moved)
+  }
+  override render() { return createElement("div", { ref: this.#own }, this.props.children) }
 }
 
 // Whether something is at least this wide. The sidebar changes that as much as the window does.
@@ -176,10 +213,10 @@ export function useFits(of: RefObject<HTMLElement | null>, width: number) {
 }
 
 // The tabs that open where the newest is.
-export const OPENS_AT_FOOT: readonly Tab[] = ["chat", "thread"]
+export const OPENS_AT_FOOT: readonly Tab[] = ["chat", "timeline", "thread"]
 const opensAtFoot = (tab: Tab) => OPENS_AT_FOOT.includes(tab)
 
-// The top part of a page whose tabs are in one row. It shows as the page opens, and scrolls away up to the row, which stays. In a chat or a thread,
+// The top part of a page whose tabs are in one row. It shows as the page opens, and scrolls away up to the row, which stays. In a chat, a timeline or a thread,
 // which open at their foot, it is `pinned` above them until the reader scrolls, and so it is on any tab after a press on the header. Going to
 // another tab leaves it as the reader has it, shown or hidden. With `stays` it is pinned on all tabs but those.
 export function useTopPart(tab: Tab, stays: boolean, setSmall: (to: boolean) => void) {

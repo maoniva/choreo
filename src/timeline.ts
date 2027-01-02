@@ -1,4 +1,4 @@
-// A spec's run as a graph, newest first: the run on one line, and each ticket on a line of its own that leaves that one
+// A spec's run as a graph, oldest first: the run on one line, and each ticket on a line of its own that leaves that one
 // when work on it starts and comes back to it when it lands. What an agent's row says is not said twice.
 import { answerNotes, agentResult, findingNotes, groupActivity, note, type From } from "./activity.ts";
 import { layOut } from "./lanes.ts";
@@ -45,7 +45,7 @@ const turnsOf = (run: RunRow, group: Group, from: Reads): Began[] => {
   const ticket = group.ticketRuns.includes(run) ? { id, label: group.workspace.label(id) } : null;
   const attempts = group.ticketRuns.filter((each) => kindOf(each) === "implement-ticket" && String(parse(each.input_json)?.ticket) === id);
   const attempt = attempts.indexOf(run) + 1;
-  const role = (name: string) => (attempt > 1 && name === "implement" ? `${roleOf(name)}, attempt ${attempt}` : roleOf(name));
+  const role = (name: string) => (attempt > 1 && name === "implement" ? `${roleOf(name)} again` : roleOf(name));
   const turns = new Map<string, Began>();
   for (const step of steps) {
     if (step.kind !== "agent" || step.thread_id === null) continue;
@@ -144,11 +144,11 @@ export const timeline = (from: Reads, spec: string, limit: number, most = Infini
       if (index > from && dots[dot + 1] === index) dot += 1;
       const at = { lane, stage: stages[dot]! };
       const last = index === to;
-      if (dots[dot] === index) row.on = { ...at, before: dot === 0 ? null : { lane, stage: stages[dot - 1]! }, cut: { above: last && !ends && index < all.length - 1, below: index === from && dot > 0 } };
+      if (dots[dot] === index) row.on = { ...at, before: dot === 0 ? null : { lane, stage: stages[dot - 1]! }, cut: { before: index === from && dot > 0, after: last && !ends && index < all.length - 1 } };
       if (last && ends) row.ending.push(at);
       else if (dots[dot] !== index) row.passing.push(at);
     }
   }
-  const rows = all.map((row, index) => ({ ...row, ...lanes[index]! })).reverse().slice(0, limit);
+  const rows = all.map((row, index) => ({ ...row, ...lanes[index]! })).slice(-limit);
   return { total: all.length, width, rows: rows.map((row): TimelineRow => (row.turn ? { ...row, turn: { ...row.turn, notes: row.turn.notes() } } : row)) };
 };

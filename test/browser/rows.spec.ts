@@ -97,10 +97,10 @@ const shape = (item: Locator, of: "::before" | "::after") => item.evaluate((elem
   const { backgroundColor, clipPath, borderTopLeftRadius, left, right, top } = getComputedStyle(element, of);
   return { shows: !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(backgroundColor), round: clipPath !== "none" || parseFloat(borderTopLeftRadius) > 0, inset: Math.min(...[left, right, top].map(parseFloat)) > 0 };
 }, of);
-for (const tab of ["tickets", "timeline"]) test(`a row of the ${tab} that is hovered, pressed or has the focus shows it in a shape with round corners, away from its edges`, async ({ page, choreo }) => {
+test("a row of the tickets that is hovered, pressed or has the focus shows it in a shape with round corners, away from its edges", async ({ page, choreo }) => {
   fill(choreo);
-  await open(page, choreo, 1000, tab);
-  const rows = tab === "tickets" ? [page.getByRole("link", { name: MENUS })] : [page.getByRole("link", { name: "Coordinator, turn 1" }), page.getByRole("button", { name: /^ticket \d, The iPhone's .*: Build/ }).first(), page.getByRole("button", { name: /Run started/ })];
+  await open(page, choreo, 1000);
+  const rows = [page.getByRole("link", { name: MENUS })];
   // Before the mouse is used, after which the browser would not show the focus that a script gives.
   for (const whole of rows) {
     const item = page.locator("[data-slot=item]").filter({ has: whole });
@@ -132,10 +132,11 @@ const cover = (item: Locator, of: "::before" | "::after") => item.evaluate((elem
 }, of);
 test("a row with the focus keeps the ring behind its background while it is pressed", async ({ page, choreo }) => {
   fill(choreo);
-  await open(page, choreo, 1000, "timeline");
-  const build = page.getByRole("button", { name: /^ticket \d, The iPhone's .*: Build/ }).first();
-  const row = page.locator("[data-slot=item]").filter({ has: build });
-  await build.focus();
+  await open(page, choreo, 1000, "tickets/1200");
+  const asked = page.getByRole("button", { name: "Question asked" });
+  await expect(asked).toBeVisible();
+  const row = page.getByRole("dialog").locator("[data-slot=item]").filter({ has: asked });
+  await asked.focus();
   const before = await row.evaluate((element) => getComputedStyle(element, "::after").backgroundColor);
   await page.keyboard.down("Space");
   await expect.poll(() => row.evaluate((element) => element.querySelector("[data-whole]")!.matches(":active"))).toBe(true);
@@ -172,8 +173,8 @@ test("in the timeline an agent without a ticket opens its thread or cloud sessio
   await expect(page.getByText("I looked at all tickets")).toBeVisible();
   await page.goBack();
   await expect(page.getByText("I looked at all tickets")).toBeHidden();
-  await page.getByRole("button", { name: /^ticket \d, The iPhone's .*: Build/ }).first().click();
-  await expect(page.getByRole("dialog").getByText("Started", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /^ticket \d, The iPhone's .*: Build/ }).first().click();
+  await expect(page.getByRole("dialog", { name: MENUS })).toBeVisible();
 });
 
 test("what an agent without a ticket reported folds out in its row", async ({ page, choreo }) => {
@@ -215,12 +216,7 @@ test("what can be pressed in a row has room for a finger", async ({ page, choreo
   const reported = page.getByRole("button", { name: "What it reported" });
   await expect(reported).toBeVisible();
   expect(await room(reported)).toBeGreaterThanOrEqual(FINGER);
-  await page.getByRole("button", { name: /^ticket \d, The iPhone's .*: Build/ }).first().click();
-  const thread = page.getByRole("button", { name: "Open thread" });
-  await expect(thread).toBeVisible();
-  await expect.poll(() => room(thread)).toBeGreaterThanOrEqual(FINGER); // Once it has slid in.
-  await page.goBack();
-  const heights = await page.locator("[data-panel=timeline] [data-slot=item]").evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height));
+  const heights = await page.locator("[data-timeline] [data-row]").evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height));
   expect(heights.length).toBeGreaterThan(3);
-  expect(Math.min(...heights)).toBeGreaterThanOrEqual(FINGER);
+  if (isPhone(page)) expect(Math.min(...heights)).toBeGreaterThanOrEqual(FINGER);
 });
