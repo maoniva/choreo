@@ -24,19 +24,29 @@ const passed = (from: string, to: string) => Date.parse(to) - Date.parse(from);
 const ON = String.raw`(?:\/(?:continue|answer|mac)\/\d+)`;
 export const AGAIN = new RegExp(`${ON}+$`);
 const OF_TURN = new RegExp(`^${ON}*(?:\\/cloud\\/wait\\/\\d+)?$`);
-// The last result of an agent's turn, wherever it ran and however often it went on. One that is asked to continue answers only what is new, so what
-// it answered before counts too, as in the workflow.
+// The last result of an agent's turn, wherever it ran and however often it went on. One that is asked to continue answers only what is new, so its
+// answers are put with those from before: in the place of one to the same finding, and else after them.
 export const agentResult = (run: RunRow, steps: StepRow[], turn: string, from: From) => {
-  const own = steps.filter((step) => step.status === "completed" && step.name.startsWith(turn)
-    && OF_TURN.test(step.name.slice(turn.length))
-    && (step.kind === "agent" || step.name.includes("/cloud/wait/")));
-  // The last one before each time that it was asked to continue, and the last of all.
-  const ends = new Map(own.map((step) => [/\/continue\/\d+/.exec(step.name)?.[0], from.result(run.run_id, step.name)]));
-  const last = [...ends.values()].at(-1) ?? null;
-  if (ends.size < 2 || typeof last !== "object" || last === null) return last;
-  const answers = new Map<unknown, unknown>();
-  for (const result of ends.values()) for (const each of Array.isArray(result?.answers) ? result.answers : []) answers.set(typeof each?.finding === "string" ? each.finding.trim() : each, each);
-  return answers.size > 0 ? { ...last, answers: [...answers.values()] } : last;
+  const ends = new Map<string, any>(); // The last result before each time that it was asked to continue, and the last of all.
+  for (const step of steps) {
+    if (step.status !== "completed" || !step.name.startsWith(turn) || !OF_TURN.test(step.name.slice(turn.length)) || !(step.kind === "agent" || step.name.includes("/cloud/wait/"))) continue;
+    const result = from.result(run.run_id, step.name);
+    // A wait in the cloud can end without one.
+    if (typeof result === "object" && result !== null) ends.set(/\/continue\/\d+/.exec(step.name)?.[0] ?? "", result);
+  }
+  const results = [...ends.values()];
+  return results.length < 2 ? (results[0] ?? null) : { ...results.at(-1), answers: results.map(({ answers }) => (Array.isArray(answers) ? answers : [])).reduce(joined) };
+};
+const joined = (before: any[], now: any[]) => {
+  const all: any[] = [...before];
+  const left = new Set(before.keys()); // Each makes way for one answer only, since two findings can have the same words.
+  const wordsOf = (answer: any) => (typeof answer?.finding === "string" ? answer.finding.trim() : null);
+  for (const answer of now) {
+    const words = wordsOf(answer);
+    const at = words === null ? undefined : [...left].find((index) => wordsOf(before[index]) === words);
+    if (at === undefined) all.push(answer); else { all[at] = answer; left.delete(at); }
+  }
+  return all;
 };
 const findingsOf = (run: RunRow, steps: StepRow[], turns: string[], from: From): Note[] =>
   findingNotes(turns.flatMap((turn) => (agentResult(run, steps, turn, from)?.findings ?? []) as any[]));

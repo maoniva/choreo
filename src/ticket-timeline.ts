@@ -1,5 +1,5 @@
 // What happened to one ticket, oldest first: the rows that the run's timeline has of it, with each review and its fixes as one step.
-import { groupRuns, parse } from "./model.ts";
+import { groupRuns, parse, stageOfStep } from "./model.ts";
 import { rowsOf, told, type Began, type Reads } from "./timeline.ts";
 import { kindOf } from "./workspaces.ts";
 import type { Round, Stage, TicketPage, TicketRow } from "./shared.ts";
@@ -38,8 +38,10 @@ export const ticketTimeline = (from: Reads, spec: string, ticket: string): Ticke
   return { rows: own.flatMap((row): TicketRow[] => {
     if (!row.turn) {
       // That a round began is said by the round, also where a step comes before its agents.
-      const began = row.event.kind === "stage" ? /^(?:Review|Fixes) (\d+)$/.exec(row.event.title)?.[1] : undefined;
-      return began !== undefined && turnsIn.has(keyOf(row.event.id.split(" ")[0]!, began)) ? [] : [{ ...row, round: null }];
+      const [, run, step] = /^(\S+) (.+)$/.exec(row.event.id)!;
+      const began = row.event.kind === "stage" ? stageOfStep(false, step!) : null;
+      const turns = began && began.round > 0 ? turnsIn.get(keyOf(run!, String(began.round))) : undefined;
+      return turns?.some(({ stage }) => stage === began!.stage) ? [] : [{ ...row, round: null }];
     }
     const round = roundOf(row.turn);
     if (!round) return [{ ...row, turn: told(row.turn), round: null }];

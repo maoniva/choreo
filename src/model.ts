@@ -75,7 +75,7 @@ export const stageOfStep = (merging: boolean, name: string): At | null => {
   return null;
 };
 
-export const stageOfRun = (run: RunRow, steps: StepRow[]): At & { since: string } => {
+export const stageOfRun = (run: RunRow, steps: StepRow[]): Omit<At, "round"> & { since: string } => {
   const merging = kindOf(run) === "merge-ticket";
   let at: At = { stage: merging ? "merging" : "queued", note: merging ? "Merging" : "Starting", round: 0 };
   let since = run.started_at;
@@ -91,7 +91,7 @@ export const stageOfRun = (run: RunRow, steps: StepRow[]): At & { since: string 
     if (next.stage !== at.stage || next.round !== at.round) since = step.started_at;
     at = next;
   }
-  return { ...at, since };
+  return { stage: at.stage, note: at.note, since };
 };
 
 // The tickets a run split its own into.

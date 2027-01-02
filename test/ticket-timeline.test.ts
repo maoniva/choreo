@@ -89,6 +89,24 @@ test("fixes that are asked to go on keep the answers that they gave before", () 
   assert.deepEqual(answers([{ finding: "A bug ", accepted: true, reason: "Mended" }]), [true, ["Fixed: Mended", "Fixed: Renamed"]]);
 });
 
+test("of two findings with the same words each keeps its answer", () => {
+  const t = [...REVIEWS, agent("fix/1", 9, 10), agent("fix/1/continue/1", 11, 12, { thread_id: "fix/1" }), step("push", 12, 13)];
+  const answer = (reason: string) => ({ finding: "A bug", accepted: true, reason });
+  const reasons = (more: object[]) => roundsIn(read([build("t")], { t }, { ...FOUND, "t fix/1": { answers: [answer("In a"), answer("In b")] }, "t fix/1/continue/1": { answers: more } }))[0]!.notes.slice(2).map(({ text }) => text);
+  assert.deepEqual(reasons([]), ["In a", "In b"]);
+  assert.deepEqual(reasons([answer("In c"), answer("In d")]), ["In c", "In d"]);
+});
+
+test("a wait in the cloud that ended without a result hides nothing that was answered before", () => {
+  const t = [step("cloud-session", 1, 1, { result_json: '"cse_abc"' }), ...REVIEWS, step("fix/1/cloud/wait/1", 9, 10), step("fix/1/continue/1/cloud/wait/1", 11, 12), step("fix/1/continue/1/cloud/wait/2", 12, null)];
+  const [round] = roundsIn(read([build("t")], { t }, { ...FOUND, "t fix/1": null, "t fix/1/cloud/wait/1": FOUND["t fix/1"], "t fix/1/continue/1/cloud/wait/1": "" }));
+  assert.deepEqual(round!.notes.slice(2).map(({ label }) => label), ["Fixed", "Not changed", "Left"]);
+});
+
+test("fixes without an agent in the round still say that they began", () => {
+  assert.deepEqual(names(read([build("t")], { t: [agent("implement", 1, 5), ...REVIEWS, step("fix/1", 9, null)] }, FOUND)), ["Build", "Review 1", "Fixes 1"]);
+});
+
 test("a step of a review before its agents is no row of its own", () => {
   const rows = read([build("t")], { t: [agent("implement", 1, 4), step("review/1/start", 4, 5), ...REVIEWS, step("fix/1/start", 9, 10), agent("fix/1", 10, null)] }, FOUND);
   assert.deepEqual(names(rows), ["Build", "Review 1 and its fixes"]);
